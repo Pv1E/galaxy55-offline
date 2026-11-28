@@ -1,0 +1,115 @@
+# Cargas de lo antiguo (cambio del port). -Timeout 400 -Extra "--lang=fr"
+# La roca antigua, los dos fosiles y la bomba antigua piden la carga azul (etherium); el corazon negro, la rosa. El robot no
+# compra ni vende ninguno de ellos ni la luz negra (Market.NOT_TRADED).
+# Cada bloque se mina primero solo con la carga que no vale: no avanza (poder=0) y avisa de la que falta. Luego, sin soltar
+# (la bomba explotaria al soltar), se da la buena: se rompe y gasta una.
+# Esperado: roca antigua, fosiles y bomba con solo rosas -> poder=0, avisos=Charge d'etherium; con azules -> rotos, CBlue 9.
+# Corazon negro con solo azules -> poder=0, avisos=Charge rose; con rosas -> roto, CPink 9.
+# print wares: ninguno de los 6. En la tienda (captura port/out/cargas_antiguo_tienda.png) salen apagados.
+wait 3
+planet
+wait 20
+filla 18 14 46 30 100 106 none
+filla 18 14 46 30 99 99 BWood
+set 24 17 100 BAlienRock
+set 24 19 100 BMarsRockFossil
+set 24 21 100 BMarsCactusFossil
+set 24 23 100 BArtiBomb
+set 24 25 100 BBlackIceLight
+set 24 27 100 BBlackLight
+# 1) roca antigua
+charge CBlue 0
+charge CPink 10
+tp 25.4 17.5 100.01 3.14 -0.3
+waitfor ground
+wait 5
+lookat 24.5 17.5 100.5
+slot 0
+key dig
+wait 40
+print select
+print charges
+charge CBlue 10
+wait 250
+print block 24 17 100
+print charges
+unkey
+wait 10
+# 2) fosil (roca)
+charge CBlue 0
+tp 25.4 19.5 100.01 3.14 -0.3
+waitfor ground
+wait 5
+lookat 24.5 19.5 100.5
+slot 0
+key dig
+wait 40
+print select
+print charges
+charge CBlue 10
+wait 250
+print block 24 19 100
+print charges
+unkey
+wait 10
+# 3) fosil (cactus)
+charge CBlue 0
+tp 25.4 21.5 100.01 3.14 -0.3
+waitfor ground
+wait 5
+lookat 24.5 21.5 100.5
+slot 0
+key dig
+wait 40
+print select
+print charges
+charge CBlue 10
+wait 250
+print block 24 21 100
+print charges
+unkey
+wait 10
+# 4) bomba antigua
+charge CBlue 0
+tp 25.4 23.5 100.01 3.14 -0.3
+waitfor ground
+wait 5
+lookat 24.5 23.5 100.5
+slot 0
+key dig
+wait 40
+print select
+print charges
+charge CBlue 10
+wait 250
+print block 24 23 100
+print charges
+unkey
+wait 10
+# 5) corazon negro: rosa
+charge CPink 0
+charge CBlue 10
+tp 25.4 25.5 100.01 3.14 -0.3
+waitfor ground
+wait 5
+lookat 24.5 25.5 100.5
+slot 0
+key dig
+wait 40
+print select
+print charges
+charge CPink 10
+wait 250
+print block 24 25 100
+print charges
+unkey
+wait 30
+# 6) el robot: ninguno de los 6 en print wares; lo recogido sale apagado en la tienda
+print inv
+print wares
+shop
+wait 5
+shot cargas_antiguo_tienda
+close
+wait 5
+quit

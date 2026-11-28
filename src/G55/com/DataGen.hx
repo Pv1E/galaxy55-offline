@@ -130,7 +130,7 @@ class DataGen {
 		{ id : BWinterHerb3, type : BTModel2Side, texture : [43,2], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BWinterWood, type : BTFull, texture : [43,1], texUp : [44,1], texDown : [44,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BWood, name : "Bois Frimas", basePrice : 100 },
 		{ id : BBlackIce, type : BTAlpha, texture : [39,3], texUp : [40,3], texDown : [40,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.4, weight : null, flags : [BFSlippy,BFDropChance(7)], matter : BIce, name : "Glace noire", basePrice : 100 },
-		{ id : BBlackIceLight, type : BTFull, texture : [39,4], texUp : [40,4], texDown : [40,4], shadeX : 1.0, shadeY : 1.2, shadeUp : 1.5, shadeDown : null, power : null, weight : null, flags : [BFSlippy,BFNoShade,BFLight(15.0,3.0)], matter : BAlienRock, name : "Coeur noir", basePrice : 100 },
+		{ id : BBlackIceLight, type : BTFull, texture : [39,4], texUp : [40,4], texDown : [40,4], shadeX : 1.0, shadeY : 1.2, shadeUp : 1.5, shadeDown : null, power : 2.5, weight : null, flags : [BFSlippy,BFNoShade,BFLight(15.0,3.0)], matter : null, name : "Coeur noir", basePrice : 100 },
 		{ id : BIceStalactite1, type : BTModel2Side, texture : [45,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFAnchor(Up),BFMagnet(None),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BIceStalactite2, type : BTModel2Side, texture : [46,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFAnchor(Up),BFMagnet(None),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BBlackLight, type : BTReduced, texture : [38,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.0, weight : null, flags : [BFSize(.3,.3,.3,.7,.7,.7),BFLight(12.0)], matter : BIce, name : "Lumière noire", basePrice : 100 },
@@ -400,8 +400,8 @@ class DataGen {
 
 	public static var CHARGES : Array<ChargeData> = [
 		{ id : CYellow, max : 99, effects : [CECanBreak(BRock),CECanBreak(BBlueCrystalLight),CECanBreak(BBlueCrystalDense)] },
-		{ id : CBlue, max : 50, effects : [CECanBreak(BHardRock),CECanBreak(BMinAluminium),CECanBreak(BMinIron)] },
-		{ id : CPink, max : 10, effects : [CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
+		{ id : CBlue, max : 50, effects : [CECanBreak(BHardRock),CECanBreak(BMinAluminium),CECanBreak(BMinIron),CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
+		{ id : CPink, max : 10, effects : [CECanBreak(BBlackIceLight)] },
 		{ id : CBonus, max : 99999, effects : [] }
 	];
 
