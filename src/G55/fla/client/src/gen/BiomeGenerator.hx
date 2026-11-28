@@ -1747,40 +1747,76 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * Las mesetas en cuesta: por un lado suben suave (0,7 por bloque) hasta su meseta, a unos 24 por encima de su pie, y por el otro
-	 * caen de golpe. El lado suave mira hacia una direccion que cambia despacio por el planeta (cada meseta la suya); la subida se
-	 * mide hacia atras en tres direcciones (de frente y a 50 grados a cada lado) y se toma la mas corta, asi los lados bajan tambien
+	 * Las mesetas: por un lado suben suave (0,8 por bloque) y arriba son llanas del todo hasta el otro lado, que cae de golpe. Cada
+	 * meseta (un trozo de montana unido) tiene su lado suave, de una direccion que cambia despacio por el planeta, y la altura de su
+	 * llano sale de su fondo en esa direccion: la subida ocupa un 40 % y el llano el resto (24 por encima del pie como mucho; las
+	 * pequenas, mas bajas), donde se puede construir. La subida se mide hacia atras en tres direcciones (de frente y a 29 grados)
+	 * y se toma la mas corta: los lados tambien bajan
 	 */
 	function ghCuesta() {
 		var n = size * size;
 		var foot = ghFoot;
 		var mount = haxe.io.Bytes.alloc(n);
 		for( p in 0...n ) if( hval(p) >= foot ) mount.set(p, 1);
-		var ang = new Array<Float>();
+		// trozos de montana unidos (4 vecinas, dando la vuelta al mundo) y la direccion de su lado suave, la del ruido en su centro
+		var comp = [for( p in 0...n ) -1];
+		var compAng = new Array<Float>();
 		initPerlin(0.4);
-		for( p in 0...n ) ang.push(mount.get(p) == 0 ? 0. : (perlin2D(p % size, Std.int(p / size)) + 1) * Math.PI * 1.5);
-		var bump = new Array<Float>();
-		initPerlin(3);
-		for( p in 0...n ) bump.push(mount.get(p) == 0 ? 0. : (perlin2D(p % size, Std.int(p / size)) + 1) * 1.5);
-		var maxRun = 48;
+		var stack = new Array<Int>();
+		for( p0 in 0...n ) {
+			if( mount.get(p0) == 0 || comp[p0] >= 0 ) continue;
+			var c = compAng.length;
+			var x0 = p0 % size, y0 = Std.int(p0 / size);
+			var sx = 0., sy = 0., cnt = 0;
+			comp[p0] = c;
+			stack.push(p0);
+			while( stack.length > 0 ) {
+				var p = stack.pop();
+				var x = p % size, y = Std.int(p / size);
+				sx += realDist(x - x0);
+				sy += realDist(y - y0);
+				cnt++;
+				for( q in [real(x + 1) + y * size, real(x - 1) + y * size, x + real(y + 1) * size, x + real(y - 1) * size] )
+					if( mount.get(q) != 0 && comp[q] < 0 ) {
+						comp[q] = c;
+						stack.push(q);
+					}
+			}
+			var cx = real(x0 + Math.round(sx / cnt)), cy = real(y0 + Math.round(sy / cnt));
+			compAng.push((perlin2D(cx, cy) + 1) * Math.PI * 1.5);
+		}
+		// lo que se avanza en el mismo trozo desde p en la direccion a (como mucho max)
+		inline function run( x : Int, y : Int, a : Float, c : Int, max : Int ) {
+			var dx = Math.cos(a), dy = Math.sin(a), k = 1;
+			while( k <= max ) {
+				var q = real(x + Math.round(dx * k)) + real(y + Math.round(dy * k)) * size;
+				if( comp[q] != c ) break;
+				k++;
+			}
+			return k - 1;
+		}
+		var back = [for( p in 0...n ) 0], depth = [for( c in compAng ) 0];
 		for( y in 0...size )
 			for( x in 0...size ) {
-				var p = x + y * size;
-				if( mount.get(p) == 0 ) continue;
-				var run = maxRun;
-				for( da in [0., 0.87, -0.87] ) {
-					var a = ang[p] + da, dx = -Math.cos(a), dy = -Math.sin(a);
-					var k = 1;
-					while( k < run ) {
-						var q = real(x + Math.round(dx * k)) + real(y + Math.round(dy * k)) * size;
-						if( mount.get(q) == 0 ) break;
-						k++;
-					}
-					if( k - 1 < run ) run = k - 1;
+				var p = x + y * size, c = comp[p];
+				if( c < 0 ) continue;
+				var a = compAng[c] + Math.PI;
+				var b0 = run(x, y, a, c, 128);
+				var b = b0;
+				for( da in [0.5, -0.5] ) {
+					var r = run(x, y, a + da, c, b);
+					if( r < b ) b = r;
 				}
-				var rise = Math.min(24 + bump[p], run * 0.7);
-				setHeight(x, y, foot + Std.int(rise));
+				back[p] = b;
+				var d = b0 + run(x, y, compAng[c], c, 128) + 1;
+				if( d > depth[c] ) depth[c] = d;
 			}
+		for( p in 0...n ) {
+			var c = comp[p];
+			if( c < 0 ) continue;
+			var top = Math.min(24., depth[c] * 0.4 * 0.8);
+			setHeight(p % size, Std.int(p / size), foot + Std.int(Math.min(top, back[p] * 0.8)));
+		}
 	}
 
 	/** el fondo del agua: 2 bloques de arena y 3 de tierra por encima de la roca (fillSoil dejaba roca al aire bajo el agua) */
@@ -2097,15 +2133,14 @@ class BiomeGenerator extends Generator {
 						if( c == ROCK || c == SOIL ) set(px + ex, py + ey, pz + ez, CAVE);
 					});
 				}
-				// unas phosphomousses en las paredes de la rampa: se ve de lejos que hay una gruta
+				// unas phosphomousses sobre las paredes de la rampa: se ve de lejos que hay una gruta
 				var glow = alloc(BKubeGreyHavenPhosphomoss);
 				var left = 3;
 				for( t in 0...60 ) {
 					if( left == 0 ) break;
 					var k = 1 + rnd.random(len - 2);
 					var gx = Math.round(x + dx * k * 1.6) + rnd.random(7) - 3, gy = Math.round(y + dy * k * 1.6) + rnd.random(7) - 3, gz = cz + k + rnd.random(3) - 1;
-					var c = get(gx, gy, gz);
-					if( (c == ROCK || c == SOIL) && around(gx, gy, gz, CAVE) ) {
+					if( get(gx, gy, gz) == CAVE && ghTouchesRock(gx, gy, gz) ) {
 						set(gx, gy, gz, glow);
 						left--;
 					}
@@ -2116,9 +2151,18 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * La phosphomousse violeta en las paredes, el suelo y el techo de las grutas, en grupitos de 1 a 3 bloques repartidos; en lo
-	 * hondo, algun grupito de phosphomousse del desierto
+	 * La phosphomousse violeta sobre las paredes, el suelo y el techo de las grutas (en el aire, pegada a la roca: sale de ella), en
+	 * grupitos de 1 a 3 bloques repartidos; en lo hondo, algun grupito de phosphomousse del desierto
 	 */
+	/** una de las 6 vecinas es roca o tierra (la phosphomousse crece sobre ella) */
+	function ghTouchesRock( x : Int, y : Int, z : Int ) {
+		for( d in [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] ) {
+			var c = get(x + d[0], y + d[1], z + d[2]);
+			if( c == ROCK || c == SOIL ) return true;
+		}
+		return false;
+	}
+
 	function ghCaveGlow() {
 		var purple = alloc(BKubeGreyHavenPhosphomoss), orange = alloc(BKubeDesertPhosphomoss);
 		for( i in 0...Math.ceil(size * size / 600) ) {
@@ -2134,8 +2178,8 @@ class BiomeGenerator extends Generator {
 				for( k in 0...24 ) {
 					if( left == 0 ) break;
 					var cx = x + rnd.random(5) - 2, cy = y + rnd.random(5) - 2, cz = z + rnd.random(5) - 2;
-					var c = get(cx, cy, cz);
-					if( (c == ROCK || c == SOIL) && around(cx, cy, cz, CAVE) ) {
+					// en el aire de la gruta, pegada a la roca (suelo, techo o pared): sale de ella, no esta dentro
+					if( get(cx, cy, cz) == CAVE && ghTouchesRock(cx, cy, cz) ) {
 						set(cx, cy, cz, b);
 						left--;
 					}
