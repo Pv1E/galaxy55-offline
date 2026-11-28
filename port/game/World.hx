@@ -292,6 +292,13 @@ class World extends WorldData {
 	var meshExtra = new Array<Array<h3d.scene.Mesh>>();
 	var meshCx = new Array<Float>();
 	var meshCy = new Array<Float>();
+	/**
+	 * casillas de meshes que han quedado libres al rehacer un trozo (anadido del port): las mallas nuevas las vuelven a usar. Antes
+	 * cada trozo rehecho anadia las suyas al final y dejaba null en las de antes: el array solo crecia (en la nave, unas 70 casillas
+	 * mas por cada fabricacion con los bloques de la zona del sintetizador) y cullChunks lo recorre entero en cada imagen (updateWrap,
+	 * cada vez que se mueve la camara en el planeta)
+	 */
+	var freeMeshes = new Array<Int>();
 	var curCx = 0.;
 	var curCy = 0.;
 	var wrapX = -1e9;
@@ -475,6 +482,7 @@ class World extends WorldData {
 		meshes = [];
 		meshCx = [];
 		meshCy = [];
+		freeMeshes = [];
 		root.remove();
 	}
 
@@ -1724,10 +1732,19 @@ class World extends WorldData {
 	}
 
 	function addChunkMesh( poly : ChunkPrim, mat : h3d.mat.Material ) {
-		meshes.push(new h3d.scene.Mesh(poly, mat, root));
-		if( curList != null ) curList.push(meshes.length - 1);
-		meshCx.push(curCx);
-		meshCy.push(curCy);
+		var m = new h3d.scene.Mesh(poly, mat, root);
+		var i = freeMeshes.pop();
+		if( i == null ) {
+			i = meshes.length;
+			meshes.push(m);
+			meshCx.push(curCx);
+			meshCy.push(curCy);
+		} else {
+			meshes[i] = m;
+			meshCx[i] = curCx;
+			meshCy[i] = curCy;
+		}
+		if( curList != null ) curList.push(i);
 	}
 
 	/** material de una de las pasadas del Kube invisible (ver INV_*): con la curvatura de FogShader y su propio stencil */
@@ -1921,6 +1938,7 @@ class World extends WorldData {
 				om.remove();
 				om.primitive.dispose();
 				meshes[i] = null;
+				freeMeshes.push(i);
 			}
 		curList = [];
 		chunkMeshes[cid] = curList;

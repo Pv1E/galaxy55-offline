@@ -15,6 +15,47 @@ private class Part {
 }
 
 /**
+ * Malla de todos los trozos (cambio del port): los floats de cada vertice (posicion, normal, uv y color, como Polygon) en un
+ * FloatBuffer que se reutiliza de una imagen a otra. Antes cada imagen hacia un Polygon nuevo con un Point, un UV y un color por
+ * vertice, mas sus normales y sus indices: unos 4 KB por trozo y por imagen, 1,5 a 1,8 MB por imagen durante los segundos que
+ * siguen a fabricar con los bloques de la zona del sintetizador (cientos de trozos), y el recolector de memoria de HashLink pasaba
+ * sin parar. La tarjeta recibe lo mismo que antes: un buffer nuevo en cada imagen (update lo suelta con dispose), con los
+ * indices compartidos de Heaps (renderTriBuffer) en lugar de unos propios.
+ */
+private class PartsPrim extends h3d.prim.Primitive {
+	public static inline var STRIDE = 11;
+	static var format : hxd.BufferFormat;
+	public var data = new hxd.FloatBuffer();
+	public var verts = 0;
+	public var bounds = new h3d.col.Bounds();
+
+	public function new() {}
+
+	/** que quepan n vertices en data (solo crece: no se vuelve a pedir memoria en cada imagen) */
+	public function reserve( n : Int ) {
+		if( data.length < n * STRIDE ) data.grow(n * STRIDE);
+	}
+
+	override function alloc( engine : h3d.Engine ) {
+		dispose();
+		if( verts == 0 ) return;
+		if( format == null ) format = hxd.BufferFormat.POS3D.append("normal", DVec3).append("uv", DVec2).append("color", DVec3);
+		buffer = new h3d.Buffer(verts, format);
+		buffer.uploadFloats(data, 0, verts);
+	}
+
+	override function render( engine : h3d.Engine ) {
+		if( verts > 0 ) super.render(engine);
+	}
+
+	override function triCount() return Std.int(verts / 3);
+
+	override function vertexCount() return verts;
+
+	override function getBounds() return bounds;
+}
+
+/**
  * Trozos que saltan al romper un bloque, copia de r3d/Particles.hx del original (doBreak, doBreakParts, MovingPart):
  * 75 triangulos con un pedazo de la textura de la cara de la que salen, gravedad 0.009, y en el suelo se frenan y se gastan.
  * Como en PartShader, el triangulo mira siempre a la camara y su tamano se suma despues de proyectar (igual en todo el campo de vision).
@@ -23,6 +64,7 @@ class Parts {
 
 	var world : World;
 	var mesh : h3d.scene.Mesh;
+	var prim : PartsPrim;
 	var mat : h3d.mat.Material;
 	var list : Array<Part> = [];
 	var partStep = 0;
@@ -166,12 +208,12 @@ class Parts {
 
 	/** MovingPart.update y Particles.update; dt en tmod (30 por segundo) */
 	public function update( dt : Float, cam : h3d.Camera, eyeX : Float, eyeY : Float ) {
-		if( mesh != null ) {
-			mesh.primitive.dispose();
-			mesh.remove();
-			mesh = null;
+		// el buffer de la imagen anterior se suelta: el de esta se hace al dibujarla (PartsPrim.alloc)
+		if( prim != null ) prim.dispose();
+		if( list.length == 0 ) {
+			hide();
+			return;
 		}
-		if( list.length == 0 ) return;
 		var partCount = Std.int(list.length / 1000) + 1;
 		var wear = Math.max(1, Math.sqrt(list.length) / 8);
 		var i = 0;
@@ -196,7 +238,10 @@ class Parts {
 			}
 			i++;
 		}
-		if( list.length == 0 ) return;
+		if( list.length == 0 ) {
+			hide();
+			return;
+		}
 
 		// ejes de la pantalla; tamano en el mundo = desplazamiento tras proyectar / escala de la proyeccion
 		var fwd = cam.target.sub(cam.pos);
@@ -208,29 +253,53 @@ class Parts {
 		var ty = Math.tan(cam.fovY * Math.PI / 360);
 		var tx = ty * cam.screenRatio;
 		var s = world.size;
-		var pts = [], uvs = [], cols = [], idx = new hxd.IndexBuffer();
+		if( prim == null ) {
+			prim = new PartsPrim();
+			mesh = new h3d.scene.Mesh(prim, mat, world.root);
+		}
+		mesh.visible = true;
+		var verts = list.length * 3;
+		prim.reserve(verts);
+		var d = prim.data, o = 0;
+		var bounds = prim.bounds;
+		bounds.empty();
+		// DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta): la del triangulo, que mira a la camara
+		var nx = -fwd.x, ny = -fwd.y, nz = -fwd.z;
 		for( p in list ) {
 			var x = p.x + s * Math.round((eyeX - p.x) / s), y = p.y + s * Math.round((eyeY - p.y) / s);
-			var b = pts.length;
 			for( k in 0...3 ) {
 				var ox = p.v[k * 4] * tx, oy = p.v[k * 4 + 1] * ty;
-				pts.push(new h3d.col.Point(x + right.x * ox + up.x * oy, y + right.y * ox + up.y * oy, p.z + right.z * ox + up.z * oy));
-				uvs.push(new h3d.prim.UV(p.v[k * 4 + 2], p.v[k * 4 + 3]));
-				cols.push(new h3d.col.Point(p.light, p.light, p.light));
-				idx.push(b + k);
+				var vx = x + right.x * ox + up.x * oy, vy = y + right.y * ox + up.y * oy, vz = p.z + right.z * ox + up.z * oy;
+				d[o] = vx;
+				d[o + 1] = vy;
+				d[o + 2] = vz;
+				d[o + 3] = nx;
+				d[o + 4] = ny;
+				d[o + 5] = nz;
+				d[o + 6] = p.v[k * 4 + 2];
+				d[o + 7] = p.v[k * 4 + 3];
+				d[o + 8] = p.light;
+				d[o + 9] = p.light;
+				d[o + 10] = p.light;
+				o += PartsPrim.STRIDE;
+				bounds.addPos(vx, vy, vz);
 			}
 		}
-		var poly = new h3d.prim.Polygon(pts, idx);
-		poly.addNormals(); // DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta)
-		poly.uvs = uvs;
-		poly.colors = cols;
-		mesh = new h3d.scene.Mesh(poly, mat, world.root);
+		prim.verts = verts;
+	}
+
+	/** sin trozos: la malla se queda en la escena, oculta y sin buffer, para la proxima vez */
+	function hide() {
+		if( prim != null ) prim.verts = 0;
+		if( mesh != null ) mesh.visible = false;
 	}
 
 	public function dispose() {
 		if( mesh != null ) {
 			mesh.primitive.dispose();
 			mesh.remove();
+			mesh = null;
+			prim = null;
 		}
 		list = [];
 	}

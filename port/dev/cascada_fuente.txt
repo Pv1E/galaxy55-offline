@@ -1,7 +1,7 @@
-# cascadas generadas: lo que suelta una fuente de cascada (BCascadeSource) cae y se extiende (generador version 2:
+# cascadas generadas: lo que suelta una fuente de cascada (BCascadeSource) cae y se extiende (generador version 3:
 # Generator.chainOrder). -Extra "--lang=fr --bgbiome=BIWinterPeaks --seed=16 --size=1"
-# Gruta de las cumbres nevadas (semilla 16, tamano 1): fuente en el techo en 92 59 33. Con la version 1 su primer bloque de agua
-# (92 59 32, BCascadeFall) se queda colgado: debajo (92 59 31 y 92 59 29) no hay nada. Con la 2 el agua cae (BCascadeFall).
+# Gruta de las cumbres nevadas (semilla 16, tamano 1): fuente en el techo en 92 59 33. Con las versiones 1 y 2 su primer bloque de
+# agua (92 59 32, BCascadeFall) se queda colgado: debajo (92 59 31 y 92 59 29) no hay nada. Con la 3 el agua cae (BCascadeFall).
 wait 30
 print gen
 print block 92 59 33
