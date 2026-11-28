@@ -1,0 +1,130 @@
+# lentitud al usar el sintetizador (aviso de un jugador con una Intel HD 4600 en Linux). Fabricar con los bloques de la zona
+# los quita uno a uno: cada bloque rehace su trozo de la nave y suelta sus trozos (Parts.doBreak).
+# 1) World.meshes: cada trozo rehecho anadia sus mallas al final y dejaba vacias las de antes (unas 70 casillas mas por
+#    fabricacion, recorridas en cada imagen por cullChunks); ahora las vacias se reutilizan y "nave" no crece de una
+#    fabricacion a otra (print mallas).
+# 2) los trozos se siguen viendo y gastando como antes (print parts: los hay tras fabricar y ninguno al final); su malla ya no
+#    se rehace con un objeto por vertice en cada imagen (Parts.PartsPrim).
+wait 3
+ship
+wait 10
+tpl 62.5 63.5 3.0 3.14 -0.45
+wait 30
+print mallas
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+print parts
+print mallas
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+setl 59 62 3 BSoil
+setl 60 62 3 BSoil
+setl 59 63 3 BSoil
+setl 60 63 3 BSoil
+setl 59 62 4 BSoil
+setl 60 62 4 BSoil
+setl 59 63 4 BSoil
+setl 60 63 4 BSoil
+wait 10
+activatel 61 62 4
+wait 20
+print mallas
+wait 400
+print parts
+print inv
+quit

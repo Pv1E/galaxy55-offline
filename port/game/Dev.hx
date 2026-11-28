@@ -60,6 +60,8 @@ import Msg;
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
  *   print land              aterrizaje: suelo, gravedad, aturdimiento (stun), cabeceo del casco (bobY), temblor y fundido
+ *   print mallas            casillas de World.meshes del planeta y de la nave: las que tienen malla y las libres, que se
+ *                           reutilizan al rehacer un trozo (no crecen al fabricar una y otra vez con el sintetizador)
  *   key NOMBRE / unkey      pulsar y soltar una accion: dig, place, jump
  *   mine x y z              excavar ese bloque con el excavador y decir cuanto tarda (y con que potencia)
  *   print inv|pos|zones|drops|loose|chest|msg|shake|fade|block x y z|blockl x y z|around x y z r|ids x y z r|select|ship|map [z]|palette|invscreen|time|power|life|fov|sky|menu
@@ -2120,6 +2122,15 @@ class Dev {
 			var ic = @:privateAccess app.statusIcon;
 			Sys.println("potencia " + g.miningPower + " icono " + (ic.visible ? "visible alfa " + Math.round(ic.alpha * 100) / 100 : "no"));
 		case "parts": Sys.println("trozos: " + @:privateAccess g.parts.list.length);
+		case "mallas":
+			var out = [];
+			var worlds = g.ship != null ? [g.world, g.ship.world] : [g.world];
+			for( w in worlds ) @:privateAccess {
+				var used = 0;
+				for( m in w.meshes ) if( m != null ) used++;
+				out.push(w.meshes.length + " casillas, " + used + " con malla, " + w.freeMeshes.length + " libres");
+			}
+			Sys.println("mallas: planeta " + out[0] + (out.length > 1 ? " | nave " + out[1] : ""));
 		case "mips": Sys.println("mipmaps del atlas: " + Math.round(Atlas.mipTime * 1000) + " ms");
 		case "drops": Sys.println("sueltos: " + g.drops.count() + " " + [for( d in @:privateAccess g.drops.list ) d.block.k + " z=" + Math.round(d.z * 1000) / 1000 + " vida=" + Math.round(d.time * 100) / 100].join("  "));
 		case "loose":
