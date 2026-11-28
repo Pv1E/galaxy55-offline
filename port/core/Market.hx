@@ -78,7 +78,7 @@ class Market {
 		set(15, "BShiningWoodPlank");
 		set(22, "BIronLight");
 		set(25, "BStainEmpty BStainPurple BStainRed BStainWhite BStainOrange BStainGreen BWoodScrew");
-		set(50, "BIron BAluminium BIronFence BJumper BCascadeSource BFreezer");
+		set(50, "BIron BAluminium BIronFence BJumper BCascadeSource BFreezer BHeater");
 		// plantas en cubo de cristal (BFInBox): el precio de la planta y 10 (vidrio y montaje)
 		set(16, "BGlassBoxHighHerb1 BGlassBoxHighHerb3 BGlassBoxHighHerb5 BGlassBoxAcidHerb1 BGlassBoxAcidHerbCeil BGlassBoxCavePlantCeil");
 		set(25, "BGlassBoxHealPlant");
@@ -130,6 +130,8 @@ class Market {
 		// construccion
 		"BWoodPlate", "BWoodWindow", "BWoodColumn", "BRockColumn", "BHardRockColumn", "BMoonRockColumn", "BMoonLightColumn",
 		"BVineColumn", "BStainEmpty", "BStainRed", "BGlass", "BIronFence", "BLight", "BIronLight", "BJumper", "BCascadeSource",
+		// la braise solidificada se fabrica (basalto, o hierro y lava): el robot la compra, no la vende
+		"BHeater",
 		// muros y zocalos: se fabrican con la roca (el contrato de muros de rouge'rosh, ademas, paga las cargas azules que
 		// cuesta picarla: comprados hechos, daba dinero)
 		"BRockWall", "BHardRockWall", "BMarsWall", "BWinterWall", "BAcidWall",

@@ -64,7 +64,7 @@ class BlockNames {
 		"BAcidWall" => "Soft Rock Wall", "BPlantRock" => "Imprisoned Rock", "BAcidHerb1" => "Stinging Dryad", "BAcidHerb2" => "Young Stinging Dryad",
 		"BAcidHerbCeil" => "Underground Dryad", "BHealPlant" => "Wild Calendula", "BCavePlantCeil" => "Hangvine", "BMinIron" => "Pyrite",
 		// cristales verdes y su carga: sin nombre en ningun idioma del original (hexalita: nombre del port)
-		"BBonusSmall" => "Small Hexalite Crystal", "BBonusMedium" => "Hexalite Crystal", "BBonusLarge" => "Large Hexalite Crystal", "BBonusCharge" => "Hexalite Charge",
+		"BBonusSmall" => "Small Hexalite Crystal", "BBonusMedium" => "Hexalite Crystal", "BBonusLarge" => "Large Hexalite Crystal", "BBonusCharge" => "Hexalite",
 		"BIron" => "Iron", "BIronFence" => "Wire Mesh", "BIronLight" => "Miner's Lantern", "BShipGlassBlack" => "Tinted Toughened Glass",
 		"BShiningWoodPlank" => "Starry Plank", "BHealBox" => "Boxed Calendula", "BCircuit" => "Circuit Block",
 		"BDeadRock" => "Dead Rock", "BDeadSoil" => "Dead Soil", "BDeadSwamp" => "Dead Swamp", "BDeadTree" => "Dead Tree", "BDarkLeaves" => "Dark Leaves",
@@ -108,6 +108,7 @@ class BlockNames {
 		"BKubePaintingMoonlight" => "Moonlight Painting", "BKubePortraitMan" => "Portrait of a Man",
 		"BKubePaintingTree" => "Tree Painting", "BKubePortraitWoman" => "Portrait of a Woman",
 		"BChristmasLeaves" => "Christmas Leaves",
+		"BHeater" => "Solid Ember",
 		// cajas de plantas (anadido del port): la dryade urticante en caja de hierro y las plantas en cubo de cristal (BFInBox)
 		"BAcidHerbBox" => "Boxed Stinging Dryad",
 		"BGlassBoxHighHerb1" => "Tall Grass in Glass",
@@ -129,7 +130,7 @@ class BlockNames {
 		"BMoonHerbs1" => "Brote lunar", "BMoonHerbs2" => "Brote lunar pequeño", "BWinterHerb1" => "Hierba escarchada",
 		"BWinterHerb2" => "Hierba escarchada corta", "BWinterHerb3" => "Hierba escarchada rasa", "BMarsHerb1" => "Hierba de arena rasa",
 		"BMarsHerb2" => "Hierba de arena corta", "BMarsHerb3" => "Hierba de arena",
-		"BBonusSmall" => "Cristal de hexalita pequeño", "BBonusMedium" => "Cristal de hexalita", "BBonusLarge" => "Cristal de hexalita grande", "BBonusCharge" => "Carga de hexalita",
+		"BBonusSmall" => "Cristal de hexalita pequeño", "BBonusMedium" => "Cristal de hexalita", "BBonusLarge" => "Cristal de hexalita grande", "BBonusCharge" => "Hexalita",
 		"BDeadRock" => "Roca muerta", "BDeadSoil" => "Tierra muerta", "BDeadSwamp" => "Pantano muerto", "BDeadTree" => "Árbol muerto",
 		"BDarkLeaves" => "Hojas oscuras",
 		"BMotherHull" => "Blindaje de la nodriza", "BMotherPanel" => "Panel de la nodriza", "BMotherDark" => "Blindaje oscuro de la nodriza",
@@ -173,6 +174,7 @@ class BlockNames {
 		"BKubePortraitMan" => "Retrato de hombre", "BKubePaintingTree" => "Cuadro del árbol",
 		"BKubePortraitWoman" => "Retrato de mujer",
 		"BChristmasLeaves" => "Hojas de Navidad",
+		"BHeater" => "Brasa solidificada",
 		// cajas de plantas (anadido del port): la dryade urticante en caja de hierro y las plantas en cubo de cristal (BFInBox)
 		"BAcidHerbBox" => "Dryadia urticante enjaulada",
 		"BGlassBoxHighHerb1" => "Hierba alta en urna",
@@ -194,7 +196,7 @@ class BlockNames {
 		"BMoonHerbs1" => "Pousse lunaire", "BMoonHerbs2" => "Petite pousse lunaire", "BWinterHerb1" => "Herbe givrée",
 		"BWinterHerb2" => "Herbe givrée courte", "BWinterHerb3" => "Herbe givrée rase", "BMarsHerb1" => "Herbe des sables rase",
 		"BMarsHerb2" => "Herbe des sables courte", "BMarsHerb3" => "Herbe des sables",
-		"BBonusSmall" => "Petit cristal d'hexalite", "BBonusMedium" => "Cristal d'hexalite", "BBonusLarge" => "Gros cristal d'hexalite", "BBonusCharge" => "Charge d'hexalite",
+		"BBonusSmall" => "Petit cristal d'hexalite", "BBonusMedium" => "Cristal d'hexalite", "BBonusLarge" => "Gros cristal d'hexalite", "BBonusCharge" => "Hexalite",
 		"BDeadRock" => "Roche morte", "BDeadSoil" => "Terre morte", "BDeadSwamp" => "Marais mort", "BDeadTree" => "Arbre mort",
 		"BDarkLeaves" => "Feuillage sombre",
 		"BChest" => "Conteneur ESCorp",

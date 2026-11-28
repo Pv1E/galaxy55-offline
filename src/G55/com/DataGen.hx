@@ -375,6 +375,7 @@ class DataGen {
 		{ id : BKubePortraitWomanTurn3, type : BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BFOnWall(3),BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BFMagnet(None)], matter : null, name : "-", basePrice : null },
 		{ id : BChristmasLeaves, type : BTFull, texture : [0,44], texUp : [1,44], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFCoverable,BFLight(12.0,3.0)], matter : BGreenLeaves, name : "Feuille de Noël", basePrice : 100 },
 		{ id : BChristmasLeavesCover, type : BTFull, texture : [3,44], texUp : [41,1], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFLight(12.0,3.0)], matter : BGreenLeaves, name : "-", basePrice : null },
+		{ id : BHeater, type : BTFull, texture : [0,46], texUp : [1,46], texDown : [18,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BShipHull, name : "Braise solidifiée", basePrice : 100 },
 		{ id : BAcidHerbBox, type : BTFull, texture : [0,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFDamage(2.0)], matter : BIron, name : "Dryade urticante en boîte", basePrice : 100 },
 		{ id : BGlassBoxHighHerb1, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHighHerb1)], matter : BGlass, name : "Herbe haute sous verre", basePrice : 100 },
 		{ id : BGlassBoxHighHerb3, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHighHerb3)], matter : BGlass, name : "Sbeleleb mauve sous verre", basePrice : 100 },
@@ -400,7 +401,7 @@ class DataGen {
 	public static var CHARGES : Array<ChargeData> = [
 		{ id : CYellow, max : 99, effects : [CECanBreak(BRock),CECanBreak(BBlueCrystalLight),CECanBreak(BBlueCrystalDense)] },
 		{ id : CBlue, max : 50, effects : [CECanBreak(BHardRock),CECanBreak(BMinAluminium),CECanBreak(BMinIron)] },
-		{ id : CPink, max : 20, effects : [CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
+		{ id : CPink, max : 10, effects : [CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
 		{ id : CBonus, max : 99999, effects : [] }
 	];
 
@@ -481,6 +482,8 @@ class DataGen {
 		{ id : 73, schema : [CSSingle(BShipGlass),CSSingle(BKubeEmeraude)], out : BShipGlassGreen, count : null },
 		{ id : 74, schema : [CSSingle(BShipGlass),CSSingle(BKubeAmethyste)], out : BShipGlassPink, count : null },
 		{ id : 82, schema : [CSSingle(BIron),CSSingle(BAcidHerb1)], out : BAcidHerbBox, count : null },
+		{ id : 90, schema : [CSBase(BLavaRock,2),CSBase(BLavaRock,2)], out : BHeater, count : 2 },
+		{ id : 91, schema : [CSSingle(BIron),CSSingle(BLava)], out : BHeater, count : 2 },
 		{ id : 100, schema : [CSSingle(BGlass),CSSingle(BHighHerb1)], out : BGlassBoxHighHerb1, count : null },
 		{ id : 101, schema : [CSSingle(BGlass),CSSingle(BHighHerb3)], out : BGlassBoxHighHerb3, count : null },
 		{ id : 102, schema : [CSSingle(BGlass),CSSingle(BHighHerb5)], out : BGlassBoxHighHerb5, count : null },
