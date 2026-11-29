@@ -7,8 +7,9 @@ import EscorpUpgrades;
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
  * inflados que el lector rechaza sin reventar) y un servidor de verdad con varios clientes por TCP (127.0.0.1) y en memoria:
- * propietario, pseudos repetidos, chat (y su registro), ordenes de los gestionnaires, contrasena, version distinta, huella
- * cambiada, misma identidad dos veces, trama alterada, gestionnaires.txt editado a mano y descubrimiento en la red local;
+ * propietario, pseudos repetidos, chat (y su registro), ordenes de los gestionnaires, derechos aparte del papel (creativo,
+ * licencias sin limite), contrasena, version distinta, huella cambiada, misma identidad dos veces, trama alterada,
+ * gestionnaires.txt y droits.txt editados a mano y descubrimiento en la red local; partida solo compartida (sharedWorldTest);
  * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes y endurance.
  * Sale con 1 si algo falla. hl port/out/net_test.hl [carpeta de datos temporal]
  */
@@ -58,6 +59,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
+		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -108,8 +110,24 @@ class NetTest {
 		check("alice nombra gestionnaire a bob", until(() -> sys.io.File.getContent(dir + "/gestionnaires.txt").indexOf("# Bob") >= 0));
 		bob.client.send(CAdmin(AKick, alice.id, ""));
 		check("nadie expulsa al propietario", until(() -> bob.notice("mp.admin.owner")));
+		// el creativo es un derecho aparte del papel (Grant, droits.txt): lo da un gestionnaire que lo tiene, nunca al propietario
 		bob.client.send(CSetMode(true));
-		check("un gestionnaire pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
+		until(() -> false, 0.3);
+		check("un gestionnaire sin el derecho no pasa a creativo", !bob.has(m -> m.match(SMode(true))));
+		check("un gestionnaire sin el derecho no lo da", newNotice(bob, "mp.admin.nogrant", () -> bob.client.send(CAdmin(ACreative, carol.id, "1"))));
+		alice.client.send(CAdmin(ACreative, bob.id, "1"));
+		check("el propietario da el creativo a bob", until(() -> seenGrants(bob) == (GCreative : Int))
+			&& sys.io.File.getContent(dir + "/droits.txt").indexOf(" creative # Bob") >= 0);
+		bob.client.send(CSetMode(true));
+		check("un gestionnaire con el derecho pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
+		bob.client.send(CAdmin(ACreative, carol.id, "1"));
+		check("bob da el creativo a carol (jugadora)", until(() -> seenGrants(carol) == (GCreative : Int)));
+		carol.client.send(CSetMode(true));
+		check("una jugadora con el derecho pasa a creativo", until(() -> carol.has(m -> m.match(SMode(true)))));
+		check("bob no da las licencias sin limite (no las tiene)", newNotice(bob, "mp.admin.nogrant", () -> bob.client.send(CAdmin(ALicenses, carol.id, "1"))));
+		check("nadie toca los derechos del propietario", newNotice(bob, "mp.admin.owner", () -> bob.client.send(CAdmin(ACreative, alice.id, "0"))));
+		alice.client.send(CAdmin(ACreative, bob.id, "0"));
+		check("sin el derecho bob vuelve a supervivencia", until(() -> bob.has(m -> m.match(SMode(false))) && seenGrants(bob) == 0));
 
 		alice.client.send(CAdmin(AKick, carol.id, ""));
 		check("carol expulsada", until(() -> carol.kicked == RKicked));
@@ -168,6 +186,12 @@ class NetTest {
 		sys.io.File.saveContent(dir + "/gestionnaires.txt", g + danUid + " # Dan, a mano\n");
 		var t0 = haxe.Timer.stamp();
 		check("gestionnaires.txt editado a mano: dan es gestionnaire", until(() -> { dan3.has(m -> switch( m ) { case SUserJoin(p): p.name == "Dan" && p.role == (Manager : Int); default: false; }) || alice.has(m -> switch( m ) { case SUserJoin(p): p.name == "Dan" && p.role == (Manager : Int); default: false; }); }));
+		sys.io.File.saveContent(dir + "/droits.txt", danUid + " licenses # Dan, a mano\n");
+		check("droits.txt editado a mano: dan tiene las licencias sin limite", until(() -> seenGrants(dan3) == (GLicenses : Int)));
+		check("consola: creative le da tambien el creativo", server.consoleAdmin("creative", "Dan") == "done" && until(() -> seenGrants(dan3) == Grant.ALL));
+		check("consola: nolicenses le quita las licencias", server.consoleAdmin("nolicenses", "dan") == "done" && until(() -> seenGrants(dan3) == (GCreative : Int))
+			&& StringTools.trim(sys.io.File.getContent(dir + "/droits.txt").split("
+").filter(l -> l.indexOf(danUid) == 0)[0]) == danUid + " creative # Dan");
 
 		var u = new sys.net.UdpSocket();
 		u.setBlocking(false);
@@ -1399,7 +1423,7 @@ class NetTest {
 		server = new GameServer(dir);
 		server.listen("127.0.0.1", 55088);
 		clients = [];
-		// el primero es el propietario (gestionnaire: sin limite de licencias); la prueba va con el segundo
+		// el primero es el propietario (todos los derechos: sin limite de licencias); la prueba va con el segundo
 		var own = add(new TestClient("Otto", secret(90)));
 		own.tcp(55088);
 		until(() -> own.welcome != null);
@@ -1417,6 +1441,134 @@ class NetTest {
 		l.client.send(CLand("", TutoSetup.PLANET));
 		check("planetas: con las " + Licenses.MAX + " licencias usadas no se escanea otro", until(() -> l.has(m -> m.match(SPlanetLost("mp.land.denied"))))
 			&& ls.instance == null);
+		server.stop();
+		clients = [];
+	}
+
+	/** derechos (Grant) de c en la ultima lista de jugadores que le ha llegado (-1 sin lista) */
+	static function seenGrants( c : TestClient ) : Int {
+		var g = -1;
+		for( m in c.msgs ) switch( m ) {
+			case SPlayers(l): for( p in l ) if( p.id == c.id ) g = p.grants;
+			case SUserJoin(p) if( p.id == c.id ): g = p.grants;
+			default:
+		}
+		return g;
+	}
+
+	static function noticeCount( c : TestClient, key : String ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SNotice(k, _): k == key; default: false; });
+	}
+
+	/** hace send y espera a que llegue a c un aviso key mas */
+	static function newNotice( c : TestClient, key : String, send : Void -> Void ) : Bool {
+		var n = noticeCount(c, key);
+		send();
+		return until(() -> noticeCount(c, key) > n);
+	}
+
+	/** las licencias de uid llenas en la base (como planetListTest): otro planeta solo se escanea sin limite */
+	static function fillLicenses( uid : String ) {
+		server.db.begin();
+		for( k in 0...Licenses.MAX ) server.db.putPlanet({ gkey : uid + ":" + (900000 + k), owner : uid, galaxy : uid, pid : 900000 + k,
+			seed : 1, biome : "BIMoon", size : 1, gen : gen.Generator.VERSION, shipAt : "", access : "" });
+		server.db.commit();
+	}
+
+	/** c aterriza en el planeta del tutorial: true si el servidor lo deja (SPlanetData), false sin licencia (mp.land.denied) */
+	static function lands( c : TestClient ) : Null<Bool> {
+		var from = c.msgs.length;
+		c.client.send(CLand("", TutoSetup.PLANET));
+		var r : Null<Bool> = null;
+		until(() -> {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SPlanetData(_, _, _, _, _, _, _, _, _): r = true;
+				case SPlanetLost("mp.land.denied"): r = false;
+				default:
+			}
+			r != null;
+		}, 10);
+		return r;
+	}
+
+	/**
+	 * Partida solo compartida (Crear una partida, MultiSession.host): de aventura, nadie tiene creativo ni licencias sin limite,
+	 * el anfitrion tampoco, ni dados en droits.txt; creativa, el anfitrion empieza como la jugaba (en creativo, o en supervivencia si
+	 * la jugaba asi) y los derechos van como en un servidor dedicado
+	 */
+	static function sharedWorldTest( dir : String ) {
+		function host( sub : String, adventure : Bool, creative : Bool, survival : Bool ) : TestClient {
+			var d = dir + sub;
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			server.adventureWorld = adventure;
+			var save = TutoSetup.newGame("Solo", 4242, false);
+			if( creative ) save.creative = true;
+			if( survival ) save.survival = true;
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(60)));
+			h.local(server.connectLocal());
+			until(() -> h.welcome != null && seenGrants(h) >= 0);
+			return h;
+		}
+		function guest() : TestClient {
+			var g = add(new TestClient("Gina", secret(61)));
+			g.local(server.connectLocal());
+			until(() -> g.welcome != null && seenGrants(g) >= 0);
+			g.client.send(CNewGame(false));
+			until(() -> g.has(m -> m.match(SRecord(_))));
+			return g;
+		}
+		inline function uidOf( c : TestClient ) return @:privateAccess server.sessionById(c.id).uid;
+
+		var h = host("_aventure", true, false, false);
+		check("aventura compartida: el anfitrion es propietario, en supervivencia y sin derechos", h.role == Owner && h.creative == false && seenGrants(h) == 0,
+			h.role + " " + h.creative + " " + seenGrants(h));
+		h.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("aventura compartida: el anfitrion no pasa a creativo", !h.has(m -> m.match(SMode(true))) && !@:privateAccess server.sessionById(h.id).creative);
+		var g = guest();
+		h.client.send(CAdmin(APromote, g.id, ""));
+		until(() -> g.has(m -> switch( m ) { case SUserJoin(p): p.id == g.id && p.role == (Manager : Int); default: false; }));
+		check("aventura compartida: nadie da el creativo", newNotice(h, "mp.admin.nogrant", () -> h.client.send(CAdmin(ACreative, g.id, "1"))) && seenGrants(g) == 0);
+		sys.io.File.saveContent(dir + "_aventure/droits.txt", uidOf(g) + " creative licenses # Gina\n");
+		until(() -> false, 2.5);
+		check("aventura compartida: droits.txt a mano no da nada", server.grantsOf(uidOf(g)) == 0 && seenGrants(g) == 0);
+		g.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("aventura compartida: un gestionnaire no pasa a creativo", !g.has(m -> m.match(SMode(true))));
+		fillLicenses(uidOf(h));
+		check("aventura compartida: el anfitrion tiene el limite de licencias", lands(h) == false);
+		server.stop();
+
+		h = host("_creatif", false, true, false);
+		check("creativa compartida: el anfitrion empieza en creativo con todos los derechos", h.creative == true && seenGrants(h) == Grant.ALL,
+			h.creative + " " + seenGrants(h));
+		g = guest();
+		check("creativa compartida: el invitado en supervivencia, sin derechos", g.creative == false && seenGrants(g) == 0);
+		g.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("creativa compartida: sin el derecho el invitado no pasa a creativo", !g.has(m -> m.match(SMode(true))));
+		h.client.send(CAdmin(ACreative, g.id, "1"));
+		check("creativa compartida: el anfitrion le da el creativo", until(() -> seenGrants(g) == (GCreative : Int)));
+		g.client.send(CSetMode(true));
+		check("creativa compartida: el invitado pasa a creativo", until(() -> g.has(m -> m.match(SMode(true)))));
+		fillLicenses(uidOf(g));
+		check("creativa compartida: sin el derecho, el limite de licencias", lands(g) == false);
+		h.client.send(CAdmin(ALicenses, g.id, "1"));
+		until(() -> seenGrants(g) == Grant.ALL);
+		check("creativa compartida: con el derecho, sin limite", lands(g) == true);
+		h.client.send(CAdmin(ACreative, g.id, "0"));
+		check("creativa compartida: sin el derecho vuelve a supervivencia", until(() -> g.has(m -> m.match(SMode(false))) && seenGrants(g) == (GLicenses : Int)));
+		server.stop();
+
+		h = host("_survie", false, true, true);
+		check("creativa jugada en supervivencia: el anfitrion empieza asi, con sus derechos", h.creative == false && seenGrants(h) == Grant.ALL,
+			h.creative + " " + seenGrants(h));
+		h.client.send(CSetMode(true));
+		check("creativa jugada en supervivencia: el anfitrion pasa a creativo", until(() -> h.has(m -> m.match(SMode(true)))));
 		server.stop();
 		clients = [];
 	}
@@ -1488,7 +1640,7 @@ class NetTest {
 	static function messages() {
 		var b32 = Bytes.alloc(32), b64 = Bytes.alloc(64);
 		var cs : Array<ClientMsg> = [CHello(1, "0.8.1", "abcd", b32), CLogin(b32, b64, "Pseudo é", "pwd", -1), CPing(1.5),
-			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
+			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CAdmin(ALicenses, 4, "1"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
 			CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 0.25, pitch : -0.5, flags : 1, charge : -1, hx : 4, hy : 5, hz : 6 }),
 			CBreak(1, 2, 3, 4, 5), CPlace(2, 3, 4, 5, 6, 0, 1), CSaveRecord(Bytes.ofString("z")),
 			CAccess(3, true, false, true, 4), CInvite(3, 2, 1), CGuest(3, "ab12cd34", -1), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
@@ -1498,8 +1650,8 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
-			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, place : "" }]),
-			SUserJoin({ id : 2, name : "b", role : 0, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
+			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, place : "" }]),
+			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
 			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
 			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),

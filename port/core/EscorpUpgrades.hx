@@ -37,10 +37,10 @@ typedef EscorpUpgrade = {
 }
 
 /**
- * Donde se mira una mejora: el modo de juego en el que esta el jugador (en creativo no se pierde el equipo) y si es
- * gestionnaire del servidor (multijugador: licencias sin limite)
+ * Donde se mira una mejora: el modo de juego en el que esta el jugador (en creativo no se pierde el equipo) y si el servidor le
+ * da licencias sin limite (multijugador: Msg.Grant GLicenses)
  */
-typedef UpgradeCtx = { creative : Bool, manager : Bool };
+typedef UpgradeCtx = { creative : Bool, freeLicenses : Bool };
 
 /**
  * Mejoras de la ESCorp (anadido del port): se compran desde el ordenador de a bordo (Contactar con la ESCorp, Mejoras ESCorp;
@@ -148,13 +148,13 @@ class EscorpUpgrades {
 
 	/**
 	 * se ve en esta partida: las que no pueden servir no salen en la pantalla y el servidor no las vende. Las licencias, no con
-	 * licencias sin limite (partida creativa, gestionnaires); las de perder el equipo, no sin la opcion de la partida o del
+	 * licencias sin limite (partida creativa, derecho del servidor); las de perder el equipo, no sin la opcion de la partida o del
 	 * servidor (DeathDrops.enabled) ni en creativo
 	 */
 	public static function shown( info : SaveInfo, u : EscorpUpgrade, ctx : UpgradeCtx ) : Bool {
 		if( u == null ) return false;
 		return switch( u.id ) {
-		case LICENSES: !Licenses.unlimited(info) && !ctx.manager;
+		case LICENSES: !Licenses.unlimited(info) && !ctx.freeLicenses;
 		case KEEP_COMET, KEEP_MAIN, BUOY: DeathDrops.enabled(info) && !ctx.creative;
 		default: true;
 		}

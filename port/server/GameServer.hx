@@ -19,6 +19,8 @@ class Session {
 	public var uid : String;
 	public var display : String;
 	public var role : Role = Player;
+	/** sus derechos (Grant), los de GameServer.grantsOf al entrar y al cambiar droits.txt o gestionnaires.txt */
+	public var grants = 0;
 	public var creative = false;
 	public var lastSeen = haxe.Timer.stamp();
 	public var chatRate = new TokenBucket(2, 5);
@@ -51,6 +53,8 @@ class Session {
 	public function send( m : ServerMsg ) channel.send(Msg.encodeServer(m));
 
 	public inline function isManager() return role == Manager || role == Owner;
+
+	public inline function has( g : Grant ) return grants & (g : Int) != 0;
 }
 
 /**
@@ -82,6 +86,11 @@ class GameServer {
 	public var worlds(default, null) : ServerWorlds;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
+	/**
+	 * partida solo de aventura compartida (MultiSession.host): se juega como en solo, sin creativo ni licencias sin limite para
+	 * nadie, el anfitrion tampoco (grantsOf). Una partida creativa compartida y el servidor dedicado: los derechos de droits.txt
+	 */
+	public var adventureWorld = false;
 	/** kubes del editor que manda a los jugadores (loadKubes) */
 	public var kubes(default, null) : ServerKubes;
 	var dir : String;
@@ -319,7 +328,7 @@ class GameServer {
 		case [SPlay, CAdmin(op, target, arg)]:
 			admin(s, op, target, arg);
 		case [SPlay, CSetMode(creative)]:
-			if( !s.isManager() ) return;
+			if( !s.has(GCreative) ) return;
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
@@ -378,14 +387,16 @@ class GameServer {
 			files.log(s.display + " (" + uid + ") is the server owner (first player)");
 		}
 		s.role = uid == files.ownerUid ? Owner : (files.managers.exists(uid) ? Manager : Player);
-		s.creative = loadMode(s, owner);
-		s.state = SPlay;
-		// la partida solo del anfitrion (Crear desde una partida guardada): la primera vez pasa a ser la suya en este servidor
+		s.grants = grantsOf(uid);
+		// la partida solo del anfitrion (Crear desde una partida guardada): la primera vez pasa a ser la suya en este servidor. Antes
+		// del modo: el de una partida creativa jugada en supervivencia sigue asi
 		if( hostSave != null && uid == files.ownerUid ) {
 			var r = db.getPlayer(uid);
 			if( r == null || r.record == "" ) worlds.importHost(s, hostSave);
 			hostSave = null;
 		}
+		s.creative = loadMode(s, owner);
+		s.state = SPlay;
 		// "primera vez" = sin partida en este servidor: el cliente pregunta lo del tutorial y manda CNewGame
 		var row = db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
@@ -401,7 +412,7 @@ class GameServer {
 	}
 
 	function netPlayer( p : Session, viewer : Session ) : NetPlayer {
-		return { id : p.id, name : p.display, role : p.role, place : placeFor(p, viewer) };
+		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : placeFor(p, viewer) };
 	}
 
 	/**
@@ -441,14 +452,25 @@ class GameServer {
 		return name + "#" + n;
 	}
 
+	/** derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida, ninguno */
+	public function grantsOf( uid : String ) : Int {
+		if( adventureWorld ) return 0;
+		if( uid == files.ownerUid ) return Grant.ALL;
+		var g = files.grants.get(uid);
+		return g == null ? 0 : g;
+	}
+
 	function loadMode( s : Session, owner : Bool ) : Bool {
+		if( !s.has(GCreative) ) return false;
 		var v = db.meta("mode:" + s.uid);
 		if( v == null ) {
-			// el anfitrion (o el primero de un dedicado) empieza en creativo; los demas en supervivencia
-			if( owner ) db.setMeta("mode:" + s.uid, "1");
-			return owner;
+			// el anfitrion (o el primero de un dedicado) empieza en creativo, salvo una partida creativa que jugaba en supervivencia;
+			// los demas en supervivencia
+			var c = owner && !(s.record != null && s.record.survival == true);
+			if( c ) db.setMeta("mode:" + s.uid, "1");
+			return c;
 		}
-		return v == "1" && s.isManager();
+		return v == "1";
 	}
 
 	function saveMode( s : Session ) {
@@ -534,6 +556,22 @@ class GameServer {
 			default:
 			}
 			applyFiles();
+		case ACreative, ALicenses:
+			if( t == null ) return;
+			if( t.role == Owner ) {
+				s.send(SNotice("mp.admin.owner", []));
+				return;
+			}
+			var g : Grant = (op : AdminOp) == ACreative ? GCreative : GLicenses;
+			// solo quien ya lo tiene lo da o lo quita (en una partida de aventura compartida, nadie)
+			if( !s.has(g) ) {
+				s.send(SNotice("mp.admin.nogrant", []));
+				return;
+			}
+			var on = arg == "1";
+			files.setGrant(t.uid, g, on);
+			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
+			applyFiles();
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -562,7 +600,7 @@ class GameServer {
 		s.send(SNotice("mp.admin.done", []));
 	}
 
-	/** gestionnaires.txt o bannis.txt han cambiado: papeles al dia y fuera los prohibidos */
+	/** gestionnaires.txt, bannis.txt o droits.txt han cambiado: papeles y derechos al dia (sin el creativo, a supervivencia) y fuera los prohibidos */
 	function applyFiles() {
 		for( o in sessions ) {
 			if( o.state != SPlay ) continue;
@@ -571,9 +609,11 @@ class GameServer {
 				continue;
 			}
 			var r : Role = o.uid == files.ownerUid ? Owner : (files.managers.exists(o.uid) ? Manager : Player);
-			if( r != o.role ) {
+			var g = grantsOf(o.uid);
+			if( r != o.role || g != o.grants ) {
 				o.role = r;
-				if( !o.isManager() && o.creative ) {
+				o.grants = g;
+				if( !o.has(GCreative) && o.creative ) {
 					o.creative = false;
 					saveMode(o);
 					o.send(SMode(false));
@@ -638,7 +678,8 @@ class GameServer {
 
 	// ---------------------------------------------------------------- consola del servidor dedicado (ServerMain)
 
-	/** kick, ban, unban, op, deop sobre el jugador de ese pseudo (conectado o no, salvo kick); lo que ha pasado */
+	/** kick, ban, unban, op, deop, creative, nocreative, licenses, nolicenses sobre el jugador de ese pseudo (conectado o no, salvo
+	    kick); lo que ha pasado */
 	public function consoleAdmin( cmd : String, pseudo : String ) : String {
 		if( pseudo == "" ) return "missing nickname";
 		var t : Session = null;
@@ -665,6 +706,11 @@ class GameServer {
 		case "deop":
 			files.setManager(uid, false);
 			files.log("the console demotes " + name);
+		case "creative", "nocreative", "licenses", "nolicenses":
+			var g : Grant = cmd.indexOf("creative") >= 0 ? GCreative : GLicenses;
+			var on = !StringTools.startsWith(cmd, "no");
+			files.setGrant(uid, g, on);
+			files.log("the console " + (on ? "gives " : "takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + name);
 		default:
 			return "unknown command";
 		}

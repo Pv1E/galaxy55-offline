@@ -15,6 +15,8 @@ class MultiSession {
 	public var myId(default, null) = -1;
 	public var myName(default, null) = "";
 	public var role(default, null) : Role = Player;
+	/** mis derechos en el servidor (Grant: creativo, licencias sin limite), los de mi fila de la lista de jugadores */
+	public var grants(default, null) = 0;
 	public var creative(default, null) = false;
 	public var firstTime(default, null) = false;
 	public var serverName(default, null) = "";
@@ -41,16 +43,17 @@ class MultiSession {
 		return Identity.load(Settings.dir()).id;
 	}
 
-	/** hospedar: servidor con sus archivos en dir; listenPort > 0 abre ese puerto en bindHost (0.0.0.0 = red local e Internet) */
-	/** hospedar con los archivos del servidor en dir (listenPort 0: sin red, solo este juego); save: la partida guardada de la que se
-	    crea (la del anfitrion en el servidor la primera vez) */
-	public static function host( dir : String, listenPort : Int, bindHost = "0.0.0.0", ?save : SaveData.SaveInfo ) : MultiSession {
+	/** hospedar con los archivos del servidor en dir (listenPort 0: sin red, solo este juego; > 0 abre ese puerto en bindHost,
+	    0.0.0.0 = red local e Internet); save: la partida guardada de la que se crea (la del anfitrion en el servidor la primera vez);
+	    adventure: es una partida de aventura, sin creativo ni licencias sin limite para nadie (GameServer.adventureWorld) */
+	public static function host( dir : String, listenPort : Int, bindHost = "0.0.0.0", ?save : SaveData.SaveInfo, adventure = false ) : MultiSession {
 		var m = new MultiSession();
 		var id = identity();
 		// pruebas: --mpseed=N, la galaxia de los jugadores nuevos (la de siempre, para repetir un caso)
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--mpseed=") ) ServerWorlds.fixedSeed = Std.parseInt(a.substr(9));
 		m.server = new GameServer(dir);
 		m.server.hostSave = save;
+		m.server.adventureWorld = adventure;
 		// los kubes del editor del anfitrion (su carpeta) son los del servidor
 		m.server.loadKubes(KubeData.dir());
 		if( listenPort > 0 ) m.server.listen(bindHost, listenPort);
@@ -72,6 +75,8 @@ class MultiSession {
 	public inline function isPlaying() return client != null && client.isPlaying();
 
 	public inline function isManager() return role == Manager || role == Owner;
+
+	public inline function has( g : Grant ) return grants & (g : Int) != 0;
 
 	/** diagnostico (--mpprof): lo que tarda mas de 30 ms en una vuelta (el servidor del anfitrion, cada mensaje recibido) */
 	public static var PROF = Sys.args().indexOf("--mpprof") >= 0;
@@ -119,11 +124,17 @@ class MultiSession {
 			switch( m ) {
 			case SPlayers(list):
 				players = new Map();
-				for( p in list ) players.set(p.id, p);
+				for( p in list ) {
+					players.set(p.id, p);
+					if( p.id == myId ) grants = p.grants;
+				}
 			case SUserJoin(p):
 				var known = players.exists(p.id);
 				players.set(p.id, p);
-				if( p.id == myId ) role = p.role;
+				if( p.id == myId ) {
+					role = p.role;
+					grants = p.grants;
+				}
 				if( !known ) chat.push({ from : -1, name : p.name, chan : CServer, msg : "join" });
 			case SUserLeave(id):
 				var p = players.get(id);
@@ -173,9 +184,9 @@ class MultiSession {
 
 	/** resumen para las pruebas (print mp) */
 	public function devInfo() : String {
-		var ps = [for( p in players ) p.name + "(" + p.role + ")"];
+		var ps = [for( p in players ) p.name + "(" + p.role + (p.grants != 0 ? "/" + p.grants : "") + ")"];
 		ps.sort(Reflect.compare);
 		var last = chat.length == 0 ? "-" : chat[chat.length - 1].name + ": " + chat[chat.length - 1].msg;
-		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role creativo=$creative servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
+		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role derechos=$grants creativo=$creative servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
 	}
 }

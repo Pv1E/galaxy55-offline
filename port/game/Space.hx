@@ -16,7 +16,7 @@ class Space {
 	public var uni(default, null) : UniInfo;
 	/** tutorial en curso: la nave esta averiada, solo se aterriza en el planeta del tutorial y no se sale del sistema */
 	public var tutorial = false;
-	/** licencias sin limite aunque la partida sea de aventura (GalaxyApp.managerLicenses: gestionnaires del multijugador) */
+	/** licencias sin limite aunque la partida sea de aventura (GalaxyApp.grantedLicenses: derecho del multijugador, Grant GLicenses) */
 	public var unlimited : Void -> Bool = function() return false;
 	/** aviso de lo que no se puede hacer (GalaxyApp.showToast) */
 	public var onRefuse : String -> Void = function(_) {};

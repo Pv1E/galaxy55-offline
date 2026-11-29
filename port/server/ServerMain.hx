@@ -102,8 +102,8 @@ class ServerMain {
 			return false;
 		case "list":
 			var ps = server.playing();
-			Sys.println(ps.length + (ps.length == 1 ? " player" : " players") + (ps.length == 0 ? "" : ": " + [for( s in ps ) s.display + (s.role == Owner ? " (owner)" : s.role == Manager ? " (manager)" : "") + (s.where != "" ? " on a planet" : " in space")].join(", ")));
-		case "kick", "ban", "unban", "op", "deop":
+			Sys.println(ps.length + (ps.length == 1 ? " player" : " players") + (ps.length == 0 ? "" : ": " + [for( s in ps ) s.display + (s.role == Owner ? " (owner)" : s.role == Manager ? " (manager)" : "") + (s.has(GCreative) ? " (creative)" : "") + (s.has(GLicenses) ? " (unlimited licenses)" : "") + (s.where != "" ? " on a planet" : " in space")].join(", ")));
+		case "kick", "ban", "unban", "op", "deop", "creative", "nocreative", "licenses", "nolicenses":
 			var r = server.consoleAdmin(cmd, arg);
 			Sys.println(r);
 		case "say":
@@ -120,7 +120,7 @@ class ServerMain {
 				Sys.println(err == null ? "listening on port " + server.port : "port not changed: " + err);
 			}
 		case "help", "?":
-			Sys.println("commands: stop | list | kick NICKNAME | ban NICKNAME | unban NICKNAME | op NICKNAME | deop NICKNAME | say TEXT | save | port [NUMBER]");
+			Sys.println("commands: stop | list | kick NICKNAME | ban NICKNAME | unban NICKNAME | op NICKNAME | deop NICKNAME | creative NICKNAME | nocreative NICKNAME | licenses NICKNAME | nolicenses NICKNAME | say TEXT | save | port [NUMBER]");
 		default:
 			Sys.println("unknown command: " + cmd + " (help)");
 		}

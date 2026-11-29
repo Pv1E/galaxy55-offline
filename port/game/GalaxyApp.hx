@@ -959,9 +959,10 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * Pausa > Opciones multijugador (anadido del port): los jugadores conectados (papel y sitio) para todos; para los
-	 * gestionnaires, en cada uno nombrar o destituir, expulsar y prohibir (nunca al propietario), bascular su propio modo, y las
-	 * opciones del servidor (nombre, contrasena, red local, equipo al suelo). Todo pasa por el servidor (CAdmin, CSetMode).
+	 * Pausa > Opciones multijugador (anadido del port): los jugadores conectados (papel, derechos y sitio) para todos; para los
+	 * gestionnaires, en cada uno nombrar o destituir, sus derechos (los que el gestionnaire tiene), expulsar y prohibir (nunca al
+	 * propietario), y las opciones del servidor (nombre, contrasena, red local, equipo al suelo); con el derecho al creativo,
+	 * bascular su propio modo. Todo pasa por el servidor (CAdmin, CSetMode).
 	 */
 	function buildMpOptions() : Screen {
 		var s = new ServerListScreen(ui);
@@ -982,15 +983,21 @@ class GalaxyApp extends hxd.App {
 		for( p in l ) {
 			var me = p.id == mp.myId;
 			var acts = !manager || me || p.role == (Owner : Int) ? [] : [p.role == (Manager : Int) ? "demote" : "promote", "kick", "ban"];
-			var role = p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player");
-			var row = new ServerRow(s, p.name + (me ? "  " + Lang.t("mp.you") : ""), role, acts, false);
+			// sus derechos: los da o los quita el gestionnaire que los tiene (en una partida de aventura compartida, nadie)
+			if( acts.length > 0 && mp.grants != 0 ) acts.insert(1, "rights");
+			var tags = [p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
+			if( p.grants & (GCreative : Int) != 0 ) tags.push(Lang.t("mp.grant.creative"));
+			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
+			var row = new ServerRow(s, p.name + (me ? "  " + Lang.t("mp.you") : ""), tags.join("  ·  "), acts, false);
 			row.setInfo(PlayerList.placeName(p.place), Theme.DIM);
 			s.rows.push(row);
 			s.add(row, s.listX, s.listY);
-			var id = p.id, name = p.name;
+			var id = p.id, name = p.name, grants = p.grants;
 			row.onAction = function( a ) {
 				if( mp == null || !mp.isPlaying() ) return;
 				switch( a ) {
+				case "rights":
+					askRights(s, id, name, grants);
 				case "promote", "demote":
 					mp.client.send(CAdmin(a == "promote" ? APromote : ADemote, id, ""));
 					haxe.Timer.delay(reopenMpOptions, 400);
@@ -1005,14 +1012,16 @@ class GalaxyApp extends hxd.App {
 		}
 		s.layout();
 		var y = 430.;
-		if( manager ) {
-			var info = mp.serverInfo;
+		if( mp.has(GCreative) ) {
 			var mode = new Button(s, Lang.t(game != null && game.creative ? "mp.mode.tosurvival" : "mp.mode.tocreative"), 340, 48);
 			s.add(mode, 130, y);
 			mode.onActivate = function() {
 				switchMode();
 				haxe.Timer.delay(reopenMpOptions, 400);
 			};
+		}
+		if( manager ) {
+			var info = mp.serverInfo;
 			var name = new TextField(s, Lang.t("mp.create.name"), info != null ? info.name : mp.serverName, 680, 48, 320);
 			name.maxLen = Msg.SERVER_NAME_MAX;
 			s.add(name, 490, y);
@@ -1041,6 +1050,43 @@ class GalaxyApp extends hxd.App {
 		back.onActivate = function() show("pause");
 		s.onBack = function() show("pause");
 		return s;
+	}
+
+	/**
+	 * Opciones multijugador, Derechos de un jugador: una casilla por derecho que tiene el gestionnaire (Grant), que lo da o lo quita
+	 * al momento (CAdmin ACreative, ALicenses); al cerrar, la lista vuelve con lo que dice el servidor
+	 */
+	function askRights( parent : Screen, id : Int, name : String, grants : Int ) {
+		if( (modal != null && modal.parent != null) || mp == null ) return;
+		parent.active = false;
+		var m = new Screen(ui);
+		var bg = new h2d.Graphics(m);
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 290, 200, 700, 300, Theme.PANEL, 1);
+		Theme.rect(bg, 290, 200, 700, 4, Theme.ACCENT);
+		var t = Theme.text(m, Lang.t("mp.rights.title").split("%n%").join(name), 2.2, Theme.TEXT, 0, 226);
+		t.x = (W - t.textWidth * t.scaleX) * 0.5;
+		var y = 290;
+		function box( g : Grant, key : String, op : AdminOp ) {
+			if( !mp.has(g) ) return;
+			var c = new CheckBox(m, Lang.t(key), grants & (g : Int) != 0, 620, 48);
+			m.add(c, 330, y);
+			y += 56;
+			c.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(op, id, v ? "1" : "0"));
+		}
+		box(GCreative, "mp.grant.creative", ACreative);
+		box(GLicenses, "mp.grant.licenses", ALicenses);
+		var back = new Button(m, Lang.t("back"), 250, 52);
+		m.add(back, (W - 250) * 0.5, 420);
+		var close = function() {
+			m.remove();
+			parent.active = true;
+			haxe.Timer.delay(reopenMpOptions, 300);
+		};
+		back.onActivate = close;
+		m.onBack = close;
+		m.setFocus(0);
+		modal = m;
 	}
 
 	/** Pausa > Opciones del multijugador, campo Puerto del anfitrion: su servidor escucha en el nuevo (GameServer.setPort) */
@@ -1413,7 +1459,7 @@ class GalaxyApp extends hxd.App {
 	/** una partida guardada que ya tiene servidor (se creo una partida multijugador con ella): su servidor, sin red */
 	function playServerSave( info : SaveInfo ) {
 		if( mp != null ) return;
-		var m = try MultiSession.host(serverDir(info), 0, "127.0.0.1") catch( e : Dynamic ) {
+		var m = try MultiSession.host(serverDir(info), 0, "127.0.0.1", null, info.creative != true) catch( e : Dynamic ) {
 			showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
 			return;
 		};
@@ -1463,7 +1509,7 @@ class GalaxyApp extends hxd.App {
 			files.setPassword(password);
 			Settings.hostPort = port;
 			Settings.save();
-			MultiSession.host(dir, port, "0.0.0.0", record);
+			MultiSession.host(dir, port, "0.0.0.0", record, info.creative != true);
 		} catch( e : Dynamic ) {
 			showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
 			return;
@@ -2138,10 +2184,11 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * multijugador: los gestionnaires (y el propietario) escanean sin limite de licencias, tambien en una partida de aventura;
-	 * el servidor tampoco se lo pone (ServerWorlds.planetRow, cesion de planeta). Se mira cada vez: op/deop llegan en directo.
+	 * multijugador: con el derecho a licencias sin limite (Grant GLicenses: el propietario, o dado por un gestionnaire) se escanea
+	 * sin limite, tambien en una partida de aventura; el servidor tampoco se lo pone (ServerWorlds.planetRow, cesion de planeta).
+	 * Se mira cada vez: los derechos llegan en directo.
 	 */
-	function managerLicenses() : Bool return mp != null && mp.isPlaying() && mp.isManager();
+	function grantedLicenses() : Bool return mp != null && mp.isPlaying() && mp.has(GLicenses);
 
 	/**
 	 * Licencias de exploracion (Licenses, anadido del port): cuantas hay en uso, el planeta principal y, si el planeta en el que
@@ -2167,7 +2214,7 @@ class GalaxyApp extends hxd.App {
 			return t;
 		}
 		var count = Licenses.unlimited(info) ? Lang.t("licenses.unlimited")
-			: managerLicenses() ? Lang.t("licenses.unlimited.manager")
+			: grantedLicenses() ? Lang.t("licenses.unlimited.grant")
 			: Lang.t("licenses.count").split("%max%").join("" + Licenses.max(info));
 		line(count.split("%n%").join("" + uni.licenses.length), 1.8, Theme.TEXT);
 		line(Lang.t("shop.credits") + " " + (info.credits == null ? Market.START_CREDITS : info.credits), 1.8, Theme.ACCENT);
@@ -2383,9 +2430,9 @@ class GalaxyApp extends hxd.App {
 	/** botones de la pantalla de mejoras por id (openUpgrades les devuelve el foco) */
 	var upgradeButtons = new Map<String, Button>();
 
-	/** donde se miran las mejoras (EscorpUpgrades.UpgradeCtx): el modo de juego y, en multijugador, si eres gestionnaire */
+	/** donde se miran las mejoras (EscorpUpgrades.UpgradeCtx): el modo de juego y, en multijugador, si tienes licencias sin limite */
 	function upgradeCtx() : EscorpUpgrades.UpgradeCtx {
-		return { creative : game != null && game.creative, manager : mp != null && mp.isPlaying() && mp.isManager() };
+		return { creative : game != null && game.creative, freeLicenses : grantedLicenses() };
 	}
 
 	/**
@@ -2907,7 +2954,7 @@ class GalaxyApp extends hxd.App {
 		var uni = universe();
 		space = new Space(spaceInfo);
 		space.tutorial = Tutorial.active(spaceInfo);
-		space.unlimited = managerLicenses;
+		space.unlimited = grantedLicenses;
 		// los avisos largos (licencias) se quedan mas tiempo
 		space.onRefuse = function(msg) showToast(msg, Math.max(2.2, msg.length * 0.06));
 		explorer.onTravel = space.travel;
@@ -3430,7 +3477,7 @@ class GalaxyApp extends hxd.App {
 		// multijugador (anadido del port): lo que hace el jugador va al servidor y lo de los demas llega a este mundo
 		if( mp != null && mp.isPlaying() && loadInfo.mothership != true && loadInfo.hangar != true ) {
 			var net = game.net = new NetGame(mp, game, s3d, s2d);
-			game.netSwitch = mp.isManager();
+			game.netSwitch = mp.has(GCreative);
 			game.netSetMode(mp.creative);
 			game.netOwner = mpRights & (ROwner : Int) != 0;
 			game.netVisitor = mpRights & (RVisitor : Int) != 0;
@@ -4040,7 +4087,7 @@ class GalaxyApp extends hxd.App {
 				showToast(Lang.t(c ? "mode.now.creative" : "mode.now.survival"));
 			}
 		case SUserJoin(p) if( game != null && game.net != null && p.id == mp.myId ):
-			game.netSwitch = mp.isManager();
+			game.netSwitch = mp.has(GCreative);
 		case SInventory(_, inv) if( game == null || game.net == null ):
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
