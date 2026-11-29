@@ -51,8 +51,22 @@ class CalendarEvents {
 
 	/** hoy: el dia impuesto por --date o el de Clock.now */
 	public static function today() : Int {
-		return forcedDay != null ? forcedDay : dayOf(Clock.now());
+		if( forcedDay != null ) return forcedDay;
+		var t = Clock.now(), m = Math.floor(t / 60);
+		if( m != todayMinute ) {
+			todayDay = dayOf(t);
+			todayMinute = m;
+		}
+		return todayDay;
 	}
+
+	/**
+	 * Cambio del port: today sin un Date nuevo en cada llamada (GalaxyApp.snowArea la pide en cada imagen en diciembre). El dia
+	 * solo cambia al empezar un minuto (a medianoche, UTC o local: los husos horarios van de 15 en 15 minutos), asi que el de
+	 * todayMinute (minuto de Clock.now) vale para todo ese minuto
+	 */
+	static var todayMinute = -1;
+	static var todayDay = 0;
 
 	static function covers( e : CalendarEvent, day : Int ) : Bool {
 		return e.from <= e.to ? day >= e.from && day <= e.to : day >= e.from || day <= e.to;
@@ -65,7 +79,11 @@ class CalendarEvents {
 	}
 
 	public static function isActive( id : String, ?day : Int ) : Bool {
-		return active(day).indexOf(id) >= 0;
+		// lo mismo que active(day).indexOf(id) >= 0, sin la lista (cambio del port: se pide en cada imagen, GalaxyApp.snowArea)
+		var d = 0;
+		if( day == null ) d = today() else d = day;
+		for( e in ALL ) if( e.id == id && covers(e, d) ) return true;
+		return false;
 	}
 
 	/** los eventos guardados de un planeta para el protocolo y la base de datos del servidor: los ids separados por comas ("" = ninguno) */

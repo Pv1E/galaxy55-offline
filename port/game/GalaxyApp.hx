@@ -4745,10 +4745,20 @@ class GalaxyApp extends hxd.App {
 			var d = Math.sqrt(dx * dx + dy * dy);
 			if( d > def.snow + SNOW_AREA_REACH || d >= bestD ) continue;
 			bestD = d;
-			best = { x : cam.x + dx, y : cam.y + dy, z : (a.box[2] + a.box[5]) * 0.5 + 3, r : def.snow * 1. };
+			best = snowAreaBuf;
+			best.x = cam.x + dx;
+			best.y = cam.y + dy;
+			best.z = (a.box[2] + a.box[5]) * 0.5 + 3;
+			best.r = def.snow * 1.;
 		}
 		return best;
 	}
+
+	/**
+	 * la zona que devuelve snowArea (cambio del port): el mismo objeto de una imagen a otra, rehecho en cada una (antes uno nuevo en
+	 * cada imagen con una anomalia cerca). Snow.area se vuelve a poner en cada imagen y nadie se lo guarda
+	 */
+	var snowAreaBuf = { x : 0., y : 0., z : 0., r : 0. };
 
 	override function update( dt : Float ) {
 		var tFrame = haxe.Timer.stamp();
@@ -4908,8 +4918,8 @@ class GalaxyApp extends hxd.App {
 				var lines = [];
 				if( showFps ) lines.push(Std.int(p.px) + ", " + Std.int(p.py) + ", " + Std.int(p.pz) + "   " + Std.int(engine.fps) + " fps");
 				// anadido del port: en creativo, debajo, la anomalia en la que se esta (GameView.anomaliesHere), si hay una
-				var here = showFps && p.creative ? p.anomaliesHere() : [];
-				if( here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
+				var here = showFps && p.creative ? p.anomaliesHere() : null;
+				if( here != null && here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
 				// con la cantina abierta, la ayuda de las teclas del juego no (casi todas estan desactivadas; la ventana tiene la suya)
 				if( Settings.showHelp && chest == null ) lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
 				hud.text = lines.join("\n");

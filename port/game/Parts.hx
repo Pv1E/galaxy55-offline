@@ -19,33 +19,51 @@ private class Part {
  * FloatBuffer que se reutiliza de una imagen a otra. Antes cada imagen hacia un Polygon nuevo con un Point, un UV y un color por
  * vertice, mas sus normales y sus indices: unos 4 KB por trozo y por imagen, 1,5 a 1,8 MB por imagen durante los segundos que
  * siguen a fabricar con los bloques de la zona del sintetizador (cientos de trozos), y el recolector de memoria de HashLink pasaba
- * sin parar. La tarjeta recibe lo mismo que antes: un buffer nuevo en cada imagen (update lo suelta con dispose), con los
- * indices compartidos de Heaps (renderTriBuffer) en lugar de unos propios.
+ * sin parar. La tarjeta recibe lo mismo que antes: los verts primeros vertices de data, con los indices compartidos de Heaps
+ * (renderTriBuffer) en lugar de unos propios. El buffer de la tarjeta tambien se queda de una imagen a otra (como h2d.SpriteBatch):
+ * crece hasta el mayor numero de trozos visto (MAX como mucho) y en cada imagen se sube encima lo nuevo; antes se hacia uno y se
+ * soltaba en cada imagen. Se suelta con la malla (Parts.dispose, al salir del mundo).
  */
 private class PartsPrim extends h3d.prim.Primitive {
 	public static inline var STRIDE = 11;
 	static var format : hxd.BufferFormat;
 	public var data = new hxd.FloatBuffer();
 	public var verts = 0;
+	/** data ha cambiado desde la ultima subida a la tarjeta (Parts.update) */
+	public var dirty = false;
+	/** lo mas que puede llegar a tener el buffer de la tarjeta (los vertices de Parts.MAX trozos) */
+	var maxVerts : Int;
 	public var bounds = new h3d.col.Bounds();
 
-	public function new() {}
+	public function new( maxVerts : Int ) {
+		this.maxVerts = maxVerts;
+	}
 
 	/** que quepan n vertices en data (solo crece: no se vuelve a pedir memoria en cada imagen) */
 	public function reserve( n : Int ) {
 		if( data.length < n * STRIDE ) data.grow(n * STRIDE);
 	}
 
+	/** buffer de la tarjeta para verts vertices: el doble del anterior hasta que quepan (768 al menos, maxVerts como mucho) */
 	override function alloc( engine : h3d.Engine ) {
+		var cap = buffer == null ? 0 : buffer.vertices;
 		dispose();
-		if( verts == 0 ) return;
 		if( format == null ) format = hxd.BufferFormat.POS3D.append("normal", DVec3).append("uv", DVec2).append("color", DVec3);
-		buffer = new h3d.Buffer(verts, format);
-		buffer.uploadFloats(data, 0, verts);
+		if( cap < 768 ) cap = 768;
+		while( cap < verts ) cap <<= 1;
+		if( cap > maxVerts ) cap = maxVerts;
+		buffer = new h3d.Buffer(cap, format, [Dynamic]);
+		dirty = true;
 	}
 
 	override function render( engine : h3d.Engine ) {
-		if( verts > 0 ) super.render(engine);
+		if( verts == 0 ) return;
+		if( buffer == null || buffer.isDisposed() || buffer.vertices < verts ) alloc(engine);
+		if( dirty ) {
+			buffer.uploadFloats(data, 0, verts);
+			dirty = false;
+		}
+		engine.renderTriBuffer(buffer, 0, Std.int(verts / 3));
 	}
 
 	override function triCount() return Std.int(verts / 3);
@@ -208,8 +226,6 @@ class Parts {
 
 	/** MovingPart.update y Particles.update; dt en tmod (30 por segundo) */
 	public function update( dt : Float, cam : h3d.Camera, eyeX : Float, eyeY : Float ) {
-		// el buffer de la imagen anterior se suelta: el de esta se hace al dibujarla (PartsPrim.alloc)
-		if( prim != null ) prim.dispose();
 		if( list.length == 0 ) {
 			hide();
 			return;
@@ -254,7 +270,7 @@ class Parts {
 		var tx = ty * cam.screenRatio;
 		var s = world.size;
 		if( prim == null ) {
-			prim = new PartsPrim();
+			prim = new PartsPrim(MAX * 3);
 			mesh = new h3d.scene.Mesh(prim, mat, world.root);
 		}
 		mesh.visible = true;
@@ -286,9 +302,11 @@ class Parts {
 			}
 		}
 		prim.verts = verts;
+		// se sube al dibujarla (PartsPrim.render), una vez aunque se dibuje en varias pasadas
+		prim.dirty = true;
 	}
 
-	/** sin trozos: la malla se queda en la escena, oculta y sin buffer, para la proxima vez */
+	/** sin trozos: la malla se queda en la escena, oculta y con su buffer, para la proxima vez */
 	function hide() {
 		if( prim != null ) prim.verts = 0;
 		if( mesh != null ) mesh.visible = false;

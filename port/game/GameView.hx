@@ -852,19 +852,18 @@ class GameView {
 	    y caja de curacion), y ahogarse sin oxigeno. Cambio del port: las cajas de plantas tambien de lado (touched) */
 	function updateLife( dt : Float ) {
 		inline function at( z : Float ) return world.block(Math.floor(px), Math.floor(py), Std.int(z));
-		var side = damageRecover > 0 && healRecover > 0 ? [] : touched();
+		// cambio del port: sin listas nuevas en cada imagen (touched rellena touchedBuf y los bloques se miran uno a uno, en el
+		// mismo orden que antes)
+		var side = touchedBuf;
+		side.resize(0);
+		if( !(damageRecover > 0 && healRecover > 0) ) touched(side);
 		if( damageRecover > 0 )
 			damageRecover -= dt;
 		else {
-			var maxHit = 0.;
-			for( b in [standingBlock, at(pz + 0.1), at(pz + viewZ + 0.15)].concat(side) ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFDamage(v): if( v > maxHit ) maxHit = v;
-					default:
-					}
-			}
+			var maxHit = damageOf(standingBlock, 0.);
+			maxHit = damageOf(at(pz + 0.1), maxHit);
+			maxHit = damageOf(at(pz + viewZ + 0.15), maxHit);
+			for( b in side ) maxHit = damageOf(b, maxHit);
 			if( maxHit > 0 ) {
 				hit(maxHit);
 				damageRecover = 10.;
@@ -876,16 +875,33 @@ class GameView {
 		}
 		if( healRecover > 0 )
 			healRecover -= dt;
-		else
-			for( b in [standingBlock, at(pz + 0.1)].concat(side) ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFHeal(v):
-						heal(v);
-						healRecover = 20.;
-					default:
-					}
+		else {
+			healFrom(standingBlock);
+			healFrom(at(pz + 0.1));
+			for( b in side ) healFrom(b);
+		}
+	}
+
+	/** el mayor de max y del dano de b (BFDamage), para updateLife */
+	static function damageOf( b : Block, max : Float ) : Float {
+		if( b != null )
+			for( f in b.flags )
+				switch( f ) {
+				case BFDamage(v): if( v > max ) max = v;
+				default:
+				}
+		return max;
+	}
+
+	/** las curas de b (BFHeal), cada una con la suya, para updateLife */
+	function healFrom( b : Block ) {
+		if( b == null ) return;
+		for( f in b.flags )
+			switch( f ) {
+			case BFHeal(v):
+				heal(v);
+				healRecover = 20.;
+			default:
 			}
 	}
 
@@ -893,21 +909,23 @@ class GameView {
 	    sondas), y de pie en el centro de la celda de al lado (a 0.5) no se toca */
 	static inline var TOUCH = 0.47;
 
+	/** lo que rellena touched (la misma lista en cada imagen) */
+	var touchedBuf : Array<Block> = [];
+
 	/**
 	 * Cambio del port: las cajas de plantas (PortRules.sideContact) pegadas al jugador por un lado, en 8 direcciones, a la altura
-	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3). En el original solo se notaban al pisarlas.
+	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3), sin repetir ninguna, en out. En el original solo se notaban al
+	 * pisarlas.
 	 */
-	function touched() : Array<Block> {
-		var out = [];
+	function touched( out : Array<Block> ) {
 		for( k in 0...8 ) {
 			var a = k * Math.PI / 4;
 			var x = Math.floor(px + Math.cos(a) * TOUCH), y = Math.floor(py + Math.sin(a) * TOUCH);
-			for( dz in [0.1, 1.3] ) {
-				var b = world.block(x, y, Std.int(pz + dz));
+			for( i in 0...2 ) {
+				var b = world.block(x, y, Std.int(pz + (i == 0 ? 0.1 : 1.3)));
 				if( b != null && PortRules.sideContact(b) && out.indexOf(b) < 0 ) out.push(b);
 			}
 		}
-		return out;
 	}
 
 	/** Hero.updateAngleView: los ojos van hacia 1.5 - t * dz del fundido (bajan al morir o con un golpe, suben con Mayus+K) o,

@@ -367,6 +367,15 @@ class WorldProcess {
 	static var NO_HEATERS : Array<HeaterCell> = [];
 	/** braises del planeta; null hasta que el terreno este generado (heaterList: el servidor crea el proceso antes) */
 	var heaters : Array<HeaterCell>;
+	/**
+	 * Cambio del port: las mismas braises (los mismos objetos que heaters, gridAdd y gridRemove a la vez) por casillas de 8 x 8
+	 * columnas, para que heated solo mire las de las casillas de alrededor de la celda y no todas las del planeta por cada celda
+	 * que se inunda. null hasta la primera braise, y para siempre si no se puede (gridOk): heated mira entonces la lista entera
+	 */
+	var heaterGrid : Array<Array<HeaterCell>>;
+	/** false si el lado del planeta no es multiplo de 8 o si alguna braise cae fuera de el (no hay casilla para ella) */
+	var gridOk = true;
+	static inline var GRID_BITS = 3;
 
 	/**
 	 * El agua que la braise quita de su esfera y no deja entrar: la de cada planeta (el mar o la puesta por el jugador) y la de
@@ -411,18 +420,62 @@ class WorldProcess {
 		for( key in world.editMap.keys() ) {
 			if( (world.editMap.get(key) & 0xFFFF) != hi ) continue;
 			var c = key >> WorldData.ZBITS;
-			heaters.push({ x : c % size, y : Std.int(c / size), z : key & (WorldData.HEIGHT - 1) });
+			var h = { x : c % size, y : Std.int(c / size), z : key & (WorldData.HEIGHT - 1) };
+			heaters.push(h);
+			gridAdd(h);
 		}
 		return heaters;
+	}
+
+	/** la braise h entra en su casilla de heaterGrid */
+	function gridAdd( h : HeaterCell ) {
+		if( !gridOk ) return;
+		var s = world.size;
+		if( (s & ((1 << GRID_BITS) - 1)) != 0 || h.x < 0 || h.x >= s || h.y < 0 || h.y >= s ) {
+			gridOk = false;
+			heaterGrid = null;
+			return;
+		}
+		var n = s >> GRID_BITS;
+		if( heaterGrid == null ) heaterGrid = [for( i in 0...n * n ) null];
+		var k = (h.x >> GRID_BITS) + (h.y >> GRID_BITS) * n;
+		if( heaterGrid[k] == null ) heaterGrid[k] = [];
+		heaterGrid[k].push(h);
+	}
+
+	/** la braise h sale de su casilla de heaterGrid */
+	function gridRemove( h : HeaterCell ) {
+		if( heaterGrid == null ) return;
+		var c = heaterGrid[(h.x >> GRID_BITS) + (h.y >> GRID_BITS) * (world.size >> GRID_BITS)];
+		if( c != null ) c.remove(h);
 	}
 
 	/** la celda esta en la esfera de una braise: el agua no entra (flood, updatePlaced, updatePropagate) */
 	public function heated( x : Int, y : Int, z : Int ) : Bool {
 		var l = heaterList();
 		if( l.length == 0 ) return false;
-		var s = world.size, h2 = s >> 1;
 		x = real(x);
 		y = real(y);
+		var s = world.size;
+		if( heaterGrid != null && x >= 0 && x < s && y >= 0 && y < s ) {
+			// una braise que llega a la celda esta a HEAT_RADIUS - 1 = 3 columnas como mucho (dando la vuelta al planeta): en la
+			// casilla de x - 3 o en la de x + 3 (de 8 de ancho, entre las dos no cabe otra), y lo mismo en y. Las demas no llegan
+			var d = HEAT_RADIUS - 1, n = s >> GRID_BITS;
+			var bx0 = real(x - d) >> GRID_BITS, bx1 = real(x + d) >> GRID_BITS;
+			var by0 = real(y - d) >> GRID_BITS, by1 = real(y + d) >> GRID_BITS;
+			if( heatedIn(heaterGrid[bx0 + by0 * n], x, y, z) ) return true;
+			if( bx1 != bx0 && heatedIn(heaterGrid[bx1 + by0 * n], x, y, z) ) return true;
+			if( by1 == by0 ) return false;
+			if( heatedIn(heaterGrid[bx0 + by1 * n], x, y, z) ) return true;
+			return bx1 != bx0 && heatedIn(heaterGrid[bx1 + by1 * n], x, y, z);
+		}
+		return heatedIn(l, x, y, z);
+	}
+
+	/** alguna braise de l (null = ninguna) llega a la celda (x, y ya pasadas por real) */
+	function heatedIn( l : Array<HeaterCell>, x : Int, y : Int, z : Int ) : Bool {
+		if( l == null ) return false;
+		var s = world.size, h2 = s >> 1;
 		for( h in l ) {
 			var dx = x - h.x, dy = y - h.y, dz = z - h.z;
 			if( dx > h2 ) dx -= s else if( dx < -h2 ) dx += s;
@@ -440,7 +493,11 @@ class WorldProcess {
 		if( l == NO_HEATERS ) return;
 		var known = false;
 		for( h in l ) if( h.x == x && h.y == y && h.z == z ) known = true;
-		if( !known ) l.push({ x : x, y : y, z : z });
+		if( !known ) {
+			var h = { x : x, y : y, z : z };
+			l.push(h);
+			gridAdd(h);
+		}
 		if( !allowTransforms ) return;
 		var d = HEAT_RADIUS;
 		for( dx in -d...d + 1 )
@@ -476,7 +533,11 @@ class WorldProcess {
 		x = real(x);
 		y = real(y);
 		var l = heaterList();
-		for( h in l.copy() ) if( h.x == x && h.y == y && h.z == z ) l.remove(h);
+		for( h in l.copy() )
+			if( h.x == x && h.y == y && h.z == z ) {
+				l.remove(h);
+				gridRemove(h);
+			}
 		var d = HEAT_RADIUS + 1;
 		for( dx in -d...d + 1 )
 			for( dy in -d...d + 1 )

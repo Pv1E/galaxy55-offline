@@ -319,6 +319,9 @@ class NetTest {
 		var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
 		while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
 		check("mundo: mismo terreno en el cliente y el servidor", local.cellHash() == inst.world.cellHash());
+		heatGridTest(local);
+		check("braises: la prueba no cambia el mundo", local.cellHash() == inst.world.cellHash());
+		calendarCheck();
 		// el anfitrion: su servidor toma el planeta que su juego acaba de generar en vez de generarlo otra vez en los mismos
 		// fotogramas (WorldData.adoptGenerated); tiene que quedar igual que generado aqui
 		var src = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
@@ -567,6 +570,66 @@ class NetTest {
 					if( dryAround(w, x, y, top, 14) ) return { x : x + 0.5, y : y + 0.5, z : top + 0.01 };
 				}
 		return sp;
+	}
+
+	/**
+	 * WorldProcess.heated, que solo mira las braises de las casillas de alrededor (heaterGrid), da lo mismo que mirarlas todas: en
+	 * los bordes del planeta (dando la vuelta, tambien con x o y fuera de el, como en flood), en los de las casillas y despues de
+	 * quitar algunas. Un proceso aparte sobre un mundo generado, sin flujo ni transformaciones: no cambia ningun bloque
+	 */
+	static function heatGridTest( w : WorldData ) {
+		var p = new WorldProcess(w, function( _, _, _, _ ) {});
+		p.allowFlow = false;
+		p.allowTransforms = false;
+		var s = w.size;
+		var spots = [[0, 0, 40], [s - 1, 5, 40], [3, s - 2, 41], [s - 4, s - 4, 39], [7, 8, 40], [8, 7, 44], [s >> 1, (s >> 1) + 3, 40], [20, 23, 60]];
+		var placed = [for( c in spots ) c];
+		for( c in placed ) @:privateAccess p.addHeater(c[0], c[1], c[2]);
+		function near( x : Int, y : Int, z : Int ) {
+			for( c in placed ) {
+				var dx = ((x - c[0]) % s + s) % s, dy = ((y - c[1]) % s + s) % s, dz = z - c[2];
+				if( dx > s >> 1 ) dx -= s;
+				if( dy > s >> 1 ) dy -= s;
+				if( dx * dx + dy * dy + dz * dz < WorldProcess.HEAT_RADIUS * WorldProcess.HEAT_RADIUS ) return true;
+			}
+			return false;
+		}
+		function compare( what : String ) {
+			var bad = 0, hot = 0, n = 0;
+			for( c in spots )
+				for( dx in -6...7 )
+					for( dy in -6...7 )
+						for( dz in -5...6 ) {
+							// x, y como las pasa flood: hasta unas celdas fuera del planeta (heated les da la vuelta)
+							var x = c[0] + dx, y = c[1] + dy, z = c[2] + dz;
+							var got = p.heated(x, y, z), want = near(x, y, z);
+							n++;
+							if( got != want ) bad++;
+							if( want ) hot++;
+						}
+			check("braises: heated por casillas = todas las braises (" + what + ")", bad == 0 && hot > 0 && @:privateAccess p.heaterGrid != null,
+				bad + " distintas de " + n + ", " + hot + " en una esfera");
+		}
+		compare(placed.length + " braises, bordes del planeta");
+		for( i in [1, 4, 6] ) @:privateAccess p.removeHeater(spots[i][0], spots[i][1], spots[i][2]);
+		placed = [for( i in 0...spots.length ) if( i != 1 && i != 4 && i != 6 ) spots[i]];
+		compare("quitadas 3");
+	}
+
+	/** CalendarEvents.isActive (sin la lista de active) y today (un dia por minuto) dan lo mismo que antes, todo el ano */
+	static function calendarCheck() {
+		var bad = [];
+		for( m in 1...13 )
+			for( d in 1...32 ) {
+				var day = m * 100 + d;
+				for( e in CalendarEvents.ALL )
+					if( CalendarEvents.isActive(e.id, day) != (CalendarEvents.active(day).indexOf(e.id) >= 0) ) bad.push(e.id + "@" + day);
+				if( CalendarEvents.isActive("nada", day) ) bad.push("nada@" + day);
+			}
+		var today = CalendarEvents.today();
+		check("calendario: isActive = active().indexOf, today = dayOf(Clock.now)", bad.length == 0 && CalendarEvents.forcedDay == null
+			&& today == CalendarEvents.dayOf(Clock.now()) && CalendarEvents.today() == today
+			&& CalendarEvents.isActive("christmas") == (CalendarEvents.active().indexOf("christmas") >= 0), bad.join(" ") + " hoy " + today);
 	}
 
 	/** ningun liquido (agua, lava) a r bloques o menos de x, y, z */

@@ -150,6 +150,22 @@ class Ship {
 
 	// ---------------------------------------------------------------- haz de luz del punto de aterrizaje
 
+	/** la textura del haz (haloTexture) */
+	static var haloTex : h3d.mat.Texture;
+
+	/**
+	 * La textura del haz, la misma para todas las naves (cambio del port, como Fx.beamTextures): se carga la primera vez y no se
+	 * suelta nunca. Antes cada nave (una por mundo cargado) decodificaba y subia el png y nadie lo soltaba
+	 */
+	static function haloTexture() : h3d.mat.Texture {
+		if( haloTex == null ) {
+			haloTex = hxd.res.Any.fromBytes("ship_halo.png", Res.bytes("ship_halo.png")).toTexture();
+			haloTex.wrap = Repeat;
+			haloTex.filter = Linear;
+		}
+		return haloTex;
+	}
+
 	function buildBeam( planet : World ) {
 		var segs = 6;
 		var pts = [], uvs = [], idx = new hxd.IndexBuffer();
@@ -171,10 +187,8 @@ class Ship {
 		var poly = new h3d.prim.Polygon(pts, idx);
 		poly.addNormals(); // DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta)
 		poly.uvs = uvs;
-		var tex = hxd.res.Any.fromBytes("ship_halo.png", Res.bytes("ship_halo.png")).toTexture();
-		tex.wrap = Repeat;
-		tex.filter = Linear;
-		var mat = h3d.mat.Material.create(tex);
+		// cambio del port: la textura es la de todas las naves (haloTexture); antes cada una cargaba la suya y nadie la soltaba
+		var mat = h3d.mat.Material.create(haloTexture());
 		mat.shadows = false;
 		mat.mainPass.enableLights = false;
 		mat.mainPass.culling = None;

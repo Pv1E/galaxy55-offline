@@ -2,7 +2,7 @@
 class Theme {
 	public static inline var BG = 0x070B16;
 	public static inline var PANEL = 0x0E1526;
-	public static inline var ACCENT = 0xFF9A1F;
+	public static inline var ACCENT = Kubindex.ACCENT;
 	public static inline var CYAN = 0x4CC9F0;
 	public static inline var TEXT = 0xE8EEF9;
 	public static inline var DIM = 0x8693B3;
