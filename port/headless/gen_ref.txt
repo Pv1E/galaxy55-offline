@@ -75,3 +75,16 @@
 5 BIShed 3 3 E1BE6430 -
 1 BICometCinder 1 3 82E465F3 -
 777 BICometCinder 1 3 81C8742F -
+# Eventos del calendario (CalendarEvents; anadido del port): un campo mas al final, events=E1,E2, con los eventos de la primera
+# generacion del planeta (SaveInfo.events, planets.events del servidor: siempre los mismos para cada planeta). Las lineas sin el
+# son sin eventos. christmas: el Sapin de Noel (Structures "christmastree", ~1 planeta de cada 5). Sin sapin el planeta sale
+# igual que sin el evento (1234 BIAutumn 2, 4242 BIWinterPeaks 2: la misma suma que en sus lineas de arriba).
+1234 BIAutumn 1 3 14626005 caveveins,christmastree events=christmas
+5 BIAutumn 2 3 14EFB1FC cavegarden,cavegarden,cavefrozen,christmastree events=christmas
+6 BIMoon 2 3 E6845340 invisible,christmastree events=christmas
+5 BIMars 1 3 CCCD0279 christmastree events=christmas
+5 BIWinterPeaks 1 3 37155AF5 christmastree events=christmas
+5 BIAcidForest 1 3 9344FCF0 christmastree events=christmas
+5 BIDeadCity 1 3 5A32E772 christmastree events=christmas
+1234 BIAutumn 2 3 7C40384B cavegarden,cavelava events=christmas
+4242 BIWinterPeaks 2 3 09E8071A cavecascade,cavelava,crater events=christmas

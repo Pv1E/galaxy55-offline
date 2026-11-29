@@ -546,7 +546,9 @@ class KubeEditor extends Screen {
 		nameInput.onFocus = function(_) typing = true;
 		nameInput.onFocusLost = function(_) typing = false;
 		nameInput.onChange = function() {
-			if( nameInput.text.length > 32 ) nameInput.text = nameInput.text.substr(0, 32);
+			// por caracteres y sin medio emoji (SafeText)
+			var t = SafeText.cut(nameInput.text, 32);
+			if( t != nameInput.text ) nameInput.text = t;
 			if( kube.name != nameInput.text ) {
 				kube.name = nameInput.text;
 				dirty = true;

@@ -8,6 +8,9 @@ import Transport;
     pueden hacer los visitantes (Rights) y los invitados (uid y papel: 0 explorador, 1 visitante) */
 typedef PlanetAccess = { open : Bool, allVisitors : Bool, serverVisit : Bool, vr : Int, guests : Array<{ uid : String, role : Int }> };
 
+/** la galaxia de un jugador para los mapas de los demas (ServerWorlds.galaxyOf): semilla, planeta de inicio, sistemas desaparecidos, su mapa y el pseudo */
+typedef ForeignGalaxy = { seed : Int, start : { seed : Int, biome : String, size : Int }, gone : Array<Int>, map : ExpData.ExpInfos, display : String };
+
 /**
  * El mundo compartido del servidor (anadido del port, multijugador): la partida de cada jugador (su SaveInfo, guardado en la
  * base de datos), los planetas cargados (PlanetInstance) y lo que pasa en ellos: aterrizar y despegar, la posicion de cada uno
@@ -57,6 +60,7 @@ class ServerWorlds {
 				server.files.log("unreadable game of " + s.display + ": starting a new one");
 				return false;
 			}
+			settleEdits(s);
 		}
 		syncDropOption(s);
 		sendRecord(s);
@@ -102,6 +106,8 @@ class ServerWorlds {
 		db.commit();
 		info.chests = ship;
 		info.deathDrops = null;
+		// los cambios del planeta en el que estaba van con los de los demas planetas visitados (se pasan al visitarlo, planetRow)
+		settleEdits(s, info);
 		// los kubes del editor de su partida (por su archivo) pasan a los del servidor, que lee la misma carpeta (ServerKubes)
 		var raw = info.editorKubes;
 		if( raw != null ) {
@@ -116,7 +122,11 @@ class ServerWorlds {
 		saveRecord(s);
 		server.files.log(s.display + " brings their game " + save.name + " (" + save.id + ")");
 	}
-	/** la partida al cliente; si esta en un planeta, con el terreno de ese planeta (que es del servidor) */
+	/**
+	 * La partida al cliente, sin los cambios de los planetas (cambio del port: iban en el JSON, y los del planeta donde esta se
+	 * quedaban ademas en s.record, reescritos en la base en cada commit). Si esta en un planeta, su terreno va justo detras, como al
+	 * aterrizar (SPlanetData, empaquetado): el JSON lo dice (planetData) y el cliente espera a tenerlo para empezar
+	 */
 	function sendRecord( s : Session ) {
 		var info = s.record;
 		// se fue estando en una cometa: ya no vuelve a ella (Comets.leave), queda en el espacio sobre su sistema
@@ -125,17 +135,65 @@ class ServerWorlds {
 			if( info.uni != null ) info.uni.space = true;
 			saveRecord(s);
 		}
+		var inst : PlanetInstance = null;
 		if( info.uni != null && info.uni.space != true && info.hangar != true && info.mothership != true ) {
-			var inst = enter(s, ownKey(s, info.uni.planetId), info.uni.planetId);
-			if( inst != null ) {
-				s.send(SRights(s.rights));
-				info.edits = currentEdits(inst);
-				info.shipAt = readShipAt(inst.row.shipAt);
-				info.genVersion = inst.row.gen;
+			inst = enter(s, ownKey(s, info.uni.planetId), info.uni.planetId);
+			if( inst != null ) s.send(SRights(s.rights));
+			else {
+				// ya no puede estar alli (sin derechos, sin licencia): en el espacio sobre su sistema (antes empezaba en un planeta que
+				// el servidor no llevaba)
+				info.uni.space = true;
+				saveRecord(s);
 			}
 		}
-		var json = haxe.Json.stringify(info);
-		s.send(SRecord(NetZip.packString(json)));
+		var out : SaveInfo = Reflect.copy(info);
+		out.edits = [];
+		if( info.uni != null ) {
+			out.uni = Reflect.copy(info.uni);
+			out.uni.planets = [for( p in info.uni.planets ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion, events : p.events, seed : p.seed, biome : p.biome, size : p.size }];
+		}
+		if( inst != null ) {
+			Reflect.setField(out, "planetData", true);
+			// lo del planeta en el que esta, como en SPlanetData: su version del generador, sus eventos y el sitio de la nave
+			out.genVersion = inst.row.gen;
+			out.events = CalendarEvents.decode(inst.row.events);
+			out.shipAt = readShipAt(inst.row.shipAt);
+		}
+		s.send(SRecord(NetZip.packString(haxe.Json.stringify(out))));
+		if( inst != null ) s.send(planetData(s, inst));
+	}
+
+	/** el terreno del planeta inst para s (SPlanetData): al entrar estando en el (sendRecord) */
+	function planetData( s : Session, inst : PlanetInstance ) : ServerMsg {
+		var row = inst.row;
+		return SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events == null ? "" : row.events, row.shipAt, NetZip.packInts(currentEdits(inst)), db.displayOf(row.owner), s.rights);
+	}
+
+	/**
+	 * Los cambios de terreno que quedan en la partida (info, la de s si no se da) estan donde se pasan al servidor la primera vez
+	 * que se visita cada planeta (planetRow): los de los planetas visitados en uni.planets; los del planeta en el que estaba (los
+	 * de una partida solo traida al servidor, o los que el servidor de antes copiaba en s.record al entrar) van alli tambien, o se
+	 * quitan si su planeta ya esta en el servidor. Sin esto, tras despegar se quedaban en el planeta equivocado
+	 */
+	function settleEdits( s : Session, ?info : SaveInfo ) {
+		if( info == null ) info = s.record;
+		var uni = info.uni;
+		if( uni == null ) return;
+		var changed = false;
+		if( info.edits != null && info.edits.length > 0 ) {
+			if( db.getPlanet(ownKey(s, uni.planetId)) == null && !Lambda.exists(uni.planets, p -> p.id == uni.planetId && p.edits != null && p.edits.length > 0) ) {
+				uni.planets = uni.planets.filter(p -> p.id != uni.planetId);
+				uni.planets.push({ id : uni.planetId, edits : info.edits, shipAt : info.shipAt, genVersion : info.genVersion, events : info.events });
+			}
+			info.edits = [];
+			changed = true;
+		}
+		for( p in uni.planets )
+			if( p.edits != null && p.edits.length > 0 && db.getPlanet(ownKey(s, p.id)) != null ) {
+				p.edits = [];
+				changed = true;
+			}
+		if( changed && info == s.record ) saveRecord(s);
 	}
 
 	/** la partida de s ha cambiado: se guarda en el siguiente commit */
@@ -167,7 +225,12 @@ class ServerWorlds {
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
-		try o = haxe.Json.parse(NetZip.unpackString(data, 16 << 20)) catch( e : Dynamic ) return;
+		// sin los cambios de los planetas (SaveData.forServer) es pequena: inflar mas era un regalo para quien quisiera parar el
+		// servidor (16 MiB de ceros por mensaje). Una que pase no se toma, y se dice en el registro
+		try o = haxe.Json.parse(NetZip.unpackString(data, Msg.RECORD_MAX)) catch( e : Dynamic ) {
+			server.files.log("game sent by " + s.display + " not taken (" + e + ")");
+			return;
+		}
 		var info = SaveData.parse(o, s.uid);
 		var r = s.record;
 		if( info == null || r == null ) return;
@@ -199,8 +262,11 @@ class ServerWorlds {
 			ru.traveled = u.traveled;
 			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
 			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
-			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene
-			ru.planets = [for( p in u.planets ) if( Licenses.has(ru, p.id) ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion }];
+			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene. Los de una partida
+			// solo que aun no han pasado al servidor (planetRow) son del servidor, no del cliente: se quedan (antes se perdian aqui)
+			var kept = new Map<Int, Array<Int>>();
+			for( p in ru.planets ) if( p.edits != null && p.edits.length > 0 ) kept.set(p.id, p.edits);
+			ru.planets = [for( p in u.planets ) if( Licenses.has(ru, p.id) ) { id : p.id, edits : kept.exists(p.id) ? kept.get(p.id) : [], shipAt : p.shipAt, genVersion : p.genVersion, events : p.events }];
 		}
 		saveRecord(s);
 	}
@@ -217,37 +283,57 @@ class ServerWorlds {
 		} catch( e : Dynamic ) return null;
 	}
 
-	/** el planeta pid de la galaxia de s: lo da de alta la primera vez (semilla, bioma y tamano los da el mapa, ExpOffline) */
+	/**
+	 * el planeta pid de la galaxia de s: lo da de alta la primera vez (semilla, bioma y tamano los da el mapa, ExpOffline), con la
+	 * version del generador y los eventos del calendario de hoy en el servidor (CalendarEvents, --date): se generara siempre con
+	 * ellos. Uno que viene de una partida solo (la del anfitrion), con los suyos
+	 */
 	function planetRow( s : Session, pid : Int ) : ServerDb.PlanetRow {
 		var gkey = ownKey(s, pid);
 		var row = db.getPlanet(gkey);
 		if( row != null ) return row;
 		var uni = s.record.uni;
 		if( uni == null ) return null;
-		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		// abandonado (CAbandon): como en solo (Space.canLand) ya no se va a el. Si no, volvia nuevo (menas otra vez) y con licencia
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, uni.abandoned, uni.gone);
 		var f = ExpData.ExpOffline.planet(d, pid);
-		if( f == null ) return null;
+		if( f == null || f.p.status == ExpData.ExpPlanetStatus.PAbandonned ) return null;
 		// licencias: el servidor cuenta los planetas que tiene (tambien los cedidos por otros); con el derecho GLicenses o en una
 		// partida creativa, sin limite
 		if( !s.has(GLicenses) && s.record.creative != true && ownedCount(s.uid) >= Licenses.max(s.record) ) return null;
 		row = { gkey : gkey, owner : s.uid, galaxy : s.uid, pid : pid, seed : f.p.seed, biome : f.p.biome, size : f.p.size,
-			gen : gen.Generator.VERSION, shipAt : "", access : "" };
+			gen : gen.Generator.VERSION, shipAt : "", access : "", events : CalendarEvents.encode(CalendarEvents.active()) };
 		// lo de una partida solo (la del anfitrion, al hospedarla): el planeta guardado pasa al servidor la primera vez
 		var saved : Array<Int> = null;
 		for( q in uni.planets ) if( q.id == pid ) {
-			if( q.genVersion != null ) row.gen = SaveData.genVersion(q.genVersion);
+			// los eventos van con la version: uno visitado antes de guardarlos (null) no tiene ninguno
+			if( q.genVersion != null ) {
+				row.gen = SaveData.genVersion(q.genVersion);
+				row.events = CalendarEvents.encode(q.events);
+			}
 			if( q.shipAt != null ) row.shipAt = haxe.Json.stringify(q.shipAt);
 			saved = q.edits;
 		}
-		if( uni.planetId == pid && s.record.edits != null && s.record.edits.length > 0 ) {
-			saved = s.record.edits;
+		// el planeta actual de la partida: como los visitados, con su version, sus eventos y el sitio de la nave aunque no tenga
+		// cambios (antes solo con cambios: sin ellos salia con la version y los eventos de ahora). En el espacio y sin su licencia
+		// (partida nueva, aun sin aterrizar) es uno nuevo, como en solo (GalaxyApp.landOnPlanet)
+		var edited = s.record.edits != null && s.record.edits.length > 0;
+		if( uni.planetId == pid && (edited || uni.space != true || Licenses.has(uni, pid)) ) {
+			if( edited ) saved = s.record.edits;
 			row.gen = SaveData.genVersion(s.record.genVersion);
+			row.events = CalendarEvents.encode(s.record.events);
 			if( s.record.shipAt != null ) row.shipAt = haxe.Json.stringify(s.record.shipAt);
 		}
 		db.begin();
 		db.putPlanet(row);
 		if( saved != null && saved.length > 0 ) importEdits(row, saved);
 		db.commit();
+		// ya estan en el servidor: fuera de la partida (no se reescriben en cada commit ni vuelven a un planeta abandonado)
+		if( saved != null && saved.length > 0 ) {
+			for( q in uni.planets ) if( q.id == pid ) q.edits = [];
+			if( uni.planetId == pid ) s.record.edits = [];
+			saveRecord(s);
+		}
 		return row;
 	}
 
@@ -330,6 +416,14 @@ class ServerWorlds {
 	}
 
 	function land( s : Session, galaxy : String, pid : Int ) {
+		// desde una cometa (el juego despega antes, CTakeoff): se deja como al despegar, visitada y borrada. Si no, volver a
+		// aterrizar en ella la reutilizaba con su tiempo otra vez entero, e ir a otro sitio dejaba sus cambios en la base
+		if( endComet(s) && s.record.uni != null ) s.record.uni.space = true;
+		// tutorial en curso: como en solo (Space.canLand) solo se aterriza en su planeta, ni en otro, ni en una cometa, ni en el de otro
+		if( s.record.tuto != null && (galaxy != "" || pid != TutoSetup.PLANET) ) {
+			s.send(SPlanetLost("mp.land.denied"));
+			return;
+		}
 		if( galaxy == "" && pid % 10 == Comets.ID ) {
 			cometLand(s, Std.int(pid / 10));
 			return;
@@ -350,13 +444,14 @@ class ServerWorlds {
 			var uni = s.record.uni;
 			uni.planetId = pid;
 			uni.space = null;
-			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede
-			Licenses.claim(s.record, pid);
+			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede. Uno de
+			// su galaxia que cedio (CTransfer) es del otro: entra de explorador y no recupera la licencia (el SPatch quita la de su copia)
+			if( row.owner == s.uid ) Licenses.claim(s.record, pid);
 			saveRecord(s);
 			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main })));
 		}
-		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.shipAt, NetZip.packInts(currentEdits(inst)),
-			server.db.displayOf(row.owner), s.rights));
+		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events != null ? row.events : "", row.shipAt,
+			NetZip.packInts(currentEdits(inst)), server.db.displayOf(row.owner), s.rights));
 		seedTutorial(inst);
 	}
 
@@ -417,7 +512,7 @@ class ServerWorlds {
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info))) };
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
-		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
+		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
 	}
 
 	/** se va de su cometa (despega o se desconecta): ya no vuelve (Comets.leave) y la cometa se borra con sus cambios. true si lo estaba */
@@ -425,6 +520,8 @@ class ServerWorlds {
 		var inst = s.instance;
 		if( !isComet(inst) ) return false;
 		leaveInstance(s);
+		// el hilo que la generaba (si aun no estaba) para: si no, seguia con el cerrojo del generador
+		inst.cancel();
 		instances.remove(inst.key);
 		db.begin();
 		db.deletePlanet(inst.key);
@@ -475,7 +572,14 @@ class ServerWorlds {
 		if( info == null || info.tuto == null ) return false;
 		leaveInstance(s);
 		var gkey = ownKey(s, TutoSetup.PLANET);
-		instances.remove(gkey);
+		var inst = instances.get(gkey);
+		if( inst != null ) {
+			// sus invitados vuelven al espacio, como cuando se les quita el acceso (enforce): si no, se quedaban en un planeta que ya
+			// nadie llevaba ni guardaba
+			for( p in inst.players.copy() ) expel(p, "mp.planet.removed");
+			inst.cancel();
+			instances.remove(gkey);
+		}
 		db.begin();
 		db.deletePlanet(gkey);
 		db.commit();
@@ -512,42 +616,91 @@ class ServerWorlds {
 		return 0;
 	}
 
-	/** el planeta pid de s como propietario: en su galaxia, o cedido por otro y en el que esta ahora */
+	/**
+	 * el planeta pid de s como propietario: en su galaxia, o cedido por otro y en el que esta ahora o, desde el mapa (los mensajes
+	 * solo llevan el numero), el unico cedido con ese numero si su galaxia no tiene licencia de uno igual
+	 */
 	function ownedPlanet( s : Session, pid : Int ) : ServerDb.PlanetRow {
 		var row = db.getPlanet(ownKey(s, pid));
 		if( row != null && row.owner == s.uid ) return row;
 		if( s.instance != null && s.instance.row.pid == pid && s.instance.row.owner == s.uid ) return s.instance.row;
-		return null;
+		if( s.record == null || Licenses.has(s.record.uni, pid) ) return null;
+		var given = [for( p in db.allPlanets() ) if( p.owner == s.uid && p.galaxy != s.uid && p.pid == pid ) p];
+		return given.length == 1 ? given[0] : null;
 	}
 
-	function saveAccess( row : ServerDb.PlanetRow, a : PlanetAccess ) {
+	/**
+	 * Un planeta cedido (CTransfer) que abandona quien lo tiene: queda abandonado tambien en la partida del dueno de la galaxia
+	 * (Licenses.abandon), este conectado o no. Si no, este lo volvia a escanear nuevo, con sus menas otra vez: en solo un planeta
+	 * abandonado no vuelve nunca (Space.canLand)
+	 */
+	function abandonInGalaxy( uid : String, pid : Int ) {
+		var o = Lambda.find(server.playing(), p -> p.uid == uid && p.record != null);
+		var info : SaveInfo = o != null ? o.record : null;
+		if( o == null ) {
+			var p = db.getPlayer(uid);
+			if( p == null || p.record == "" ) return;
+			try info = SaveData.parse(haxe.Json.parse(p.record), uid) catch( e : Dynamic ) info = null;
+		}
+		var uni = info == null ? null : info.uni;
+		if( uni == null ) return;
+		var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
+		if( f == null ) return;
+		Licenses.abandon(info, f.p, f.s);
+		// se fue estando en el (de explorador): al volver, en el espacio
+		if( uni.planetId == pid ) uni.space = true;
+		if( o != null ) {
+			saveRecord(o);
+			o.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
+		} else {
+			db.begin();
+			db.setRecord(uid, haxe.Json.stringify(info));
+			db.commit();
+		}
+	}
+
+	/** before: la fila como estaba (si ya se ha cambiado algo, como el propietario al cederlo), para saber a quien le cambia el mapa */
+	function saveAccess( row : ServerDb.PlanetRow, a : PlanetAccess, ?before : ServerDb.PlanetRow ) {
+		if( before == null ) before = Reflect.copy(row);
 		row.access = haxe.Json.stringify(a);
 		db.begin();
 		db.putPlanet(row);
 		db.commit();
 		var inst = instances.get(row.gkey);
 		if( inst != null ) inst.row = row;
-		enforce(row);
+		enforce(row, before);
 	}
 
 	/**
 	 * tras cambiar los accesos: derechos al dia de los que estan alli, fuera los que ya no pueden (planeta cerrado, o abierto
 	 * pero sin acceso para el: el propietario se lo ha quitado), mapas al dia
 	 */
-	function enforce( row : ServerDb.PlanetRow ) {
+	function enforce( row : ServerDb.PlanetRow, before : ServerDb.PlanetRow ) {
 		var inst = instances.get(row.gkey);
 		if( inst != null )
 			for( p in inst.players.copy() ) {
 				var r = rightsFor(p.uid, row);
-				if( r & REnter == 0 ) {
-					leaveInstance(p);
-					p.send(SPlanetLost(readAccess(row.access).open ? "mp.planet.removed" : "mp.planet.closed"));
-				} else if( r != p.rights ) {
+				if( r & REnter == 0 ) expel(p, readAccess(row.access).open ? "mp.planet.removed" : "mp.planet.closed");
+				else if( r != p.rights ) {
 					p.rights = r;
 					p.send(SRights(r));
 				}
 			}
-		for( p in server.playing() ) sendForeign(p);
+		// el mapa de los demas, solo a quienes les cambia lo que pueden hacer en el (antes a todos, y cada mapa cuesta: sendForeign)
+		for( p in server.playing() ) if( rightsFor(p.uid, before) != rightsFor(p.uid, row) ) sendForeign(p);
+	}
+
+	/**
+	 * p ya no puede estar en el planeta donde esta: al espacio (SPlanetLost con el motivo). Su partida tambien, ya (cambio del port:
+	 * antes seguia en el planeta hasta que el cliente guardara, y al volver a entrar enseguida intentaba entrar en el)
+	 */
+	function expel( p : Session, reason : String ) {
+		leaveInstance(p);
+		if( p.record != null && p.record.uni != null ) {
+			p.record.uni.space = true;
+			saveRecord(p);
+		}
+		p.send(SPlanetLost(reason));
 	}
 
 	function sendAccess( s : Session, row : ServerDb.PlanetRow ) {
@@ -569,14 +722,9 @@ class ServerWorlds {
 		}
 		var out = [];
 		for( g => rows in byGalaxy ) {
-			var owner = db.getPlayer(g);
-			if( owner == null || owner.record == "" ) continue;
-			var rec : Dynamic = try haxe.Json.parse(owner.record) catch( e : Dynamic ) null;
-			if( rec == null || rec.uni == null ) continue;
-			var seed = Std.int(rec.uni.seed), st : Dynamic = rec.uni.start;
-			var gone : Array<Int> = rec.uni.gone == null ? [] : [for( v in (rec.uni.gone : Array<Dynamic>) ) Std.int(v)];
-			var start = st == null ? null : { seed : Std.int(st.seed), biome : Std.string(st.biome), size : Std.int(st.size) };
-			var d = ExpData.ExpOffline.make(seed, start, null, null, null, gone);
+			var gx = galaxyOf(g);
+			if( gx == null ) continue;
+			var seed = gx.seed, start = gx.start, gone = gx.gone, d = gx.map;
 			var planets = new Array<NetForeignPlanet>();
 			var systems = new Map<Int, Bool>();
 			for( r in rows ) {
@@ -595,10 +743,54 @@ class ServerWorlds {
 					planets.push({ pid : p.id, status : Type.enumIndex(status) });
 				}
 			}
-			out.push({ pub : db.pubOf(g), owner : owner.display, seed : seed, startSeed : start == null ? 0 : start.seed,
+			out.push({ pub : db.pubOf(g), owner : gx.display, seed : seed, startSeed : start == null ? 0 : start.seed,
 				startBiome : start == null ? "" : start.biome, startSize : start == null ? 0 : start.size, gone : gone, planets : planets });
 		}
 		s.send(SForeign(out));
+	}
+
+	/** galaxias de los jugadores desconectados (de su partida en la base: leerla entera cuesta), hasta que su partida cambie (commit) */
+	var offlineGalaxies = new Map<String, ForeignGalaxy>();
+	/** mapas de galaxia ya hechos (ExpOffline.make), por semilla, planeta de inicio y sistemas desaparecidos */
+	var galaxyMaps = new Map<String, ExpData.ExpInfos>();
+	var galaxyMapCount = 0;
+
+	/**
+	 * La galaxia del jugador uid para los mapas de los demas (sendForeign): de su partida en memoria si esta conectado, si no de la
+	 * base; null si aun no tiene partida. Cambio del port: antes cada mapa leia y rehacia todas las galaxias, y un cambio de accesos
+	 * los mandaba a todos: unos cuantos CAccess seguidos paraban el servidor
+	 */
+	function galaxyOf( uid : String ) : ForeignGalaxy {
+		var uni : Dynamic = null, display : String = null;
+		for( p in server.playing() ) if( p.uid == uid && p.record != null && p.record.uni != null ) {
+			uni = p.record.uni;
+			display = p.display;
+		}
+		if( uni == null ) {
+			var c = offlineGalaxies.get(uid);
+			if( c != null ) return c;
+			var owner = db.getPlayer(uid);
+			if( owner == null || owner.record == "" ) return null;
+			var rec : Dynamic = try haxe.Json.parse(owner.record) catch( e : Dynamic ) null;
+			if( rec == null || rec.uni == null ) return null;
+			uni = rec.uni;
+			display = owner.display;
+		}
+		var seed = Std.int(uni.seed), st : Dynamic = uni.start;
+		var gone : Array<Int> = uni.gone == null ? [] : [for( v in (uni.gone : Array<Dynamic>) ) Std.int(v)];
+		var start = st == null ? null : { seed : Std.int(st.seed), biome : Std.string(st.biome), size : Std.int(st.size) };
+		var key = seed + "|" + (start == null ? "" : start.seed + "," + start.biome + "," + start.size) + "|" + gone.join(",");
+		var d = galaxyMaps.get(key);
+		if( d == null ) {
+			if( ++galaxyMapCount > 256 ) {
+				galaxyMaps = new Map();
+				galaxyMapCount = 1;
+			}
+			galaxyMaps.set(key, d = ExpData.ExpOffline.make(seed, start, null, null, null, gone));
+		}
+		var g : ForeignGalaxy = { seed : seed, start : start, gone : gone, map : d, display : display };
+		if( !Lambda.exists(server.playing(), p -> p.uid == uid) ) offlineGalaxies.set(uid, g);
+		return g;
 	}
 
 	function accessMessage( s : Session, m : ClientMsg ) {
@@ -641,6 +833,11 @@ class ServerWorlds {
 			var row = ownedPlanet(s, pid);
 			var t = server.sessionById(target);
 			if( row == null || t == null || t.uid == s.uid || t.record == null ) return;
+			// el principal no se cede (como no se abandona): seria un planeta que ya no es suyo, y el otro lo podria abandonar
+			if( row.galaxy == s.uid && Licenses.isMain(s.record.uni, pid) ) {
+				s.send(SNotice("mp.transfer.main", []));
+				return;
+			}
 			// el que lo recibe necesita una licencia libre, salvo con licencias sin limite (GLicenses, partida creativa)
 			if( !t.has(GLicenses) && t.record.creative != true && ownedCount(t.uid) >= Licenses.max(t.record) ) {
 				s.send(SNotice("mp.transfer.full", [t.display]));
@@ -651,10 +848,11 @@ class ServerWorlds {
 			// el que lo cede se queda como explorador
 			a.guests.push({ uid : s.uid, role : 0 });
 			a.open = true;
+			var before : ServerDb.PlanetRow = Reflect.copy(row);
 			row.owner = t.uid;
 			if( s.record.uni != null && row.galaxy == s.uid ) s.record.uni.licenses = s.record.uni.licenses.filter(l -> l != pid);
 			saveRecord(s);
-			saveAccess(row, a);
+			saveAccess(row, a, before);
 			server.files.log(s.display + " gives " + row.gkey + " to " + t.display);
 			t.send(SNotice("mp.transfer.got", [s.display]));
 			s.send(SNotice("mp.transfer.done", [t.display]));
@@ -666,6 +864,12 @@ class ServerWorlds {
 			if( row == null && !own ) return;
 			// el principal no se abandona (el cliente no lo ofrece)
 			if( own && Licenses.isMain(uni, pid) ) return;
+			// ni el planeta en el que esta: como en solo, se abandona desde el mapa, en el espacio (Liberar una licencia tampoco lo
+			// ofrece, Licenses.releasable). Si no, seguia jugando en un planeta que ya no esta
+			if( (row != null && s.instance != null && s.instance.row.gkey == row.gkey) || (own && uni.space != true && uni.planetId == pid) ) {
+				s.send(SNotice("license.keephere", []));
+				return;
+			}
 			var inst = row == null ? null : instances.get(row.gkey);
 			if( inst != null ) {
 				// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa)
@@ -676,6 +880,7 @@ class ServerWorlds {
 					return;
 				}
 				for( p in inst.players.copy() ) leaveInstance(p);
+				inst.cancel();
 				instances.remove(row.gkey);
 			}
 			if( row != null ) {
@@ -684,15 +889,23 @@ class ServerWorlds {
 				db.commit();
 			}
 			// un planeta de su galaxia: pierde la licencia y, si era el ultimo del sistema, el sistema (Licenses.abandon; el cliente
-			// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro solo se borra
+			// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro queda abandonado en la galaxia de la que es
 			if( own ) {
 				var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
 				if( f != null ) Licenses.abandon(s.record, f.p, f.s);
 				saveRecord(s);
 				s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
+			} else {
+				abandonInGalaxy(row.galaxy, pid);
+				// no tiene licencia en su partida: el aviso (en el mapa, SForeign lo quita) lo da aqui
+				s.send(SNotice("abandon.freed", []));
 			}
 			server.files.log(s.display + " abandons " + (row != null ? row.gkey : ownKey(s, pid)));
-			for( p in server.playing() ) sendForeign(p);
+			// el mapa, solo a quienes podian ir a algun planeta de esa galaxia (si se va un sistema, cambian los de alrededor)
+			var galaxy = row != null ? row.galaxy : s.uid;
+			var rows = [for( r in db.allPlanets() ) if( r.galaxy == galaxy ) r];
+			if( row != null ) rows.push(row);
+			for( p in server.playing() ) if( Lambda.exists(rows, r -> rightsFor(p.uid, r) & REnter != 0) ) sendForeign(p);
 		default:
 		}
 	}
@@ -733,8 +946,11 @@ class ServerWorlds {
 			var w = inst.world;
 			var key = ((x + y * w.size) << WorldData.ZBITS) | z;
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) ) {
+			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !items.mineCharge(s, cur) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
+				// la carga que el juego ya ha quitado de su copia vuelve a verse
+				items.sendInv(s);
 				return;
 			}
 			w.setBlock(x, y, z, null);
@@ -905,8 +1121,12 @@ class ServerWorlds {
 	}
 
 	function unload( inst : PlanetInstance ) {
+		// sin poder guardarlo (base de datos ocupada) se queda cargado y se vuelve a probar dentro de un rato
+		if( !persist([inst], new Map()) ) {
+			inst.emptySince = haxe.Timer.stamp();
+			return;
+		}
 		inst.cancel();
-		saveInstance(inst);
 		instances.remove(inst.key);
 		server.files.log("planet " + inst.key + " unloaded");
 	}
@@ -919,11 +1139,44 @@ class ServerWorlds {
 
 	/** todo lo cambiado, en una transaccion */
 	public function commit() {
-		db.begin();
-		for( inst in instances ) saveInstance(inst);
-		for( uid => s in dirtyRecords ) if( s.record != null ) db.setRecord(uid, haxe.Json.stringify(s.record));
+		var records = dirtyRecords;
 		dirtyRecords = new Map();
-		db.commit();
+		if( !persist([for( inst in instances ) inst], records) )
+			for( uid => s in records ) if( !dirtyRecords.exists(uid) ) dirtyRecords.set(uid, s);
+	}
+
+	/** la ultima escritura fallo (ya apuntado en el registro) */
+	var persistFailing = false;
+
+	/**
+	 * Guarda en una transaccion lo cambiado de insts y las partidas de records. Si falla (base de datos ocupada o bloqueada por
+	 * otro programa, disco lleno), la transaccion se deshace y todo vuelve a quedar por guardar para la siguiente vez (cambio del
+	 * port: antes la excepcion paraba el servidor, y lo ya marcado como guardado se perdia). false si no se pudo
+	 */
+	function persist( insts : Array<PlanetInstance>, records : Map<String, Session> ) : Bool {
+		var marks = [for( inst in insts ) if( inst.ready() ) { inst : inst, chunks : [for( c in inst.world.dirty.keys() ) c],
+			chests : [for( k in inst.items.dirtyChests.keys() ) k], loot : [for( k in inst.items.dirtyLoot.keys() ) k] }];
+		try {
+			db.begin();
+			for( inst in insts ) saveInstance(inst);
+			for( uid => s in records ) if( s.record != null ) db.setRecord(uid, haxe.Json.stringify(s.record));
+			db.commit();
+		} catch( e : Dynamic ) {
+			db.rollback();
+			for( m in marks ) {
+				for( c in m.chunks ) m.inst.world.dirty.set(c, true);
+				for( k in m.chests ) m.inst.items.dirtyChests.set(k, true);
+				for( k in m.loot ) m.inst.items.dirtyLoot.set(k, true);
+			}
+			if( !persistFailing ) server.files.log("cannot save the world (" + e + "): retrying every second");
+			persistFailing = true;
+			return false;
+		}
+		if( persistFailing ) server.files.log("the world is saved again");
+		persistFailing = false;
+		// sus galaxias, como quedan (sendForeign de los que estan desconectados)
+		for( uid in records.keys() ) offlineGalaxies.remove(uid);
+		return true;
 	}
 
 	public function close() {

@@ -1,6 +1,7 @@
 import Ui;
 
-/** un servidor guardado en Multijugador: nombre que le da el jugador, direccion y la huella de su clave (la primera vez que se entro) */
+/** un servidor guardado en Multijugador: nombre que le da el jugador, direccion y fp, su clave (la primera vez que se entro):
+    entera (Handshake.pin, 64 cifras) o la huella corta de antes (16), que se cambia por la clave entera al volver a entrar */
 typedef SavedServer = { name : String, host : String, port : Int, ?fp : String };
 
 /** lo que contesta un servidor a la sonda "G55?" (GameServer.pumpUdp) y cuanto tardo */
@@ -26,7 +27,7 @@ class MultiServers {
 			if( e == null || !Std.isOfType(e.host, String) || !Std.isOfType(e.port, Int) ) continue;
 			var name : String = Std.isOfType(e.name, String) ? e.name : e.host;
 			var fp : String = Std.isOfType(e.fp, String) && ~/^[0-9a-f]{8,128}$/.match(e.fp) ? e.fp : null;
-			out.push({ name : name.substr(0, NAME_MAX), host : (e.host : String).substr(0, 253), port : e.port, fp : fp });
+			out.push({ name : SafeText.cut(name, NAME_MAX), host : SafeText.cut(e.host, 253), port : e.port, fp : fp });
 		}
 		return out;
 	}
@@ -85,6 +86,7 @@ class ServerProbe {
 		udp = null;
 	}
 
+	/** host: una IPv4 en cifras (las de un nombre las da ipOf) */
 	function sendTo( host : String, port : Int ) : Bool {
 		if( udp == null ) return false;
 		try {
@@ -96,9 +98,45 @@ class ServerProbe {
 		} catch( e : Dynamic ) return false;
 	}
 
+	/**
+	 * Direccion de un servidor guardado por su nombre (anadido del port): new sys.net.Host resuelve el nombre bloqueando, y se
+	 * hacia en el hilo del juego para cada servidor cada 3 s con la pantalla abierta. Ahora se resuelve en otro hilo y se recuerda
+	 * (RESOLVE_TTL; un fallo, RESOLVE_RETRY); mientras, null y la sonda espera a la siguiente vuelta
+	 */
+	function ipOf( host : String ) : Null<String> {
+		if( ~/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.match(host) ) return host;
+		var r : { host : String, ip : String };
+		while( (r = resolvedQ.pop(false)) != null ) {
+			resolving.remove(r.host);
+			resolved.set(r.host, { ip : r.ip, at : haxe.Timer.stamp() });
+		}
+		var c = resolved.get(host);
+		var now = haxe.Timer.stamp();
+		if( (c == null || now - c.at > (c.ip == null ? RESOLVE_RETRY : RESOLVE_TTL)) && !resolving.exists(host) ) {
+			resolving.set(host, true);
+			var q = resolvedQ;
+			sys.thread.Thread.create(function() {
+				var ip : String = try new sys.net.Host(host).toString() catch( e : Dynamic ) null;
+				q.add({ host : host, ip : ip });
+			});
+		}
+		return c == null ? null : c.ip;
+	}
+
+	var resolved = new Map<String, { ip : String, at : Float }>();
+	var resolving = new Map<String, Bool>();
+	var resolvedQ = new sys.thread.Deque<{ host : String, ip : String }>();
+	/** respuestas de "ip:puerto" de un servidor guardado por su nombre: se apuntan con su clave "nombre:puerto" */
+	var alias = new Map<String, String>();
+	static inline var RESOLVE_TTL = 120.;
+	static inline var RESOLVE_RETRY = 10.;
+
 	/** a un servidor guardado */
 	public function probe( host : String, port : Int ) {
-		if( sendTo(host, port) ) sent.set(MultiServers.key(host, port), haxe.Timer.stamp());
+		var ip = ipOf(host);
+		if( ip == null ) return;
+		if( ip != host ) alias.set(MultiServers.key(ip, port), MultiServers.key(host, port));
+		if( sendTo(ip, port) ) sent.set(MultiServers.key(host, port), haxe.Timer.stamp());
 	}
 
 	/** a toda la red local (y a este PC: una partida creada en el mismo PC) */
@@ -129,12 +167,16 @@ class ServerProbe {
 			var host = from.getHost().toString();
 			var port : Int = Std.isOfType(o.port, Int) ? o.port : from.port;
 			var k = MultiServers.key(host, port);
+			// la de un servidor guardado por su nombre va con su clave (antes no se veia su estado y salia como de la red local)
+			var named = alias.get(MultiServers.key(host, from.port));
+			if( named != null && port == from.port ) k = named;
 			var t0 = sent.exists(k) ? sent.get(k) : sent.exists("*") ? sent.get("*") : haxe.Timer.stamp();
 			if( !sent.exists(k) ) lan.set(k, true);
 			results.set(k, {
-				name : Std.isOfType(o.name, String) ? (o.name : String).substr(0, 48) : host,
-				version : Std.isOfType(o.version, String) ? (o.version : String).substr(0, 16) : "?",
-				content : Std.isOfType(o.content, String) ? (o.content : String).substr(0, 64) : "",
+				// por caracteres y sin medio emoji (SafeText): lo contesta cualquiera en la red local
+				name : Std.isOfType(o.name, String) ? SafeText.cut(o.name, 48) : host,
+				version : Std.isOfType(o.version, String) ? SafeText.cut(o.version, 16) : "?",
+				content : Std.isOfType(o.content, String) ? SafeText.cut(o.content, 64) : "",
 				players : Std.isOfType(o.players, Int) ? o.players : 0,
 				port : port,
 				password : o.password == true,

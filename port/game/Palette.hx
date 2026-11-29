@@ -193,7 +193,8 @@ class Palette extends h2d.Object {
 			drawSearch();
 		};
 		search.onChange = function() {
-			if( search.text.length > SEARCH_MAX ) search.text = search.text.substr(0, SEARCH_MAX);
+			var t = SafeText.cut(search.text, SEARCH_MAX);
+			if( t != search.text ) search.text = t;
 			applySearch();
 		};
 		// la cruz de la derecha vacia la busqueda y deja seguir escribiendo

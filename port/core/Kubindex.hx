@@ -75,8 +75,8 @@ class Kubindex {
 
 	/** aviso al jugador al repertoriar algo nuevo (GalaxyApp: KubNotify, arriba a la derecha) */
 	public static var onNews : KubNews -> Void;
-	/** color de los avisos de anomalia (Theme.ACCENT; los datos no dependen de la interfaz) */
-	static inline var ACCENT = 0xFF9A1F;
+	/** el naranja de la interfaz, el de los avisos de anomalia: Theme.ACCENT es este (core tambien va en el servidor, sin Theme) */
+	public static inline var ACCENT = 0xFF9A1F;
 
 	static var lastSeen : { kub : KubInfo, index : Int };
 

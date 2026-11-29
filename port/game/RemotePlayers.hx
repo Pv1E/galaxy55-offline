@@ -33,6 +33,8 @@ class RemotePlayers {
 	var base : h3d.prim.Primitive;
 	var tex : h3d.mat.Texture;
 	var time = 0.;
+	/** donde sale el nombre en la pantalla (update: el mismo vector para todos, sin uno nuevo por jugador y por imagen) */
+	var proj = new h3d.Vector();
 	/** nombres de los jugadores por id de sesion (MultiSession.players) */
 	public var names : Int -> String;
 
@@ -92,6 +94,7 @@ class RemotePlayers {
 		if( r == null ) return;
 		r.root.remove();
 		r.label.remove();
+		// las mallas sueltan su buffer al quitarlas (Mesh.onRemove); las texturas del rayo son las de todos (Fx.beamTextures)
 		r.beam.root.remove();
 		remotes.remove(id);
 	}
@@ -99,6 +102,7 @@ class RemotePlayers {
 	public function dispose() {
 		for( id in [for( k in remotes.keys() ) k] ) remove(id);
 		root.remove();
+		tex.dispose();
 	}
 
 	/** la coordenada v (que da la vuelta al planeta) en la copia mas cercana a ref */
@@ -136,7 +140,7 @@ class RemotePlayers {
 			// el nombre encima de la cabeza
 			var name = names != null ? names(r.id) : null;
 			if( name == null ) name = "?";
-			var p = cam.project(r.x, r.y, r.z + 1.75 - drop, w, h);
+			var p = cam.project(r.x, r.y, r.z + 1.75 - drop, w, h, true, proj);
 			var dist = Math.sqrt(dx * dx + dy * dy + (r.z - g.pz) * (r.z - g.pz));
 			var size = 3 / Math.sqrt(Math.max(0.01, dist));
 			var shown = name;

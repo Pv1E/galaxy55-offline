@@ -8,7 +8,10 @@ typedef KubAnomaly = {
 	var biomes : Array<String>;
 	/** el generador no la apunta (cristales de hexalita): se identifica al identificar uno de sus kubes propios */
 	var byBlocks : Bool;
-	/** la de un evento del calendario (CalendarEvents, el Sapin de Noel): solo se lista mientras dura o una vez identificada */
+	/**
+	 * la de un evento del calendario (CalendarEvents, el Sapin de Noel): solo se lista mientras dura, una vez identificada o si un
+	 * planeta de la partida se genero con el (sigue en su mundo)
+	 */
 	var event : String;
 }
 
@@ -365,9 +368,12 @@ class KubData {
 		return [for( a in anomalies ) if( (a.biomes == null || a.biomes.indexOf(biome) >= 0) && listed(info, a) ) a];
 	}
 
-	/** la anomalia sale en las listas: no es de un evento del calendario, o el evento dura hoy, o ya se ha identificado */
+	/**
+	 * la anomalia sale en las listas: no es de un evento del calendario, o el evento dura hoy, o ya se ha identificado, o un planeta
+	 * de la partida se genero por primera vez con el evento (CalendarEvents.inSave: lo que pone se queda en su mundo, tambien en enero)
+	 */
 	public function listed( info : SaveInfo, a : KubAnomaly ) : Bool {
-		return a.event == null || CalendarEvents.isActive(a.event) || Kubindex.anomalyKnown(info, a.id);
+		return a.event == null || CalendarEvents.isActive(a.event) || Kubindex.anomalyKnown(info, a.id) || CalendarEvents.inSave(info, a.event);
 	}
 
 	/** fichas que da una anomalia */

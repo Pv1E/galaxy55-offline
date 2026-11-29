@@ -2,7 +2,7 @@
 class Theme {
 	public static inline var BG = 0x070B16;
 	public static inline var PANEL = 0x0E1526;
-	public static inline var ACCENT = 0xFF9A1F;
+	public static inline var ACCENT = Kubindex.ACCENT;
 	public static inline var CYAN = 0x4CC9F0;
 	public static inline var TEXT = 0xE8EEF9;
 	public static inline var DIM = 0x8693B3;
@@ -454,7 +454,10 @@ class TextField extends Widget {
 				}
 				if( s != input.text ) input.text = s;
 			}
-			if( input.text.length > maxLen ) input.text = input.text.substr(0, maxLen);
+			// cambio del port: maxLen en caracteres y sin medio emoji (SafeText). Ctrl+V no pasa por el filtro de la fuente y
+			// Retroceso quita media pareja: un sustituto suelto en el pseudo cerraba el juego al mandarlo (Bytes.ofString)
+			var t = SafeText.cut(input.text, maxLen);
+			if( t != input.text ) input.text = t;
 			if( onType != null ) onType(input.text);
 		};
 		// ocupa el hueco del Interactive de la fila: un clic sobre la fila da el foco al campo

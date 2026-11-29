@@ -198,6 +198,8 @@ class Lang {
 		"save.old" => ["Partida antigua", "Old save", "Ancienne partie"],
 		"old.ask" => ["Esta partida es de una versión anterior del generador de planetas", "This save comes from an older version of the planet generator", "Cette partie vient d'une version précédente du générateur de planètes"],
 		"old.warn" => ["Sus planetas se generan ahora de otra forma: lo que construiste sigue ahí, pero el terreno de alrededor puede haber cambiado (agujeros, bloques que flotan o quedan enterrados).", "Its planets are now generated differently: what you built is still there, but the terrain around it may have changed (holes, blocks floating or buried).", "Ses planètes sont maintenant générées autrement : ce que tu as construit est toujours là, mais le terrain autour peut avoir changé (trous, blocs qui flottent ou se retrouvent enterrés)."],
+		"newgen.ask" => ["Esta partida es de una versión más reciente del generador de planetas", "This save comes from a newer version of the planet generator", "Cette partie vient d'une version plus récente du générateur de planètes"],
+		"newgen.warn" => ["Este juego genera sus planetas con su propia versión: lo que construiste sigue ahí, pero el terreno de alrededor puede no coincidir. Para jugarla tal cual, ábrela con la versión que la guardó.", "This game generates its planets with its own version: what you built is still there, but the terrain around it may not match. To play it as it was, open it with the version that saved it.", "Ce jeu génère ses planètes avec sa propre version : ce que tu as construit est toujours là, mais le terrain autour peut ne pas correspondre. Pour la jouer telle quelle, ouvre-la avec la version qui l'a sauvegardée."],
 		"save.version" => ["Versión %v%", "Version %v%", "Version %v%"],
 		"save.versions" => ["Versiones %c% a %v%", "Versions %c% to %v%", "Versions %c% à %v%"],
 		"nosaves" => ["No hay partidas guardadas", "No saved games", "Aucune partie sauvegardée"],
@@ -206,6 +208,8 @@ class Lang {
 		"edit.title" => ["MODIFICAR PARTIDA", "EDIT GAME", "MODIFIER LA PARTIE"],
 		"delete" => ["Borrar", "Delete", "Supprimer"],
 		"delete.ask" => ["¿Borrar esta partida?", "Delete this save?", "Supprimer cette partie ?"],
+		// la partida tiene servidor (se creo una partida multijugador con ella): SaveData.delete borra tambien su carpeta .serveur
+		"delete.server" => ["También se borrará la partida multijugador creada con ella, con todo lo que hayan hecho en ella los demás jugadores.", "The multiplayer game created from it will be deleted too, with everything the other players did in it.", "La partie multijoueur créée avec elle sera aussi supprimée, avec tout ce que les autres joueurs y ont fait."],
 		// partida con bloques que esta version no conoce (UnknownBlocks, GalaxyApp.playSave): %n% = cuantos, %where% = donde
 		// (unknown.world, unknown.ship y unknown.items separados por comas), %path% = la copia
 		"unknown.ask" => ["Esta partida tiene %n% bloques que esta versión no conoce", "This save has %n% blocks this version doesn't know", "Cette partie contient %n% blocs que cette version ne connaît pas"],
@@ -371,6 +375,8 @@ class Lang {
 		"release.ask" => ["¿Liberar la licencia de %name%?", "Release the license of %name%?", "Libérer la licence de %name% ?"],
 		"license.full" => ["No te queda ninguna licencia libre.\nAbandona uno de tus planetas para liberar una.", "You have no free license left.\nAbandon one of your planets to free one.", "Tu n'as plus de licence libre.\nAbandonne une de tes planètes pour en libérer une."],
 		"license.keepmain" => ["No puedes abandonar tu planeta principal.", "You cannot abandon your main planet.", "Tu ne peux pas abandonner ta planète principale."],
+		// multijugador: el servidor no deja abandonar el planeta en el que estas (se abandona desde el mapa, en el espacio)
+		"license.keephere" => ["No puedes abandonar el planeta en el que estás.", "You cannot abandon the planet you are on.", "Tu ne peux pas abandonner la planète où tu te trouves."],
 		// Contactar con la ESCorp (anadido del port): submenu del ordenador de a bordo con los contratos y las mejoras (EscorpUpgrades)
 		"computer.escorp" => ["Contactar con la ESCorp", "Contact ESCorp", "Contacter l'ESCorp"],
 		"escorp.title" => ["CONTACTAR CON LA ESCORP", "CONTACT ESCORP", "CONTACTER L'ESCORP"],
@@ -438,6 +444,8 @@ class Lang {
 		"mp.pseudo" => ["Pseudo", "Nickname", "Pseudo"],
 		"mp.none" => ["Ningún servidor todavía: añade uno o crea tu partida.", "No server yet: add one or create your own game.", "Aucun serveur pour l'instant : ajoutes-en un ou crée ta partie."],
 		"mp.identity" => ["Tu identidad es el archivo identite.g55 de la carpeta del juego: cópialo para llevártela a otro PC y no se lo des a nadie.", "Your identity is the identite.g55 file in the game folder: copy it to take it to another PC, and never give it to anyone.", "Ton identité est le fichier identite.g55 du dossier du jeu : copie-le pour l'emporter sur un autre PC, et ne le donne à personne."],
+		"mp.identity.unreadable" => ["No se ha podido leer tu identidad (identite.g55): quizá la bloquea un antivirus o OneDrive aún no la ha descargado. No se ha tocado: inténtalo de nuevo.", "Your identity (identite.g55) could not be read: an antivirus may be locking it, or OneDrive has not downloaded it yet. It was left untouched: try again.", "Impossible de lire ton identité (identite.g55) : un antivirus la bloque peut-être, ou OneDrive ne l'a pas encore téléchargée. Elle n'a pas été modifiée : réessaie."],
+		"mp.weakrandom" => ["No se ha podido usar el azar seguro del sistema (en Windows, ¿PowerShell bloqueado?): tu nueva identidad multijugador o la clave de tu servidor sale solo de los tiempos del PC, lo que es menos seguro.", "The system's secure randomness could not be used (on Windows, is PowerShell blocked?): your new multiplayer identity or server key comes only from the PC's timings, which is less safe.", "Impossible d'utiliser l'aléa sûr du système (sous Windows, PowerShell est-il bloqué ?) : ta nouvelle identité multijoueur ou la clé de ton serveur ne vient que des temps du PC, ce qui est moins sûr."],
 		"mp.lan" => ["Red local", "Local network", "Réseau local"],
 		"mp.act.join" => ["Unirse", "Join", "Rejoindre"],
 		"mp.act.edit" => ["Modificar", "Edit", "Modifier"],
@@ -500,6 +508,7 @@ class Lang {
 		"mp.transfer.full" => ["%n% no tiene licencia libre.", "%n% has no free license.", "%n% n'a pas de licence libre."],
 		"mp.transfer.got" => ["%n% te cede su planeta.", "%n% hands you their planet.", "%n% te cède sa planète."],
 		"mp.transfer.done" => ["Planeta cedido a %n%.", "Planet handed over to %n%.", "Planète cédée à %n%."],
+		"mp.transfer.main" => ["No puedes ceder tu planeta principal.", "You cannot hand over your main planet.", "Tu ne peux pas céder ta planète principale."],
 		"mp.system.of" => ["Sistema de %n%", "%n%'s system", "Système de %n%"],
 		"mp.chest.busy" => ["Cantina abierta por %n%", "Chest in use by %n%", "Coffre utilisé par %n%"],
 		"mp.ship.refused" => ["El servidor no ha aceptado la nave del hangar: se queda la de antes.", "The server did not accept the hangar ship: the previous one stays.", "Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."],

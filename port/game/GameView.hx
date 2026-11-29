@@ -189,8 +189,9 @@ class GameView {
 				px = at.x;
 				py = at.y;
 				pz = at.z;
-				yaw = at.yaw;
+				yaw = angleDiff(at.yaw);
 				pitch = at.pitch;
+				clampPitch();
 				info.inMother = null;
 			}
 			// robots (añadido del port): el comerciante del puesto y los drones
@@ -230,8 +231,11 @@ class GameView {
 			px = info.px;
 			py = info.py;
 			pz = info.pz;
-			yaw = info.yaw;
+			// cambio del port: -PI..PI (las partidas de antes lo guardaban sin limite; en multijugador un yaw muy grande cerraba la
+			// conexion, Msg.readState)
+			yaw = angleDiff(info.yaw);
 			pitch = info.pitch;
+			clampPitch();
 			// anadido del port: si el sitio guardado ha quedado dentro de algo solido (una partida migrada con la tabla que no era, un
 			// planeta que ahora se genera distinto), el jugador sube a la superficie
 			var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
@@ -315,7 +319,7 @@ class GameView {
 		info.px = px;
 		info.py = py;
 		info.pz = pz;
-		info.yaw = yaw;
+		info.yaw = angleDiff(yaw);
 		info.pitch = pitch;
 		info.life = life;
 		info.fly = false;
@@ -324,8 +328,9 @@ class GameView {
 		info.edits = world.editsFlat();
 		if( ship != null ) info.shipEdits = ship.world.editsFlat();
 		// anadido del port: el sitio donde se dejo la nave pilotandola; a mitad de vuelo, el sitio en que aterrizaria ahora, con el
-		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar)
-		if( ship != null && ship.moved ) info.shipAt = { x : ship.x, y : ship.y };
+		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar). Sin sitio guardado, el del
+		// aterrizaje (World.shipPlace): asi ya no depende del terreno de despues (las partidas de antes lo guardan la primera vez)
+		if( ship != null && (ship.moved || info.shipAt == null) ) info.shipAt = { x : ship.x, y : ship.y };
 		if( ship != null && piloting ) {
 			var d = ship.snapDelta();
 			info.shipAt = ship.landingSpot();
@@ -338,7 +343,7 @@ class GameView {
 
 	/** Mirar con el raton: mismos divisores que Game (lookLock: 260 en horizontal, 360 en vertical). */
 	public function look( dx : Float, dy : Float ) {
-		yaw += dx * Settings.mouseSens / 260.0;
+		yaw = angleDiff(yaw + dx * Settings.mouseSens / 260.0);
 		pitch -= dy * Settings.mouseSens / 360.0 * (Settings.invertY ? -1 : 1);
 		clampPitch();
 	}
@@ -453,6 +458,8 @@ class GameView {
 			clampPitch();
 		} else
 			turnSpeed = 0;
+		// cambio del port: el yaw se queda en -PI..PI (el raton, el mando, las teclas de giro y pilotando lo suman sin limite)
+		yaw = angleDiff(yaw);
 
 		if( debugJet && actionKeys ) useJetpack = true;
 		if( debugSpeed != 0 || debugStrafe != 0 ) {
@@ -535,9 +542,12 @@ class GameView {
 			var c = bombQueue.shift();
 			explodeBomb(c.x, c.y, c.z);
 		}
-		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame)
+		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame); aqui solo los turbos mineros
 		if( net == null ) process.update(realDt, px, py, pz + viewZ * 0.5);
-		else net.update(realDt);
+		else {
+			process.updateTracks(realDt, px, py, pz + viewZ * 0.5);
+			net.update(realDt);
+		}
 		world.flush();
 		if( !piloting ) drops.update(this, tmod); // pilotando, los sueltos de la nave van con ella (pilotMove)
 		fx.update(this, realDt, tmod);
@@ -842,19 +852,18 @@ class GameView {
 	    y caja de curacion), y ahogarse sin oxigeno. Cambio del port: las cajas de plantas tambien de lado (touched) */
 	function updateLife( dt : Float ) {
 		inline function at( z : Float ) return world.block(Math.floor(px), Math.floor(py), Std.int(z));
-		var side = damageRecover > 0 && healRecover > 0 ? [] : touched();
+		// cambio del port: sin listas nuevas en cada imagen (touched rellena touchedBuf y los bloques se miran uno a uno, en el
+		// mismo orden que antes)
+		var side = touchedBuf;
+		side.resize(0);
+		if( !(damageRecover > 0 && healRecover > 0) ) touched(side);
 		if( damageRecover > 0 )
 			damageRecover -= dt;
 		else {
-			var maxHit = 0.;
-			for( b in [standingBlock, at(pz + 0.1), at(pz + viewZ + 0.15)].concat(side) ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFDamage(v): if( v > maxHit ) maxHit = v;
-					default:
-					}
-			}
+			var maxHit = damageOf(standingBlock, 0.);
+			maxHit = damageOf(at(pz + 0.1), maxHit);
+			maxHit = damageOf(at(pz + viewZ + 0.15), maxHit);
+			for( b in side ) maxHit = damageOf(b, maxHit);
 			if( maxHit > 0 ) {
 				hit(maxHit);
 				damageRecover = 10.;
@@ -866,16 +875,33 @@ class GameView {
 		}
 		if( healRecover > 0 )
 			healRecover -= dt;
-		else
-			for( b in [standingBlock, at(pz + 0.1)].concat(side) ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFHeal(v):
-						heal(v);
-						healRecover = 20.;
-					default:
-					}
+		else {
+			healFrom(standingBlock);
+			healFrom(at(pz + 0.1));
+			for( b in side ) healFrom(b);
+		}
+	}
+
+	/** el mayor de max y del dano de b (BFDamage), para updateLife */
+	static function damageOf( b : Block, max : Float ) : Float {
+		if( b != null )
+			for( f in b.flags )
+				switch( f ) {
+				case BFDamage(v): if( v > max ) max = v;
+				default:
+				}
+		return max;
+	}
+
+	/** las curas de b (BFHeal), cada una con la suya, para updateLife */
+	function healFrom( b : Block ) {
+		if( b == null ) return;
+		for( f in b.flags )
+			switch( f ) {
+			case BFHeal(v):
+				heal(v);
+				healRecover = 20.;
+			default:
 			}
 	}
 
@@ -883,21 +909,23 @@ class GameView {
 	    sondas), y de pie en el centro de la celda de al lado (a 0.5) no se toca */
 	static inline var TOUCH = 0.47;
 
+	/** lo que rellena touched (la misma lista en cada imagen) */
+	var touchedBuf : Array<Block> = [];
+
 	/**
 	 * Cambio del port: las cajas de plantas (PortRules.sideContact) pegadas al jugador por un lado, en 8 direcciones, a la altura
-	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3). En el original solo se notaban al pisarlas.
+	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3), sin repetir ninguna, en out. En el original solo se notaban al
+	 * pisarlas.
 	 */
-	function touched() : Array<Block> {
-		var out = [];
+	function touched( out : Array<Block> ) {
 		for( k in 0...8 ) {
 			var a = k * Math.PI / 4;
 			var x = Math.floor(px + Math.cos(a) * TOUCH), y = Math.floor(py + Math.sin(a) * TOUCH);
-			for( dz in [0.1, 1.3] ) {
-				var b = world.block(x, y, Std.int(pz + dz));
+			for( i in 0...2 ) {
+				var b = world.block(x, y, Std.int(pz + (i == 0 ? 0.1 : 1.3)));
 				if( b != null && PortRules.sideContact(b) && out.indexOf(b) < 0 ) out.push(b);
 			}
 		}
-		return out;
 	}
 
 	/** Hero.updateAngleView: los ojos van hacia 1.5 - t * dz del fundido (bajan al morir o con un golpe, suben con Mayus+K) o,
@@ -2105,8 +2133,10 @@ class GameView {
 		if( put.type == BTWater && !inShip && hangar == null ) world.setWater(x, y, z, put, WorldProcess.PLACED);
 		else world.setBlock(x, y, z, put);
 		if( !inShip ) {
-			if( net != null ) net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
-			else process.onSet(x, y, z, here, put);
+			if( net != null ) {
+				net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
+				process.trackSet(x, y, z, here, put);
+			} else process.onSet(x, y, z, here, put);
 		}
 		if( inShip ) {
 			ship.craft(x, y, z, put, this);
@@ -2183,8 +2213,10 @@ class GameView {
 		if( z >= World.SHIP_Z ) {
 			ship.craft(x, y, z, null, this);
 			if( net != null ) net.sentShipSet(x, y, z, b, null, 0);
-		} else if( net != null ) { if( !isProcess ) net.sentBreak(x, y, z, b); }
-		else process.onSet(x, y, z, b, null);
+		} else if( net != null ) {
+			if( !isProcess ) net.sentBreak(x, y, z, b);
+			process.trackSet(x, y, z, b, null);
+		} else process.onSet(x, y, z, b, null);
 	}
 
 	/** bloque de una zona de sintetizador gastado en una receta: desaparece con su efecto de rotura */

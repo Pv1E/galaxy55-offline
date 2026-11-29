@@ -224,12 +224,14 @@ class ServerShip {
 		if( s.chest != k || b == null || !b.hasProp(PContainer) ) return;
 		var c = chestOf(x, y, z, b);
 		var cur = s.record.inv;
-		var ok = ver == chestVer && nc.length == c.length && ni.t.length == cur.t.length && ServerItems.validSlots(nc, 0x7FFFFFFF)
+		// pilas hasta el maximo del juego (Chest), cargas una vez por tipo (ServerItems.normCharges)
+		var charges = ServerItems.normCharges(ni.charges);
+		var ok = ver == chestVer && charges != null && nc.length == c.length && ni.t.length == cur.t.length && ServerItems.validSlots(nc, cur.maxWeight, c)
 			&& ServerItems.validSlots(ni.t, cur.maxWeight, cur.t)
-			&& ServerItems.sameTotals(ServerItems.totals(c, null, ServerItems.totals(cur.t, cur.charges)), ServerItems.totals(nc, null, ServerItems.totals(ni.t, ni.charges)));
+			&& ServerItems.sameTotals(ServerItems.totals(c, null, ServerItems.totals(cur.t, cur.charges)), ServerItems.totals(nc, null, ServerItems.totals(ni.t, charges)));
 		if( ok ) {
 			for( i in 0...c.length ) c[i] = nc[i] == null ? null : { k : nc[i].k, n : nc[i].n };
-			setInv(ni);
+			setInv({ t : ni.t, charges : charges });
 			chestVer++;
 		} else worlds.server.files.log("ship chest refused from " + s.display + " in " + k);
 		s.send(SChest(x, y, z + WorldData.SHIP_Z, chestVer, c, ""));
@@ -296,17 +298,20 @@ class ServerShip {
 		var info = s.record;
 		var cur = StorageData.ensure(info);
 		var inv = info.inv;
-		var ok = st.t.length == cur.t.length && ni.t.length == inv.t.length && ServerItems.validSlots(st.t, 0x7FFFFFFF)
+		// las cargas una vez por tipo (normCharges): si no, chargesFit miraba cada entrada sola y 5 x 2 rosas cabian en 2
+		var stc = ServerItems.normCharges(st.charges), nic = ServerItems.normCharges(ni.charges);
+		// las pilas guardadas hasta el maximo del juego (ShipStorage: el del inventario)
+		var ok = stc != null && nic != null && st.t.length == cur.t.length && ni.t.length == inv.t.length && ServerItems.validSlots(st.t, inv.maxWeight, cur.t)
 			&& ServerItems.validSlots(ni.t, inv.maxWeight, inv.t)
 			// cada carga en su contador; uno que ya pasaba del maximo (partida creativa traida al servidor) no impide lo demas
-			&& ServerItems.chargesFit(st.charges, cur.charges, StorageData.chargeMax(info))
-			&& ServerItems.chargesFit(ni.charges, inv.charges, StorageData.invChargeMax());
+			&& ServerItems.chargesFit(stc, cur.charges, StorageData.chargeMax(info))
+			&& ServerItems.chargesFit(nic, inv.charges, StorageData.invChargeMax());
 		if( ok ) ok = ServerItems.sameTotals(ServerItems.totals(cur.t, cur.charges, ServerItems.totals(inv.t, inv.charges)),
-			ServerItems.totals(st.t, st.charges, ServerItems.totals(ni.t, ni.charges)));
+			ServerItems.totals(st.t, stc, ServerItems.totals(ni.t, nic)));
 		if( ok ) {
 			for( i in 0...cur.t.length ) cur.t[i] = st.t[i] == null ? null : { k : st.t[i].k, n : st.t[i].n };
-			cur.charges = [for( c in st.charges ) if( c.n > 0 ) { c : c.c, n : c.n }];
-			setInv(ni);
+			cur.charges = stc;
+			setInv({ t : ni.t, charges : nic });
 		} else worlds.server.files.log("storage refused from " + s.display);
 		s.ack = seq;
 		s.send(SPatch("storage", haxe.Json.stringify(cur)));

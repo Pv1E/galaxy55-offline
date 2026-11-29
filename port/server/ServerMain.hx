@@ -16,6 +16,7 @@ class ServerMain {
 		// las reglas del port (lo que sueltan los bloques, etc.), como en el juego (GalaxyApp.init)
 		PortRules.apply();
 		if( args.length >= 4 && args[0] == "--gen" ) {
+			// sin eventos del calendario (los de un planeta son los de su primera generacion, no los de hoy): no depende de la fecha
 			var w = new WorldData(Std.parseInt(args[1]), args[2], Std.parseInt(args[3]));
 			var t0 = haxe.Timer.stamp();
 			while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
@@ -81,10 +82,15 @@ class ServerMain {
 			var dt = now - last;
 			last = now;
 			if( dt > 0.25 ) dt = 0.25;
-			server.pump(dt);
+			// un error ya no para el servidor (cambio del port): pump se protege por partes, esto es lo ultimo
+			try server.pump(dt) catch( e : Dynamic ) server.files.log("server error [loop]: " + e);
 			var l = lines.pop(false);
 			while( l != null ) {
-				if( !command(server, StringTools.trim(l)) ) running = false;
+				var ok = try command(server, StringTools.trim(l)) catch( e : Dynamic ) {
+					Sys.println("error: " + e);
+					true;
+				}
+				if( !ok ) running = false;
 				l = lines.pop(false);
 			}
 			Sys.sleep(0.01);

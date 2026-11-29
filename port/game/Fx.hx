@@ -103,7 +103,29 @@ class Fx {
 	}
 
 
-	/** un rayo como el del jugador (Render.initLazer): 4 planos que giran alrededor de +x, de longitud 1; tambien los de los demas jugadores (RemotePlayers) */
+	/** las 4 texturas del rayo (beamTextures) */
+	static var beamTex4 : Array<h3d.mat.Texture>;
+
+	/**
+	 * Las 4 texturas del rayo (sin carga, amarilla, azul, rosa), las mismas para todos los rayos: el del jugador y los de los demas
+	 * jugadores (cambio del port). Se cargan la primera vez y no se sueltan nunca. Antes cada rayo decodificaba y subia los 4 png
+	 * (en cada llegada de otro jugador) y nadie los soltaba: 4 texturas perdidas por cada jugador que se iba y por cada mundo.
+	 */
+	static function beamTextures() : Array<h3d.mat.Texture> {
+		if( beamTex4 == null ) {
+			beamTex4 = [];
+			for( n in ["lazer.png", "lazer2.png", "lazer3.png", "lazer4.png"] ) {
+				var t = hxd.res.Any.fromBytes(n, Res.bytes(n)).toTexture();
+				t.wrap = Repeat;
+				t.filter = Linear;
+				beamTex4.push(t);
+			}
+		}
+		return beamTex4;
+	}
+
+	/** un rayo como el del jugador (Render.initLazer): 4 planos que giran alrededor de +x, de longitud 1; tambien los de los demas
+	    jugadores (RemotePlayers). tex: las texturas compartidas (beamTextures), que no se sueltan */
 	public static function newBeam( parent : h3d.scene.Object ) : { root : h3d.scene.Object, mesh : h3d.scene.Mesh, uv : h3d.shader.UVDelta, tex : Array<h3d.mat.Texture> } {
 		var beamTex : Array<h3d.mat.Texture>, beamUv : h3d.shader.UVDelta, beamRoot : h3d.scene.Object, beam : h3d.scene.Mesh;
 		// el rayo: 4 planos que giran alrededor del eje (Render.initLazer), de longitud 1 a lo largo de +x
@@ -126,13 +148,7 @@ class Fx {
 		var poly = new h3d.prim.Polygon(pts, idx);
 		poly.addNormals(); // DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta)
 		poly.uvs = uvs;
-		beamTex = [];
-		for( n in ["lazer.png", "lazer2.png", "lazer3.png", "lazer4.png"] ) {
-			var t = hxd.res.Any.fromBytes(n, Res.bytes(n)).toTexture();
-			t.wrap = Repeat;
-			t.filter = Linear;
-			beamTex.push(t);
-		}
+		beamTex = beamTextures();
 		var mat = h3d.mat.Material.create(beamTex[0]);
 		mat.shadows = false;
 		mat.mainPass.enableLights = false;

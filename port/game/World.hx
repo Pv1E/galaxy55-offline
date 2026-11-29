@@ -351,10 +351,13 @@ class World extends WorldData {
 	public var lightTop = -1;
 	var ownSky = true;
 
-	/** genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION) */
-	public function new( seed : Int, biomeName : String, sizeChunks : Int, parent : h3d.scene.Object, atlas : h3d.mat.Texture, menuFog = false, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?sharedSky : Sky, ?genVersion : Null<Int> ) {
+	/**
+	 * genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION). events: los
+	 * eventos del calendario de su primera generacion (SaveInfo.events); null = ninguno
+	 */
+	public function new( seed : Int, biomeName : String, sizeChunks : Int, parent : h3d.scene.Object, atlas : h3d.mat.Texture, menuFog = false, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?sharedSky : Sky, ?genVersion : Null<Int>, ?events : Array<String> ) {
 		var tNew = haxe.Timer.stamp();
-		super(seed, biomeName, sizeChunks, savedEdits, shipData, genVersion);
+		super(seed, biomeName, sizeChunks, savedEdits, shipData, genVersion, events);
 		this.menuFog = menuFog;
 		genThread = GEN_THREAD;
 		this.atlas = atlas;
