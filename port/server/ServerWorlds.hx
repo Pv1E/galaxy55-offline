@@ -227,8 +227,9 @@ class ServerWorlds {
 		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
 		var f = ExpData.ExpOffline.planet(d, pid);
 		if( f == null ) return null;
-		// licencias: el servidor cuenta los planetas que tiene (tambien los cedidos por otros); gestionnaires y creativo, sin limite
-		if( !s.isManager() && s.record.creative != true && ownedCount(s.uid) >= Licenses.max(s.record) ) return null;
+		// licencias: el servidor cuenta los planetas que tiene (tambien los cedidos por otros); con el derecho GLicenses o en una
+		// partida creativa, sin limite
+		if( !s.has(GLicenses) && s.record.creative != true && ownedCount(s.uid) >= Licenses.max(s.record) ) return null;
 		row = { gkey : gkey, owner : s.uid, galaxy : s.uid, pid : pid, seed : f.p.seed, biome : f.p.biome, size : f.p.size,
 			gen : gen.Generator.VERSION, shipAt : "", access : "" };
 		// lo de una partida solo (la del anfitrion, al hospedarla): el planeta guardado pasa al servidor la primera vez
@@ -640,8 +641,8 @@ class ServerWorlds {
 			var row = ownedPlanet(s, pid);
 			var t = server.sessionById(target);
 			if( row == null || t == null || t.uid == s.uid || t.record == null ) return;
-			// el que lo recibe necesita una licencia libre, salvo que sea gestionnaire o este en creativo
-			if( !t.isManager() && t.record.creative != true && ownedCount(t.uid) >= Licenses.max(t.record) ) {
+			// el que lo recibe necesita una licencia libre, salvo con licencias sin limite (GLicenses, partida creativa)
+			if( !t.has(GLicenses) && t.record.creative != true && ownedCount(t.uid) >= Licenses.max(t.record) ) {
 				s.send(SNotice("mp.transfer.full", [t.display]));
 				return;
 			}

@@ -1,0 +1,24 @@
+# multijugador (anadido del port): una partida de aventura compartida (mp host PUERTO adventure, como Crear una partida desde una
+# partida de aventura): el anfitrion es propietario pero sin creativo ni licencias sin limite; en Opciones multijugador, sin el
+# boton del modo, y el servidor no le deja pasar a creativo
+waitfor planet
+mp host 55197 adventure
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 60
+print mp
+mp mode 1
+wait 60
+print mp
+pause
+wait 10
+button 5
+wait 20
+print menu
+shot mp_droits_aventure
+mp leave
+waitfor mpend 600

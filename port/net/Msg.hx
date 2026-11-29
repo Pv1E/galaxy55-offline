@@ -46,7 +46,22 @@ enum abstract AdminOp(Int) to Int from Int {
 	var AServerName = 5;
 	var ALanVisible = 6;
 	var ADeathDrop = 7;
-	public static inline var MAX = 7;
+	/** dar (arg "1") o quitar (arg "0") el derecho al creativo (Grant.GCreative) al jugador target */
+	var ACreative = 8;
+	/** lo mismo con las licencias sin limite (Grant.GLicenses) */
+	var ALicenses = 9;
+	public static inline var MAX = 9;
+}
+
+/**
+ * Derechos de un jugador en el servidor, aparte de su papel (anadido del port): un gestionnaire modera, el creativo y las licencias
+ * sin limite van a parte. El propietario los tiene todos; los da y los quita un gestionnaire que ya los tiene (ACreative,
+ * ALicenses). En una partida de aventura compartida (Crear una partida desde una partida solo de aventura) no los tiene nadie.
+ */
+enum abstract Grant(Int) to Int from Int {
+	var GCreative = 1;
+	var GLicenses = 2;
+	public static inline var ALL = 3;
 }
 
 /**
@@ -133,8 +148,8 @@ typedef NetInv = { t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : 
  */
 typedef NetLoot = { id : Int, x : Float, y : Float, z : Float, vx : Float, vy : Float, vz : Float, gi : Int, n : Int, delay : Float, container : Bool };
 
-/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel y donde esta */
-typedef NetPlayer = { id : Int, name : String, role : Int, place : String };
+/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta */
+typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, place : String };
 
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
@@ -279,7 +294,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 11;
+	public static inline var PROTOCOL = 12;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -358,6 +373,7 @@ class Msg {
 		w.uint(p.id);
 		w.string(p.name);
 		w.uint(p.role);
+		w.uint(p.grants);
 		w.string(p.place);
 	}
 
@@ -365,8 +381,9 @@ class Msg {
 		var id = r.uint();
 		var name = r.string(NAME_MAX + 8);
 		var role = r.uintIn(0, Role.MAX);
+		var grants = r.uintIn(0, Grant.ALL);
 		var place = r.string(64);
-		return { id : id, name : name, role : role, place : place };
+		return { id : id, name : name, role : role, grants : grants, place : place };
 	}
 
 	public static function encodeClient( m : ClientMsg ) : Bytes {

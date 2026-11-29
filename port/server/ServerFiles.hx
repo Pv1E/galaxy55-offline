@@ -1,4 +1,5 @@
 import haxe.io.Bytes;
+import Msg.Grant;
 
 /** Opciones del servidor (serveur.json), las que cambian los gestionnaires (CAdmin) o el archivo a mano */
 typedef ServerOptions = {
@@ -23,6 +24,8 @@ typedef ServerOptions = {
  * - gestionnaires.txt: "proprietaire <uid> # pseudo" y una linea "<uid> # pseudo" por gestionnaire; se puede editar a mano y
  *   se vuelve a leer al cambiar (el pseudo es solo informativo, cuenta el uid);
  * - bannis.txt: una linea "<uid> # pseudo" por jugador prohibido;
+ * - droits.txt: "<uid> creative licenses # pseudo", los derechos (Msg.Grant) dados en el juego, uno o los dos por linea; se
+ *   edita a mano como gestionnaires.txt (el propietario los tiene todos sin estar en el);
  * - chat.log: todos los mensajes del chat, privados incluidos; serveur.log: conexiones, rechazos, ordenes.
  */
 class ServerFiles {
@@ -32,8 +35,11 @@ class ServerFiles {
 	public var ownerUid(default, null) : String;
 	public var managers(default, null) = new Map<String, Bool>();
 	public var banned(default, null) = new Map<String, Bool>();
+	/** derechos dados (droits.txt): Msg.Grant de cada uid */
+	public var grants(default, null) = new Map<String, Int>();
 	var managersStamp : String = null;
 	var bannedStamp : String = null;
+	var grantsStamp : String = null;
 	var checkTime = 0.;
 	/** pseudos para los comentarios de los archivos */
 	public var names : String -> String;
@@ -145,8 +151,8 @@ class ServerFiles {
 
 	function reloadLists( force : Bool ) : Bool {
 		var changed = false;
-		var mp = dir + "/gestionnaires.txt", bp = dir + "/bannis.txt";
-		var ms = stampOf(mp), bs = stampOf(bp);
+		var mp = dir + "/gestionnaires.txt", bp = dir + "/bannis.txt", gp = dir + "/droits.txt";
+		var ms = stampOf(mp), bs = stampOf(bp), gs = stampOf(gp);
 		if( force || ms != managersStamp ) {
 			managersStamp = ms;
 			ownerUid = null;
@@ -167,6 +173,18 @@ class ServerFiles {
 			for( l in readLines(bp) ) {
 				var f = l.split(" ");
 				if( isUid(f[0]) ) banned.set(f[0], true);
+			}
+			changed = true;
+		}
+		if( force || gs != grantsStamp ) {
+			grantsStamp = gs;
+			grants = new Map();
+			for( l in readLines(gp) ) {
+				var f = l.split(" ").filter(w -> w != "");
+				if( !isUid(f[0]) ) continue;
+				var g = 0;
+				for( w in f ) g |= w == "creative" ? (GCreative : Int) : w == "licenses" ? (GLicenses : Int) : 0;
+				if( g != 0 ) grants.set(f[0], g);
 			}
 			changed = true;
 		}
@@ -220,6 +238,24 @@ class ServerFiles {
 		for( u in banned.keys() ) s.add(u + " # " + nameOf(u) + "\n");
 		writeAtomic(dir + "/bannis.txt", s.toString());
 		bannedStamp = stampOf(dir + "/bannis.txt");
+	}
+
+	public function setGrant( uid : String, g : Grant, on : Bool ) {
+		var cur = grants.exists(uid) ? grants.get(uid) : 0;
+		var v = on ? cur | g : cur & ~(g : Int);
+		if( v == 0 ) grants.remove(uid) else grants.set(uid, v);
+		var s = new StringBuf();
+		s.add("# Rights given in game, apart from the manager role: \"<id> creative licenses\" (creative mode, unlimited licenses).
+");
+		s.add("# One id per line with one or both words; the nickname after # is only a reminder. The owner has them all.
+");
+		for( u in grants.keys() ) {
+			var v = grants.get(u);
+			s.add(u + (v & (GCreative : Int) != 0 ? " creative" : "") + (v & (GLicenses : Int) != 0 ? " licenses" : "") + " # " + nameOf(u) + "
+");
+		}
+		writeAtomic(dir + "/droits.txt", s.toString());
+		grantsStamp = stampOf(dir + "/droits.txt");
 	}
 
 	function saveManagers() {

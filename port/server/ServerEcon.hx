@@ -37,7 +37,7 @@ class ServerEcon {
 		case EGiveSpecial: Contracts.giveSpecial(info, inv);
 		case EUpgrade:
 			// a = la mejora, n = la accion (EscorpUpgrades.UpgradeAction): las reglas del core sobre la partida de este jugador
-			EscorpUpgrades.apply(info, inv, a, n, { creative : s.creative, manager : s.isManager() });
+			EscorpUpgrades.apply(info, inv, a, n, { creative : s.creative, freeLicenses : s.has(GLicenses) });
 		case EMainPlanet: info.uni != null && Licenses.setMain(info, n) == null;
 		case EEndTutorial:
 			// el envio es el mismo que al empezar sin tutorial: acabarlo antes de tiempo no da nada de mas
