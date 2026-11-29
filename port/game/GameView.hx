@@ -189,8 +189,9 @@ class GameView {
 				px = at.x;
 				py = at.y;
 				pz = at.z;
-				yaw = at.yaw;
+				yaw = angleDiff(at.yaw);
 				pitch = at.pitch;
+				clampPitch();
 				info.inMother = null;
 			}
 			// robots (añadido del port): el comerciante del puesto y los drones
@@ -230,8 +231,11 @@ class GameView {
 			px = info.px;
 			py = info.py;
 			pz = info.pz;
-			yaw = info.yaw;
+			// cambio del port: -PI..PI (las partidas de antes lo guardaban sin limite; en multijugador un yaw muy grande cerraba la
+			// conexion, Msg.readState)
+			yaw = angleDiff(info.yaw);
 			pitch = info.pitch;
+			clampPitch();
 			// anadido del port: si el sitio guardado ha quedado dentro de algo solido (una partida migrada con la tabla que no era, un
 			// planeta que ahora se genera distinto), el jugador sube a la superficie
 			var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
@@ -315,7 +319,7 @@ class GameView {
 		info.px = px;
 		info.py = py;
 		info.pz = pz;
-		info.yaw = yaw;
+		info.yaw = angleDiff(yaw);
 		info.pitch = pitch;
 		info.life = life;
 		info.fly = false;
@@ -339,7 +343,7 @@ class GameView {
 
 	/** Mirar con el raton: mismos divisores que Game (lookLock: 260 en horizontal, 360 en vertical). */
 	public function look( dx : Float, dy : Float ) {
-		yaw += dx * Settings.mouseSens / 260.0;
+		yaw = angleDiff(yaw + dx * Settings.mouseSens / 260.0);
 		pitch -= dy * Settings.mouseSens / 360.0 * (Settings.invertY ? -1 : 1);
 		clampPitch();
 	}
@@ -454,6 +458,8 @@ class GameView {
 			clampPitch();
 		} else
 			turnSpeed = 0;
+		// cambio del port: el yaw se queda en -PI..PI (el raton, el mando, las teclas de giro y pilotando lo suman sin limite)
+		yaw = angleDiff(yaw);
 
 		if( debugJet && actionKeys ) useJetpack = true;
 		if( debugSpeed != 0 || debugStrafe != 0 ) {
@@ -536,9 +542,12 @@ class GameView {
 			var c = bombQueue.shift();
 			explodeBomb(c.x, c.y, c.z);
 		}
-		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame)
+		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame); aqui solo los turbos mineros
 		if( net == null ) process.update(realDt, px, py, pz + viewZ * 0.5);
-		else net.update(realDt);
+		else {
+			process.updateTracks(realDt, px, py, pz + viewZ * 0.5);
+			net.update(realDt);
+		}
 		world.flush();
 		if( !piloting ) drops.update(this, tmod); // pilotando, los sueltos de la nave van con ella (pilotMove)
 		fx.update(this, realDt, tmod);
@@ -2106,8 +2115,10 @@ class GameView {
 		if( put.type == BTWater && !inShip && hangar == null ) world.setWater(x, y, z, put, WorldProcess.PLACED);
 		else world.setBlock(x, y, z, put);
 		if( !inShip ) {
-			if( net != null ) net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
-			else process.onSet(x, y, z, here, put);
+			if( net != null ) {
+				net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
+				process.trackSet(x, y, z, here, put);
+			} else process.onSet(x, y, z, here, put);
 		}
 		if( inShip ) {
 			ship.craft(x, y, z, put, this);
@@ -2184,8 +2195,10 @@ class GameView {
 		if( z >= World.SHIP_Z ) {
 			ship.craft(x, y, z, null, this);
 			if( net != null ) net.sentShipSet(x, y, z, b, null, 0);
-		} else if( net != null ) { if( !isProcess ) net.sentBreak(x, y, z, b); }
-		else process.onSet(x, y, z, b, null);
+		} else if( net != null ) {
+			if( !isProcess ) net.sentBreak(x, y, z, b);
+			process.trackSet(x, y, z, b, null);
+		} else process.onSet(x, y, z, b, null);
 	}
 
 	/** bloque de una zona de sintetizador gastado en una receta: desaparece con su efecto de rotura */

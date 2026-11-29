@@ -346,6 +346,14 @@ class NetTest {
 		check("mundo: braise quitada", until(() -> w.has(m -> m.match(SSetResult(8, true, _)))) && inst.world.block(bx, by, bz + 3) == null);
 		w.client.send(CPlace(9, bx, by, bz + 2, src.index, 0, 1));
 		check("mundo: braise quitada: el agua se vuelve a poner", until(() -> w.has(m -> m.match(SSetResult(9, true, _)))) && inst.world.block(bx, by, bz + 2) == src);
+		// lo que cuelga cae entero, como en solo (PlanetInstance: lo que rompe el proceso pasa tambien por onSet): una liana de tres
+		// celdas colgada de una hoja; antes solo caia la primera
+		var leaf = Block.get(BGreenLeaves), vine = Block.get(BVines), vx = (bx + 3) % local.size;
+		inst.world.setBlock(vx, by, bz + 7, leaf);
+		for( dz in 4...7 ) inst.world.setBlock(vx, by, bz + dz, vine);
+		w.client.send(CBreak(10, vx, by, bz + 7, leaf.index));
+		var vines = () -> [for( dz in 4...7 ) inst.world.block(vx, by, bz + dz) == null ? "-" : "" + inst.world.block(vx, by, bz + dz).k].join(",");
+		check("mundo: romper la hoja: cae toda la liana", until(() -> w.has(m -> m.match(SSetResult(10, true, _)))) && vines() == "-,-,-", vines());
 		server.worlds.commit();
 		var saved = server.db.loadEdits(inst.key);
 		var found = false;
@@ -706,6 +714,8 @@ class NetTest {
 		until(() -> false, 0.3);
 		q.client.send(CPick(2, cont.id));
 		check("objetos: otro jugador recoge el contenedor", until(() -> count(lastInv(q), rock.index) >= qinv0 + 5));
+		deathContainerFit(p, ps, q, inst, cont.id);
+		turnAndFly(p, q, inst);
 		var bombGi = Block.get(BArtiBomb).index;
 		ps.record.inv.t[2] = { k : bombGi, n : 1 };
 		server.worlds.items.sendInv(ps);
@@ -736,6 +746,90 @@ class NetTest {
 		var r : Null<Bool> = null;
 		for( m in c.msgs ) switch( m ) { case SSetResult(s, ok, _) if( s == seq ): r = ok; default: }
 		return r;
+	}
+
+	/**
+	 * Contenedor del equipo que no cabe entero (ServerItems.pick): con el inventario lleno el servidor dice que no (SAddLoot: el
+	 * suelto vuelve a verse) y no echa a nadie; a medias, el que lo pide lo vuelve a ver (antes se quedaba escondido para el hasta
+	 * cambiar de planeta) y dentro queda lo que no cabia; con sitio se lleva el resto. Que el juego no lo vuelva a pedir sin parar
+	 * es de Drops.update (refused), que aqui no corre.
+	 */
+	/**
+	 * Un juego de antes que ha girado mucho rato hacia el mismo lado (yaw sin limite) no se echa: los demas lo ven con el yaw en
+	 * -PI..PI. La nave pilotada mucho rato en linea recta (desplazamiento mas alla de COORD_MAX) tampoco: queda en 0..size-1.
+	 */
+	static function turnAndFly( p : TestClient, q : TestClient, inst : PlanetInstance ) {
+		var qs = @:privateAccess server.sessionById(q.id);
+		if( qs == null || qs.pos == null ) {
+			check("yaw de 5000: el jugador sigue dentro", false, q.lastEvent());
+			return;
+		}
+		var at = qs.pos;
+		q.client.send(CState({ id : 0, x : at.x, y : at.y, z : at.z, yaw : 5000.25, pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		var size = inst.world.size;
+		q.client.send(CShipOffset(size * 30 + 7, -size * 20 - 5));
+		var yaw : Null<Float> = null;
+		until(() -> {
+			for( m in p.msgs ) switch( m ) {
+				case SStates(l): for( st in l ) if( st.id == q.id && st.yaw != 0 ) yaw = st.yaw;
+				default:
+			}
+			yaw != null && qs.shipDX == 7;
+		});
+		check("yaw de 5000: no se echa y los demas lo ven en -PI..PI", q.kicked == null && !q.closed && yaw != null && Math.abs(yaw) <= Math.PI
+			&& Math.abs(Math.cos(yaw) - Math.cos(5000.25)) < 1e-3, "" + yaw);
+		check("desplazamiento de la nave lejano: no se echa y queda en el planeta", q.kicked == null && qs.shipDX == 7 && qs.shipDY == size - 5,
+			qs.shipDX + "," + qs.shipDY);
+		q.client.send(CState({ id : 0, x : at.x, y : at.y, z : at.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+	}
+
+	static function deathContainerFit( p : TestClient, ps : GameServer.Session, q : TestClient, inst : PlanetInstance, oldId : Int ) {
+		var rock = Block.get(BRock), wood = Block.get(BWood), iron = Block.get(BIron);
+		var pi = ps.record.inv;
+		for( k in 0...pi.t.length ) pi.t[k] = null;
+		pi.charges.splice(0, pi.charges.length);
+		pi.t[0] = { k : rock.index, n : 5 };
+		pi.t[1] = { k : wood.index, n : 3 };
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), wood.index) == 3);
+		p.client.send(CDeath(false));
+		var cont : NetLoot = null;
+		check("objetos: segundo contenedor", until(() -> { cont = Lambda.find([for( l in loots(q) ) l], l -> l.container && l.id != oldId); cont != null; }));
+		if( cont == null ) return;
+		var sd : ServerItems.ServerDrop = null;
+		until(() -> { sd = inst.items.drops.get(cont.id); sd != null && sd.rested; });
+		q.client.send(CState({ id : 0, x : sd.x, y : sd.y, z : sd.z - 0.5, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.3);
+		var qs = @:privateAccess server.sessionById(q.id);
+		if( qs == null ) {
+			check("objetos: el que recoge sigue dentro", false, q.lastEvent());
+			return;
+		}
+		var qi = qs.record.inv;
+		for( k in 0...qi.t.length ) qi.t[k] = { k : iron.index, n : iron.getMax(qi.maxWeight) };
+		qi.charges.splice(0, qi.charges.length);
+		server.worlds.items.sendInv(qs);
+		function seen() return q.msgs.filter(m -> switch( m ) { case SAddLoot(l): l.id == cont.id; default: false; }).length;
+		function inside( b : Block ) {
+			var d = inst.items.drops.get(cont.id), n = 0;
+			if( d != null && d.loot != null ) for( s in d.loot.t ) if( s != null && s.k == b.index ) n += s.n;
+			return n;
+		}
+		var seen0 = seen();
+		q.client.send(CPick(20, cont.id));
+		check("objetos: contenedor lleno: vuelve a verse, sigue entero y no se echa",
+			until(() -> q.has(m -> m.match(SInventory(20, _)))) && seen() == seen0 + 1 && inside(rock) == 5 && inside(wood) == 3 && q.kicked == null && !q.closed);
+		qi.t[0] = null;
+		server.worlds.items.sendInv(qs);
+		q.client.send(CPick(21, cont.id));
+		until(() -> q.has(m -> m.match(SInventory(21, _))));
+		check("objetos: contenedor a medias: vuelve a verse con lo que no cabia", seen() == seen0 + 2 && loots(q).exists(cont.id)
+			&& count(lastInv(q), rock.index) == 5 && inside(rock) == 0 && inside(wood) == 3, seen() - seen0 + " " + count(lastInv(q), rock.index) + " " + inside(wood));
+		qi.t[1] = null;
+		server.worlds.items.sendInv(qs);
+		q.client.send(CPick(22, cont.id));
+		check("objetos: con sitio se lleva el resto y el contenedor desaparece",
+			until(() -> count(lastInv(q), wood.index) == 3 && !loots(q).exists(cont.id)) && !inst.items.drops.exists(cont.id) && q.kicked == null);
 	}
 
 	/**
@@ -2291,6 +2385,20 @@ class NetTest {
 		check("CPlace y CBreak con x o y negativa: rechazados al leer", Std.string(Msg.decodeClient(Bytes.ofHex("0c01000000010001"))) == Std.string(CPlace(1, 0, 0, 0, 1, 0, 1))
 			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0c01ffffffff0f0000010001"))) && rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0100ffffffff0f0001")))
 			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0181200000" + "01"))));
+		// girar mucho rato hacia el mismo lado (o una partida solo larga traida al servidor) no cierra la conexion: el yaw vuelve a
+		// -PI..PI mirando a lo mismo; el pitch se queda en +-PI/2; NaN sigue sin valer
+		var spun = Msg.decodeClient(Msg.encodeClient(CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 5000.25, pitch : 40, flags : 0, charge : -1, hx : 0, hy : 0, hz : 0 })));
+		switch( spun ) {
+		case CState(st):
+			check("yaw de 5000 aceptado y llevado a -PI..PI", Math.abs(st.yaw) <= Math.PI && Math.abs(Math.cos(st.yaw) - Math.cos(5000.25)) < 1e-3
+				&& Math.abs(Math.sin(st.yaw) - Math.sin(5000.25)) < 1e-3, "" + st.yaw);
+			check("pitch fuera de +-PI/2 limitado", st.pitch == Math.PI / 2, "" + st.pitch);
+		default:
+			check("yaw de 5000 aceptado", false, Std.string(spun));
+		}
+		check("yaw NaN rechazado", rejects(() -> Msg.decodeClient(Msg.encodeClient(CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : Math.NaN, pitch : 0, flags : 0, charge : -1, hx : 0, hy : 0, hz : 0 })))));
+		// unos minutos pilotando en linea recta: el desplazamiento de la nave pasa de COORD_MAX y se acepta igual
+		check("desplazamiento de la nave grande aceptado", Std.string(Msg.decodeClient(Msg.encodeClient(CShipOffset(70000, -90001)))) == Std.string(CShipOffset(70000, -90001)));
 		var crashes = 0;
 		for( i in 0...3000 ) {
 			var n = Std.random(40);

@@ -119,6 +119,10 @@ class PlanetInstance {
 		process = new WorldProcess(world, function( x, y, z, b ) {
 			world.setBlock(x, y, z, null);
 			onBreak(x, y, z, b);
+			// como GameView.breakBlock en solo: lo que dependia del bloque roto (la liana de varias celdas colgada de la hoja, las
+			// cortinas de hojas, las ventanas apiladas, el liquido de al lado que ahora fluye). Sin esto solo caia el primero.
+			// Cada llamada quita un bloque antes de seguir: la cadena se acaba
+			process.onSet(x, y, z, b, null);
 		});
 		process.lavaBombFn = onLavaBomb;
 		t0 = haxe.Timer.stamp();

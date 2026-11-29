@@ -1,0 +1,81 @@
+# multijugador (anadido del port): un jugador en su propio servidor, en supervivencia.
+# - turbo minero: da potencia 3 y el icono del casco tambien en multijugador (el juego solo lleva los turbos del proceso del mundo,
+#   WorldProcess.updateTracks; antes la potencia se quedaba en 1)
+# - contenedor del equipo con el inventario lleno: el servidor dice que no y el juego no lo vuelve a pedir sin parar (Drops.update,
+#   refused): las recogidas pedidas (print remotes) suben de una en una cada 3 s como mucho y no se echa a nadie; alejarse y volver
+#   lo pide una vez
+# - pilotando: el desplazamiento de la nave se manda como mucho 10 veces por segundo y el ultimo llega al dejarla
+# Con el candado de NetTest (abre un servidor): port/dev/multirun.ps1 -ScriptList port/dev/mp_turbo_contenedor.txt
+waitfor planet
+mp host 55204
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+wait 20
+planet
+wait 30
+print pos
+print power
+mp give 1 BMiningGenerator 1
+wait 20
+slot 1
+look 0 -0.7
+wait 5
+print select
+key place
+wait 4
+unkey
+wait 30
+print inv
+print power
+wait 10
+print power
+# muere con 5 rocas: quedan en un contenedor del servidor; vuelve con el inventario lleno de hierro y se queda encima
+mp give 1 BRock 5
+wait 20
+print inv
+print pos
+hurt 200
+wait 300
+mp give 1 BIron 999
+wait 20
+print inv
+planet
+wait 60
+print pos
+print loose
+print remotes
+wait 300
+print remotes
+print loose
+print mp
+# se aleja y vuelve: lo pide una vez mas
+nudge 6 0 4
+wait 60
+planet
+wait 120
+print remotes
+print loose
+print mp
+# pilota unos segundos a toda velocidad: el desplazamiento de la nave (CShipOffset) se manda como mucho 10 veces por segundo
+# (print shake: segundos de juego) y el ultimo, al dejarla, es el de la nave (pilotstop: desplazamiento, modulo el tamano)
+ship
+wait 20
+print remotes
+print shake
+pilot
+pilotkeys 1 0
+wait 150
+pilotkeys 0 0
+pilotstop
+print shake
+wait 30
+print remotes
+mp leave
+waitfor mpend 600
+quit

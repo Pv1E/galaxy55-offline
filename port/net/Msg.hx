@@ -312,9 +312,23 @@ class Msg {
 		w.uint(s.flags); w.int(s.charge); w.float(s.hx); w.float(s.hy); w.float(s.hz);
 	}
 
+	/** angulo llevado a -PI..PI: el juego suma al yaw sin limite al girar (un mando a tope da una vuelta cada 2 s) */
+	public static function wrapAngle( a : Float ) : Float {
+		a %= Math.PI * 2;
+		if( a > Math.PI ) a -= Math.PI * 2;
+		else if( a < -Math.PI ) a += Math.PI * 2;
+		return a;
+	}
+
+	/**
+	 * yaw y pitch: cualquier real finito vale (float ya rechaza NaN e infinito). Antes un yaw fuera de -1000..1000 (unos minutos
+	 * girando hacia el mismo lado, o una partida solo larga traida al servidor) cerraba la conexion: se lleva a -PI..PI. El pitch
+	 * lo limita el juego a +-PI/2 (GameView.clampPitch); aqui igual
+	 */
 	static function readState( r : NetReader ) : NetState {
 		var id = r.uint(); var x = r.floatIn(-1e5, 1e5); var y = r.floatIn(-1e5, 1e5); var z = r.floatIn(-1e3, 1e4);
-		var yaw = r.floatIn(-1e3, 1e3); var pitch = r.floatIn(-1e3, 1e3); var flags = r.uintIn(0, 255); var charge = r.intIn(-1, 15);
+		var yaw = wrapAngle(r.float()); var pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, r.float()));
+		var flags = r.uintIn(0, 255); var charge = r.intIn(-1, 15);
 		var hx = r.floatIn(-1e5, 1e5); var hy = r.floatIn(-1e5, 1e5); var hz = r.floatIn(-1e3, 1e4);
 		return { id : id, x : x, y : y, z : z, yaw : yaw, pitch : pitch, flags : flags, charge : charge, hx : hx, hy : hy, hz : hz };
 	}
@@ -548,7 +562,9 @@ class Msg {
 			var seq = r.uint(); var op = r.uintIn(0, EconOp.MAX); var a = r.string(64); var n = r.uintIn(0, 1 << 20);
 			CEcon(seq, op, a, n);
 		case 31:
-			var dx = r.intIn(-COORD_MAX, COORD_MAX); var dy = r.intIn(-COORD_MAX, COORD_MAX);
+			// cualquier entero: pilotando, la nave no lleva la cuenta en 0..size y unos minutos de vuelo pasaban de COORD_MAX (el
+			// servidor lo lleva al tamano del planeta, ServerItems)
+			var dx = r.int(); var dy = r.int();
 			CShipOffset(dx, dy);
 		case 32:
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);

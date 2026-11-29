@@ -24,6 +24,8 @@ class NetGame {
 	    con otras cuentas de coma flotante), los rechazados suben */
 	var accepted = 0;
 	var refused = 0;
+	/** pruebas (print remotes): recogidas pedidas (un suelto rechazado no se vuelve a pedir sin parar, Drops.update) */
+	var picks = 0;
 	/** lo que el jugador ha quitado de sus casillas sin respuesta aun (poner, tirar): se rehace sobre cada SInventory */
 	var predicted = new Array<{ seq : Int, slot : Int, n : Int }>();
 	/** sueltos del servidor en este mundo */
@@ -58,10 +60,19 @@ class NetGame {
 			sendState();
 		}
 		// donde esta su nave en el planeta (al llegar y despues de pilotarla): el servidor pasa con ello los sueltos de a bordo
-		var w = g.world;
-		if( w.shipDX != sentDX || w.shipDY != sentDY ) {
-			sentDX = w.shipDX;
-			sentDY = w.shipDY;
+		// en 0..size-1: pilotando, Ship.slide no da la vuelta al planeta y unos minutos de vuelo recto pasaban del limite del
+		// servidor (que cerraba la conexion); una vuelta entera no cambia nada (todo usa el modulo, shipLocal)
+		// pilotando, como mucho 10 veces por segundo: cambia casi en cada fotograma y con CState pasaba de 40 mensajes por segundo,
+		// cerca del limite del servidor (el servidor solo lo usa para lo tirado a bordo, que pilotando no se puede). Quieta, al
+		// momento: el ultimo (al aterrizar) siempre llega
+		offsetAcc += dt;
+		var w = g.world, s = w.size;
+		var dx = ((w.shipDX % s) + s) % s, dy = ((w.shipDY % s) + s) % s;
+		if( (dx != sentDX || dy != sentDY) && (offsetAcc >= OFFSET_RATE || !g.piloting) ) {
+			offsetAcc = 0;
+			sentDX = dx;
+			sentDY = dy;
+			offsets++;
 			mp.client.send(CShipOffset(sentDX, sentDY));
 		}
 		remotes.update(dt);
@@ -69,6 +80,10 @@ class NetGame {
 
 	var sentDX = -1;
 	var sentDY = -1;
+	var offsetAcc = 0.;
+	/** pruebas (print remotes): desplazamientos mandados */
+	var offsets = 0;
+	static inline var OFFSET_RATE = 0.1;
 
 	// ---------------------------------------------------------------- su nave (ServerShip)
 
@@ -136,7 +151,8 @@ class NetGame {
 		var sel = g.select;
 		var laser = g.laserActive && sel != null;
 		var flags = (laser ? (FLaser : Int) : 0) | (g.pz >= WorldData.SHIP_Z - 1 ? (FInShip : Int) : 0);
-		mp.client.send(CState({ id : 0, x : g.px, y : g.py, z : g.pz, yaw : g.yaw, pitch : g.pitch, flags : flags,
+		// yaw en -PI..PI: un servidor de antes cerraba la conexion con uno fuera de -1000..1000 (Msg.readState)
+		mp.client.send(CState({ id : 0, x : g.px, y : g.py, z : g.pz, yaw : Msg.wrapAngle(g.yaw), pitch : g.pitch, flags : flags,
 			charge : g.laserCharge == null ? -1 : Type.enumIndex(g.laserCharge),
 			hx : laser ? sel.hx : 0, hy : laser ? sel.hy : 0, hz : laser ? sel.hz : 0 }));
 	}
@@ -158,7 +174,10 @@ class NetGame {
 
 	public function sentCharge( c : ChargeKind ) mp.client.send(CCharge(Type.enumIndex(c)));
 
-	public function sentPick( id : Int ) mp.client.send(CPick(++seq, id));
+	public function sentPick( id : Int ) {
+		picks++;
+		mp.client.send(CPick(++seq, id));
+	}
 
 	/** ha tirado n de la casilla slot (ya quitados de su inventario) */
 	public function sentThrow( slot : Int, n : Int ) {
@@ -332,7 +351,12 @@ class NetGame {
 		}
 		var old = loots.get(l.id);
 		if( old != null ) {
-			// rechazada la recogida: el suelto vuelve a verse
+			// rechazada la recogida, o un contenedor del que no cabia todo: el suelto vuelve a verse, y no se pide otra vez hasta que
+			// cambie lo que lleva el jugador, se aleje o pase un rato (Drops.update)
+			if( old.pending ) {
+				old.refused = Drops.invKey(g.inv);
+				old.refusedTime = 0;
+			}
 			old.pending = false;
 			if( old.obj != null ) old.obj.visible = true;
 			old.x = l.x;
@@ -347,6 +371,7 @@ class NetGame {
 		d.vy = l.vy;
 		d.vz = l.vz;
 		d.n = l.n;
+		d.container = l.container;
 		d.delay = l.delay;
 		// caduca en el servidor, no aqui
 		d.time = Math.POSITIVE_INFINITY;
@@ -365,11 +390,13 @@ class NetGame {
 		applying = true;
 		if( b != null && b.type == BTWater ) w.setWater(x, y, z, b, lvl) else w.setBlock(x, y, z, b);
 		applying = false;
+		// un turbo minero puesto o quitado por otro (o rechazado por el servidor) cuenta para la potencia de excavacion
+		g.process.trackSet(x, y, z, old, b);
 		// lo que rompen los demas se ve romperse
 		if( effects && b == null && old != null && old.type != BTWater ) @:privateAccess g.parts.doBreak(x, y, z, old);
 	}
 
 	inline function cellKey( x : Int, y : Int, z : Int ) return ((x + y * g.world.size) << WorldData.ZBITS) | z;
 
-	public function devInfo() return remotes.devInfo() + " pendientes " + Lambda.count(pending) + " aceptados " + accepted + " rechazados " + refused + " sueltos " + Lambda.count(loots);
+	public function devInfo() return remotes.devInfo() + " pendientes " + Lambda.count(pending) + " aceptados " + accepted + " rechazados " + refused + " sueltos " + Lambda.count(loots) + " recogidas " + picks + " nave " + sentDX + "," + sentDY + " (" + offsets + " mandados)";
 }

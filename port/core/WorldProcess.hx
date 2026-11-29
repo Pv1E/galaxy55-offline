@@ -80,6 +80,29 @@ class WorldProcess {
 		if( time > 0.1 ) time = 0;
 	}
 
+	/**
+	 * Multijugador, en el juego (anadido del port): el mundo lo mueve el servidor (PlanetInstance), aqui solo los turbos mineros,
+	 * que dan la potencia de excavacion del jugador (miningPower: el servidor no la mira). Sin esto el turbo no hacia nada en
+	 * multijugador. Las celdas que cambian (puestas aqui o llegadas del servidor) pasan por trackSet
+	 */
+	public function updateTracks( dt : Float, hx : Float, hy : Float, hz : Float ) {
+		time += dt;
+		var n = 0;
+		while( time >= 0.1 && n < 3 ) {
+			time -= 0.1;
+			n++;
+			updateTrack(hx, hy, hz);
+		}
+		if( time > 0.1 ) time = 0;
+	}
+
+	/** multijugador, en el juego: la parte de onSet de los turbos mineros (lo demas lo hace el servidor) */
+	public function trackSet( x : Int, y : Int, z : Int, old : Block, b : Block ) {
+		if( z >= WorldData.SHIP_Z ) return;
+		if( (old != null && old.hasProp(PTrack)) || (b != null && b.hasProp(PTrack)) )
+			checkTrack(x, y, z);
+	}
+
 	inline function pushFlood( x : Int, y : Int, z : Int ) {
 		flooding.push(real(x));
 		flooding.push(real(y));
@@ -438,8 +461,8 @@ class WorldProcess {
 	 */
 	function dry( x : Int, y : Int, z : Int, b : Block ) {
 		if( b.hasProp(PCanPick) ) {
-			// breakFn la quita y suelta lo suyo; en el juego tambien llama a onSet, en el servidor no: se llama aqui (dos veces no
-			// cambia nada, como en flood)
+			// breakFn la quita y suelta lo suyo; en el juego y en el servidor (PlanetInstance) tambien llama a onSet: se llama aqui
+			// por si otro breakFn no lo hiciera (dos veces no cambia nada, como en flood)
 			breakFn(x, y, z, b);
 			onSet(x, y, z, b, null);
 			return;

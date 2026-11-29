@@ -200,7 +200,10 @@ class ServerItems {
 	// ---------------------------------------------------------------- sueltos
 
 	function lootOf( d : ServerDrop ) : NetLoot {
-		return { id : d.id, x : d.x, y : d.y, z : d.z, vx : d.vx, vy : d.vy, vz : d.vz, gi : d.b.index, n : d.n, delay : d.delay, container : d.loot != null };
+		// el retraso acaba por debajo de 0 (tick le resta pasos enteros) y el cliente no acepta uno negativo (Msg.readLoot): el
+		// contenedor del equipo, ya caido, cerraba la conexion del que llegaba al planeta o lo pedia sin poder llevarselo entero
+		var delay = d.delay > 0 ? d.delay : 0.;
+		return { id : d.id, x : d.x, y : d.y, z : d.z, vx : d.vx, vy : d.vy, vz : d.vz, gi : d.b.index, n : d.n, delay : delay, container : d.loot != null };
 	}
 
 	/** un suelto nuevo en el planeta (vx, vy null: la deriva al azar de lo que se suelta, Drop.new) */
@@ -348,8 +351,10 @@ class ServerItems {
 			}
 		}
 		if( got ) worlds.markRecord(s);
-		// no lo ha cogido (otro fue antes, no cabe, demasiado lejos): el suelto vuelve a verse en su juego
-		if( !got && inst.items.drops.exists(id) ) s.send(SAddLoot(lootOf(d)));
+		// no lo ha cogido (otro fue antes, no cabe, demasiado lejos), o era un contenedor y queda algo dentro (no todo cabia): el
+		// suelto vuelve a verse en su juego (lo escondio al pedirlo, NetGame.addLoot). Sin esto el contenedor a medias se quedaba
+		// escondido para el hasta cambiar de planeta; los demas lo siguen viendo y lo que lleva no lo saben
+		if( (!got || d.loot != null) && inst.items.drops.exists(id) ) s.send(SAddLoot(lootOf(d)));
 	}
 
 	function throwSlot( s : Session, slot : Int, n : Int ) {
@@ -643,8 +648,10 @@ class ServerItems {
 		case CActivate(x, y, z):
 			activate(s, x, y, z);
 		case CShipOffset(dx, dy):
-			s.shipDX = dx;
-			s.shipDY = dy;
+			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
+			var size = s.instance != null ? s.instance.world.size : 0;
+			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
+			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):
