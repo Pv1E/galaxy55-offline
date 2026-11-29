@@ -107,6 +107,30 @@ class ServerItems {
 		return gi == k || (gi > 0 && gi < Block.all.length && Block.all[gi].getMain().index == k);
 	}
 
+	/**
+	 * CBreak: las reglas del laser (GameView.mine) con el inventario del servidor; false = no se rompe. Lo que no se rompe nunca
+	 * (requiredPower <= 0, la roca madre; tampoco en creativo) no se rompe. Si no, se gasta la primera carga de matter.quickBreaks
+	 * que tenga, la misma que el juego ya ha gastado en su copia (CCharge ya no gasta nada: seria dos veces), y lo que pide una
+	 * carga (PRequireCharge) sin ella no se rompe. En creativo, sin cargas
+	 */
+	public function mineCharge( s : Session, b : Block ) : Bool {
+		var m = b.matter;
+		var req = b.requiredPower != null ? b.requiredPower : m.requiredPower;
+		if( req == null ) req = 1;
+		if( req <= 0 ) return false;
+		if( s.creative ) return true;
+		if( m.quickBreaks != null ) {
+			var i = inv(s);
+			for( c in m.quickBreaks )
+				if( i.hasCharge(c.c) ) {
+					i.useCharge(c.c);
+					worlds.markRecord(s);
+					return true;
+				}
+		}
+		return !m.hasProp(PRequireCharge);
+	}
+
 	/** totales por bloque (y por carga, con clave negativa) de un inventario: lo que no puede cambiar al ordenarlo */
 	public static function totals( t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : Int, n : Int }>, ?into : Map<Int, Int> ) : Map<Int, Int> {
 		var m = into == null ? new Map<Int, Int>() : into;
@@ -140,8 +164,26 @@ class ServerItems {
 	}
 
 	/**
-	 * cargas propuestas: cada tipo en su contador hasta max (-1: sin limite). Como las pilas de validSlots, un contador que ya
-	 * pasaba del maximo (30 rosas de una partida creativa, con 20 de maximo) puede quedarse o bajar, no subir.
+	 * cargas que manda el cliente con una entrada por tipo y sin contadores a 0, como las lleva el juego; null si alguna no vale
+	 * (tipo que no existe, cantidad negativa). Con varias del mismo tipo, chargesFit miraba cada una sola (5 x 2 rosas en un
+	 * stockage de 2) y Inventory.addCharge llena la primera que encuentra: una a 0 delante recibia otras 10 rosas por encima del maximo
+	 */
+	public static function normCharges( cs : Array<{ c : Int, n : Int }> ) : Array<{ c : Int, n : Int }> {
+		var out : Array<{ c : Int, n : Int }> = [];
+		var kinds = Type.getEnumConstructs(ChargeKind).length;
+		for( c in cs ) {
+			if( c.c < 0 || c.c >= kinds || c.n < 0 ) return null;
+			if( c.n == 0 ) continue;
+			var e = Lambda.find(out, o -> o.c == c.c);
+			if( e != null ) e.n += c.n else out.push({ c : c.c, n : c.n });
+		}
+		return out;
+	}
+
+	/**
+	 * cargas propuestas (normCharges: una entrada por tipo): cada tipo en su contador hasta max (-1: sin limite). Como las pilas
+	 * de validSlots, un contador que ya pasaba del maximo (30 rosas de una partida creativa, con 20 de maximo) puede quedarse o
+	 * bajar, no subir.
 	 */
 	public static function chargesFit( cs : Array<{ c : Int, n : Int }>, before : Array<{ c : Int, n : Int }>, max : Array<Int> ) : Bool {
 		for( c in cs ) {
@@ -401,6 +443,12 @@ class ServerItems {
 
 	static inline function chestKey( x : Int, y : Int, z : Int ) return x + "," + y + "," + z;
 
+	/**
+	 * celda del planeta que manda el cliente para una cantina o lo que se activa: dentro del mundo. block da la vuelta una vez (x +
+	 * size es la misma celda) pero la clave seria otra: una cantina aparte, que no se vacia al romperla y que nadie mas tiene abierta
+	 */
+	static inline function inWorld( inst : PlanetInstance, x : Int, y : Int ) return x >= 0 && y >= 0 && x < inst.world.size && y < inst.world.size;
+
 	/** slots de una cantina (BFContainer del bloque) */
 	public static function chestSlots( b : Block ) : Int {
 		for( f in b.flags ) switch( f ) { case BFContainer(n): return n; default: }
@@ -434,7 +482,7 @@ class ServerItems {
 
 	function chestOpen( s : Session, x : Int, y : Int, z : Int ) {
 		var inst = s.instance;
-		if( inst == null || s.rights & RChests == 0 || s.pos == null || !inst.ready() ) return;
+		if( inst == null || s.rights & RChests == 0 || s.pos == null || !inst.ready() || !inWorld(inst, x, y) ) return;
 		var b = inst.world.block(x, y, z);
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
@@ -454,24 +502,27 @@ class ServerItems {
 	function chestMove( s : Session, x : Int, y : Int, z : Int, ver : Int, nc : Array<Null<{ k : Int, n : Int }>>, ni : NetInv ) {
 		var inst = s.instance;
 		var k = chestKey(x, y, z);
-		if( inst == null || s.chest != k || inst.items.leases.get(k) != s ) return;
+		if( inst == null || s.chest != k || inst.items.leases.get(k) != s || !inWorld(inst, x, y) ) return;
 		var b = inst.world.block(x, y, z);
 		if( b == null || !b.hasProp(PContainer) ) return;
 		var c = chestOf(inst, x, y, z, b);
 		var v = inst.items.chestVer.exists(k) ? inst.items.chestVer.get(k) : 0;
 		var cur = s.record.inv;
-		var ok = ver == v && nc.length == c.length && ni.t.length == cur.t.length && validSlots(nc, 0x7FFFFFFF) && validSlots(ni.t, cur.maxWeight, cur.t);
+		// las pilas de la cantina hasta el maximo del juego (Chest: el del inventario), las cargas una vez por tipo (normCharges)
+		var charges = normCharges(ni.charges);
+		var ok = ver == v && charges != null && nc.length == c.length && ni.t.length == cur.t.length && validSlots(nc, cur.maxWeight, c)
+			&& validSlots(ni.t, cur.maxWeight, cur.t);
 		if( ok ) {
 			// nada se crea ni se pierde: los totales de cantina + inventario (bloques y cargas) son los mismos antes y despues
 			var before = totals(c, null, totals(cur.t, cur.charges));
-			var after = totals(nc, null, totals(ni.t, ni.charges));
+			var after = totals(nc, null, totals(ni.t, charges));
 			ok = sameTotals(before, after);
 		}
 		if( ok ) {
 			for( i in 0...c.length ) c[i] = nc[i] == null ? null : { k : nc[i].k, n : nc[i].n };
 			for( i in 0...cur.t.length ) cur.t[i] = ni.t[i] == null ? null : { k : ni.t[i].k, n : ni.t[i].n };
 			cur.charges.splice(0, cur.charges.length);
-			for( ch in ni.charges ) cur.charges.push({ c : ch.c, n : ch.n });
+			for( ch in charges ) cur.charges.push(ch);
 			inst.items.chestVer.set(k, v + 1);
 			inst.items.dirtyChests.set(k, true);
 			worlds.markRecord(s);
@@ -491,7 +542,7 @@ class ServerItems {
 
 	function activate( s : Session, x : Int, y : Int, z : Int ) {
 		var inst = s.instance;
-		if( inst == null || s.rights & RActivate == 0 || s.pos == null || !inst.ready() ) return;
+		if( inst == null || s.rights & RActivate == 0 || s.pos == null || !inst.ready() || !inWorld(inst, x, y) ) return;
 		if( z >= WorldData.SHIP_Z || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var w = inst.world;
 		var b = w.block(x, y, z);
@@ -559,11 +610,9 @@ class ServerItems {
 	public function handle( s : Session, m : ClientMsg ) : Bool {
 		if( s.record == null ) return false;
 		switch( m ) {
-		case CCharge(c):
-			if( !s.creative && c < Type.getEnumConstructs(ChargeKind).length ) {
-				inv(s).useCharge(Type.createEnumIndex(ChargeKind, c));
-				worlds.markRecord(s);
-			}
+		case CCharge(_):
+			// la carga del laser la gasta el servidor al romper (CBreak, mineCharge): este aviso del juego, suelto, dejaba romper
+			// sin carga a quien no lo mandaba. Se sigue aceptando, sin efecto
 		case CPick(seq, id):
 			s.ack = seq;
 			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else pick(s, id);

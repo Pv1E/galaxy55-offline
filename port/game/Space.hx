@@ -63,8 +63,9 @@ class Space {
 		return false;
 	}
 
-	/** la ventana del planeta ofrece abandonarlo (Licenses): solo los que tienen licencia, y no en el tutorial */
-	public function canAbandon( p : ExpPlanet ) : Bool return !tutorial && Licenses.has(uni, p.id);
+	/** la ventana del planeta ofrece abandonarlo (Licenses): solo los que tienen licencia y, en multijugador, los cedidos por otro
+	    jugador (ForeignMap.abandonable); no en el tutorial. Siempre desde el mapa: en el planeta en el que se esta no se abandona */
+	public function canAbandon( p : ExpPlanet ) : Bool return !tutorial && (Licenses.has(uni, p.id) || ForeignMap.abandonable(p.id, uni) >= 0);
 
 	/** al aterrizar, antes de cargar el planeta */
 	public function land( p : ExpPlanet ) {}

@@ -425,6 +425,15 @@ class NetTest {
 		check("acceso: cerrado, el invitado sale", until(() -> x.has(m -> m.match(SPlanetLost("mp.planet.closed")))));
 		w.client.send(CAccess(pid, true, false, false, 0));
 		w.client.send(CGuest(pid, xpub, 0));
+		// el principal no se cede: su principal seria un planeta que ya no es suyo (y que el otro podria abandonar)
+		var ws = @:privateAccess server.sessionById(w.id);
+		check("acceso: el principal no se cede", Licenses.isMain(ws.record.uni, pid) && newNotice(w, "mp.transfer.main", () -> w.client.send(CTransfer(pid, x.id)))
+			&& server.db.getPlanet(wuid + ":" + pid).owner == wuid && !x.notice("mp.transfer.got"));
+		// para seguir, otro principal (como tras cambiarlo, Licenses.setMain): uno de su galaxia con licencia, aun sin pisar
+		var other = -1;
+		for( sy in ExpData.ExpOffline.make(ws.record.uni.seed, ws.record.uni.start).systems ) for( p in sy.planets ) if( other < 0 && p.id != pid ) other = p.id;
+		ws.record.uni.main = null;
+		Licenses.claim(ws.record, other);
 		w.client.send(CTransfer(pid, x.id));
 		check("acceso: cesion", until(() -> x.notice("mp.transfer.got")) && server.db.getPlanet(wuid + ":" + pid).owner != wuid);
 		x.msgs = [];
@@ -434,13 +443,36 @@ class NetTest {
 		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
 		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
 		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
+		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
+		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		check("acceso: el que cede entra sin recuperar la licencia", !Licenses.has(ws.record.uni, pid));
+		// el planeta en el que se esta no se abandona (como en solo: desde el mapa, en el espacio); nada cambia
+		var xs = @:privateAccess server.sessionById(x.id);
+		check("acceso: no se abandona el planeta en el que se esta", newNotice(x, "license.keephere", () -> x.client.send(CAbandon(pid)))
+			&& server.db.getPlanet(wuid + ":" + pid) != null && xs.instance != null && xs.instance.key == wuid + ":" + pid && !Licenses.isAbandoned(ws.record.uni, pid));
+		// desde el espacio (el mapa), aunque CAbandon solo lleve su numero (ServerWorlds.ownedPlanet): con Wanda dentro no (el aviso
+		// dice quien esta); quitarle el acceso la expulsa, y entonces si
+		x.client.send(CTakeoff);
+		until(() -> xs.instance == null);
 		x.client.send(CAbandon(pid));
 		check("acceso: no se abandona con otro jugador dentro", until(() -> x.has(m -> m.match(SNotice("mp.abandon.occupied", ["Wanda"]))))
 			&& server.db.getPlanet(wuid + ":" + pid) != null);
 		x.client.send(CGuest(pid, wpub, -1));
 		check("acceso: quitarle el acceso la expulsa", until(() -> w.has(m -> m.match(SPlanetLost("mp.planet.removed")))));
-		x.client.send(CAbandon(pid));
-		check("acceso: ya sin nadie, se abandona", until(() -> server.db.getPlanet(wuid + ":" + pid) == null));
+		check("acceso: desde el espacio, el cedido se abandona", newNotice(x, "abandon.freed", () -> x.client.send(CAbandon(pid)))
+			&& server.db.getPlanet(wuid + ":" + pid) == null);
+		// cedido y abandonado por el otro: queda abandonado tambien en la galaxia de Wanda, que ya no lo vuelve a escanear nuevo
+		check("acceso: cedido y abandonado, abandonado tambien para el dueno de la galaxia", Licenses.isAbandoned(ws.record.uni, pid)
+			&& until(() -> w.has(m -> switch( m ) {
+				case SPatch("licenses", j):
+					var v : Dynamic = haxe.Json.parse(j);
+					v.abandoned != null && (v.abandoned : Array<Int>).indexOf(pid) >= 0;
+				default: false;
+			})));
+		var wlost = Lambda.count(w.msgs, m -> m.match(SPlanetLost("mp.land.denied")));
+		w.client.send(CLand("", pid));
+		check("acceso: el dueno de la galaxia no vuelve al planeta cedido y abandonado", until(() -> Lambda.count(w.msgs, m -> m.match(SPlanetLost("mp.land.denied"))) > wlost)
+			&& server.db.getPlanet(wuid + ":" + pid) == null && ws.instance == null);
 		// su galaxia: el primer planeta es el principal y no se libera; otro si, desde el principal (SPatch con el abandonado)
 		var xuid = server.db.findIdentity("ed25519", Identity.fromSecret(secret(10)).keysFor(server.publicKey()).pk.toHex());
 		var own = [for( sy in ExpData.ExpOffline.make(xrec.uni.seed, xrec.uni.start).systems ) for( p in sy.planets ) p.id];
@@ -459,6 +491,24 @@ class NetTest {
 			default: false;
 		})) && server.db.getPlanet(xuid + ":" + b) == null);
 		check("liberar: el principal no", server.db.getPlanet(xuid + ":" + a) != null);
+		// a un planeta abandonado no se vuelve (Space.canLand): antes CLand lo daba de alta otra vez, nuevo (menas otra vez) y con
+		// su licencia
+		var lost = Lambda.count(x.msgs, m -> m.match(SPlanetLost(_)));
+		x.client.send(CLand("", b));
+		check("liberar: a un planeta abandonado no se vuelve", until(() -> Lambda.count(x.msgs, m -> m.match(SPlanetLost(_))) > lost)
+			&& server.db.getPlanet(xuid + ":" + b) == null && !Licenses.has(xs.record.uni, b) && xs.instance != null && xs.instance.row.pid == a);
+		// uno suyo, estando en el (un juego trucado: el mapa solo lo ofrece en el espacio): no, y nada cambia; despegado, si
+		var c = own[2];
+		x.client.send(CLand("", c));
+		until(() -> xs.instance != null && xs.instance.row.pid == c);
+		check("liberar: uno suyo, estando en el: no", newNotice(x, "license.keephere", () -> x.client.send(CAbandon(c)))
+			&& xs.instance != null && xs.instance.row.pid == c && Licenses.has(xs.record.uni, c) && !Licenses.isAbandoned(xs.record.uni, c)
+			&& server.db.getPlanet(xuid + ":" + c) != null);
+		x.client.send(CTakeoff);
+		until(() -> xs.instance == null && xs.record.uni.space == true);
+		x.client.send(CAbandon(c));
+		check("liberar: el planeta del que se ha despegado se abandona desde el espacio", until(() -> server.db.getPlanet(xuid + ":" + c) == null)
+			&& Licenses.isAbandoned(xs.record.uni, c) && !Licenses.has(xs.record.uni, c));
 		x.client.close();
 	}
 
@@ -636,10 +686,12 @@ class NetTest {
 		moved[4] = null;
 		p.client.send(CChestMove(cx, cy, cz, 0, [rs, null, null, null], { t : moved, charges : inv0.charges }));
 		check("objetos: meter rocas en la cantina", until(() -> p.has(m -> m.match(SChest(_, _, _, 1, _, "")))) && count(lastInv(p), rock.index) == 0);
+		chestCheats(p, ps, inst, cx, cy, cz);
 		p.client.send(CChestClose);
 		p.client.send(CBreak(12, cx, cy, cz, Block.get(BChest).index));
 		check("objetos: romper la cantina suelta lo que tenia", until(() -> Lambda.exists([for( l in loots(p) ) l], l -> l.gi == rock.index && l.n == 6)));
 		variantsTest(p, ps, w, bx, by, bz);
+		laserTest(p, ps, inst, st, bx, by, bz);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -728,6 +780,76 @@ class NetTest {
 		ps.record.inv.t[7] = null;
 		server.worlds.items.sendInv(ps);
 		until(() -> count(lastInv(p), rock.index) == 0);
+	}
+
+	/**
+	 * Cantina con un juego trucado (la de itemsTest, abierta, con unas rocas): una pila por encima del maximo del juego (Chest: el
+	 * del inventario) no entra aunque las cuentas cuadren; una carga repetida con un contador a 0 delante se junta (si no, lo
+	 * recogido iba a ese contador y pasaba del maximo); la misma cantina con x + size (block da la vuelta) no se abre como otra.
+	 */
+	static function chestCheats( p : TestClient, ps : GameServer.Session, inst : PlanetInstance, cx : Int, cy : Int, cz : Int ) {
+		var rock = Block.get(BRock), max = rock.getMax(ps.record.inv.maxWeight);
+		var key = cx + "," + cy + "," + cz;
+		var had = inst.items.chests.get(key)[0].n;
+		ps.record.inv.t[0] = { k : rock.index, n : max };
+		ps.record.inv.t[1] = { k : rock.index, n : max };
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), rock.index) == 2 * max);
+		var c = lastChest(p), inv = lastInv(p);
+		var t = [for( s in inv.t ) s == null ? null : { k : s.k, n : s.n }];
+		t[0] = t[1] = null;
+		var replies = Lambda.count(p.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		p.client.send(CChestMove(cx, cy, cz, c.ver, [{ k : rock.index, n : had + max }, { k : rock.index, n : max }, null, null], { t : t, charges : inv.charges }));
+		check("cantina: una pila por encima del maximo del juego: no", until(() -> Lambda.count(p.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > replies)
+			&& inst.items.chests.get(key)[0].n == had && inst.items.chests.get(key)[1] == null && count(lastInv(p), rock.index) == 2 * max);
+		ps.record.inv.t[0] = ps.record.inv.t[1] = null;
+		// 30 amarillas y otra entrada amarilla a 0 delante: recoger 99 deja el maximo (99), no 129
+		var yellow = Type.enumIndex(Common.ChargeKind.CYellow), ymax = StorageData.invChargeMax()[yellow];
+		function yellows() return Lambda.fold(ps.record.inv.charges, (x, n) -> x.c == yellow ? n + x.n : n, 0);
+		for( x in ps.record.inv.charges.copy() ) if( x.c == yellow ) ps.record.inv.charges.remove(x);
+		ps.record.inv.charges.push({ c : yellow, n : 30 });
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), rock.index) == 0);
+		c = lastChest(p);
+		inv = lastInv(p);
+		p.client.send(CChestMove(cx, cy, cz, c.ver, c.t, { t : inv.t, charges : [{ c : yellow, n : 0 }].concat([for( x in inv.charges ) { c : x.c, n : x.n }]) }));
+		until(() -> lastChest(p).ver == c.ver + 1);
+		server.worlds.items.devGive(ps, Block.get(BYellowCharge), 99);
+		check("cantina: una carga repetida a 0 se junta (recoger no pasa del maximo)", lastChest(p).ver == c.ver + 1
+			&& Lambda.count(ps.record.inv.charges, x -> x.c == yellow) == 1 && yellows() == ymax, "amarillas " + yellows() + " en " + ps.record.inv.charges);
+		p.client.send(CChestClose);
+		var size = inst.world.size;
+		p.client.send(CChestOpen(cx + size, cy, cz));
+		until(() -> false, 0.3);
+		check("cantina: la misma con x + size no se abre como otra", !p.has(m -> switch( m ) { case SChest(x, _, _, _, _, _): x == cx + size; default: false; })
+			&& !inst.items.chests.exists((cx + size) + "," + cy + "," + cz) && !inst.items.leases.exists((cx + size) + "," + cy + "," + cz));
+	}
+
+	/**
+	 * Las reglas del laser en el servidor (ServerItems.mineCharge), con un juego trucado que no manda CCharge: la roca madre no se
+	 * rompe; el coeur noir (hielo negro claro, PRequireCharge) sin carga rosa tampoco; con ella se rompe y se gasta una sola,
+	 * aunque el juego mande tambien CCharge (ya no gasta nada).
+	 */
+	static function laserTest( p : TestClient, ps : GameServer.Session, inst : PlanetInstance, st : NetState, bx : Int, by : Int, bz : Int ) {
+		var w = inst.world;
+		var x = (bx + 1) % w.size, y = (by + 1) % w.size, z = bz + 2;
+		var bed = Block.get(BBedrock), ice = Block.get(BBlackIceLight);
+		var pink = Type.enumIndex(Common.ChargeKind.CPink);
+		function pinks() return Lambda.fold(ps.record.inv.charges, (c, n) -> c.c == pink ? n + c.n : n, 0);
+		for( c in ps.record.inv.charges.copy() ) if( c.c == pink ) ps.record.inv.charges.remove(c);
+		p.client.send(CState(st));
+		until(() -> false, 0.2);
+		w.setBlock(x, y, z, bed);
+		p.client.send(CBreak(30, x, y, z, bed.index));
+		check("laser: la roca madre no se rompe", until(() -> result(p, 30) != null) && result(p, 30) == false && w.block(x, y, z) == bed);
+		w.setBlock(x, y, z, ice);
+		p.client.send(CBreak(31, x, y, z, ice.index));
+		check("laser: sin carga rosa el coeur noir no se rompe", until(() -> result(p, 31) != null) && result(p, 31) == false && w.block(x, y, z) == ice);
+		server.worlds.items.devGive(ps, Block.get(BPinkCharge), 2);
+		p.client.send(CCharge(pink));
+		p.client.send(CBreak(32, x, y, z, ice.index));
+		check("laser: con una carga rosa se rompe y se gasta una sola", until(() -> result(p, 32) != null) && result(p, 32) == true
+			&& w.block(x, y, z) == null && pinks() == 1, "rosas " + pinks());
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -877,6 +999,22 @@ class NetTest {
 		f.client.send(CStorage(9, { t : empty.t, charges : [] }, more));
 		check("nave: las rosas de mas no pueden subir", until(() -> f.has(m -> m.match(SInventory(9, _))))
 			&& Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 30) && fs.record.storage.charges.length == 1);
+		// cargas repetidas (un juego trucado) se cuentan juntas: 5 x 2 rosas son 10 y no caben en un stockage de 2, ni 2 x 6 en un
+		// inventario de 10 (antes se miraba cada entrada sola)
+		for( c in ic.copy() ) if( c.c == pink ) ic.remove(c);
+		ic.push({ c : pink, n : 10 });
+		fs.record.storage.charges = [];
+		var others = [for( c in ic ) if( c.c != pink ) { c : c.c, n : c.n }];
+		var invT = [for( s in fs.record.inv.t ) s == null ? null : { k : s.k, n : s.n }];
+		var noBlocks = [for( s in fs.record.storage.t ) s == null ? null : { k : s.k, n : s.n }];
+		f.client.send(CStorage(40, { t : noBlocks, charges : [for( i in 0...5 ) { c : pink, n : 2 }] }, { t : invT, charges : others }));
+		check("nave: 5 x 2 rosas no caben en un stockage de 2", until(() -> f.has(m -> m.match(SInventory(40, _))))
+			&& fs.record.storage.charges.length == 0 && Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 10));
+		fs.record.storage.charges = [{ c : pink, n : 2 }];
+		f.client.send(CStorage(41, { t : noBlocks, charges : [] }, { t : invT, charges : others.concat([{ c : pink, n : 6 }, { c : pink, n : 6 }]) }));
+		check("nave: 2 x 6 rosas no caben en un inventario de 10", until(() -> f.has(m -> m.match(SInventory(41, _))))
+			&& fs.record.storage.charges.length == 1 && Lambda.count(fs.record.inv.charges, c -> c.c == pink) == 1
+			&& Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 10));
 		// tirar a bordo: queda en la nave
 		server.worlds.items.devGive(fs, wood, 3);
 		until(() -> count(lastInv(f), wood.index) == 3);
@@ -1229,6 +1367,36 @@ class NetTest {
 		var lost = Lambda.count(h.msgs, m -> m.match(SPlanetLost(_)));
 		h.client.send(CLand("", Comets.idOf(sys)));
 		check("cometa: no se vuelve a una cometa visitada", until(() -> Lambda.count(h.msgs, m -> m.match(SPlanetLost(_))) > lost));
+		// un juego trucado vuelve a aterrizar en su cometa sin despegar: queda como al despegar (visitada, borrada con sus cambios)
+		// y no se aterriza; antes seguia en la misma con su tiempo otra vez entero
+		var sys2 = d.systems[1].id;
+		Comets.devForce = sys2;
+		h.client.send(CLand("", Comets.idOf(sys2)));
+		until(() -> hs.instance != null && hs.record.comet != null && hs.record.comet.sys == sys2);
+		var inst2 = hs.instance;
+		until(() -> inst2.ready(), 30);
+		var w2 = inst2.world, sp2 = inst2.world.spawnPoint();
+		h.client.send(CState({ id : 0, x : sp2.x, y : sp2.y, z : sp2.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		var cx = Std.int(sp2.x), cy = Std.int(sp2.y), cz = Std.int(sp2.z) - 1;
+		h.client.send(CBreak(3, cx, cy, cz, w2.block(cx, cy, cz).index));
+		until(() -> h.has(m -> m.match(SSetResult(3, true, _))));
+		server.worlds.commit();
+		var key2 = inst2.key, edited = server.db.loadEdits(key2).length > 0;
+		lost = Lambda.count(h.msgs, m -> m.match(SPlanetLost(_)));
+		h.client.send(CLand("", Comets.idOf(sys2)));
+		check("cometa: volver a aterrizar en ella sin despegar: no (visitada y sin sus cambios)", until(() -> Lambda.count(h.msgs, m -> m.match(SPlanetLost(_))) > lost)
+			&& edited && hs.instance == null && hs.record.comet == null && !@:privateAccess server.worlds.instances.exists(key2)
+			&& server.db.loadEdits(key2).length == 0 && hs.record.uni.comets.indexOf(sys2) >= 0 && hs.record.uni.space == true);
+		// aterrizar en otro planeta desde una cometa: la cometa queda visitada y borrada, como al despegar
+		var sys3 = d.systems[2].id;
+		Comets.devForce = sys3;
+		h.client.send(CLand("", Comets.idOf(sys3)));
+		until(() -> hs.instance != null && hs.record.comet != null && hs.record.comet.sys == sys3);
+		var key3 = hs.instance.key, pid = d.systems[0].planets[0].id;
+		h.client.send(CLand("", pid));
+		check("cometa: aterrizar en otro planeta desde ella la deja visitada y borrada", until(() -> hs.instance != null && hs.instance.row.pid == pid)
+			&& hs.record.comet == null && !@:privateAccess server.worlds.instances.exists(key3) && hs.record.uni.comets.indexOf(sys3) >= 0);
 		Comets.devForce = -1;
 		server.stop();
 	}
@@ -1252,6 +1420,12 @@ class NetTest {
 		until(() -> t.has(m -> m.match(SRecord(_))) && lastInv(t) != null);
 		var ts = @:privateAccess server.sessionById(t.id);
 		check("tutorial: partida nueva con tutorial", ts.record.tuto != null);
+		// como en solo (Space.canLand), en el tutorial solo se aterriza en su planeta
+		var other = -1;
+		for( sy in ExpData.ExpOffline.make(ts.record.uni.seed, ts.record.uni.start).systems ) for( p in sy.planets ) if( other < 0 && p.id != TutoSetup.PLANET ) other = p.id;
+		t.client.send(CLand("", other));
+		check("tutorial: no se aterriza en otro planeta", until(() -> t.has(m -> m.match(SPlanetLost("mp.land.denied"))))
+			&& ts.instance == null && server.db.getPlanet(ts.uid + ":" + other) == null && !Licenses.has(ts.record.uni, other));
 		t.client.send(CLand("", TutoSetup.PLANET));
 		check("tutorial: el servidor pone sus bloques y dice donde", until(() -> t.has(m -> m.match(SPatch("tuto", _))), 30) && ts.record.tuto.spots != null
 			&& ts.instance.world.block(ts.record.tuto.spots[0], ts.record.tuto.spots[1], ts.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
@@ -2112,6 +2286,11 @@ class NetTest {
 		check("cadena inflada rechazada", rejects(() -> Msg.decodeClient(w2.getBytes())));
 		var bad = Bytes.ofHex("0300000568c3");
 		check("UTF-8 roto rechazado", rejects(() -> Msg.decodeClient(bad)));
+		// una celda con x o y negativa no llega a ServerWorlds (CPlace y CBreak miran solo < size): uint no da negativos (el bit de
+		// signo en el quinto byte es "integer too large") y uintIn(0, COORD_MAX) corta lo demas
+		check("CPlace y CBreak con x o y negativa: rechazados al leer", Std.string(Msg.decodeClient(Bytes.ofHex("0c01000000010001"))) == Std.string(CPlace(1, 0, 0, 0, 1, 0, 1))
+			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0c01ffffffff0f0000010001"))) && rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0100ffffffff0f0001")))
+			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0181200000" + "01"))));
 		var crashes = 0;
 		for( i in 0...3000 ) {
 			var n = Std.random(40);

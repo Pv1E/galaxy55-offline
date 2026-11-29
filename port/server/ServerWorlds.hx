@@ -229,9 +229,10 @@ class ServerWorlds {
 		if( row != null ) return row;
 		var uni = s.record.uni;
 		if( uni == null ) return null;
-		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		// abandonado (CAbandon): como en solo (Space.canLand) ya no se va a el. Si no, volvia nuevo (menas otra vez) y con licencia
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, uni.abandoned, uni.gone);
 		var f = ExpData.ExpOffline.planet(d, pid);
-		if( f == null ) return null;
+		if( f == null || f.p.status == ExpData.ExpPlanetStatus.PAbandonned ) return null;
 		// licencias: el servidor cuenta los planetas que tiene (tambien los cedidos por otros); con el derecho GLicenses o en una
 		// partida creativa, sin limite
 		if( !s.has(GLicenses) && s.record.creative != true && ownedCount(s.uid) >= Licenses.max(s.record) ) return null;
@@ -344,6 +345,14 @@ class ServerWorlds {
 	}
 
 	function land( s : Session, galaxy : String, pid : Int ) {
+		// desde una cometa (el juego despega antes, CTakeoff): se deja como al despegar, visitada y borrada. Si no, volver a
+		// aterrizar en ella la reutilizaba con su tiempo otra vez entero, e ir a otro sitio dejaba sus cambios en la base
+		if( endComet(s) && s.record.uni != null ) s.record.uni.space = true;
+		// tutorial en curso: como en solo (Space.canLand) solo se aterriza en su planeta, ni en otro, ni en una cometa, ni en el de otro
+		if( s.record.tuto != null && (galaxy != "" || pid != TutoSetup.PLANET) ) {
+			s.send(SPlanetLost("mp.land.denied"));
+			return;
+		}
 		if( galaxy == "" && pid % 10 == Comets.ID ) {
 			cometLand(s, Std.int(pid / 10));
 			return;
@@ -364,8 +373,9 @@ class ServerWorlds {
 			var uni = s.record.uni;
 			uni.planetId = pid;
 			uni.space = null;
-			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede
-			Licenses.claim(s.record, pid);
+			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede. Uno de
+			// su galaxia que cedio (CTransfer) es del otro: entra de explorador y no recupera la licencia (el SPatch quita la de su copia)
+			if( row.owner == s.uid ) Licenses.claim(s.record, pid);
 			saveRecord(s);
 			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main })));
 		}
@@ -526,12 +536,47 @@ class ServerWorlds {
 		return 0;
 	}
 
-	/** el planeta pid de s como propietario: en su galaxia, o cedido por otro y en el que esta ahora */
+	/**
+	 * el planeta pid de s como propietario: en su galaxia, o cedido por otro y en el que esta ahora o, desde el mapa (los mensajes
+	 * solo llevan el numero), el unico cedido con ese numero si su galaxia no tiene licencia de uno igual
+	 */
 	function ownedPlanet( s : Session, pid : Int ) : ServerDb.PlanetRow {
 		var row = db.getPlanet(ownKey(s, pid));
 		if( row != null && row.owner == s.uid ) return row;
 		if( s.instance != null && s.instance.row.pid == pid && s.instance.row.owner == s.uid ) return s.instance.row;
-		return null;
+		if( s.record == null || Licenses.has(s.record.uni, pid) ) return null;
+		var given = [for( p in db.allPlanets() ) if( p.owner == s.uid && p.galaxy != s.uid && p.pid == pid ) p];
+		return given.length == 1 ? given[0] : null;
+	}
+
+	/**
+	 * Un planeta cedido (CTransfer) que abandona quien lo tiene: queda abandonado tambien en la partida del dueno de la galaxia
+	 * (Licenses.abandon), este conectado o no. Si no, este lo volvia a escanear nuevo, con sus menas otra vez: en solo un planeta
+	 * abandonado no vuelve nunca (Space.canLand)
+	 */
+	function abandonInGalaxy( uid : String, pid : Int ) {
+		var o = Lambda.find(server.playing(), p -> p.uid == uid && p.record != null);
+		var info : SaveInfo = o != null ? o.record : null;
+		if( o == null ) {
+			var p = db.getPlayer(uid);
+			if( p == null || p.record == "" ) return;
+			try info = SaveData.parse(haxe.Json.parse(p.record), uid) catch( e : Dynamic ) info = null;
+		}
+		var uni = info == null ? null : info.uni;
+		if( uni == null ) return;
+		var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
+		if( f == null ) return;
+		Licenses.abandon(info, f.p, f.s);
+		// se fue estando en el (de explorador): al volver, en el espacio
+		if( uni.planetId == pid ) uni.space = true;
+		if( o != null ) {
+			saveRecord(o);
+			o.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
+		} else {
+			db.begin();
+			db.setRecord(uid, haxe.Json.stringify(info));
+			db.commit();
+		}
 	}
 
 	function saveAccess( row : ServerDb.PlanetRow, a : PlanetAccess ) {
@@ -655,6 +700,11 @@ class ServerWorlds {
 			var row = ownedPlanet(s, pid);
 			var t = server.sessionById(target);
 			if( row == null || t == null || t.uid == s.uid || t.record == null ) return;
+			// el principal no se cede (como no se abandona): seria un planeta que ya no es suyo, y el otro lo podria abandonar
+			if( row.galaxy == s.uid && Licenses.isMain(s.record.uni, pid) ) {
+				s.send(SNotice("mp.transfer.main", []));
+				return;
+			}
 			// el que lo recibe necesita una licencia libre, salvo con licencias sin limite (GLicenses, partida creativa)
 			if( !t.has(GLicenses) && t.record.creative != true && ownedCount(t.uid) >= Licenses.max(t.record) ) {
 				s.send(SNotice("mp.transfer.full", [t.display]));
@@ -680,6 +730,12 @@ class ServerWorlds {
 			if( row == null && !own ) return;
 			// el principal no se abandona (el cliente no lo ofrece)
 			if( own && Licenses.isMain(uni, pid) ) return;
+			// ni el planeta en el que esta: como en solo, se abandona desde el mapa, en el espacio (Liberar una licencia tampoco lo
+			// ofrece, Licenses.releasable). Si no, seguia jugando en un planeta que ya no esta
+			if( (row != null && s.instance != null && s.instance.row.gkey == row.gkey) || (own && uni.space != true && uni.planetId == pid) ) {
+				s.send(SNotice("license.keephere", []));
+				return;
+			}
 			var inst = row == null ? null : instances.get(row.gkey);
 			if( inst != null ) {
 				// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa)
@@ -698,12 +754,16 @@ class ServerWorlds {
 				db.commit();
 			}
 			// un planeta de su galaxia: pierde la licencia y, si era el ultimo del sistema, el sistema (Licenses.abandon; el cliente
-			// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro solo se borra
+			// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro queda abandonado en la galaxia de la que es
 			if( own ) {
 				var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
 				if( f != null ) Licenses.abandon(s.record, f.p, f.s);
 				saveRecord(s);
 				s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
+			} else {
+				abandonInGalaxy(row.galaxy, pid);
+				// no tiene licencia en su partida: el aviso (en el mapa, SForeign lo quita) lo da aqui
+				s.send(SNotice("abandon.freed", []));
 			}
 			server.files.log(s.display + " abandons " + (row != null ? row.gkey : ownKey(s, pid)));
 			for( p in server.playing() ) sendForeign(p);
@@ -747,8 +807,11 @@ class ServerWorlds {
 			var w = inst.world;
 			var key = ((x + y * w.size) << WorldData.ZBITS) | z;
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) ) {
+			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !items.mineCharge(s, cur) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
+				// la carga que el juego ya ha quitado de su copia vuelve a verse
+				items.sendInv(s);
 				return;
 			}
 			w.setBlock(x, y, z, null);

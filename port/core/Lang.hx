@@ -373,6 +373,8 @@ class Lang {
 		"release.ask" => ["¿Liberar la licencia de %name%?", "Release the license of %name%?", "Libérer la licence de %name% ?"],
 		"license.full" => ["No te queda ninguna licencia libre.\nAbandona uno de tus planetas para liberar una.", "You have no free license left.\nAbandon one of your planets to free one.", "Tu n'as plus de licence libre.\nAbandonne une de tes planètes pour en libérer une."],
 		"license.keepmain" => ["No puedes abandonar tu planeta principal.", "You cannot abandon your main planet.", "Tu ne peux pas abandonner ta planète principale."],
+		// multijugador: el servidor no deja abandonar el planeta en el que estas (se abandona desde el mapa, en el espacio)
+		"license.keephere" => ["No puedes abandonar el planeta en el que estás.", "You cannot abandon the planet you are on.", "Tu ne peux pas abandonner la planète où tu te trouves."],
 		// Contactar con la ESCorp (anadido del port): submenu del ordenador de a bordo con los contratos y las mejoras (EscorpUpgrades)
 		"computer.escorp" => ["Contactar con la ESCorp", "Contact ESCorp", "Contacter l'ESCorp"],
 		"escorp.title" => ["CONTACTAR CON LA ESCORP", "CONTACT ESCORP", "CONTACTER L'ESCORP"],
@@ -504,6 +506,7 @@ class Lang {
 		"mp.transfer.full" => ["%n% no tiene licencia libre.", "%n% has no free license.", "%n% n'a pas de licence libre."],
 		"mp.transfer.got" => ["%n% te cede su planeta.", "%n% hands you their planet.", "%n% te cède sa planète."],
 		"mp.transfer.done" => ["Planeta cedido a %n%.", "Planet handed over to %n%.", "Planète cédée à %n%."],
+		"mp.transfer.main" => ["No puedes ceder tu planeta principal.", "You cannot hand over your main planet.", "Tu ne peux pas céder ta planète principale."],
 		"mp.system.of" => ["Sistema de %n%", "%n%'s system", "Système de %n%"],
 		"mp.chest.busy" => ["Cantina abierta por %n%", "Chest in use by %n%", "Coffre utilisé par %n%"],
 		"mp.ship.refused" => ["El servidor no ha aceptado la nave del hangar: se queda la de antes.", "The server did not accept the hangar ship: the previous one stays.", "Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."],

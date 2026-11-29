@@ -1236,7 +1236,8 @@ class GalaxyApp extends hxd.App {
 		s.add(give, 450, 620);
 		s.add(back, 770, 620);
 		inv.onActivate = function() askPickPlayer(s, Lang.t("mp.access.invite"), true, function( id, role ) if( mp != null ) mp.client.send(CInvite(pid, id, role)));
-		give.onActivate = function() askPickPlayer(s, Lang.t("mp.access.transfer"), false, function( id, _ ) {
+		// el principal no se cede, como no se abandona (askAbandon); el servidor tampoco lo acepta (CTransfer)
+		give.onActivate = function() if( Licenses.isMain(universe(), pid) ) showToast(Lang.t("mp.transfer.main"), 5) else askPickPlayer(s, Lang.t("mp.access.transfer"), false, function( id, _ ) {
 			var name = "";
 			if( mp != null ) for( p in mp.players ) if( p.id == id ) name = p.name;
 			askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), Lang.t("mp.access.transfer.warn"), Theme.DANGER, function() {
@@ -2661,9 +2662,12 @@ class GalaxyApp extends hxd.App {
 			showToast(Lang.t("license.keepmain"), 5);
 			return;
 		}
-		if( occupiedToast(p.id) ) return;
+		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el que lleva CAbandon y el sitio de los que esten en el
+		var real = ForeignMap.abandonable(p.id, universe());
+		var pid = real >= 0 ? real : p.id;
+		if( occupiedToast(pid) ) return;
 		explorer.paused = true;
-		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(p.id), function() {
+		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(pid), function() {
 			if( explorer != null ) explorer.paused = false;
 		});
 	}
