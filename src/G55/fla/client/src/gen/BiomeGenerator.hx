@@ -2152,7 +2152,7 @@ class BiomeGenerator extends Generator {
 
 	/**
 	 * La phosphomousse violeta sobre las paredes, el suelo y el techo de las grutas (en el aire, pegada a la roca: sale de ella), en
-	 * grupitos de 1 a 3 bloques repartidos; en lo hondo, algun grupito de phosphomousse del desierto
+	 * grupitos de 1 a 3 bloques repartidos
 	 */
 	/** una de las 6 vecinas es roca o tierra (la phosphomousse crece sobre ella) */
 	function ghTouchesRock( x : Int, y : Int, z : Int ) {
@@ -2164,7 +2164,7 @@ class BiomeGenerator extends Generator {
 	}
 
 	function ghCaveGlow() {
-		var purple = alloc(BKubeGreyHavenPhosphomoss), orange = alloc(BKubeDesertPhosphomoss);
+		var purple = alloc(BKubeGreyHavenPhosphomoss);
 		for( i in 0...Math.ceil(size * size / 600) ) {
 			var ntry = 200;
 			while( ntry-- > 0 ) {
@@ -2173,14 +2173,13 @@ class BiomeGenerator extends Generator {
 				if( zmax <= 2 ) continue;
 				var z = rnd.random(zmax);
 				if( get(x, y, z) != CAVE ) continue;
-				var b = z < waterLevel - 6 && rnd.random(10) == 0 ? orange : purple;
 				var left = 1 + rnd.random(3);
 				for( k in 0...24 ) {
 					if( left == 0 ) break;
 					var cx = x + rnd.random(5) - 2, cy = y + rnd.random(5) - 2, cz = z + rnd.random(5) - 2;
 					// en el aire de la gruta, pegada a la roca (suelo, techo o pared): sale de ella, no esta dentro
 					if( get(cx, cy, cz) == CAVE && ghTouchesRock(cx, cy, cz) ) {
-						set(cx, cy, cz, b);
+						set(cx, cy, cz, purple);
 						left--;
 					}
 				}
