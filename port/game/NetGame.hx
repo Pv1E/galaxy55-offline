@@ -133,6 +133,8 @@ class NetGame {
 		var ss = 1 << Const.BITS;
 		for( c in list ) {
 			var lz = c.key & (WorldData.HEIGHT - 1), col = c.key >> WorldData.ZBITS;
+			// fuera de la nave (r.uint sin limite): con un planeta mayor salia del volumen de la nave (OutsideBounds)
+			if( col >= ss * ss ) continue;
 			var p = planetCoords(col % ss, Std.int(col / ss));
 			var x = Std.int(p.x), y = Std.int(p.y), z = lz + WorldData.SHIP_Z;
 			var gi = c.v & 0xFFFF;
@@ -307,9 +309,9 @@ class NetGame {
 			}
 			if( chest != null && chest.x == x && chest.y == y && chest.z == z ) {
 				chest.ver = ver;
-				for( i in 0...chest.box.length ) chest.box[i] = i < t.length && t[i] != null ? { k : t[i].k, n : t[i].n } : null;
+				for( i in 0...chest.box.length ) chest.box[i] = i < t.length ? NetSanitize.netSlot(t[i]) : null;
 			} else {
-				var box : Protocol.BlockInventory = [for( s in t ) s == null ? null : { k : s.k, n : s.n }];
+				var box : Protocol.BlockInventory = [for( s in t ) NetSanitize.netSlot(s)];
 				chest = { x : x, y : y, z : z, ver : ver, box : box };
 				if( onOpenChest != null ) onOpenChest(box);
 			}
@@ -326,12 +328,9 @@ class NetGame {
 	/** el inventario del servidor, y encima lo que el jugador ha hecho despues (peticiones posteriores a ack) */
 	function applyInv( ack : Int, ni : NetInv ) {
 		var i = g.inv.inv;
-		for( k in 0...i.t.length ) {
-			var s = k < ni.t.length ? ni.t[k] : null;
-			i.t[k] = s == null ? null : { k : s.k, n : s.n };
-		}
+		for( k in 0...i.t.length ) i.t[k] = k < ni.t.length ? NetSanitize.netSlot(ni.t[k]) : null;
 		i.charges.splice(0, i.charges.length);
-		for( c in ni.charges ) i.charges.push({ c : c.c, n : c.n });
+		for( c in ni.charges ) if( NetSanitize.netCharge(c.c) ) i.charges.push({ c : c.c, n : c.n });
 		predicted = predicted.filter(p -> p.seq > ack);
 		for( p in predicted ) {
 			var s = p.slot >= 1 && p.slot <= i.t.length ? i.t[p.slot - 1] : null;
@@ -382,6 +381,8 @@ class NetGame {
 	function apply( key : Int, v : Int, effects : Bool ) {
 		var w = g.world;
 		var z = key & (WorldData.HEIGHT - 1), col = key >> WorldData.ZBITS;
+		// fuera del planeta (r.uint sin limite; o de uno mas grande): y salia del mundo (OutsideBounds)
+		if( col >= w.size * w.size ) return;
 		var x = col % w.size, y = Std.int(col / w.size);
 		var gi = v & 0xFFFF, lvl = v >> 16;
 		var b = gi == 0 || gi >= Block.all.length ? null : Block.all[gi];

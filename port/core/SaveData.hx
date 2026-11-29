@@ -355,6 +355,12 @@ class SaveData {
 		return { slot : int(o.slot), done : o.done != null ? ints(o.done) : [], abandoned : o.abandoned != null ? ints(o.abandoned) : [], active : active };
 	}
 
+	/** multijugador: los contratos que manda el servidor (SPatch "contracts") leidos como los de una partida (numeros donde van
+	    numeros, sin contratos de bloques que no existen); null si no tienen esa forma (anadido del port) */
+	public static function parseContracts( o : Dynamic ) : Null<Contracts.ContractsInfo> {
+		return try readContracts(o) catch( e : Dynamic ) null;
+	}
+
 	/** contrato especial; null si no hay */
 	static function readSpecial( o : Dynamic ) : Contracts.SpecialInfo {
 		if( o == null ) return null;
@@ -673,6 +679,21 @@ class SaveData {
 	public static function delete( id : String ) {
 		for( p in [archivePath(id), archivePath(id) + ".tmp", archivePath(id) + ".bak", jsonPath(id), thumbPath(id)] )
 			try if( sys.FileSystem.exists(p) ) sys.FileSystem.deleteFile(p) catch( e : Dynamic ) {}
+		// y su servidor (se creo una partida multijugador con ella): sin la partida no se puede volver a el y se quedaba en la
+		// carpeta. Solo la carpeta de esa partida (un id sin separadores)
+		if( id != "" && !~/[\/\\:]/.match(id) ) try deleteTree(serverDir(id)) catch( e : Dynamic ) {}
+	}
+
+	/** la carpeta del servidor de una partida con la que se creo una partida multijugador (GalaxyApp.serverDir) */
+	public static function serverDir( id : String ) return dir() + "/" + id + ".serveur";
+
+	static function deleteTree( d : String ) {
+		if( !sys.FileSystem.exists(d) || !sys.FileSystem.isDirectory(d) ) return;
+		for( f in sys.FileSystem.readDirectory(d) ) {
+			var p = d + "/" + f;
+			if( sys.FileSystem.isDirectory(p) ) deleteTree(p) else sys.FileSystem.deleteFile(p);
+		}
+		sys.FileSystem.deleteDirectory(d);
 	}
 
 	/** la miniatura (sin leer la partida) */

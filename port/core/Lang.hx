@@ -208,6 +208,8 @@ class Lang {
 		"edit.title" => ["MODIFICAR PARTIDA", "EDIT GAME", "MODIFIER LA PARTIE"],
 		"delete" => ["Borrar", "Delete", "Supprimer"],
 		"delete.ask" => ["¿Borrar esta partida?", "Delete this save?", "Supprimer cette partie ?"],
+		// la partida tiene servidor (se creo una partida multijugador con ella): SaveData.delete borra tambien su carpeta .serveur
+		"delete.server" => ["También se borrará la partida multijugador creada con ella, con todo lo que hayan hecho en ella los demás jugadores.", "The multiplayer game created from it will be deleted too, with everything the other players did in it.", "La partie multijoueur créée avec elle sera aussi supprimée, avec tout ce que les autres joueurs y ont fait."],
 		// partida con bloques que esta version no conoce (UnknownBlocks, GalaxyApp.playSave): %n% = cuantos, %where% = donde
 		// (unknown.world, unknown.ship y unknown.items separados por comas), %path% = la copia
 		"unknown.ask" => ["Esta partida tiene %n% bloques que esta versión no conoce", "This save has %n% blocks this version doesn't know", "Cette partie contient %n% blocs que cette version ne connaît pas"],

@@ -40,6 +40,9 @@ class NetClient {
 	var expectedFp : Null<String>;
 	var eph : { pk : Bytes, sk : Bytes };
 	var connecting : sys.thread.Deque<Dynamic>;
+	/** conexion abandonada (finish antes de que el hilo conecte: Cancelar, tiempo agotado): el hilo cierra el socket que abra */
+	var connectAbandoned = false;
+	var connectLock : sys.thread.Mutex;
 	var connectStart = 0.;
 	public var serverName(default, null) = "";
 	/** la clave publica del servidor en hexadecimal (Handshake.pin): lo que se recuerda de el */
@@ -64,14 +67,18 @@ class NetClient {
 
 	public function connectTcp( host : String, port : Int ) {
 		connecting = new sys.thread.Deque();
+		connectLock = new sys.thread.Mutex();
 		connectStart = haxe.Timer.stamp();
-		var q = connecting;
+		var q = connecting, lock = connectLock;
 		sys.thread.Thread.create(function() {
 			try {
 				var s = new sys.net.Socket();
 				s.setTimeout(CONNECT_TIMEOUT);
 				s.connect(new sys.net.Host(host), port);
-				q.add(s);
+				// ya nadie lo espera: se cierra (antes se quedaba abierto y el servidor tenia una sesion fantasma hasta su TIMEOUT)
+				lock.acquire();
+				if( connectAbandoned ) try s.close() catch( e : Dynamic ) {} else q.add(s);
+				lock.release();
 			} catch( e : Dynamic ) q.add("error: " + Std.string(e));
 		});
 	}
@@ -105,6 +112,7 @@ class NetClient {
 				if( haxe.Timer.stamp() - connectStart > CONNECT_TIMEOUT + 2 ) finish("no answer");
 				return;
 			}
+			connecting = null;
 			if( Std.isOfType(r, String) ) {
 				finish(r);
 				return;
@@ -179,16 +187,33 @@ class NetClient {
 	function finish( why : String ) {
 		if( state == CDone ) return;
 		state = CDone;
+		if( connecting != null ) {
+			// aun conectando: el hilo cierra el socket si conecta despues; el que ya hubiera dejado se cierra aqui
+			connectLock.acquire();
+			connectAbandoned = true;
+			var r : Dynamic;
+			while( (r = connecting.pop(false)) != null ) if( !Std.isOfType(r, String) ) try (r : sys.net.Socket).close() catch( e : Dynamic ) {}
+			connectLock.release();
+			connecting = null;
+		}
 		if( channel != null ) channel.close(why);
 		events.push(EClosed(why));
 	}
 
-	/** salir (avisa al servidor) */
+	/** salir (avisa al servidor). Por TCP se espera un poco (como mucho CLOSE_WAIT) a que salga lo que quedaba por mandar: el
+	    ultimo CSaveRecord de la partida no cabe siempre en el bufer del socket, y al cerrarlo se perdia el resto */
 	public function close() {
 		if( state == CPlaying ) {
 			channel.send(Msg.encodeClient(CBye));
 			channel.flush();
+			var t0 = haxe.Timer.stamp();
+			while( channel.transport.pending() > 0 && !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
+				Sys.sleep(0.005);
+				channel.flush();
+			}
 		}
 		finish("salida");
 	}
+
+	static inline var CLOSE_WAIT = 1.5;
 }

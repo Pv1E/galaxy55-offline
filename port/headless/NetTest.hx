@@ -252,6 +252,20 @@ class NetTest {
 		} else Sys.println("(sin sonda en " + GameServer.DEFAULT_PORT + ": otro programa lo usa en este PC)");
 		check("puerto: no se cambia a uno invalido", server.setPort(70000) != null && server.port == newPort);
 
+		// cancelar mientras se conecta (Cancelar, tiempo agotado: NetClient.finish): el socket que el hilo de conexion abre despues
+		// se cierra. Antes se quedaba abierto y el servidor tenia una sesion fantasma hasta su TIMEOUT (30 s)
+		until(() -> false, 0.3);
+		var sessions0 = @:privateAccess server.sessions.length;
+		for( i in 0...3 ) {
+			var gone = new NetClient(Identity.fromSecret(secret(20 + i)), "Gus", "secreto", 0, null);
+			gone.connectTcp("127.0.0.1", newPort);
+			gone.close();
+			check("cancelar al conectar: EClosed", gone.isDone() && gone.events.length == 1 && gone.events[0].match(EClosed(_)));
+		}
+		until(() -> false, 1.5);
+		check("cancelar al conectar: sin sesion fantasma en el servidor", @:privateAccess server.sessions.length <= sessions0,
+			(@:privateAccess server.sessions.length) + " sesiones, " + sessions0 + " antes");
+
 		server.stop();
 		check("al parar el servidor los jugadores lo saben", until(() -> alice.kicked == RServerStop || alice.closed));
 		Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
@@ -281,6 +295,11 @@ class NetTest {
 			rec != null;
 		});
 		check("mundo: partida nueva en el espacio", rec != null && rec.uni.space == true && rec.credits == Market.START_CREDITS);
+		// lo que el cliente comprueba de un servidor (NetSanitize) deja igual lo que manda uno de verdad
+		var recInfo = rec == null ? null : SaveData.parse(rec, "multijoueur");
+		var recInv = recInfo == null ? "" : haxe.Json.stringify(recInfo.inv);
+		check("mundo: la partida del servidor pasa tal cual por el cliente (NetSanitize)", recInfo != null && NetSanitize.sanitizeRecord(recInfo)
+			&& haxe.Json.stringify(recInfo.inv) == recInv);
 		var pid = TutoSetup.PLANET;
 		w.client.send(CLand("", pid));
 		var pd = null;
@@ -450,6 +469,15 @@ class NetTest {
 		w.client.send(CLand("", pid));
 		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
 		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
+		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		var wd = null;
+		for( m in w.msgs ) switch( m ) {
+			case SPlanetData(_, _, biome, size, _, _, _, ed, "Xavier", _): wd = { e : NetZip.unpackInts(ed, Msg.EDITS_MAX >> 2), side : NetSanitize.worldCells(size, biome) };
+			default:
+		}
+		check("acceso: los cambios del planeta (SPlanetData) pasan tal cual por el cliente (NetSanitize)", wd != null && wd.e.length > 0
+			&& NetSanitize.netEdits(wd.e, wd.side).join(",") == wd.e.join(","), wd == null ? "sin SPlanetData" : wd.e.length + " valores");
 		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
 		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
 		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
@@ -1405,6 +1433,11 @@ class NetTest {
 		g.client.send(CSaveShip(5, hangarBytes(cells), back));
 		check("hangar: quitar un bloque lo devuelve", until(() -> g.has(m -> m.match(SInventory(5, _)))) && count(lastInv(g), drop.b.index) == drop.count
 			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
+		// la nave del servidor (en la partida y en SPatch "ship") pasa tal cual por lo que comprueba el cliente (NetSanitize)
+		var shipPatch : String = null;
+		for( m in g.msgs ) switch( m ) { case SPatch("ship", j): shipPatch = haxe.Json.parse(j); default: }
+		check("hangar: la nave del servidor pasa tal cual por el cliente (NetSanitize)", NetSanitize.netShipData(gs.record.shipData) == gs.record.shipData
+			&& shipPatch != null && NetSanitize.netShipData(shipPatch) == shipPatch);
 		g.client.send(CSaveShip(6, haxe.zip.Compress.run(haxe.io.Bytes.alloc(Hangar.SX * Hangar.SY * Hangar.SZ * 2 + 3), 9), back));
 		check("hangar: una nave que no vale no pasa", until(() -> g.has(m -> m.match(SInventory(6, _)))) && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
 		server.stop();
@@ -1863,6 +1896,26 @@ class NetTest {
 		h.client.send(CSetMode(true));
 		check("creativa jugada en supervivencia: el anfitrion pasa a creativo", until(() -> h.has(m -> m.match(SMode(true)))));
 		server.stop();
+
+		// el anfitrion sale (Menu principal, Salir, cerrar la ventana: GalaxyApp.closeMulti tras saveGame, MultiSession.close): su
+		// ultimo CSaveRecord y CBye estan en el transporte en memoria cuando cierra su lado; el servidor los lee en el pump(0),
+		// avisa al invitado (RServerStop) y GameServer.stop lo guarda todo
+		h = host("_salida", false, true, false);
+		g = guest();
+		var hs = @:privateAccess server.sessionById(h.id);
+		var huid = hs.uid;
+		var last : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(hs.record));
+		last.px = 77.25;
+		h.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(last)))));
+		h.client.close();
+		server.pump(0);
+		server.stop();
+		check("anfitrion que sale: el invitado sabe que el servidor se ha parado", until(() -> g.kicked == RServerStop, 2), g.lastEvent());
+		var db = new ServerDb(dir + "_salida/monde.sqlite");
+		var row = db.getPlayer(huid);
+		db.close();
+		var saved : Dynamic = row == null ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
+		check("anfitrion que sale: su ultima partida (CSaveRecord) queda guardada", saved != null && saved.px == 77.25, saved == null ? "sin partida" : "px " + saved.px);
 		clients = [];
 	}
 
