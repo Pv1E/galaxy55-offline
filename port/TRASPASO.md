@@ -336,6 +336,76 @@ con todo lo nuevo desde la v0.8.1 (PR 126-148). En el README, las novedades de l
 `mort_conteneur`, con el 146 ya dentro; la v0.8.1, la v0.8 y la v0.7 quedan en una línea con su enlace. Compila SDL.
 Falta: los zips (`package.ps1 -Version 0.9`), probarlos, la etiqueta `v0.9` y crear la release (pre-release) con los dos zips.
 
+## PR 150-175 de Cornor923 integrados (2026-11-22 a 2026-11-29)
+Cornor fusionó en GitHub los PR 150, 151, 152, 153, 154, 155, 157, 156, 158, 159 y 160 (2026-11-22), 161, 163 y 162
+(2026-11-23), 164, 165, 166, 167, 168, 170, 172, 171 y 169 (2026-11-28), y 173, 174 y 175 (2026-11-29). Fusionaron `main` en su
+rama antes de entrar el 151 (`e9288cc`: la línea `cavelava` del 150 en `gen_ref.txt`), el 156 tres veces (`f8091a3`: generador
+v1, partidas `.g55` y carga en un hilo sobre el núcleo compartido; `df80386`: PR 152-155, `KubNews` en `port/core`; `26ba655`:
+PR 157, `helpText` en el `Settings` de `port/core`), el 171 (`13b54c6`: tras el 170 pasa a ser la versión 3 del generador;
+conflicto en `Generator.hx` y `gen_ref.txt`) y el 169 (`bcb29c3`, tras la Brasa del 168: conflictos en `BlockNames`, `Market`,
+`Common.hx`, `DataGen.hx` y `texture.png`). Cada PR trae su guion en `port/dev/` (ver su entrada en RESUMEN).
+Añadidos del port: 155 (avisos de cargas), 156 (multijugador), 159 (liberar una licencia), 161 (eventos del calendario y árbol de
+Navidad), 162 (anomalía bajo la línea F en creativo), 164 (mejoras ESCorp), 167 (línea y selección del editor de kubes), 168
+(Brasa solidificada), 169 (plantas en caja) y 174 (derechos del multijugador). Cambios del port respecto al original: 151
+(hexalita), 152 (caléndulas), 154 (sintetizador del tutorial), 157 (ayuda quitada por defecto), 164 (morir a bordo, cargas
+rosas), 169 (contacto por los lados), 170 y 171 (generador versiones 2 y 3) y 173 (roca exótica con la carga azul). Arreglos: 150
+(manantiales y cascadas de lava), 153 (rueda a 0 del trackpad), 158 (capas del agua), 160 y 165 (multijugador), 163 (trozos
+fuera de la vista), 166 (base de la hexalita, fallo del original), 172 (sintetizador) y 175 (revisión de todo lo anterior antes
+de la release).
+Al preparar la v1.0 se añadieron a LEEME/README/LISEZMOI el multijugador (menú, carpeta del servidor, consola), `core/`, `net/` y
+`server/` en "Qué hay", los zips de Linux y macOS y la carga azul de la bomba exótica (el 173 lo dejó apuntado); las entradas
+del multijugador que el 156 había puesto en los changelogs (`d5b558f`) se perdieron al fusionar la v0.9 y se rehicieron.
+A tener en cuenta:
+- Protocolo 13 (`Msg.PROTOCOL`: 9 al entrar el 156, 10 con el 159, 11 con el 164, 12 con el 174 y 13 con el 175). Un cliente
+  solo entra en un servidor con la misma versión, el mismo protocolo y el mismo contenido (`GameVersion.contentHash()`: versión,
+  generador, bloques, biomas y recetas): los servidores de las versiones de prueba no aceptan la v1.0.
+- Base de datos del servidor (`monde.sqlite`) en formato 2 (175): guarda en `meta` las tablas de nombres de los bloques y de las
+  cargas y renumera lo guardado si cambian (antes un bloque nuevo en `BlockKind` desplazaba los kubes del editor); columna
+  `planets.events`. Las dos se migran solas. Una base de formato 1 (versiones de prueba) se da por escrita con la tabla de esta
+  versión: los bloques del juego coinciden (los nuevos van al final de `BlockKind`), pero sus kubes del editor pueden salir
+  cambiados (por confirmar).
+- Generador: `Generator.VERSION = 3` (2: el 170, la lava y las cascadas pasan por lo que rompen en el juego; 3: el 171, cada
+  cadena corre desde su fuente) y `MIN_VERSION = 1`: las partidas de la v0.9 (versión 1) no salen como "Partida antigua" y sus
+  planetas ya visitados no cambian; los nuevos se generan con la 3. `gen_ref.txt`: 72 casos (`GENREF OK (72)`), con las líneas
+  `events=` del 175; las de las versiones publicadas no cambian nunca.
+- Eventos del calendario (161 y 175): un planeta guarda los de su primera generación (`SaveInfo.events`, `UniPlanet.events`,
+  `planets.events` del servidor) y se rehace siempre con ellos; los planetas visitados antes no tienen ninguno, así que el árbol
+  solo sale en planetas descubiertos en diciembre, y se queda después. El día es el local del reloj de las reglas (`Clock`: el
+  PC en solo, el servidor en multijugador). Sin eventos, los planetas son idénticos byte a byte. Para probar: `--date=AAAA-MM-DD`
+  y la orden `date`.
+- Partidas: campos nuevos opcionales (`upgradeLevels`, `upgradesOff` y `keepMainPlanet` del 164; `events` y `shipAt` del 175,
+  el sitio de la nave en el primer aterrizaje); las de la v0.9 y la v0.8.1 se leen como antes. Una partida de un generador más
+  nuevo avisa (`newgen.ask`). Una partida de la v1.0 abierta con la v0.9 generaría con la versión 1 los planetas descubiertos en
+  la v1.0, sin avisar.
+- `settings.json`: la ayuda en pantalla se guarda como `helpText` y se ignora `showHelp` (157), así que se quita una vez para
+  todos.
+- Paquetes: `package.ps1 -Version X` hace `galaxy55-offline-vX.zip` (Windows, con `server.hl` y `galaxy55-serveur.bat`),
+  `galaxy55-offline-vX-linux.zip` (con `-LinuxHashLink`, el HashLink 1.16 y SDL3 de `build-hl-linux.sh`, hecho en ubuntu:22.04;
+  sin él usa el `hl` del sistema) y `galaxy55-offline-vX-mac.zip` (con `-Hlc`, el código C que `build-hlc-sources.sh` hace en
+  Linux, y `compilar.sh`; sin él no hay zip de macOS). La app de macOS, `Galaxy55-X-macOS.zip`, la hace `.github/workflows/mac.yml`
+  en cada etiqueta `v*` y solo la sube a la release de esa etiqueta si ya existe; si no, queda en los artefactos de la ejecución
+  (se puede relanzar a mano sobre la etiqueta). El workflow ya no rehace la pre-release de prueba `multijoueur-mac`.
+- El 172 no se ha probado en una Intel: falta que el jugador de la Intel HD 4600 (Linux) diga si el sintetizador ya no lo frena.
+
+## v1.0 preparada (2026-11-29)
+Changelogs ES/EN/FR con la sección "v1.0 — pre-release" (PR 150-175) y ERRORES/BUGS con su línea v1.0; enlaces de los README a
+`releases/tag/v1.0` y nombres de los zips (`galaxy55-offline-v1.0.zip`, `-linux.zip` y `-mac.zip`, y la app
+`Galaxy55-1.0-macOS.zip`); `GameVersion.VERSION = "1.0"` (menú "v1.0 · port nativo", versión de las partidas y la que comparan
+el servidor y los clientes); notas en `port/RELEASE.md` (3 idiomas) con todo lo nuevo desde la v0.9. En el README, las novedades
+de la v1.0 con 4 fotos nuevas en `docs/img` (`multijugador`, `mejoras-escorp`, `arbol-navidad`, `plantas-en-caja`); la v0.9 queda
+en una línea con su enlace, como las anteriores. Las fotos se sacaron en inglés, a 1280x720, sin la ayuda de teclas y con la mano
+vacía (`winsize 1280 720`, `setlang en`, `helptext 0`, `slot 0`), con guiones cortos hechos a partir de `mp_chat_host` y
+`mp_chat_guest` (con `multirun.ps1`: dos jugadores, "Nova" y "Orion"), `ameliorations_escorp`, `sapin_noel` (con
+`--date=2026-12-15 --seed=1234 --size=1`, para que el planeta se genere con el evento) y `boites_plantes_rendu`, y se pasaron a
+JPG de calidad 85.
+Falta (pasos de Pvie): compilar el juego, la versión DirectX y el servidor (el `hldx` 1.16 de `tools-portable` no tiene
+`dx.Window.NO_ACTIVATE`: para `game_dx.hxml`, copiar `dx/Window.hx` a una carpeta `dx/` fuera del repositorio, añadirle
+`public static inline var NO_ACTIVATE = 0;` y compilar con `-cp` a esa carpeta), los zips (`package.ps1 -Version 1.0 -HashLink
+..\tools-portable\hashlink\hashlink-1.16.0-win`, con `-LinuxHashLink` y `-Hlc`), probarlos (OpenGL y DirectX: crear una
+partida, cargar un planeta, abrir la base de datos; y una partida multijugador contra el servidor dedicado), la etiqueta `v1.0`
+y la pre-release con los zips y el texto de `RELEASE.md`. El workflow de macOS añade la app a esa release si ya existe cuando
+se empuja la etiqueta; si no, relanzarlo a mano sobre `v1.0` o subir el zip de sus artefactos.
+
 ## Lo siguiente (orden acordado en octubre; la lista al día es `PENDIENTES.md`)
 1. (HECHO: bahías del hangar y tienda en el centro, v0.8) **Pvie está construyendo en Minecraft el hangar y la zona de comercio dentro de la Hades:**
    - 3 bahías de al menos 19x19 y 18 de alto (caben las naves del hangar, como máximo 17x17x14), y puestos de comercio;
