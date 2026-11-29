@@ -11,6 +11,8 @@ import GameServer.Session;
 class ServerKubes {
 
 	public var list(default, null) : Array<KubeCore.NetKube> = [];
+	/** el archivo de cada numero (kubes.json), tambien el de un kube que ya no esta: sus bloques se guardan con el (ServerNames) */
+	public var ids(default, null) : Array<String> = [];
 	var files : ServerFiles;
 
 	public function new( files : ServerFiles ) {
@@ -38,6 +40,7 @@ class ServerKubes {
 		}
 		// los nuevos, por orden de nombre de archivo (ids sale ordenado de readDirectory)
 		for( id in ids ) if( order.indexOf(id) < 0 && order.length < KubeCore.MAX ) order.push(id);
+		this.ids = order;
 		list = [];
 		var loaded = 0;
 		for( i in 0...order.length ) {

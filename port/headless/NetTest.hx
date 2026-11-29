@@ -11,7 +11,8 @@ import EscorpUpgrades;
  * licencias sin limite), contrasena, version distinta, clave del servidor cambiada (entera o huella corta de antes), misma
  * identidad dos veces, identite.g55 rota o ilegible (identityTest), trama alterada,
  * gestionnaires.txt y droits.txt editados a mano y descubrimiento en la red local; partida solo compartida (sharedWorldTest);
- * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes y endurance.
+ * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes, tabla de nombres de
+ * la base (dbNamesTest) y endurance.
  * Sale con 1 si algo falla. hl port/out/net_test.hl [carpeta de datos temporal]
  */
 class NetTest {
@@ -61,6 +62,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
+		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
@@ -1887,6 +1889,131 @@ class NetTest {
 		e.local(server.connectLocal());
 		check("textos: se entra con ese nombre en el SServerHello", until(() -> e.welcome != null)
 			&& Lambda.exists(e.events, ev -> switch( ev ) { case EServer(n, _, _): n == sn; default: false; }), e.lastEvent());
+		server.stop();
+	}
+
+	/**
+	 * La base del servidor guarda la tabla de nombres con la que se escribio (ServerDb.syncNames) y, si no es la de este servidor,
+	 * todo pasa a los numeros de ahora. Una base escrita por una version con un BlockKind menos en medio (los de detras y todos los
+	 * kubes del editor, un numero antes), uno que esta no conoce y las cargas en otro orden: terreno, cantinas, contenedores y la
+	 * partida (inventario, stockage, cantina y celdas de la nave, robot) quedan con los mismos nombres. Despues kubes.json perdido
+	 * (cada kube por su archivo) y una base del formato 1 (sin tabla: se da por escrita con la de ahora, nada cambia).
+	 */
+	static function dbNamesTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var kd = dir + "/kubes";
+		sys.FileSystem.createDirectory(kd);
+		for( n in ["acier", "amethyste", "tableau-de-l-arbre"] ) sys.io.File.copy("port/kubes/" + n + ".kube", kd + "/" + n + ".kube");
+		var path = dir + "/monde.sqlite";
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		var cur = server.db.names.table();
+		check("base: guarda la tabla de nombres (formato " + ServerDb.VERSION + ")", server.db.meta("blocks") == haxe.Json.stringify(cur)
+			&& server.db.meta("charges") == haxe.Json.stringify(ServerNames.chargeTable()) && server.db.meta("version") == "" + ServerDb.VERSION);
+		server.stop();
+
+		// lo que habria escrito la version vieja: sin BMoonSoil, con BFutureBlock y con las cargas amarilla y azul al reves
+		var old = cur.copy();
+		old.remove("BMoonSoil");
+		old.push("BFutureBlock");
+		var cold = ["CBlue", "CYellow", "CPink", "CBonus"];
+		function o( n : String ) return old.indexOf(n);
+		check("base de otra version: sus kubes iban un numero antes", o("editor:acier#0") == cur.indexOf("editor:acier#0") - 1 && o("BIron") == cur.indexOf("BIron") - 1
+			&& o("BRock") == cur.indexOf("BRock"));
+		var db = new ServerDb(path);
+		db.begin();
+		db.setMeta("blocks", haxe.Json.stringify(old));
+		db.setMeta("charges", haxe.Json.stringify(cold));
+		var uid = db.createPlayer("Ancien", "Ancien");
+		var info = SaveData.create("ancienne", 4242, "BIAutumn", 1);
+		info.inv = { maxWeight : 64, t : [{ k : o("BIron"), n : 7 }, { k : o("editor:acier#0"), n : 2 }, { k : o("BFutureBlock"), n : 4 }, null],
+			charges : [{ c : cold.indexOf("CBlue"), n : 3 }] };
+		info.storage = { t : [{ k : o("BRock"), n : 9 }, null, { k : o("editor:tableau-de-l-arbre#2"), n : 1 }], charges : [{ c : cold.indexOf("CYellow"), n : 2 }] };
+		info.chests = [{ key : "s:1,2,3", t : [{ k : o("editor:amethyste#0"), n : 1 }, null] }];
+		info.shipEdits = [100, o("BIron"), 101, o("editor:amethyste#0")];
+		info.market = { time : 0., items : [{ key : "b" + o("BIron"), bought : 2. }, { key : "c" + cold.indexOf("CYellow"), bought : 1. }] };
+		db.setRecord(uid, haxe.Json.stringify(info));
+		var gkey = uid + ":3";
+		db.saveEditChunk(gkey, 0, [10, o("BIron"), 11, o("editor:acier#0"), 12, o("BFutureBlock"), 13, o("BDarkWater") | (3 << 16), 14, o("BRock")]);
+		// el mar (claves negativas): nivel y contador, no bloques
+		db.saveEditChunk(gkey, -1, [-1, o("BIron"), -2, 5]);
+		db.saveChest(gkey, "1,2,3", haxe.Json.stringify([{ k : o("editor:amethyste#0"), n : 3 }, null, { k : o("BIron"), n : 5 }]));
+		db.saveLoot(gkey, 1, haxe.Json.stringify({ id : 1, key : "p", x : 1.5, y : 2.5, z : 3.5, t : [null, { k : o("editor:tableau-de-l-arbre#2"), n : 2 }],
+			charges : [{ c : cold.indexOf("CYellow"), n : 1 }] }));
+		db.commit();
+		db.close();
+
+		var tab : Array<String> = null;
+		function name( k : Int ) return k > 0 && k < tab.length ? tab[k] : "#" + k;
+		function slots( t : Array<Dynamic> ) return [for( s in t ) s == null ? "-" : name(Std.int(s.k)) + "x" + Std.int(s.n)].join(",");
+		function inv( t : Protocol.BlockInventory ) return [for( s in t ) s == null ? "-" : name(s.k) + "x" + s.n].join(",");
+		function record() return SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		function cells() {
+			var e = server.db.loadEdits(gkey), m = new Map<Int, Int>(), i = 0;
+			while( i + 1 < e.length ) {
+				m.set(e[i], e[i + 1]);
+				i += 2;
+			}
+			return m;
+		}
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		tab = server.db.names.table();
+		var rec = record();
+		check("base de otra version: inventario por sus nombres", inv(rec.inv.t) == "BIronx7,editor:acier#0x2,BFutureBlockx4,-", inv(rec.inv.t));
+		check("base de otra version: el kube del editor es el del servidor", rec.inv.t[1].k == server.kubes.blockOf("acier", 0).index);
+		var fb = Block.all[rec.inv.t[2].k];
+		check("base de otra version: un bloque que esta no conoce pasa a uno de remplazo con su nombre", SaveNames.isUnknown(fb)
+			&& SaveNames.placeholderName(fb) == "BFutureBlock");
+		check("base de otra version: cargas por su nombre", rec.inv.charges.length == 1 && rec.inv.charges[0].c == SaveNames.resolveCharge("CBlue")
+			&& rec.inv.charges[0].n == 3 && rec.storage.charges.length == 1 && rec.storage.charges[0].c == SaveNames.resolveCharge("CYellow"), haxe.Json.stringify(rec.inv.charges));
+		check("base de otra version: stockage, cantina y celdas de la nave", StringTools.startsWith(inv(rec.storage.t), "BRockx9,-,editor:tableau-de-l-arbre#2x1")
+			&& inv(rec.chests[0].t) == "editor:amethyste#0x1,-" && name(rec.shipEdits[1]) == "BIron" && name(rec.shipEdits[3]) == "editor:amethyste#0",
+			inv(rec.storage.t) + " " + inv(rec.chests[0].t) + " " + rec.shipEdits);
+		var keys = [for( it in rec.market.items ) it.key];
+		check("base de otra version: el robot por sus nombres", keys.length == 2 && keys[0] == "b" + server.db.names.resolve("BIron") && keys[1] == "c" + SaveNames.resolveCharge("CYellow"), keys.join(","));
+		var c = cells();
+		check("base de otra version: terreno por sus nombres", name(c.get(10)) == "BIron" && name(c.get(11)) == "editor:acier#0" && name(c.get(12)) == "BFutureBlock"
+			&& name(c.get(13) & 0xFFFF) == "BDarkWater" && c.get(13) >> 16 == 3 && name(c.get(14)) == "BRock", [for( k => v in c ) k + "=" + name(v & 0xFFFF)].join(" "));
+		check("base de otra version: el mar se queda como estaba", c.get(-1) == o("BIron") && c.get(-2) == 5);
+		check("base de otra version: cantina por sus nombres", slots(haxe.Json.parse(server.db.loadChests(gkey).get("1,2,3"))) == "editor:amethyste#0x3,-,BIronx5");
+		var lo : Dynamic = haxe.Json.parse(server.db.loadLoot(gkey).get(1));
+		check("base de otra version: contenedor por sus nombres", slots(lo.t) == "-,editor:tableau-de-l-arbre#2x2" && lo.charges.length == 1
+			&& lo.charges[0].c == SaveNames.resolveCharge("CYellow") && lo.x == 1.5, haxe.Json.stringify(lo));
+		check("base de otra version: queda guardada con la tabla de ahora (el desconocido, con su nombre)", server.db.meta("blocks") == haxe.Json.stringify(tab)
+			&& tab[rec.inv.t[2].k] == "BFutureBlock" && server.db.meta("charges") == haxe.Json.stringify(ServerNames.chargeTable()));
+		server.stop();
+
+		// kubes.json perdido y sin el archivo de acier: amethyste pasa a ser el kube 0; cada uno sigue por su archivo, y acier (sin
+		// numero) a uno de remplazo con su nombre
+		sys.FileSystem.deleteFile(dir + "/kubes.json");
+		sys.FileSystem.deleteFile(kd + "/acier.kube");
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		tab = server.db.names.table();
+		rec = record();
+		c = cells();
+		var am = server.kubes.blockOf("amethyste", 0);
+		check("kubes.json perdido: cada kube del editor por su archivo", server.kubes.ids[0] == "amethyste" && am.index == KubeCore.blocksFor(0)[0].index
+			&& rec.chests[0].t[0].k == am.index && name(rec.storage.t[2].k) == "editor:tableau-de-l-arbre#2" && rec.storage.t[2].k == KubeCore.blocksFor(1)[2].index,
+			inv(rec.chests[0].t) + " " + inv(rec.storage.t));
+		check("kubes.json perdido: un kube sin archivo pasa a uno de remplazo con su nombre", SaveNames.placeholderName(Block.all[c.get(11)]) == "editor:acier#0"
+			&& name(rec.inv.t[1].k) == "editor:acier#0" && name(rec.inv.t[0].k) == "BIron");
+		server.stop();
+
+		// una base del formato 1, sin tabla: se da por escrita con la de ahora y no se toca nada
+		db = new ServerDb(path);
+		var before = db.getPlayer(uid).record, edits = db.loadEdits(gkey).join(",");
+		db.close();
+		var cnx = sys.db.Sqlite.open(path);
+		cnx.request("DELETE FROM meta WHERE k = 'blocks' OR k = 'charges'");
+		cnx.request("UPDATE meta SET v = '1' WHERE k = 'version'");
+		cnx.close();
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		check("base del formato 1: nada cambia y pasa al formato " + ServerDb.VERSION, server.db.getPlayer(uid).record == before && server.db.loadEdits(gkey).join(",") == edits
+			&& server.db.meta("version") == "" + ServerDb.VERSION && server.db.meta("blocks") == haxe.Json.stringify(server.db.names.table()));
 		server.stop();
 	}
 

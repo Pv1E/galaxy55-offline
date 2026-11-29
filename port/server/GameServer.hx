@@ -96,7 +96,16 @@ class GameServer {
 	var dir : String;
 
 	/** los .kube de kubesDir pasan a ser los del servidor (el anfitrion: su carpeta; el dedicado: <datos>/kubes) */
-	public function loadKubes( kubesDir : String ) kubes.load(kubesDir, dir + "/kubes.json");
+	public function loadKubes( kubesDir : String ) {
+		kubes.load(kubesDir, dir + "/kubes.json");
+		syncNames();
+	}
+
+	/** la base con los numeros de bloque de este servidor (ServerDb.syncNames): con los kubes ya leidos, antes del primer jugador */
+	function syncNames() {
+		var r = db.syncNames(kubes.ids);
+		if( r != null ) files.log(r);
+	}
 	/** tiempo para generar planetas en cada pump (ms): poco dentro del juego (no se nota en los fotogramas), mas en un dedicado */
 	public var genBudgetMs = 4.;
 	/** tiempo maximo sin noticias de un cliente antes de cerrarlo (s) */
@@ -212,6 +221,8 @@ class GameServer {
 	}
 
 	function addSession( t : Transport ) : Session {
+		// un servidor sin loadKubes (pruebas): sin kubes del editor, antes de leer nada de la base
+		if( db.names == null ) syncNames();
 		var s = new Session(nextId++, t);
 		sessions.push(s);
 		return s;

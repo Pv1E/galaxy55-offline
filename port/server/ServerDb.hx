@@ -39,8 +39,16 @@ typedef PlayerRow = {
  */
 class ServerDb {
 
+	/** formato de la base (meta "version"); 2: con las tablas de nombres de los bloques y de las cargas (syncNames) */
+	public static inline var VERSION = 2;
+
 	var cnx : sys.db.Connection;
 	var inTx = false;
+	/** los nombres de los numeros de bloque de este servidor (ServerNames); null hasta syncNames */
+	public var names(default, null) : ServerNames;
+	/** la tabla escrita en meta "blocks" y el largo de Block.all entonces (si crece, se vuelve a escribir: commit) */
+	var namesText : String;
+	var namesLen = -1;
 
 	public function new( path : String ) {
 		cnx = sys.db.Sqlite.open(path);
@@ -79,6 +87,8 @@ class ServerDb {
 
 	public function commit() {
 		if( !inTx ) return;
+		// bloques nuevos en Block.all (de remplazo, mas kubes): la tabla con sus nombres va en la misma transaccion que lo que los usa
+		if( names != null && Block.all.length != namesLen ) writeNames();
 		cnx.commit();
 		inTx = false;
 	}
@@ -252,6 +262,117 @@ class ServerDb {
 	public function saveLoot( gkey : String, id : Int, data : Null<String> ) {
 		if( data == null ) cnx.request("DELETE FROM planet_loot WHERE gkey = " + q(gkey) + " AND id = " + id);
 		else cnx.request("INSERT OR REPLACE INTO planet_loot VALUES (" + q(gkey) + ", " + id + ", " + q(data) + ")");
+	}
+
+	// ---------------------------------------------------------------- nombres de los bloques (formato 2)
+
+	/**
+	 * Con los kubes del editor ya leidos (GameServer.loadKubes; sin ellos, al llegar el primer jugador): la tabla de nombres con la
+	 * que se escribio la base (meta "blocks" y "charges", ServerNames) contra la de este servidor. Si no es la misma (una version con
+	 * otros BlockKind: cada uno nuevo corre todos los kubes del editor), todo lo guardado pasa a los numeros de ahora en una
+	 * transaccion; lo normal es que sea la misma y no se mira ninguna fila. Lo hecho, para el registro (null: nada que contar).
+	 */
+	public function syncNames( kubeIds : Array<String> ) : Null<String> {
+		if( names != null ) {
+			// otra vez (kubes leidos despues del primer jugador): los numeros de los kubes no cambian, solo hay nombres nuevos
+			names.kubeIds = kubeIds;
+			begin();
+			writeNames();
+			commit();
+			return null;
+		}
+		names = new ServerNames(kubeIds);
+		var out = null;
+		var stored = meta("blocks"), cstored = meta("charges");
+		var old = strings(stored), cold = strings(cstored);
+		if( stored != null && old == null ) out = "unreadable block table in the database: blocks kept as they are";
+		begin();
+		// una base sin tabla es de antes del formato 2, escrita por las versiones anteriores de la rama multijugador, con los mismos
+		// BlockKind y los mismos kubes que este servidor: se da por escrita con la tabla de ahora (no se cambia nada)
+		if( stored == null && playerCount() > 0 ) out = "database from before format " + VERSION + ": taken as written with this server's block table";
+		if( old != null ) {
+			var map = stored == haxe.Json.stringify(names.table()) ? null : names.remap(old);
+			var cmap = cold == null ? null : ServerNames.chargeRemap(cold);
+			if( map != null || cmap != null ) {
+				var rows = remapAll(map, cmap);
+				var unknown = [];
+				if( map != null ) for( i in 0...map.length ) if( SaveNames.isPlaceholder(Block.all[map[i]]) && unknown.indexOf(old[i]) < 0 ) unknown.push(old[i]);
+				var lost = cmap == null ? [] : [for( i in 0...cmap.length ) if( cmap[i] < 0 ) cold[i]];
+				out = "block table changed since the database was written: " + rows + " rows renumbered"
+					+ (unknown.length > 0 ? "; unknown blocks or editor kubes without a file, kept by name: " + unknown.join(", ") : "")
+					+ (lost.length > 0 ? "; unknown charges dropped: " + lost.join(", ") : "");
+			}
+		}
+		namesText = stored;
+		writeNames();
+		var ct = haxe.Json.stringify(ServerNames.chargeTable());
+		if( cstored != ct ) setMeta("charges", ct);
+		var v = Std.parseInt(meta("version"));
+		if( v == null || v < VERSION ) setMeta("version", "" + VERSION);
+		commit();
+		return out;
+	}
+
+	/** meta "blocks" con la tabla de ahora, si ha cambiado */
+	function writeNames() {
+		var t = haxe.Json.stringify(names.table());
+		if( t != namesText ) setMeta("blocks", t);
+		namesText = t;
+		namesLen = Block.all.length;
+	}
+
+	/** una tabla de meta (array de nombres en JSON); null si no la hay o no se puede leer */
+	static function strings( j : String ) : Array<String> {
+		if( j == null ) return null;
+		try {
+			var a : Array<Dynamic> = haxe.Json.parse(j);
+			return [for( v in a ) v == null ? "" : Std.string(v)];
+		} catch( e : Dynamic ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Los numeros de bloque (map: viejo -> nuevo) y de carga (cmap) de todo lo guardado, en la transaccion en curso; null = esos no
+	 * cambian. Una fila que no se puede leer se queda como esta. Cuantas filas se han reescrito
+	 */
+	function remapAll( map : Array<Int>, cmap : Array<Int> ) : Int {
+		var n = 0;
+		// en HashLink cada request cierra la anterior (allPlanets): primero las claves, luego cada fila
+		if( map != null ) {
+			for( k in [for( o in cnx.request("SELECT gkey, chunk FROM planet_edits") ) { g : Std.string(o.gkey), c : Std.int(o.chunk) }] ) {
+				var rs = cnx.request("SELECT data FROM planet_edits WHERE gkey = " + q(k.g) + " AND chunk = " + k.c);
+				var b : haxe.io.Bytes = rs.hasNext() ? rs.next().data : null;
+				var pairs = b == null ? null : try NetZip.unpackInts(b, 1 << 24) catch( e : Dynamic ) null;
+				if( pairs == null || pairs.length == 0 ) continue;
+				ServerNames.mapPairs(pairs, map);
+				saveEditChunk(k.g, k.c, pairs);
+				n++;
+			}
+			for( g in [for( o in cnx.request("SELECT DISTINCT gkey FROM planet_chests") ) Std.string(o.gkey)] )
+				for( c => j in loadChests(g) ) {
+					var v = try ServerNames.mapChest(j, map) catch( e : Dynamic ) null;
+					if( v == null ) continue;
+					saveChest(g, c, v);
+					n++;
+				}
+		}
+		for( g in [for( o in cnx.request("SELECT DISTINCT gkey FROM planet_loot") ) Std.string(o.gkey)] )
+			for( id => j in loadLoot(g) ) {
+				var v = try ServerNames.mapLoot(j, map, cmap) catch( e : Dynamic ) null;
+				if( v == null ) continue;
+				saveLoot(g, id, v);
+				n++;
+			}
+		for( uid in [for( o in cnx.request("SELECT uid FROM players") ) Std.string(o.uid)] ) {
+			var p = getPlayer(uid);
+			if( p == null || p.record == "" ) continue;
+			var v = try ServerNames.mapRecord(p.record, uid, map, cmap) catch( e : Dynamic ) null;
+			if( v == null ) continue;
+			setRecord(uid, v);
+			n++;
+		}
+		return n;
 	}
 
 	public function close() {
