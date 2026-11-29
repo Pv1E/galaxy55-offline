@@ -57,14 +57,14 @@ class Market {
 		var m = new Map();
 		inline function set( p : Int, l : String ) for( k in l.split(" ") ) m.set(k, p);
 		// suelo y roca: lo que sale al cavar
-		set(4, "BSoil BSoilCover BRock BMoonSoil BMoonSoilCover BMoonRock BMoonSand BAcidSoil BAcidRock BWinterSoil BWinterRock BMarsSoil BMarsSoil2 BMarsRock BMarsCraterRock BPlantSoil BPlantRock BAlienRock BMoonBrokenRock BMarsQuickSand");
+		set(4, "BSoil BSoilCover BRock BMoonSoil BMoonSoilCover BMoonRock BMoonSand BAcidSoil BAcidRock BWinterSoil BWinterRock BMarsSoil BMarsSoil2 BMarsRock BMarsCraterRock BPlantSoil BPlantRock BMoonBrokenRock BMarsQuickSand");
 		set(8, "BHardRock BMarsHardRock BFrozenRock BLavaRock BIce BAcidWater BCoal");
 		// plantas
 		set(6, "BWood BGreenLeaves BPurpleLeaves BBrownLeaves BPinkLeaves BAcidLeaves BAcidLeaves2 BWinterLeaves BAutumnStraw BVines BCactus BCactusBase BAcidWood BWinterWood BMarsCactus BHighHerb1 BHighHerb2 BHighHerb3 BHighHerb4 BHighHerb5 BHighHerb6 BAcidHerb1 BAcidHerb2 BAcidHerbCeil BCavePlantCeil BMush BBigMushTrunk BBigMushHead BCoral1 BCoral2");
 		set(15, "BPinkFlower BCactusFlower BAcidWoodHole BAcidWoodBubble BAcidLeavesBubble BAcidLeaves2Bubble BAcidMush BAcidFruit BAcidTreeSap BLeavesCurtain BChampiLight BFreezerPlant BHealPlant BMoonLight BMoonLightDead BBlackIce");
 		// tintes en bruto y minerales
-		set(20, "BRaw BRawRed BRawPurple BRawWhite BRawOrange BRawGreen BMarsRockFossil BMarsCactusFossil BCoalHot");
-		set(35, "BMinIron BMinAluminium BYellowCrystalDense BBlueCrystalDense BBlackIceLight BBlackLight");
+		set(20, "BRaw BRawRed BRawPurple BRawWhite BRawOrange BRawGreen BCoalHot");
+		set(35, "BMinIron BMinAluminium BYellowCrystalDense BBlueCrystalDense");
 		set(60, "BLava");
 		// construccion (fabricado). Lo que sale de una receta con ingredientes que vende el robot no se revende por mas de lo
 		// que cuestan esos ingredientes (si no, comprar, fabricar y revender da dinero): un bois (6) da 4 planchas, un
@@ -86,7 +86,7 @@ class Market {
 		set(80, "BShipPlate BShipWire BShipTubes BShipGlass2 BShipGlassBlack BShipLight");
 		set(100, "BShipHull BShipGlass BShipGlassRed BShipGlassBlue BShipGlassGreen BShipGlassPink");
 		set(150, "BShipDoor BCircuit BCamera BHealBox BAcidHerbBox");
-		set(400, "BCrafter BMiningGenerator BArtiBomb BChest");
+		set(400, "BCrafter BMiningGenerator BChest");
 		set(900, "BShipComputer BCrafterComputer BShipEntry BAlienTreasure");
 		set(1000, "BShipEngine");
 		// cargas
@@ -104,6 +104,9 @@ class Market {
 		"BWinterFlowerDeleted",
 		// cristales que sueltan cargas al romperlos: se encuentran, no se comercian
 		"BYellowCrystalLight", "BBlueCrystalLight",
+		// la roca y la bomba antiguas y los fosiles (carga azul), el corazon negro (carga rosa) y la luz negra que se fabrica con
+		// el: se encuentran, no se comercian
+		"BAlienRock", "BMarsRockFossil", "BMarsCactusFossil", "BArtiBomb", "BBlackIceLight", "BBlackLight",
 	];
 
 	/** lo especial del Kubindex que el robot si vende y compra: el motor espacial y la cantina */
@@ -111,22 +114,21 @@ class Market {
 
 	/**
 	 * Lo que el robot compra pero no vende (cambio del port): se le puede vender al precio de PRICES, pero no comprarselo.
-	 * Son las variantes (tierra cubierta, roca lunar rota), lo que en el Kubindex solo sale en anomalias, lo que pide
-	 * cargas rosas (fosiles, roca antigua), las columnas, las piezas de la nave (queda el aluminio para fabricarlas), los
-	 * minerales y cristales que se encuentran (bauxita, citronox, eterio azul), lo que se fabrica con lo que se encuentra
-	 * (vidrio, lumina) y otras cosas raras que hay que ir a buscar.
+	 * Son las variantes (tierra cubierta, roca lunar rota), lo que en el Kubindex solo sale en anomalias, las columnas, las
+	 * piezas de la nave (queda el aluminio para fabricarlas), los minerales y cristales que se encuentran (bauxita, citronox,
+	 * eterio azul), lo que se fabrica con lo que se encuentra (vidrio, lumina) y otras cosas raras que hay que ir a buscar.
 	 */
 	static var NOT_SOLD = [
 		// suelo y roca
-		"BSoilCover", "BMoonSoilCover", "BMoonBrokenRock", "BPlantSoil", "BPlantRock", "BAlienRock",
+		"BSoilCover", "BMoonSoilCover", "BMoonBrokenRock", "BPlantSoil", "BPlantRock",
 		"BMarsHardRock", "BFrozenRock", "BLavaRock", "BAcidWater", "BCoal",
 		// plantas
 		"BHighHerb1", "BHighHerb2", "BHighHerb3", "BHighHerb4", "BHighHerb5", "BHighHerb6", "BAcidHerb1", "BAcidHerb2", "BAcidHerbCeil",
 		"BCavePlantCeil", "BMush", "BBigMushTrunk", "BBigMushHead", "BCoral1", "BCoral2", "BVines",
 		"BPinkFlower", "BAcidMush", "BLeavesCurtain", "BFreezerPlant", "BHealPlant", "BBlackIce",
 		// tintes en bruto y minerales
-		"BRawRed", "BRawPurple", "BRawWhite", "BRawOrange", "BRawGreen", "BMarsRockFossil", "BMarsCactusFossil", "BCoalHot",
-		"BMinIron", "BMinAluminium", "BYellowCrystalDense", "BBlueCrystalDense", "BBlackIceLight", "BBlackLight", "BLava",
+		"BRawRed", "BRawPurple", "BRawWhite", "BRawOrange", "BRawGreen", "BCoalHot",
+		"BMinIron", "BMinAluminium", "BYellowCrystalDense", "BBlueCrystalDense", "BLava",
 		// construccion
 		"BWoodPlate", "BWoodWindow", "BWoodColumn", "BRockColumn", "BHardRockColumn", "BMoonRockColumn", "BMoonLightColumn",
 		"BVineColumn", "BStainEmpty", "BStainRed", "BGlass", "BIronFence", "BLight", "BIronLight", "BJumper", "BCascadeSource",
@@ -140,7 +142,7 @@ class Market {
 		"BShipPlate", "BShipWire", "BShipTubes", "BShipGlass2", "BShipGlassBlack", "BShipLight", "BShipHull", "BShipGlass", "BShipDoor",
 		// las vitres de gema: la gema sale del Cofre de Kube, que el robot no vende
 		"BShipGlassRed", "BShipGlassBlue", "BShipGlassGreen", "BShipGlassPink",
-		"BCircuit", "BCamera", "BHealBox", "BMiningGenerator", "BArtiBomb", "BAlienTreasure",
+		"BCircuit", "BCamera", "BHealBox", "BMiningGenerator", "BAlienTreasure",
 		// cajas de plantas: se fabrican con lo que se encuentra (la dryade en caja, como la calendula en caja)
 		"BAcidHerbBox", "BGlassBoxHighHerb1", "BGlassBoxHighHerb3", "BGlassBoxHighHerb5", "BGlassBoxAcidHerb1",
 		"BGlassBoxAcidHerbCeil", "BGlassBoxHealPlant", "BGlassBoxCavePlantCeil",
