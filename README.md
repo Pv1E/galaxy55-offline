@@ -15,7 +15,7 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 | I want to… | Look at |
 |---|---|
-| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): download the zip, unzip it, run `jugar.bat` (Linux and macOS: see below) |
+| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `jugar.bat` (Linux and macOS: see below) |
 | **Controls and how to build** | [`port/README.md`](port/README.md) |
 | **See or report bugs** | [`BUGS.md`](BUGS.md) (known bugs); to report a new one, open an *issue* or message me |
 | **See what is missing** | [`TODO.md`](TODO.md) (to-do list) |
@@ -125,7 +125,7 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 | Quiero… | Mira |
 |---|---|
-| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): descarga el zip, descomprímelo y abre `jugar.bat` (Linux y macOS: más abajo) |
+| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `jugar.bat` (Linux y macOS: más abajo) |
 | **Controles y cómo compilar** | [`port/LEEME.md`](port/LEEME.md) |
 | **Ver o avisar de errores** | [`ERRORES.md`](ERRORES.md); para avisar de uno nuevo, abre un *issue* o escríbeme |
 | **Saber qué falta por hacer** | [`PENDIENTES.md`](PENDIENTES.md) |
@@ -224,7 +224,7 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 | Je veux… | Voir |
 |---|---|
-| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : télécharge le zip, décompresse-le et lance `jugar.bat` (Linux et macOS : plus bas) |
+| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `jugar.bat` (Linux et macOS : plus bas) |
 | **Les commandes et la compilation** | [`port/LISEZMOI.md`](port/LISEZMOI.md) |
 | **Voir ou signaler des bugs** | [`BUGS.fr.md`](BUGS.fr.md) (bugs connus) ; pour en signaler un nouveau, ouvre une *issue* ou écris-moi |
 | **Voir ce qui manque** | [`TODO.fr.md`](TODO.fr.md) (liste des tâches) |

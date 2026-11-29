@@ -56,8 +56,8 @@ and macOS play together.
   "Multiplayer") and can be played alone, without network. For Internet play the port (TCP and UDP) must be forwarded on the
   router if UPnP fails: the game tells which one. A shared adventure game gives nobody creative mode or unlimited licenses, not
   even the host.
-- **Dedicated server** without a window: `galaxy55-serveur.bat` (Windows) or `sh galaxy55-serveur.sh` (Linux and macOS) from the
-  package, with its data in the `serveur` folder; or `hl port\out\server.hl --data FOLDER --port PORT`. The first player to join
+- **Dedicated server** without a window: `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux and the `-mac` zip) or
+  `galaxy55-serveur.command` (next to the macOS app), in every download of the release, with its data in the `serveur` folder; or `hl port\out\server.hl --data FOLDER --port PORT`. The first player to join
   is the owner. Console commands: `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` and `deop` (managers), `creative`,
   `nocreative`, `licenses` and `nolicenses` (rights), `say`, `save` and `port`. Its editor kubes are the `.kube` files of
   `serveur/kubes` (in a hosted game, the host's).

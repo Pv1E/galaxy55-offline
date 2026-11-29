@@ -55,7 +55,8 @@ de Windows, Linux y macOS juegan juntos.
   (la lista la marca "Multijugador") y se puede jugar sola, sin red. Para jugar por Internet hay que abrir el puerto (TCP y UDP)
   en el router si UPnP no lo consigue: el juego dice cuál. Una partida de aventura compartida no da a nadie el modo creativo ni
   las licencias sin límite, tampoco al anfitrión.
-- **Servidor dedicado** sin ventana: `galaxy55-serveur.bat` (Windows) o `sh galaxy55-serveur.sh` (Linux y macOS) del paquete,
+- **Servidor dedicado** sin ventana: `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux y zip `-mac`) o
+  `galaxy55-serveur.command` (junto a la app de macOS), en cada descarga de la release,
   con sus datos en la carpeta `serveur`; o `hl port\out\server.hl --data CARPETA --port PUERTO`. El primer jugador que entra es
   el propietario. Órdenes de la consola: `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` y `deop` (gestores), `creative`,
   `nocreative`, `licenses` y `nolicenses` (derechos), `say`, `save` y `port`. Sus kubes del editor son los `.kube` de

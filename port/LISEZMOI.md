@@ -57,7 +57,8 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   La partie reste la même (la liste la marque « Multijoueur ») et se joue seule, sans réseau. Pour jouer par Internet, il faut
   ouvrir le port (TCP et UDP) sur la box si l'UPnP n'y arrive pas : le jeu dit lequel. Une partie d'aventure partagée ne donne à
   personne le mode créatif ni les licences illimitées, pas même à l'hôte.
-- **Serveur dédié** sans fenêtre : `galaxy55-serveur.bat` (Windows) ou `sh galaxy55-serveur.sh` (Linux et macOS) du paquet, avec
+- **Serveur dédié** sans fenêtre : `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux et zip `-mac`) ou
+  `galaxy55-serveur.command` (à côté de l'app macOS), dans chaque téléchargement de la release, avec
   ses données dans le dossier `serveur` ; ou `hl port\out\server.hl --data DOSSIER --port PORT`. Le premier joueur qui entre est
   le propriétaire. Commandes de la console : `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` et `deop` (gestionnaires),
   `creative`, `nocreative`, `licenses` et `nolicenses` (droits), `say`, `save` et `port`. Ses kubes de l'éditeur sont les `.kube`

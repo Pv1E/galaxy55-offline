@@ -2,16 +2,19 @@
 
 La versión 1.0 del port nativo **no oficial** de Galaxy 55 (Motion Twin, 2012) ya está aquí. Sin Flash ni navegador y, por primera vez, para jugar con otros.
 
-**Cómo jugar (Windows):** descomprime `galaxy55-offline-v1.0.zip` entero y haz doble clic en `jugar.bat`. Si no abre (equipos sin OpenGL 3.2 o máquinas virtuales), usa `jugar_dx.bat`, la versión DirectX. No hay que instalar nada. Las partidas se guardan en `%APPDATA%\Galaxy55\`.
-**Linux:** `galaxy55-offline-v1.0-linux.zip`, y `sh jugar.sh` en una terminal dentro de la carpeta. Con su carpeta `hashlink` no hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 o posteriores); ver su `LEEME.txt`.
-**macOS:** `Galaxy55-1.0-macOS.zip` trae la app `Galaxy 55.app` (Mac con procesador Apple). No está firmada por Apple: la primera vez, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa "Abrir igualmente". En un Mac Intel, `galaxy55-offline-v1.0-mac.zip` compila el juego una vez con `compilar.sh` (ver su `LEEME.txt`).
+Una sola versión para todos: los archivos de esta release sirven para Windows, Linux y macOS, y cada uno trae también el servidor multijugador dedicado. Todos juegan juntos con la v1.0, sea cual sea su sistema.
+
+**Windows:** descomprime `galaxy55-offline-v1.0.zip` entero y haz doble clic en `jugar.bat`. Si no abre (equipos sin OpenGL 3.2 o máquinas virtuales), usa `jugar_dx.bat`, la versión DirectX. No hay que instalar nada. Las partidas se guardan en `%APPDATA%\Galaxy55\`. Servidor dedicado: `galaxy55-serveur.bat`.
+**Linux:** `galaxy55-offline-v1.0-linux.zip`, y `sh jugar.sh` en una terminal dentro de la carpeta. Con su carpeta `hashlink` no hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 o posteriores); ver su `LEEME.txt`. Servidor dedicado: `sh galaxy55-serveur.sh`.
+**macOS:** `Galaxy55-1.0-macOS.zip` trae la app `Galaxy 55.app` (Mac con procesador Apple). No está firmada por Apple: la primera vez, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa "Abrir igualmente". Servidor dedicado: `galaxy55-serveur.command`, junto a la app. En un Mac Intel, `galaxy55-offline-v1.0-mac.zip` compila una vez el juego y el servidor con `compilar.sh` (ver su `LEEME.txt`; servidor: `sh galaxy55-serveur.sh`).
+**Servidor dedicado (los tres sistemas):** sin ventana, con su consola (`help`, `stop`), sus datos en la carpeta `serveur` y el puerto 55055 TCP y UDP.
 
 Todo lo nuevo es obra de **Cornor923** (¡gracias!, PR 150-175). Cinco grandes novedades que no estaban en el juego original: el multijugador, las mejoras de la ESCorp, un árbol de Navidad en diciembre, bloques nuevos (plantas en caja y Brasa solidificada) y la línea y la selección del editor de kubes. Las partidas de la v0.9 siguen valiendo: lee "Tus partidas guardadas".
 
 ### Las cinco grandes novedades
 
 #### Multijugador
-Nuevo botón "Multijugador" en el menú principal, con los servidores guardados y las partidas de tu red local (estado, jugadores, ping). "Crear una partida" hospeda desde el juego una de tus partidas guardadas, con contraseña si quieres y UPnP para abrirla en Internet (si el router no lo acepta, el juego dice qué puerto abrir); la partida sigue siendo tuya y se puede jugar sola cuando quieras. También hay un servidor dedicado sin ventana: `galaxy55-serveur.bat` (`.sh` en Linux y macOS).
+Nuevo botón "Multijugador" en el menú principal, con los servidores guardados y las partidas de tu red local (estado, jugadores, ping). "Crear una partida" hospeda desde el juego una de tus partidas guardadas, con contraseña si quieres y UPnP para abrirla en Internet (si el router no lo acepta, el juego dice qué puerto abrir); la partida sigue siendo tuya y se puede jugar sola cuando quieras. También hay un servidor dedicado sin ventana en cada descarga: `galaxy55-serveur.bat` en Windows, `galaxy55-serveur.sh` en Linux y `galaxy55-serveur.command` con la app de macOS.
 Cada jugador tiene su galaxia y abre sus planetas a quien quiera, como explorador (construye, rompe y fabrica) o como visitante. Chat con T, lista de jugadores con Tab mantenido y, para los gestores, Pausa > Opciones multijugador: expulsar, prohibir, dar el modo creativo o las licencias sin límite. El servidor lleva los objetos de todos, así que no se duplica nada. Jugadores de Windows, Linux y macOS juegan juntos, con la misma versión. Tu identidad es el archivo `identite.g55` de la carpeta de datos: cópialo para conservarla y no se lo des a nadie.
 
 #### Mejoras de la ESCorp
@@ -59,16 +62,19 @@ Las partidas de la v0.9 se abren como antes: los planetas que ya visitaste guard
 
 Version 1.0 of the **unofficial** native port of Galaxy 55 (Motion Twin, 2012) is out. No Flash, no browser and, for the first time, you can play with others.
 
-**How to play (Windows):** unzip the whole `galaxy55-offline-v1.0.zip` and double-click `jugar.bat`. If it doesn't open (PCs without OpenGL 3.2 or virtual machines), use `jugar_dx.bat`, the DirectX build. Nothing to install. Saves go to `%APPDATA%\Galaxy55\`.
-**Linux:** `galaxy55-offline-v1.0-linux.zip`, then `sh jugar.sh` in a terminal inside the folder. With its `hashlink` folder nothing has to be installed on 64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 or later); see its `LEEME.txt`.
-**macOS:** `Galaxy55-1.0-macOS.zip` holds the app `Galaxy 55.app` (Apple Silicon Macs). It is not signed by Apple: the first time, go to System Settings > Privacy & Security and click "Open Anyway". On an Intel Mac, `galaxy55-offline-v1.0-mac.zip` compiles the game once with `compilar.sh` (see its `LEEME.txt`).
+One release for everyone: its files cover Windows, Linux and macOS, and each one also holds the dedicated multiplayer server. Everyone plays together with v1.0, whatever their system.
+
+**Windows:** unzip the whole `galaxy55-offline-v1.0.zip` and double-click `jugar.bat`. If it doesn't open (PCs without OpenGL 3.2 or virtual machines), use `jugar_dx.bat`, the DirectX build. Nothing to install. Saves go to `%APPDATA%\Galaxy55\`. Dedicated server: `galaxy55-serveur.bat`.
+**Linux:** `galaxy55-offline-v1.0-linux.zip`, then `sh jugar.sh` in a terminal inside the folder. With its `hashlink` folder nothing has to be installed on 64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 or later); see its `LEEME.txt`. Dedicated server: `sh galaxy55-serveur.sh`.
+**macOS:** `Galaxy55-1.0-macOS.zip` holds the app `Galaxy 55.app` (Apple Silicon Macs). It is not signed by Apple: the first time, go to System Settings > Privacy & Security and click "Open Anyway". Dedicated server: `galaxy55-serveur.command`, next to the app. On an Intel Mac, `galaxy55-offline-v1.0-mac.zip` compiles the game and the server once with `compilar.sh` (see its `LEEME.txt`; server: `sh galaxy55-serveur.sh`).
+**Dedicated server (all three systems):** no window, its own console (`help`, `stop`), data in the `serveur` folder, port 55055 TCP and UDP.
 
 Everything new is by **Cornor923** (thank you!, PRs 150-175). Five big new features that were not in the original game: multiplayer, the ESCorp upgrades, a Christmas tree in December, new blocks (boxed plants and Solid Ember) and line and selection tools in the kube editor. v0.9 saves still work: read "Your saves".
 
 ### The five big new features
 
 #### Multiplayer
-New "Multiplayer" button in the main menu, with saved servers and the games of your local network (status, players, ping). "Create a game" hosts one of your saved games from the game, with a password if you want and UPnP to open it to the Internet (if the router refuses, the game tells which port to forward); the game stays yours and can be played alone whenever you like. There is also a dedicated server without a window: `galaxy55-serveur.bat` (`.sh` on Linux and macOS).
+New "Multiplayer" button in the main menu, with saved servers and the games of your local network (status, players, ping). "Create a game" hosts one of your saved games from the game, with a password if you want and UPnP to open it to the Internet (if the router refuses, the game tells which port to forward); the game stays yours and can be played alone whenever you like. Every download also has a dedicated server without a window: `galaxy55-serveur.bat` on Windows, `galaxy55-serveur.sh` on Linux and `galaxy55-serveur.command` with the macOS app.
 Each player has their own galaxy and opens their planets to whoever they want, as an explorer (builds, breaks and crafts) or as a visitor. Chat with T, player list by holding Tab and, for managers, Pause > Multiplayer options: kick, ban, give creative mode or unlimited licenses. The server keeps everyone's items, so nothing gets duplicated. Players on Windows, Linux and macOS play together, with the same version. Your identity is the `identite.g55` file of the data folder: copy it to keep it and never give it to anyone.
 
 #### ESCorp upgrades
@@ -116,16 +122,19 @@ v0.9 saves open as before: planets you already visited keep their generator vers
 
 La version 1.0 du portage natif **non officiel** de Galaxy 55 (Motion Twin, 2012) est sortie. Sans Flash ni navigateur et, pour la première fois, à plusieurs.
 
-**Comment jouer (Windows) :** décompresse tout `galaxy55-offline-v1.0.zip` et double-clique sur `jugar.bat`. S'il ne s'ouvre pas (PC sans OpenGL 3.2 ou machines virtuelles), utilise `jugar_dx.bat`, la version DirectX. Rien à installer. Les parties sont enregistrées dans `%APPDATA%\Galaxy55\`.
-**Linux :** `galaxy55-offline-v1.0-linux.zip`, puis `sh jugar.sh` dans un terminal ouvert dans le dossier. Avec son dossier `hashlink`, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 ou suivants) ; voir son `LEEME.txt`.
-**macOS :** `Galaxy55-1.0-macOS.zip` contient l'app `Galaxy 55.app` (Mac à puce Apple). Elle n'est pas signée par Apple : la première fois, va dans Réglages Système > Confidentialité et sécurité et clique sur « Ouvrir quand même ». Sur un Mac Intel, `galaxy55-offline-v1.0-mac.zip` compile le jeu une fois avec `compilar.sh` (voir son `LEEME.txt`).
+Une seule version pour tous : les fichiers de cette release couvrent Windows, Linux et macOS, et chacun contient aussi le serveur multijoueur dédié. Tout le monde joue ensemble avec la v1.0, quel que soit son système.
+
+**Windows :** décompresse tout `galaxy55-offline-v1.0.zip` et double-clique sur `jugar.bat`. S'il ne s'ouvre pas (PC sans OpenGL 3.2 ou machines virtuelles), utilise `jugar_dx.bat`, la version DirectX. Rien à installer. Les parties sont enregistrées dans `%APPDATA%\Galaxy55\`. Serveur dédié : `galaxy55-serveur.bat`.
+**Linux :** `galaxy55-offline-v1.0-linux.zip`, puis `sh jugar.sh` dans un terminal ouvert dans le dossier. Avec son dossier `hashlink`, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent (Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 ou suivants) ; voir son `LEEME.txt`. Serveur dédié : `sh galaxy55-serveur.sh`.
+**macOS :** `Galaxy55-1.0-macOS.zip` contient l'app `Galaxy 55.app` (Mac à puce Apple). Elle n'est pas signée par Apple : la première fois, va dans Réglages Système > Confidentialité et sécurité et clique sur « Ouvrir quand même ». Serveur dédié : `galaxy55-serveur.command`, à côté de l'app. Sur un Mac Intel, `galaxy55-offline-v1.0-mac.zip` compile une fois le jeu et le serveur avec `compilar.sh` (voir son `LEEME.txt` ; serveur : `sh galaxy55-serveur.sh`).
+**Serveur dédié (les trois systèmes) :** sans fenêtre, avec sa console (`help`, `stop`), ses données dans le dossier `serveur` et le port 55055 TCP et UDP.
 
 Tout ce qui est nouveau est de **Cornor923** (merci !, PR 150-175). Cinq grandes nouveautés qui n'étaient pas dans le jeu original : le multijoueur, les améliorations ESCorp, un sapin de Noël en décembre, de nouveaux blocs (plantes en boîte et Braise solidifiée) et les outils ligne et sélection de l'éditeur de Kubes. Les parties de la v0.9 restent valables : lis « Tes parties ».
 
 ### Les cinq grandes nouveautés
 
 #### Multijoueur
-Nouveau bouton « Multijoueur » au menu principal, avec les serveurs enregistrés et les parties de ton réseau local (état, joueurs, ping). « Créer une partie » héberge depuis le jeu une de tes parties enregistrées, avec un mot de passe si tu veux et l'UPnP pour l'ouvrir sur Internet (si la box refuse, le jeu dit quel port ouvrir) ; la partie reste la tienne et se joue seule quand tu veux. Il y a aussi un serveur dédié sans fenêtre : `galaxy55-serveur.bat` (`.sh` sous Linux et macOS).
+Nouveau bouton « Multijoueur » au menu principal, avec les serveurs enregistrés et les parties de ton réseau local (état, joueurs, ping). « Créer une partie » héberge depuis le jeu une de tes parties enregistrées, avec un mot de passe si tu veux et l'UPnP pour l'ouvrir sur Internet (si la box refuse, le jeu dit quel port ouvrir) ; la partie reste la tienne et se joue seule quand tu veux. Chaque téléchargement contient aussi un serveur dédié sans fenêtre : `galaxy55-serveur.bat` sous Windows, `galaxy55-serveur.sh` sous Linux et `galaxy55-serveur.command` avec l'app macOS.
 Chaque joueur a sa galaxie et ouvre ses planètes à qui il veut, comme explorateur (il construit, casse et fabrique) ou comme visiteur. Chat avec T, liste des joueurs avec Tab maintenu et, pour les gestionnaires, Pause > Options multijoueur : expulser, bannir, donner le mode créatif ou les licences illimitées. Le serveur garde les objets de tout le monde, donc rien ne se duplique. Les joueurs Windows, Linux et macOS jouent ensemble, avec la même version. Ton identité est le fichier `identite.g55` du dossier des données : copie-le pour la garder et ne le donne à personne.
 
 #### Améliorations ESCorp

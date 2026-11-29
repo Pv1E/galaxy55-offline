@@ -404,7 +404,9 @@ Falta (pasos de Pvie): compilar el juego, la versión DirectX y el servidor (el 
 `public static inline var NO_ACTIVATE = 0;` y compilar con `-cp` a esa carpeta), los zips (`package.ps1 -Version 1.0 -HashLink
 ..\tools-portable\hashlink\hashlink-1.16.0-win`, con `-LinuxHashLink` y `-Hlc`), probarlos (OpenGL y DirectX: crear una
 partida, cargar un planeta, abrir la base de datos; y una partida multijugador contra el servidor dedicado), la etiqueta `v1.0`
-y la release (normal, sin marcar "pre-release") con los zips y el texto de `RELEASE.md`. Para macOS van los dos: el zip
+y una sola release (normal, sin marcar "pre-release") con todo y el texto de `RELEASE.md`: Windows, Linux y macOS juntos, cada
+descarga con su servidor dedicado (`galaxy55-serveur.bat`, `.sh`, y `.command` junto a la app de macOS), nunca una release por
+plataforma (como la antigua `multijoueur-mac`). Para macOS van los dos: el zip
 `galaxy55-offline-v1.0-mac.zip` de `package.ps1` (con `-Hlc`) y la app `Galaxy55-1.0-macOS.zip` del workflow de macOS, que la
 añade a la release si ya existe cuando se empuja la etiqueta; si no, relanzarlo a mano sobre `v1.0` o subir el zip de sus
 artefactos. La pre-release `multijoueur-mac` del fork de Cornor923 (la publicaba el workflow antiguo con la rama de prueba
