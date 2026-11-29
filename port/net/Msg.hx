@@ -240,9 +240,10 @@ enum ServerMsg {
 	SKicked( reason : Int, detail : String );
 	/** la partida del jugador en este servidor (SaveInfo en JSON comprimido), con el terreno del planeta donde esta */
 	SRecord( data : Bytes );
-	/** datos de un planeta al aterrizar: semilla, bioma, tamano, version del generador, sitio de la nave (JSON o ""), cambios
+	/** datos de un planeta al aterrizar: semilla, bioma, tamano, version del generador, eventos del calendario de su primera
+	    generacion (CalendarEvents.encode: el cliente genera con ellos, no con su fecha), sitio de la nave (JSON o ""), cambios
 	    del terreno (pares de enteros comprimidos), nombre del propietario y derechos del jugador alli (Access) */
-	SPlanetData( key : String, seed : Int, biome : String, size : Int, genVersion : Int, shipAt : String, edits : Bytes, owner : String, rights : Int );
+	SPlanetData( key : String, seed : Int, biome : String, size : Int, genVersion : Int, events : String, shipAt : String, edits : Bytes, owner : String, rights : Int );
 	SChanges( list : Array<NetChange> );
 	/** respuesta a CBreak o CPlace: aceptado, o no y lo que hay de verdad en la celda (current) */
 	SSetResult( seq : Int, ok : Bool, current : Int );
@@ -294,7 +295,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 12;
+	public static inline var PROTOCOL = 13;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -578,8 +579,8 @@ class Msg {
 			w.uint(reason); w.string(detail);
 		case SRecord(data):
 			w.bytes(data);
-		case SPlanetData(key, seed, biome, size, genVersion, shipAt, edits, owner, rights):
-			w.string(key); w.int(seed); w.string(biome); w.uint(size); w.uint(genVersion); w.string(shipAt); w.bytes(edits);
+		case SPlanetData(key, seed, biome, size, genVersion, events, shipAt, edits, owner, rights):
+			w.string(key); w.int(seed); w.string(biome); w.uint(size); w.uint(genVersion); w.string(events); w.string(shipAt); w.bytes(edits);
 			w.string(owner); w.uint(rights);
 		case SChanges(list):
 			w.uint(list.length);
@@ -698,8 +699,9 @@ class Msg {
 		case 11: SRecord(r.bytes(Channel.MAX_FRAME));
 		case 12:
 			var key = r.string(48); var seed = r.int(); var biome = r.string(32); var size = r.uintIn(1, 8); var gv = r.uintIn(0, 1000);
-			var shipAt = r.string(200); var edits = r.bytes(Channel.MAX_FRAME); var owner = r.string(NAME_MAX + 8); var rights = r.uintIn(0, 0xFFFF);
-			SPlanetData(key, seed, biome, size, gv, shipAt, edits, owner, rights);
+			var events = r.string(200); var shipAt = r.string(200); var edits = r.bytes(Channel.MAX_FRAME); var owner = r.string(NAME_MAX + 8);
+			var rights = r.uintIn(0, 0xFFFF);
+			SPlanetData(key, seed, biome, size, gv, events, shipAt, edits, owner, rights);
 		case 13:
 			var n = r.count(CHANGES_MAX, 2);
 			SChanges([for( _ in 0...n ) { var k = r.uint(); var v = r.uint(); { key : k, v : v }; }]);

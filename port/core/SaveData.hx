@@ -8,6 +8,8 @@ typedef UniPlanet = {
 	@:optional var shipAt : { x : Int, y : Int };
 	/** version del generador del planeta (anadido del port, SaveInfo.genVersion); null = 0 */
 	@:optional var genVersion : Null<Int>;
+	/** eventos del calendario de su primera generacion (anadido del port, SaveInfo.events); null = ninguno */
+	@:optional var events : Array<String>;
 	/**
 	 * semilla, bioma y tamano con los que se genero (anadido del port, en su cabecera de SaveArchive): al volver se generan con
 	 * ellos y no con los del mapa, asi sus celdas guardadas no se mezclan si el universo cambiara. null en los de antes
@@ -103,6 +105,12 @@ typedef SaveInfo = {
 	 * vez, para que el terreno bajo edits no cambie. null = 0 (las partidas de antes, generadas como la version 0)
 	 */
 	@:optional var genVersion : Null<Int>;
+	/**
+	 * eventos del calendario con los que se genero el planeta actual la primera vez (anadido del port, CalendarEvents: ids, el
+	 * Sapin de Noel en diciembre): se genera siempre con ellos, como con genVersion. null = ninguno (las partidas de antes: sus
+	 * planetas no lo tenian, no les sale ahora debajo de lo construido). Se guardan aunque esta version no conozca alguno
+	 */
+	@:optional var events : Array<String>;
 	/** cambios en la nave (bloques puestos en las zonas de sintetizador, puertas abiertas): igual que edits pero en el volumen de la nave */
 	@:optional var shipEdits : Array<Int>;
 	/** modo creativo: bloques sin limite, rotura instantanea y jetpack infinito (no existe en el original) */
@@ -214,7 +222,7 @@ class SaveData {
 		return {
 			version : VERSION, id : newId(), name : name, seed : seed, biome : biome, sizeChunks : sizeChunks,
 			created : now, saved : now, createdWith : GameVersion.VERSION, savedWith : GameVersion.VERSION, playSeconds : 0, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, inv : creative ? Inv.defaults() : Inv.empty(), edits : [], shipEdits : [], creative : creative, credits : Market.START_CREDITS,
-			genVersion : gen.Generator.VERSION,
+			genVersion : gen.Generator.VERSION, events : CalendarEvents.active(),
 		};
 	}
 
@@ -228,6 +236,18 @@ class SaveData {
 		if( genVersion(info.genVersion) < gen.Generator.MIN_VERSION ) return true;
 		if( info.uni != null && info.uni.planets != null )
 			for( p in info.uni.planets ) if( genVersion(p.genVersion) < gen.Generator.MIN_VERSION ) return true;
+		return false;
+	}
+
+	/**
+	 * Una partida de un generador mas reciente que este (anadido del port): un planeta suyo (el actual o uno ya visitado) es de una
+	 * version posterior a gen.Generator.VERSION (la guardo una version del juego mas nueva o de otra linea). Se genera con la de
+	 * ahora (WorldData.newGenerator) y el terreno bajo lo construido puede no cuadrar: se avisa al abrirla (GalaxyApp.playSave)
+	 */
+	public static function isNewerGeneration( info : SaveInfo ) : Bool {
+		if( genVersion(info.genVersion) > gen.Generator.VERSION ) return true;
+		if( info.uni != null && info.uni.planets != null )
+			for( p in info.uni.planets ) if( genVersion(p.genVersion) > gen.Generator.VERSION ) return true;
 		return false;
 	}
 
@@ -286,7 +306,7 @@ class SaveData {
 			seed : int(o.seed), planetId : int(o.planetId), pos : ints(o.pos),
 			start : { seed : int(o.start.seed), biome : Std.string(o.start.biome), size : int(o.start.size) },
 			planets : [for( p in arr(o.planets) ) {
-				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion),
+				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion), events : strs(p.events),
 				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? Std.string(p.biome) : null, size : p.size != null ? int(p.size) : null,
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
@@ -464,7 +484,7 @@ class SaveData {
 			keepMainPlanet : o.keepMainPlanet != null ? field("keepMainPlanet", function() return int(o.keepMainPlanet)) : null,
 			shipEdits : field("shipEdits", function() return o.shipEdits != null ? ints(o.shipEdits) : []),
 			edits : field("edits", function() return o.edits != null ? ints(o.edits) : []),
-			genVersion : genVersion(o.genVersion),
+			genVersion : genVersion(o.genVersion), events : field("events", function() return strs(o.events)),
 			deathDrops : field("deathDrops", function() return readDrops(o.deathDrops)), dropOnDeath : o.dropOnDeath != false,
 			survival : o.creative == true && o.survival == true ? true : null,
 			tuto : tuto, shipAt : field("shipAt", function() return readSpot(o.shipAt)), comet : field("comet", function() return readComet(o.comet)),

@@ -317,7 +317,7 @@ class SaveArchive {
 			biome : info.biome, size : info.sizeChunks, genVersion : info.genVersion, shipAt : info.shipAt, edits : info.edits }, table) });
 		if( info.uni != null ) {
 			var u : Dynamic = Reflect.copy(info.uni);
-			u.planets = [for( p in info.uni.planets ) { id : p.id, shipAt : p.shipAt, genVersion : p.genVersion, seed : p.seed, biome : p.biome, size : p.size }];
+			u.planets = [for( p in info.uni.planets ) { id : p.id, shipAt : p.shipAt, genVersion : p.genVersion, events : p.events, seed : p.seed, biome : p.biome, size : p.size }];
 			g.uni = u;
 			for( p in info.uni.planets ) list.push({ name : "planets/" + p.id + ".bin", deflate : true, data : planetBytes(p, table) });
 		}

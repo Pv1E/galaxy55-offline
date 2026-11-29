@@ -60,6 +60,7 @@ class NetTest {
 		kubeSlotsTest();
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
+		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -264,7 +265,7 @@ class NetTest {
 		w.client.send(CLand("", pid));
 		var pd = null;
 		until(() -> {
-			for( m in w.msgs ) switch( m ) { case SPlanetData(k, seed, biome, size, gv, _, edits, owner, _): pd = { k : k, seed : seed, biome : biome, size : size, gv : gv, owner : owner }; default: }
+			for( m in w.msgs ) switch( m ) { case SPlanetData(k, seed, biome, size, gv, ev, _, edits, owner, _): pd = { k : k, seed : seed, biome : biome, size : size, gv : gv, events : ev, owner : owner }; default: }
 			pd != null;
 		});
 		var exp = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(rec.uni.seed, rec.uni.start), pid).p;
@@ -274,22 +275,26 @@ class NetTest {
 			for( i in @:privateAccess server.worlds.instances ) inst = i;
 			inst != null && inst.ready();
 		}, 30));
-		var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv);
+		check("mundo: SPlanetData lleva los eventos del calendario del planeta (los de su fila)", pd.events == server.db.getPlanet(pd.k).events, pd.events);
+		var events = CalendarEvents.decode(pd.events);
+		var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
 		while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
 		check("mundo: mismo terreno en el cliente y el servidor", local.cellHash() == inst.world.cellHash());
 		// el anfitrion: su servidor toma el planeta que su juego acaba de generar en vez de generarlo otra vez en los mismos
 		// fotogramas (WorldData.adoptGenerated); tiene que quedar igual que generado aqui
-		var src = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv);
-		var taker = new PlanetInstance.ServerWorld(pd.seed, pd.biome, pd.size, inst.world.editsFlat(), null, pd.gv);
+		var src = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
+		var taker = new PlanetInstance.ServerWorld(pd.seed, pd.biome, pd.size, inst.world.editsFlat(), null, pd.gv, events);
 		var took = false;
 		WorldData.onGenerated = function( g ) if( g == src ) took = taker.adoptGenerated(g);
 		while( !src.genStep(haxe.Timer.stamp(), 1000) ) {}
 		WorldData.onGenerated = null;
-		var other = new WorldData(pd.seed + 1, pd.biome, pd.size, null, null, pd.gv);
+		var other = new WorldData(pd.seed + 1, pd.biome, pd.size, null, null, pd.gv, events);
+		// otros eventos del calendario: otro terreno (el Sapin de Noel), no se toma
+		var otherEvents = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events.length == 0 ? ["christmas"] : []);
 		check("mundo: el servidor del anfitrion toma el terreno de su juego (igual que generarlo)", took && taker.isGenerated()
 			&& taker.cellHash() == inst.world.cellHash() && taker.waterLevel() == inst.world.waterLevel()
 			&& taker.anomalies().length == inst.world.anomalies().length
-			&& taker.localId(Block.get(BChest)) == inst.world.localId(Block.get(BChest)) && !other.adoptGenerated(src));
+			&& taker.localId(Block.get(BChest)) == inst.world.localId(Block.get(BChest)) && !other.adoptGenerated(src) && !otherEvents.adoptGenerated(src));
 		var sp = local.spawnPoint();
 		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
 		var b = local.block(bx, by, bz);
@@ -371,7 +376,7 @@ class NetTest {
 		x.msgs = [];
 		x.client.send(CLand(wpub, pid));
 		var rights = -1;
-		until(() -> { for( m in x.msgs ) switch( m ) { case SPlanetData(_, _, _, _, _, _, _, owner, r): rights = r; default: } rights >= 0; });
+		until(() -> { for( m in x.msgs ) switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, owner, r): rights = r; default: } rights >= 0; });
 		check("acceso: entra como explorador", rights == Rights.EXPLORER, "" + rights);
 		var st = { id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 1, charge : -1, hx : 1., hy : 2., hz : 3. };
 		w.client.send(CState(st));
@@ -404,10 +409,10 @@ class NetTest {
 		check("acceso: cesion", until(() -> x.notice("mp.transfer.got")) && server.db.getPlanet(wuid + ":" + pid).owner != wuid);
 		x.msgs = [];
 		x.client.send(CLand(wpub, pid));
-		until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		w.client.send(CLand("", pid));
-		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, "Xavier", _))));
-		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
+		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
 		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
 		x.client.send(CAbandon(pid));
 		check("acceso: no se abandona con otro jugador dentro", until(() -> x.has(m -> m.match(SNotice("mp.abandon.occupied", ["Wanda"]))))
@@ -423,7 +428,7 @@ class NetTest {
 		for( q in [a, b, a] ) {
 			x.msgs = [];
 			x.client.send(CLand("", q));
-			until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+			until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		}
 		x.client.send(CAbandon(a));
 		x.client.send(CAbandon(b));
@@ -513,7 +518,7 @@ class NetTest {
 		check("objetos: inventario del servidor al entrar", until(() -> lastInv(p) != null));
 		var pid = TutoSetup.PLANET;
 		p.client.send(CLand("", pid));
-		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		var inst : PlanetInstance = null;
 		until(() -> { for( i in @:privateAccess server.worlds.instances ) inst = i; inst != null && inst.ready(); }, 30);
 		var w = inst.world;
@@ -546,7 +551,7 @@ class NetTest {
 		until(() -> q.has(m -> m.match(SForeign(_))) && q.notice("mp.invited"));
 		var ppub = server.db.pubOf(@:privateAccess server.sessionById(p.id).uid);
 		q.client.send(CLand(ppub, pid));
-		until(() -> q.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> q.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		q.client.send(CState({ id : 0, x : sp.x + 0.5, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		var ux = bx + 1, uz = w.topCollide(bx + 1, by) - 1;
 		var under = w.block(ux, by, uz);
@@ -1182,7 +1187,7 @@ class NetTest {
 		}
 		Comets.devForce = sys;
 		h.client.send(CLand("", Comets.idOf(sys)));
-		check("cometa: con la cometa del servidor se aterriza", until(() -> h.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _)))) && hs.record.comet != null
+		check("cometa: con la cometa del servidor se aterriza", until(() -> h.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _)))) && hs.record.comet != null
 			&& CometRules.isComet(hs.instance.row.biome));
 		var inst = hs.instance;
 		until(() -> inst.ready(), 30);
@@ -1482,7 +1487,7 @@ class NetTest {
 		var r : Null<Bool> = null;
 		until(() -> {
 			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
-				case SPlanetData(_, _, _, _, _, _, _, _, _): r = true;
+				case SPlanetData(_, _, _, _, _, _, _, _, _, _): r = true;
 				case SPlanetLost("mp.land.denied"): r = false;
 				default:
 			}
@@ -1573,6 +1578,174 @@ class NetTest {
 		clients = [];
 	}
 
+	/**
+	 * Eventos del calendario (CalendarEvents): un planeta guarda los de su primera generacion (planets.events) y el servidor los
+	 * manda en SPlanetData y en la partida (SRecord); el cliente genera con ellos, no con su fecha. Descubierto en diciembre, el
+	 * Sapin de Noel sigue en enero tras parar el servidor, al volver a entrar y al aterrizar otra vez (mismo terreno que el
+	 * servidor; con la fecha de enero el cliente no lo tendria: el sapin fantasma o invisible de antes). Una base de antes de la
+	 * columna se migra (sus planetas, sin eventos) y los planetas de una partida solo pasan con los suyos (ninguno si no los guardo)
+	 */
+	static function eventsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var keepSeed = ServerWorlds.fixedSeed;
+		// sector 4: su planeta del tutorial (semilla 5, BIMars de 2) tiene el sapin si se genera con christmas
+		ServerWorlds.fixedSeed = 4;
+		CalendarEvents.forcedDay = 1215;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		clients = [];
+		function landed( c : TestClient, from : Int ) {
+			var r = null;
+			until(() -> {
+				for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SPlanetData(k, seed, biome, size, gv, ev, _, _, _, _): r = { k : k, seed : seed, biome : biome, size : size, gv : gv, events : ev }; default: }
+				r != null;
+			}, 10);
+			return r;
+		}
+		function ready() : PlanetInstance {
+			var inst : PlanetInstance = null;
+			until(() -> {
+				for( i in @:privateAccess server.worlds.instances ) inst = i;
+				inst != null && inst.ready();
+			}, 30);
+			return inst;
+		}
+		function hasTree( w : WorldData ) return Lambda.exists(w.anomalies(), a -> a.n == "christmastree");
+		inline function uidOf( c : TestClient ) return @:privateAccess server.sessionById(c.id).uid;
+		var n = add(new TestClient("Noel", secret(70)));
+		n.local(server.connectLocal());
+		until(() -> n.welcome != null);
+		// la partida se crea el 30 de noviembre y se aterriza el 15 de diciembre: su primer planeta es nuevo (en el espacio y sin
+		// licencia), con la version y los eventos del dia en que se pisa, como en solo
+		CalendarEvents.forcedDay = 1130;
+		n.client.send(CNewGame(false));
+		until(() -> n.has(m -> m.match(SRecord(_))));
+		CalendarEvents.forcedDay = 1215;
+		var from = n.msgs.length;
+		n.client.send(CLand("", TutoSetup.PLANET));
+		var pd = landed(n, from);
+		check("eventos: descubierto en diciembre, SPlanetData lleva christmas (partida creada en noviembre)", pd != null && pd.events == "christmas"
+			&& pd.gv == gen.Generator.VERSION, pd == null ? "sin SPlanetData" : pd.events + " v" + pd.gv);
+		var key = pd == null ? "" : pd.k;
+		check("eventos: guardados con el planeta (planets.events)", server.db.getPlanet(key) != null && server.db.getPlanet(key).events == "christmas");
+		var inst = ready();
+		check("eventos: el servidor lo genera con el sapin", inst != null && hasTree(inst.world));
+		server.worlds.commit();
+		server.stop();
+		// enero: el servidor vuelve a arrancar con otra fecha; el planeta sigue con lo de su primera generacion
+		CalendarEvents.forcedDay = 105;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		clients = [];
+		var n2 = add(new TestClient("Noel", secret(70)));
+		n2.local(server.connectLocal());
+		var rec : Dynamic = null;
+		until(() -> {
+			for( m in n2.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: }
+			rec != null;
+		}, 10);
+		check("eventos: en enero, su partida (SRecord) sigue con christmas en el planeta", rec != null && rec.uni.space != true && rec.events != null
+			&& (rec.events : Array<String>).join(",") == "christmas", rec == null ? "sin partida" : Std.string(rec.events));
+		n2.client.send(CTakeoff);
+		until(() -> false, 0.3);
+		from = n2.msgs.length;
+		n2.client.send(CLand("", TutoSetup.PLANET));
+		var pd2 = landed(n2, from);
+		check("eventos: en enero, al aterrizar otra vez, christmas", pd2 != null && pd2.events == "christmas", pd2 == null ? "sin SPlanetData" : pd2.events);
+		var inst2 = ready();
+		if( pd2 != null && inst2 != null ) {
+			var local = new WorldData(pd2.seed, pd2.biome, pd2.size, null, null, pd2.gv, CalendarEvents.decode(pd2.events));
+			while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
+			var today = new WorldData(pd2.seed, pd2.biome, pd2.size, null, null, pd2.gv, CalendarEvents.active());
+			while( !today.genStep(haxe.Timer.stamp(), 1000) ) {}
+			check("eventos: el cliente que entra en enero tiene el terreno del servidor (con el sapin)", hasTree(inst2.world) && hasTree(local)
+				&& local.cellHash() == inst2.world.cellHash());
+			check("eventos: con la fecha de enero no estaria", !hasTree(today) && today.cellHash() != inst2.world.cellHash());
+		} else check("eventos: el planeta se genera en enero", false);
+		server.stop();
+		clients = [];
+		// una base de antes de la columna planets.events: se anade al abrirla y sus planetas no tienen eventos
+		var old = dir + "/vieja.sqlite";
+		var cnx = sys.db.Sqlite.open(old);
+		cnx.request("CREATE TABLE planets (gkey TEXT PRIMARY KEY, owner TEXT, galaxy TEXT, pid INTEGER, seed INTEGER, biome TEXT, size INTEGER, gen INTEGER, shipAt TEXT, access TEXT)");
+		cnx.request("INSERT INTO planets VALUES ('u:3', 'u', 'u', 3, 7, 'BIMoon', 1, 3, '', '')");
+		cnx.close();
+		var db = new ServerDb(old);
+		var row = db.getPlanet("u:3");
+		check("eventos: base de antes migrada, su planeta sin eventos", row != null && row.events == "" && row.seed == 7);
+		row.events = "christmas";
+		db.putPlanet(row);
+		check("eventos: y se guardan despues", db.getPlanet("u:3").events == "christmas");
+		db.close();
+		// partida solo del anfitrion (en diciembre): un planeta visitado sin eventos guardados no tiene ninguno; uno con ellos, los suyos
+		CalendarEvents.forcedDay = 1215;
+		for( stored in [null, ["christmas"]] ) {
+			var d = dir + (stored == null ? "_sin" : "_con");
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			var save = TutoSetup.newGame("Solo", 4, false);
+			save.uni.planets.push({ id : TutoSetup.PLANET, edits : [], genVersion : gen.Generator.VERSION, events : stored });
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(71)));
+			h.local(server.connectLocal());
+			until(() -> h.welcome != null && h.has(m -> m.match(SRecord(_))));
+			from = h.msgs.length;
+			h.client.send(CLand("", TutoSetup.PLANET));
+			var hp = landed(h, from);
+			check("eventos: planeta de la partida solo " + (stored == null ? "sin eventos guardados: ninguno" : "con christmas: christmas"),
+				hp != null && hp.events == (stored == null ? "" : "christmas"), hp == null ? "sin SPlanetData" : hp.events);
+			server.stop();
+		}
+		// el planeta actual de la partida solo, sin cambios y de una version anterior del generador (en enero): sigue con su version,
+		// sus eventos y el sitio de la nave, como un visitado (antes salia con la version y los eventos de ahora). Estando en el
+		// planeta (se da de alta al entrar) y en el espacio con su licencia (al aterrizar otra vez)
+		CalendarEvents.forcedDay = 105;
+		var oldGen = gen.Generator.MIN_VERSION < gen.Generator.VERSION ? gen.Generator.VERSION - 1 : gen.Generator.VERSION;
+		for( inSpace in [false, true] ) {
+			var d = dir + (inSpace ? "_actual_espacio" : "_actual");
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			var save = TutoSetup.newGame("Solo", 4, false);
+			save.genVersion = oldGen;
+			save.events = ["christmas"];
+			save.edits = [];
+			save.shipAt = { x : 30, y : 40 };
+			save.uni.licenses = [TutoSetup.PLANET];
+			save.uni.main = TutoSetup.PLANET;
+			save.uni.space = inSpace ? true : null;
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(72)));
+			h.local(server.connectLocal());
+			var rec : Dynamic = null;
+			until(() -> {
+				for( m in h.msgs ) switch( m ) { case SRecord(r): rec = haxe.Json.parse(NetZip.unpackString(r, 1 << 24)); default: }
+				rec != null;
+			}, 10);
+			var what = "eventos: planeta actual de la partida solo sin cambios, version " + oldGen + (inSpace ? ", en el espacio" : "");
+			if( inSpace ) {
+				from = h.msgs.length;
+				h.client.send(CLand("", TutoSetup.PLANET));
+				var hp = landed(h, from);
+				check(what + ": SPlanetData con su version y sus eventos", hp != null && hp.gv == oldGen && hp.events == "christmas",
+					hp == null ? "sin SPlanetData" : hp.events + " v" + hp.gv);
+			} else
+				check(what + ": la partida (SRecord) con su version y sus eventos", rec != null && rec.genVersion == oldGen && rec.events != null
+					&& (rec.events : Array<String>).join(",") == "christmas", rec == null ? "sin partida" : rec.genVersion + " " + Std.string(rec.events));
+			var row = server.db.getPlanet(uidOf(h) + ":" + TutoSetup.PLANET);
+			check(what + ": su fila guarda su version, sus eventos y el sitio de la nave", row != null && row.gen == oldGen && row.events == "christmas"
+				&& row.shipAt.indexOf("30") >= 0 && row.shipAt.indexOf("40") >= 0, row == null ? "sin fila" : row.gen + " " + row.events + " " + row.shipAt);
+			server.stop();
+		}
+		clients = [];
+		CalendarEvents.forcedDay = null;
+		ServerWorlds.fixedSeed = keepSeed;
+	}
+
 	static function kubeSlotsTest() {
 		var first = KubeCore.blocksFor(0)[0].index;
 		var p = SaveNames.resolve("BNoSuchBlockFromANewerVersion");
@@ -1653,7 +1826,7 @@ class NetTest {
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
 			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
-			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "", Bytes.ofString("e"), "Bob", 7),
+			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),
 			SStates([{ id : 2, x : 1.5, y : 2.5, z : 3.5, yaw : 0.5, pitch : 0, flags : 3, charge : 2, hx : 1, hy : 2, hz : 3 }]), SGone(5), SReduceWater,
 			SAccess(3, true, true, false, 4, [{ pub : "ab12cd34", name : "Bob", role : 1 }]),

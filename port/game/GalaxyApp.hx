@@ -1444,11 +1444,8 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			close();
-			// de un generador anterior: el mismo aviso que al abrirla en solo (playSave)
-			if( SaveData.isOldGeneration(info) )
-				askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, function() start(info), null, null, Lang.t("continue"), Lang.t("back"));
-			else
-				start(info);
+			// de un generador anterior o mas reciente: los mismos avisos que al abrirla en solo (playSave)
+			generatorWarnings(parent, info, function() start(info));
 		};
 		cancel.onActivate = close;
 		m.onBack = close;
@@ -1734,11 +1731,25 @@ class GalaxyApp extends hxd.App {
 			if( UnknownBlocks.total(r) == 0 ) play();
 			else askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), Lang.t("unknown.warn"), Theme.DANGER, play);
 		}
-		// una partida de un generador anterior: cada vez que se abre (Continuar / Volver)
-		if( SaveData.isOldGeneration(info) )
-			askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, unknown, null, null, Lang.t("continue"), Lang.t("back"));
+		generatorWarnings(parent, info, unknown);
+	}
+
+	/**
+	 * Avisos del generador cada vez que se abre una partida (Continuar / Volver): de un generador anterior (SaveData.isOldGeneration)
+	 * o, anadido del port, de uno mas reciente que este (isNewerGeneration: la guardo una version mas nueva u otra linea del juego;
+	 * antes se generaba sin decir nada con el de ahora). next: lo que sigue si se acepta
+	 */
+	function generatorWarnings( parent : Screen, info : SaveInfo, next : Void -> Void ) {
+		function old() {
+			if( SaveData.isOldGeneration(info) )
+				askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, next, null, null, Lang.t("continue"), Lang.t("back"));
+			else
+				next();
+		}
+		if( SaveData.isNewerGeneration(info) )
+			askConfirm(parent, Lang.t("newgen.ask"), Lang.t("newgen.warn"), Theme.DANGER, old, null, null, Lang.t("continue"), Lang.t("back"));
 		else
-			unknown();
+			old();
 	}
 	/** aviso que se muestra al terminar de cargar la partida (playSave) */
 	var loadToast : String;
@@ -3095,7 +3106,7 @@ class GalaxyApp extends hxd.App {
 		// los cambios del planeta del que despegaste se guardan con su id (si aun tiene licencia: abandonado, se pierden)
 		uni.planets = uni.planets.filter(function(q) return q.id != uni.planetId);
 		if( Licenses.has(uni, uni.planetId) ) uni.planets.push({ id : uni.planetId, edits : old.edits, shipAt : old.shipAt, genVersion : old.genVersion,
-			seed : old.seed, biome : old.biome, size : old.sizeChunks });
+			events : old.events, seed : old.seed, biome : old.biome, size : old.sizeChunks });
 		var target : SaveData.UniPlanet = null;
 		for( q in uni.planets ) if( q.id == p.id ) target = q;
 		uni.planets = uni.planets.filter(function(q) return q.id != p.id);
@@ -3119,6 +3130,8 @@ class GalaxyApp extends hxd.App {
 		old.shipAt = target != null ? target.shipAt : null; // donde se dejo la nave en ese planeta (anadido del port)
 		// el generador con el que se visito por primera vez; un planeta sin cambios guardados sale con el de ahora (anadido del port)
 		old.genVersion = target != null ? SaveData.genVersion(target.genVersion) : gen.Generator.VERSION;
+		// y los eventos del calendario de entonces (el Sapin de Noel); uno que se pisa por primera vez, los de hoy (anadido del port)
+		old.events = target != null ? target.events : CalendarEvents.active();
 		old.px = old.py = old.pz = -1;
 		old.yaw = old.pitch = 0;
 		// multijugador: el terreno es del servidor; se pide y la partida empieza cuando llega (onMpMessage, SPlanetData)
@@ -3440,7 +3453,7 @@ class GalaxyApp extends hxd.App {
 			? new World(info.seed, "BIMoon", (Mothership.data() != null ? Mothership.sizeChunks : 1), s3d, atlas, false, null, Mothership.withShip(Hangar.currentShip(info)))
 			: info.hangar == true
 			? new World(info.seed, "BIShed", 1, s3d, atlas, false, null, TutoSeed.holed(info, Hangar.shedData(Hangar.currentShip(info))))
-			: new World(info.seed, info.biome, info.sizeChunks, s3d, atlas, false, info.edits, null, null, SaveData.genVersion(info.genVersion));
+			: new World(info.seed, info.biome, info.sizeChunks, s3d, atlas, false, info.edits, null, null, SaveData.genVersion(info.genVersion), info.events);
 		if( info.mothership == true ) {
 			loadWorld.sky.fog.curve = 0.00001;
 			loadWorld.lightTop = Mothership.Z0 + Mothership.LZ + 4;
@@ -4020,7 +4033,7 @@ class GalaxyApp extends hxd.App {
 			if( game != null ) leaveGame();
 			saveOnMap = false;
 			startGame(info);
-		case SPlanetData(_, seed, biome, size, gv, shipAt, edits, _, rights):
+		case SPlanetData(_, seed, biome, size, gv, events, shipAt, edits, _, rights):
 			mpRights = rights;
 			var old = pendingLand;
 			if( old == null ) return;
@@ -4029,6 +4042,8 @@ class GalaxyApp extends hxd.App {
 			old.biome = biome;
 			old.sizeChunks = size;
 			old.genVersion = gv;
+			// los eventos del calendario del planeta los decide el servidor (los de su primera generacion), no la fecha de aqui
+			old.events = CalendarEvents.decode(events);
 			old.edits = try NetZip.unpackInts(edits, Msg.EDITS_MAX >> 2) catch( e : Dynamic ) [];
 			old.shipAt = null;
 			if( shipAt != "" ) try {
@@ -5051,7 +5066,8 @@ class GalaxyApp extends hxd.App {
 		// segundo en el menu (ERRORES #13). Cada vez que se vuelve al menu sale otro bioma
 		if( bgBuilding == null && bgWorlds.length < 1 && bgQueue.length > 0 ) {
 			var b = bgQueue.shift();
-			bgBuilding = new World(Std.random(100000), b, 1, s3d, atlas, true);
+			// un planeta de paso: con los eventos de hoy (el Sapin de Noel en diciembre)
+			bgBuilding = new World(Std.random(100000), b, 1, s3d, atlas, true, null, null, null, null, CalendarEvents.active());
 			bgBuilding.root.visible = false;
 		}
 		if( bgBuilding != null ) {

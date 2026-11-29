@@ -324,8 +324,9 @@ class GameView {
 		info.edits = world.editsFlat();
 		if( ship != null ) info.shipEdits = ship.world.editsFlat();
 		// anadido del port: el sitio donde se dejo la nave pilotandola; a mitad de vuelo, el sitio en que aterrizaria ahora, con el
-		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar)
-		if( ship != null && ship.moved ) info.shipAt = { x : ship.x, y : ship.y };
+		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar). Sin sitio guardado, el del
+		// aterrizaje (World.shipPlace): asi ya no depende del terreno de despues (las partidas de antes lo guardan la primera vez)
+		if( ship != null && (ship.moved || info.shipAt == null) ) info.shipAt = { x : ship.x, y : ship.y };
 		if( ship != null && piloting ) {
 			var d = ship.snapDelta();
 			info.shipAt = ship.landingSpot();

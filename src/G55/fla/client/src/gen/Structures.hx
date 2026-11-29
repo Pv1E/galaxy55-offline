@@ -114,7 +114,8 @@ class Structures {
 		def("heal", "heal", Surface, 5, (g, x, y, z) -> g.detHeal(x, y, z)),
 		// aire (la anomalia Invisible: ~1 planeta normal de cada 8, flotando sobre lo mas alto de debajo)
 		def("invisible", "invisible", Air, 8, (g, x, y, z) -> g.detInvisible(x, y) >= 0),
-		// eventos del calendario (CalendarEvents), mientras dura el evento: ~1 planeta de cada p, una sola vez (placeEvents)
+		// eventos del calendario (CalendarEvents), en los planetas generados por primera vez mientras dura el evento (se quedan
+		// con el: SaveInfo.events): ~1 planeta de cada p, una sola vez (placeEvents)
 		def("christmastree", "christmastree", Surface, 5, (g, x, y, z) -> g.detChristmasTree(x, y, z), null, null, null, null, null, "christmas", 11),
 	];
 

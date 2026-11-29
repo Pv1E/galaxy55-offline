@@ -132,6 +132,7 @@ class ServerWorlds {
 				info.edits = currentEdits(inst);
 				info.shipAt = readShipAt(inst.row.shipAt);
 				info.genVersion = inst.row.gen;
+				info.events = CalendarEvents.decode(inst.row.events);
 			}
 		}
 		var json = haxe.Json.stringify(info);
@@ -200,7 +201,7 @@ class ServerWorlds {
 			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
 			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
 			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene
-			ru.planets = [for( p in u.planets ) if( Licenses.has(ru, p.id) ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion }];
+			ru.planets = [for( p in u.planets ) if( Licenses.has(ru, p.id) ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion, events : p.events }];
 		}
 		saveRecord(s);
 	}
@@ -217,7 +218,11 @@ class ServerWorlds {
 		} catch( e : Dynamic ) return null;
 	}
 
-	/** el planeta pid de la galaxia de s: lo da de alta la primera vez (semilla, bioma y tamano los da el mapa, ExpOffline) */
+	/**
+	 * el planeta pid de la galaxia de s: lo da de alta la primera vez (semilla, bioma y tamano los da el mapa, ExpOffline), con la
+	 * version del generador y los eventos del calendario de hoy en el servidor (CalendarEvents, --date): se generara siempre con
+	 * ellos. Uno que viene de una partida solo (la del anfitrion), con los suyos
+	 */
 	function planetRow( s : Session, pid : Int ) : ServerDb.PlanetRow {
 		var gkey = ownKey(s, pid);
 		var row = db.getPlanet(gkey);
@@ -231,17 +236,26 @@ class ServerWorlds {
 		// partida creativa, sin limite
 		if( !s.has(GLicenses) && s.record.creative != true && ownedCount(s.uid) >= Licenses.max(s.record) ) return null;
 		row = { gkey : gkey, owner : s.uid, galaxy : s.uid, pid : pid, seed : f.p.seed, biome : f.p.biome, size : f.p.size,
-			gen : gen.Generator.VERSION, shipAt : "", access : "" };
+			gen : gen.Generator.VERSION, shipAt : "", access : "", events : CalendarEvents.encode(CalendarEvents.active()) };
 		// lo de una partida solo (la del anfitrion, al hospedarla): el planeta guardado pasa al servidor la primera vez
 		var saved : Array<Int> = null;
 		for( q in uni.planets ) if( q.id == pid ) {
-			if( q.genVersion != null ) row.gen = SaveData.genVersion(q.genVersion);
+			// los eventos van con la version: uno visitado antes de guardarlos (null) no tiene ninguno
+			if( q.genVersion != null ) {
+				row.gen = SaveData.genVersion(q.genVersion);
+				row.events = CalendarEvents.encode(q.events);
+			}
 			if( q.shipAt != null ) row.shipAt = haxe.Json.stringify(q.shipAt);
 			saved = q.edits;
 		}
-		if( uni.planetId == pid && s.record.edits != null && s.record.edits.length > 0 ) {
-			saved = s.record.edits;
+		// el planeta actual de la partida: como los visitados, con su version, sus eventos y el sitio de la nave aunque no tenga
+		// cambios (antes solo con cambios: sin ellos salia con la version y los eventos de ahora). En el espacio y sin su licencia
+		// (partida nueva, aun sin aterrizar) es uno nuevo, como en solo (GalaxyApp.landOnPlanet)
+		var edited = s.record.edits != null && s.record.edits.length > 0;
+		if( uni.planetId == pid && (edited || uni.space != true || Licenses.has(uni, pid)) ) {
+			if( edited ) saved = s.record.edits;
 			row.gen = SaveData.genVersion(s.record.genVersion);
+			row.events = CalendarEvents.encode(s.record.events);
 			if( s.record.shipAt != null ) row.shipAt = haxe.Json.stringify(s.record.shipAt);
 		}
 		db.begin();
@@ -355,8 +369,8 @@ class ServerWorlds {
 			saveRecord(s);
 			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main })));
 		}
-		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.shipAt, NetZip.packInts(currentEdits(inst)),
-			server.db.displayOf(row.owner), s.rights));
+		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events != null ? row.events : "", row.shipAt,
+			NetZip.packInts(currentEdits(inst)), server.db.displayOf(row.owner), s.rights));
 		seedTutorial(inst);
 	}
 
@@ -417,7 +431,7 @@ class ServerWorlds {
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info))) };
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
-		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
+		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
 	}
 
 	/** se va de su cometa (despega o se desconecta): ya no vuelve (Comets.leave) y la cometa se borra con sus cambios. true si lo estaba */

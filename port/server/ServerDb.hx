@@ -11,6 +11,11 @@ typedef PlanetRow = {
 	var gen : Int;
 	var shipAt : String;
 	var access : String;
+	/**
+	 * eventos del calendario con los que se genero la primera vez (anadido del port, CalendarEvents.encode: el Sapin de Noel); se
+	 * genera siempre con ellos. null o "" = ninguno (las filas de antes de la columna)
+	 */
+	@:optional var events : String;
 }
 
 /** Ficha de un jugador del servidor */
@@ -47,6 +52,7 @@ class ServerDb {
 		cnx.request("CREATE TABLE IF NOT EXISTS identities (kind TEXT, value TEXT, uid TEXT, PRIMARY KEY(kind, value))");
 		cnx.request("CREATE INDEX IF NOT EXISTS identities_uid ON identities(uid)");
 		cnx.request("CREATE TABLE IF NOT EXISTS planets (gkey TEXT PRIMARY KEY, owner TEXT, galaxy TEXT, pid INTEGER, seed INTEGER, biome TEXT, size INTEGER, gen INTEGER, shipAt TEXT, access TEXT)");
+		addPlanetEvents();
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_edits (gkey TEXT, chunk INTEGER, data BLOB, PRIMARY KEY(gkey, chunk))");
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_chests (gkey TEXT, ckey TEXT, data TEXT, PRIMARY KEY(gkey, ckey))");
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_loot (gkey TEXT, id INTEGER, data TEXT, PRIMARY KEY(gkey, id))");
@@ -54,6 +60,16 @@ class ServerDb {
 	}
 
 	inline function q( s : String ) return cnx.quote(s);
+
+	/**
+	 * La columna planets.events (anadido del port: los eventos del calendario de la primera generacion de cada planeta), en una base
+	 * de antes. Sus filas quedan con null: ninguno, como los planetas de las partidas de antes. Las columnas se leen enteras antes
+	 * del ALTER (cada request cierra la anterior, allPlanets)
+	 */
+	function addPlanetEvents() {
+		var cols = [for( o in cnx.request("PRAGMA table_info(planets)") ) Std.string(o.name)];
+		if( cols.indexOf("events") < 0 ) cnx.request("ALTER TABLE planets ADD COLUMN events TEXT");
+	}
 
 	public function begin() {
 		if( inTx ) return;
@@ -166,17 +182,18 @@ class ServerDb {
 
 	/** planeta guardado (gkey = galaxia del descubridor + ":" + id del planeta), null si nadie ha aterrizado aun */
 	public function getPlanet( gkey : String ) : Null<PlanetRow> {
-		var rs = cnx.request("SELECT gkey, owner, galaxy, pid, seed, biome, size, gen, shipAt, access FROM planets WHERE gkey = " + q(gkey));
+		var rs = cnx.request("SELECT gkey, owner, galaxy, pid, seed, biome, size, gen, shipAt, access, events FROM planets WHERE gkey = " + q(gkey));
 		if( !rs.hasNext() ) return null;
 		var o : Dynamic = rs.next();
 		return { gkey : Std.string(o.gkey), owner : Std.string(o.owner), galaxy : Std.string(o.galaxy), pid : Std.int(o.pid), seed : Std.int(o.seed),
 			biome : Std.string(o.biome), size : Std.int(o.size), gen : Std.int(o.gen), shipAt : o.shipAt == null ? "" : Std.string(o.shipAt),
-			access : o.access == null ? "" : Std.string(o.access) };
+			access : o.access == null ? "" : Std.string(o.access), events : o.events == null ? "" : Std.string(o.events) };
 	}
 
 	public function putPlanet( p : PlanetRow ) {
-		cnx.request("INSERT OR REPLACE INTO planets VALUES (" + q(p.gkey) + ", " + q(p.owner) + ", " + q(p.galaxy) + ", " + p.pid + ", " + p.seed + ", "
-			+ q(p.biome) + ", " + p.size + ", " + p.gen + ", " + q(p.shipAt) + ", " + q(p.access) + ")");
+		cnx.request("INSERT OR REPLACE INTO planets (gkey, owner, galaxy, pid, seed, biome, size, gen, shipAt, access, events) VALUES (" + q(p.gkey) + ", "
+			+ q(p.owner) + ", " + q(p.galaxy) + ", " + p.pid + ", " + p.seed + ", " + q(p.biome) + ", " + p.size + ", " + p.gen + ", " + q(p.shipAt) + ", "
+			+ q(p.access) + ", " + q(p.events == null ? "" : p.events) + ")");
 	}
 
 	public function deletePlanet( gkey : String ) {

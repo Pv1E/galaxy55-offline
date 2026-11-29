@@ -114,7 +114,8 @@ class PlanetInstance {
 	public function new( row : ServerDb.PlanetRow, edits : Array<Int>, onBreak : Int -> Int -> Int -> Block -> Void, onLavaBomb : Int -> Int -> Int -> Block -> Void ) {
 		this.row = row;
 		key = row.gkey;
-		world = new ServerWorld(row.seed, row.biome, row.size, edits, null, row.gen);
+		// con los eventos del calendario de su primera generacion (planets.events), nunca los de hoy
+		world = new ServerWorld(row.seed, row.biome, row.size, edits, null, row.gen, CalendarEvents.decode(row.events));
 		process = new WorldProcess(world, function( x, y, z, b ) {
 			world.setBlock(x, y, z, null);
 			onBreak(x, y, z, b);

@@ -76,8 +76,9 @@ class Generator {
 	/** anadido del port: version con la que se genera este planeta (VERSION si no se dice otra) */
 	public var version : Int;
 	/**
-	 * anadido del port: eventos del calendario activos al generar este planeta (CalendarEvents: los ids), que ponen sus
-	 * estructuras (Structures: event). Vacio = ninguno (las pruebas y port/headless/gen_ref.txt)
+	 * anadido del port: eventos del calendario de la primera generacion de este planeta (CalendarEvents: los ids, guardados con el
+	 * planeta como su version: SaveInfo.events), que ponen sus estructuras (Structures: event). Vacio = ninguno (las pruebas y las
+	 * lineas de port/headless/gen_ref.txt sin events=)
 	 */
 	public var events : Array<String> = [];
 	var seed : Int;

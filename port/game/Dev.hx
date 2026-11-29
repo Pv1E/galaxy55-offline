@@ -101,10 +101,13 @@ import EscorpUpgrades;
  *   savegame                guardar la partida (como F5, sin aviso)
  *   genversion N            el planeta actual pasa a ser de la version N del generador (SaveInfo.genVersion; se nota al volver a
  *                           el); print gen: la del mundo cargado, la actual, la de la partida y las de los planetas visitados,
- *                           los eventos del calendario de hoy y del mundo cargado (CalendarEvents) y la zona en la que nieva
- *                           sobre una anomalia (GalaxyApp.snowArea)
+ *                           los eventos del calendario de hoy, del mundo cargado y de la partida (CalendarEvents) y la zona en la
+ *                           que nieva sobre una anomalia (GalaxyApp.snowArea)
+ *   events E1,E2|off        el planeta actual pasa a tener esos eventos del calendario de su primera generacion (SaveInfo.events;
+ *                           off = ninguno; se nota al volver a el, como genversion)
  *   date AAAA-MM-DD|MM-DD|off otro dia para los eventos del calendario desde ahora (como --date; off = el del reloj): el mundo
- *                           cargado no cambia, lo que mira la fecha cada vez si (la nieve sobre el Sapin de Noel)
+ *                           cargado no cambia, ni los planetas ya visitados (SaveInfo.events); lo que mira la fecha cada vez
+ *                           si (la nieve sobre el Sapin de Noel) y los planetas que se pisan por primera vez
  *   seaflood [N]            dejar el contador de inundacion a N bloques (1) de la bajada del mar; seadrop la hace ya
  *   print sea|lightcheck    estado del mar; luz actual comparada con recalcular todo el planeta
  *   print prune             poda de los cambios (World.prune): pone una lampara en el suelo delante del jugador y lo vuelve a
@@ -1619,6 +1622,7 @@ class Dev {
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
+				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
 				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
 				case "deliver":
 					// deliver i: da lo que llevas a la linea i del tablero; deliver a J: al contrato en curso J (con el panel abierto, como
@@ -2345,8 +2349,9 @@ class Dev {
 			var ev = @:privateAccess w.gen.events;
 			var sz = app.snowZone;
 			Sys.println("nieve: " + (sz == null ? "no" : "zona " + Math.round(sz.x) + "," + Math.round(sz.y) + "," + Math.round(sz.z) + " r" + sz.r));
+			var pev = g.info.events;
 			Sys.println("eventos: dia " + CalendarEvents.today() + " hoy " + (CalendarEvents.active().length == 0 ? "-" : CalendarEvents.active().join(","))
-				+ " mundo " + (ev.length == 0 ? "-" : ev.join(",")));
+				+ " mundo " + (ev.length == 0 ? "-" : ev.join(",")) + " partida " + (pev == null || pev.length == 0 ? "-" : pev.join(",")));
 		case "biome":
 			// bioma del mundo cargado, el de la partida y el de salida del universo; y el suelo que mas se ve (una columna de cada 8x8)
 			var u = g.info.uni;

@@ -16,6 +16,7 @@ class ServerMain {
 		// las reglas del port (lo que sueltan los bloques, etc.), como en el juego (GalaxyApp.init)
 		PortRules.apply();
 		if( args.length >= 4 && args[0] == "--gen" ) {
+			// sin eventos del calendario (los de un planeta son los de su primera generacion, no los de hoy): no depende de la fecha
 			var w = new WorldData(Std.parseInt(args[1]), args[2], Std.parseInt(args[3]));
 			var t0 = haxe.Timer.stamp();
 			while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}

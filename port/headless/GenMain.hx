@@ -7,10 +7,11 @@ import Common;
 	pequenos, asi que da el mismo valor en ambos targets.
 	En HashLink (haxe port/headless.hxml):
 	  hl port/out/gen.hl                                los casos de CASES, con el resumen de cada uno
-	  hl port/out/gen.hl SEMILLA BIOMA TAMANO [VERSION] un solo caso (por defecto con Generator.VERSION) y su linea ref=
+	  hl port/out/gen.hl SEMILLA BIOMA TAMANO [VERSION] [--events E1,E2]
+	                                                    un solo caso (por defecto con Generator.VERSION y sin eventos) y su linea ref=
 	  hl port/out/gen.hl --check port/headless/gen_ref.txt
-	                                                    genera cada caso del fichero con su version y lo compara con su linea
-	                                                    (sale con codigo 1 si alguno cambia)
+	                                                    genera cada caso del fichero con su version (y sus eventos) y lo compara
+	                                                    con su linea (sale con codigo 1 si alguno cambia)
 	  hl port/out/gen.hl --profile [CASOS] [--top N]    tiempo de cada paso del generador (addStep: fichero y linea), sumado en
 	                                                    todos los casos: los N pasos mas lentos (40) y el tiempo por bioma
 	  hl port/out/gen.hl --steps [CASOS] > a.txt        sumas de cada paso de cada caso (alturas, alturas reales y mundo con el
@@ -77,11 +78,16 @@ class GenMain {
 
 	/**
 	 * Linea de port/headless/gen_ref.txt: semilla, bioma, tamano en trozos, version del generador, suma Adler-32 del mundo y las
-	 * anomalias que quedan en el (DetailsGenerator.placed, "-" si ninguna)
+	 * anomalias que quedan en el (DetailsGenerator.placed, "-" si ninguna). Con eventos del calendario (events), un campo mas al
+	 * final, "events=E1,E2"; sin ellos la linea es la de siempre
 	 */
 	static function refLine( seed : Int, biome : String, sizeChunks : Int, version : Int, adler : String, anomalies : Array<String> ) {
-		return seed + " " + biome + " " + sizeChunks + " " + version + " " + adler + " " + (anomalies.length == 0 ? "-" : anomalies.join(","));
+		return seed + " " + biome + " " + sizeChunks + " " + version + " " + adler + " " + (anomalies.length == 0 ? "-" : anomalies.join(","))
+			+ (events.length == 0 ? "" : " " + EVENTS + events.join(","));
 	}
+
+	/** campo de los eventos en una linea de gen_ref.txt (refLine) */
+	static inline var EVENTS = "events=";
 
 	static function isComet( biome : String ) return StringTools.startsWith(biome, "BIComet");
 
@@ -193,6 +199,8 @@ class GenMain {
 			var f = want.split(" ");
 			var got = null;
 			total++;
+			// los eventos de la linea (campo events=, despues de las anomalias); sin el, ninguno
+			events = f.length > 6 && StringTools.startsWith(f[6], EVENTS) ? f[6].substr(EVENTS.length).split(",") : [];
 			try run(Std.parseInt(f[0]), f[1], Std.parseInt(f[2]), Std.parseInt(f[3]), function(ref) got = ref) catch( e : Dynamic ) got = "ERROR " + Std.string(e);
 			if( got == want ) out("OK     " + got);
 			else {
@@ -839,6 +847,12 @@ class GenMain {
 			case "--registry": registry();
 			case "--liquidos": liquids(args);
 			default:
+				// un solo caso: --events E1,E2 en cualquier sitio despues de los tres primeros
+				var at = args.indexOf("--events");
+				if( at >= 3 && at + 1 < args.length ) {
+					events = args[at + 1].split(",");
+					args.splice(at, 2);
+				}
 				if( args.length >= 3 )
 					runAll([{ seed : Std.parseInt(args[0]), biome : args[1], size : Std.parseInt(args[2]), version : args.length >= 4 ? Std.parseInt(args[3]) : null }]);
 				else
