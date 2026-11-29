@@ -849,7 +849,11 @@ class GalaxyApp extends hxd.App {
 		if( mp != null ) return;
 		joining = e;
 		tutoAsked = false;
-		var m = MultiSession.join(e.host, e.port, password, e.fp);
+		// identite.g55 que no se puede leer (MultiSession.identity): el motivo, y se puede volver a intentar
+		var m = try MultiSession.join(e.host, e.port, password, e.fp) catch( err : Dynamic ) {
+			showToast(Std.string(err), 8);
+			return;
+		};
 		startMulti(m);
 		showWaiting(Lang.t("mp.connecting"));
 	}
@@ -857,6 +861,8 @@ class GalaxyApp extends hxd.App {
 	/** cada imagen con una partida multijugador: el fin de la conexion, la primera vez (tutorial), la huella del servidor */
 	function mpWatch() {
 		if( mp == null ) return;
+		// identidad o clave del servidor recien creada sin el azar del sistema (SecureRandom.keyBytes): se avisa una vez
+		if( SecureRandom.takeWeakKey() ) showToast(Lang.t("mp.weakrandom"), 10);
 		if( mp.ended != null ) {
 			endMulti();
 			return;

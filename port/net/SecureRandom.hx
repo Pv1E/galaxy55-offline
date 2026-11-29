@@ -3,32 +3,49 @@ import haxe.io.Bytes;
 /**
  * Azar para las claves del multijugador (anadido del port). HashLink no da el azar del sistema (Std.random se siembra con la hora
  * y el proceso: se adivina), asi que se mezclan en SHA-512:
- * - una semilla guardada (alea.bin en la carpeta de datos), que se renueva en cada arranque;
+ * - una semilla guardada (alea.bin en la carpeta de datos, 64 bytes), que se renueva en cada arranque;
  * - la variacion de los tiempos de la CPU (QueryPerformanceCounter, miles de medidas);
- * - el azar del sistema cuando no hay semilla aun (la primera vez): /dev/urandom en Linux, RNGCryptoServiceProvider (PowerShell,
- *   ventana oculta) en Windows; si no se puede, solo lo anterior.
+ * - el azar del sistema: /dev/urandom en Linux y macOS, siempre; en Windows (PowerShell, ventana oculta, ~0,5 s) cuando no hay
+ *   semilla valida y antes de crear una clave de siempre (keyBytes). Si no se puede, solo lo anterior, y una clave de siempre
+ *   creada asi se avisa (takeWeakKey).
  * De la mezcla sale un flujo XSalsa20 que cambia de clave tras cada peticion (lo ya dado no se puede recalcular).
  */
 class SecureRandom {
 
+	static inline var SEED = 64;
 	static var key : Bytes;
 	static var counter = 0;
+	/** el azar del sistema ya esta en la mezcla (en este proceso) */
+	static var osMixed = false;
 	/** de donde salio el azar del sistema ("system", "seed" o "timings only"), para el registro */
 	public static var source(default, null) = "";
+	/** la ultima clave de siempre (keyBytes) se creo sin el azar del sistema */
+	public static var lastKeyWeak(default, null) = false;
+	static var weakPending = false;
 
 	/** dir: carpeta donde guardar la semilla (la de las partidas o la del servidor) */
 	public static function init( dir : String ) {
 		var pool = new haxe.io.BytesBuffer();
+		// lo ya mezclado (otra carpeta: el juego y luego su servidor) sigue en la mezcla
+		if( key != null ) pool.add(key);
 		var seedFile = dir == null ? null : dir + "/alea.bin";
 		var hadSeed = false;
 		if( seedFile != null && sys.FileSystem.exists(seedFile) ) {
 			try {
-				pool.add(sys.io.File.getBytes(seedFile));
-				hadSeed = true;
+				// vacia o cortada no cuenta como semilla: antes cualquier archivo valia y Windows ya no pedia nunca el azar del sistema
+				var seed = sys.io.File.getBytes(seedFile);
+				if( seed.length == SEED ) {
+					pool.add(seed);
+					hadSeed = true;
+				}
 			} catch( e : Dynamic ) {}
 		}
-		var os = osEntropy(!hadSeed);
-		if( os != null ) pool.add(os);
+		// sin semilla valida, el azar del sistema (en Windows no hace falta si ya esta en la mezcla de este proceso)
+		var os = osEntropy(!hadSeed && !osMixed);
+		if( os != null ) {
+			pool.add(os);
+			osMixed = true;
+		}
 		pool.add(jitter(4096));
 		pool.addDouble(Sys.time());
 		pool.addDouble(Sys.cpuTime());
@@ -37,16 +54,55 @@ class SecureRandom {
 		var h = Nacl.sha512(pool.getBytes());
 		key = h.sub(0, 32);
 		counter = 0;
-		source = os != null ? "system" : (hadSeed ? "seed" : "timings only");
+		source = osMixed ? "system" : (hadSeed ? "seed" : "timings only");
 		if( seedFile != null ) {
 			var next = new haxe.io.BytesBuffer();
 			next.add(h);
 			next.add(Bytes.ofString("g55-semilla-siguiente"));
+			// aparte y renombrada: cortada a medias no deja una semilla corta
 			try {
 				sys.FileSystem.createDirectory(dir);
-				sys.io.File.saveBytes(seedFile, Nacl.sha512(next.getBytes()));
+				sys.io.File.saveBytes(seedFile + ".tmp", Nacl.sha512(next.getBytes()));
+				if( sys.FileSystem.exists(seedFile) ) sys.FileSystem.deleteFile(seedFile);
+				sys.FileSystem.rename(seedFile + ".tmp", seedFile);
 			} catch( e : Dynamic ) {}
 		}
+	}
+
+	/**
+	 * n bytes para una clave de siempre (identidad del jugador, clave del servidor): antes se mezcla azar del sistema si aun no lo
+	 * hay en este proceso (la semilla sola puede venir de un primer arranque sin el). Sin el la clave se crea igual, con la semilla y
+	 * los tiempos (miles de medidas: no se conoce como adivinarla, pero nada lo asegura), y queda el aviso para el jugador
+	 * (takeWeakKey): negarse dejaria sin multijugador, ni en la red local, a un PC con PowerShell bloqueado
+	 */
+	public static function keyBytes( n : Int ) : Bytes {
+		if( key == null ) init(null);
+		if( !osMixed ) {
+			var os = osEntropy(true);
+			if( os != null ) {
+				var pool = new haxe.io.BytesBuffer();
+				pool.add(key);
+				pool.add(os);
+				pool.add(jitter(256));
+				key = Nacl.sha512(pool.getBytes()).sub(0, 32);
+				counter = 0;
+				osMixed = true;
+				source = "system";
+			}
+		}
+		lastKeyWeak = !osMixed;
+		if( lastKeyWeak ) {
+			weakPending = true;
+			Sys.stderr().writeString("SecureRandom: long-term key made without system randomness (seed and timings only)\n");
+		}
+		return bytes(n);
+	}
+
+	/** true (una vez) si desde la ultima llamada se ha creado una clave de siempre sin el azar del sistema: para avisar al jugador */
+	public static function takeWeakKey() : Bool {
+		var w = weakPending;
+		weakPending = false;
+		return w;
 	}
 
 	/** n bytes al azar */
@@ -92,24 +148,29 @@ class SecureRandom {
 		return out;
 	}
 
-	/** azar del sistema: siempre en Linux; en Windows solo si force (lanza PowerShell, ~0,5 s) */
+	/** azar del sistema (64 bytes): siempre en Linux y macOS (/dev/urandom); en Windows solo si force (lanza PowerShell, ~0,5 s) */
 	static function osEntropy( force : Bool ) : Null<Bytes> {
 		if( Sys.systemName() != "Windows" ) {
 			try {
 				var f = sys.io.File.read("/dev/urandom", true);
-				var b = f.read(32);
+				var b = f.read(SEED);
 				f.close();
-				return b;
+				return b.length == SEED ? b : null;
 			} catch( e : Dynamic ) return null;
 		}
 		if( !force ) return null;
 		try {
-			var cmd = "$b=New-Object byte[] 32;[Security.Cryptography.RNGCryptoServiceProvider]::Create().GetBytes($b);[Convert]::ToBase64String($b)";
+			// RandomNumberGenerator; con PowerShell en modo restringido (ConstrainedLanguage, PCs gestionados) no se puede llamar: GUID
+			// al azar, que salen del mismo azar del sistema (122 bits cada uno)
+			var cmd = "try{$b=New-Object byte[] 64;[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b);'r'+[Convert]::ToBase64String($b)}"
+				+ "catch{'g'+(-join(1..4|%{[guid]::NewGuid().ToString('N')}))}";
 			var p = new sys.io.Process("powershell", ["-NoProfile", "-NonInteractive", "-Command", cmd]);
 			var s = StringTools.trim(p.stdout.readAll().toString());
 			p.close();
-			var b = haxe.crypto.Base64.decode(s);
-			return b.length == 32 ? b : null;
+			var v = s.substr(1);
+			var b = StringTools.startsWith(s, "r") ? haxe.crypto.Base64.decode(v)
+				: StringTools.startsWith(s, "g") && ~/^[0-9a-f]{128}$/.match(v) ? Bytes.ofHex(v) : null;
+			return b != null && b.length == SEED ? b : null;
 		} catch( e : Dynamic ) return null;
 	}
 }

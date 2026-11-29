@@ -387,8 +387,13 @@ class Msg {
 		return { id : id, name : name, role : role, grants : grants, place : place };
 	}
 
+	/** el escritor de encodeClient / encodeServer, reutilizado (cambio del port: un buffer nuevo que crecia en cada mensaje); solo
+	    desde el hilo principal, como todo el multijugador */
+	static var writer = new NetWriter(1024);
+
 	public static function encodeClient( m : ClientMsg ) : Bytes {
-		var w = new NetWriter();
+		var w = writer;
+		w.reset();
 		w.byte(Type.enumIndex(m));
 		switch( m ) {
 		case CHello(proto, version, content, eph):
@@ -568,7 +573,8 @@ class Msg {
 	}
 
 	public static function encodeServer( m : ServerMsg ) : Bytes {
-		var w = new NetWriter();
+		var w = writer;
+		w.reset();
 		w.byte(Type.enumIndex(m));
 		switch( m ) {
 		case SServerHello(name, pk, eph, sig, password):

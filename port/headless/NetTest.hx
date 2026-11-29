@@ -8,7 +8,8 @@ import EscorpUpgrades;
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
  * inflados que el lector rechaza sin reventar) y un servidor de verdad con varios clientes por TCP (127.0.0.1) y en memoria:
  * propietario, pseudos repetidos, chat (y su registro), ordenes de los gestionnaires, derechos aparte del papel (creativo,
- * licencias sin limite), contrasena, version distinta, huella cambiada, misma identidad dos veces, trama alterada,
+ * licencias sin limite), contrasena, version distinta, clave del servidor cambiada (entera o huella corta de antes), misma
+ * identidad dos veces, identite.g55 rota o ilegible (identityTest), trama alterada,
  * gestionnaires.txt y droits.txt editados a mano y descubrimiento en la red local; partida solo compartida (sharedWorldTest);
  * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes y endurance.
  * Sale con 1 si algo falla. hl port/out/net_test.hl [carpeta de datos temporal]
@@ -46,6 +47,7 @@ class NetTest {
 
 	static function main() {
 		messages();
+		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
 		// siempre el mismo terreno (si no, cada partida nueva tiene su semilla al azar y lo que se rompe cambia)
 		ServerWorlds.fixedSeed = 4242;
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
@@ -151,10 +153,25 @@ class NetTest {
 		dan2.tcp(55099);
 		check("con contrasena entra", until(() -> dan2.welcome != null), dan2.lastEvent());
 
-		var fp = server.fingerprint;
+		// lo que se recuerda es la clave entera (Handshake.pin); la huella corta que guardaban las versiones de antes sigue valiendo
+		var fp = Handshake.pin(server.publicKey());
 		var eve = add(new TestClient("Eve", secret(5), "secreto", "0000000000000000"));
 		eve.tcp(55099);
 		check("huella cambiada: se corta", until(() -> eve.keyChanged == fp), eve.lastEvent());
+		var eve2 = add(new TestClient("Eve", secret(5), "secreto", server.fingerprint));
+		eve2.tcp(55099);
+		check("huella corta de antes: entra y da la clave entera", until(() -> eve2.welcome != null) && eve2.client.fingerprint == fp, eve2.lastEvent());
+		var eve3 = add(new TestClient("Eve", secret(5), "secreto", fp.substr(0, 63) + (fp.charAt(63) == "0" ? "1" : "0")));
+		eve3.tcp(55099);
+		check("clave entera distinta: se corta", until(() -> eve3.keyChanged == fp), eve3.lastEvent());
+		var gus = add(new TestClient("Gus", secret(6), "secreto", fp));
+		gus.tcp(55099);
+		check("clave entera recordada: entra", until(() -> gus.welcome != null), gus.lastEvent());
+		check("pinMatches: clave entera o huella corta, nada mas", fp.length == 64 && Handshake.pinMatches(fp, server.publicKey())
+			&& Handshake.pinMatches(server.fingerprint, server.publicKey()) && !Handshake.pinMatches("", server.publicKey())
+			&& !Handshake.pinMatches(fp.substr(0, 32), server.publicKey()));
+		eve2.client.close();
+		gus.client.close();
 
 		var dan3 = add(new TestClient("Dan", secret(4), "secreto"));
 		dan3.tcp(55099);
@@ -1876,6 +1893,29 @@ class NetTest {
 	static function add( c : TestClient ) {
 		clients.push(c);
 		return c;
+	}
+
+	/** identite.g55 (Identity.load): rota (leida pero no es una identidad) se aparta y se crea otra; ilegible no se toca */
+	static function identityTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var spk = Bytes.alloc(32);
+		var first = Identity.load(dir), again = Identity.load(dir);
+		check("identidad: creada y luego la misma", first.created && !again.created
+			&& first.id.keysFor(spk).pk.compare(again.id.keysFor(spk).pk) == 0);
+		var path = dir + "/" + Identity.FILE;
+		sys.io.File.saveContent(path, "{ roto");
+		var fresh = Identity.load(dir);
+		check("identidad: rota, apartada y otra nueva", fresh.created
+			&& Lambda.exists(sys.FileSystem.readDirectory(dir), f -> StringTools.startsWith(f, Identity.FILE + ".roto-")));
+		// un fallo al leer (antivirus, OneDrive sin descargar): aqui una carpeta con su nombre, que en Windows no se puede abrir
+		if( Sys.systemName() == "Windows" ) {
+			sys.FileSystem.deleteFile(path);
+			sys.FileSystem.createDirectory(path);
+			var refused = try { Identity.load(dir); false; } catch( e : Identity.IdentityUnreadable ) true;
+			check("identidad: ilegible, no se toca ni se crea otra", refused && sys.FileSystem.isDirectory(path) && !sys.FileSystem.exists(path + ".tmp"));
+		}
+		deleteDir(dir);
 	}
 
 	static function deleteDir( d : String ) {

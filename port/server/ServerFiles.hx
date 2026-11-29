@@ -122,7 +122,8 @@ class ServerFiles {
 			if( seed == null ) throw "cle_serveur.g55 unreadable: no new key is made (players would see another server); fix it or delete it";
 		}
 		if( seed == null ) {
-			seed = SecureRandom.bytes(32);
+			seed = SecureRandom.keyBytes(32);
+			if( SecureRandom.lastKeyWeak ) log("WARNING: server key made without system randomness (seed and timings only)");
 			writeAtomic(path, haxe.Json.stringify({ v : 1, seed : haxe.crypto.Base64.encode(seed), warning : "Server key: never give it to anyone." }, null, "\t"));
 		}
 		return Nacl.signKeyPair(seed);

@@ -18,6 +18,10 @@ class Channel {
 	var sendCtr = 0;
 	var recvCtr = 0;
 	var header = Bytes.alloc(5);
+	/** buffers de trabajo del cifrado y nonces, reutilizados en cada trama (cambio del port: antes ~12 buffers nuevos por trama) */
+	var box = new Nacl.SecretBox();
+	var sendNonce = zeroNonce();
+	var recvNonce = zeroNonce();
 	public var bytesIn(default, null) = 0;
 	public var bytesOut(default, null) = 0;
 	public var encrypted(get, never) : Bool;
@@ -35,17 +39,32 @@ class Channel {
 		recvCtr = 0;
 	}
 
-	static function nonce( ctr : Int ) : Bytes {
-		var n = Bytes.alloc(24);
-		n.fill(0, 24, 0);
+	static function zeroNonce() : Bytes {
+		var n = Bytes.alloc(Nacl.NONCE);
+		n.fill(0, Nacl.NONCE, 0);
+		return n;
+	}
+
+	/** el nonce de la trama ctr (los 20 bytes de despues siguen a cero) */
+	static inline function nonce( n : Bytes, ctr : Int ) : Bytes {
 		n.setInt32(0, ctr);
 		return n;
 	}
 
+	/**
+	 * el contador de 32 bits va a dar la vuelta (2^32 tramas en un sentido): un nonce repetido con la misma clave descubriria los
+	 * mensajes, asi que se cierra antes (el ultimo valor, -1, no se usa). Teorico: semanas de conexion seguida como poco
+	 */
+	static inline function exhausted( ctr : Int ) return ctr == -1;
+
 	public function send( msg : Bytes ) {
 		if( transport.closed ) return;
 		if( msg.length > MAX_FRAME ) throw "frame too large: " + msg.length;
-		var payload = sendKey == null ? msg : Nacl.secretbox(msg, nonce(sendCtr++), sendKey);
+		if( sendKey != null && exhausted(sendCtr) ) {
+			close("too many frames (nonce counter)");
+			return;
+		}
+		var payload = sendKey == null ? msg : box.seal(msg, nonce(sendNonce, sendCtr++), sendKey);
 		var n = payload.length, h = 0;
 		while( n >= 0x80 ) {
 			header.set(h++, (n & 0x7F) | 0x80);
@@ -96,7 +115,12 @@ class Channel {
 		inBuf.blit(0, inBuf, p + n, inLen - p - n);
 		inLen -= p + n;
 		if( recvKey == null ) return payload;
-		var msg = Nacl.secretboxOpen(payload, nonce(recvCtr++), recvKey);
+		if( exhausted(recvCtr) ) {
+			inLen = 0;
+			transport.close("too many frames (nonce counter)");
+			return null;
+		}
+		var msg = box.open(payload, 0, payload.length, nonce(recvNonce, recvCtr++), recvKey);
 		if( msg == null ) {
 			inLen = 0;
 			transport.close("frame tampered with or out of order");

@@ -1,6 +1,7 @@
 import Ui;
 
-/** un servidor guardado en Multijugador: nombre que le da el jugador, direccion y la huella de su clave (la primera vez que se entro) */
+/** un servidor guardado en Multijugador: nombre que le da el jugador, direccion y fp, su clave (la primera vez que se entro):
+    entera (Handshake.pin, 64 cifras) o la huella corta de antes (16), que se cambia por la clave entera al volver a entrar */
 typedef SavedServer = { name : String, host : String, port : Int, ?fp : String };
 
 /** lo que contesta un servidor a la sonda "G55?" (GameServer.pumpUdp) y cuanto tardo */

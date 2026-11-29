@@ -38,9 +38,13 @@ class MultiSession {
 
 	function new() {}
 
+	/** throws el texto para el jugador si identite.g55 existe pero no se puede leer (no se toca: se puede volver a intentar) */
 	static function identity() : Identity {
 		SecureRandom.init(Settings.dir());
-		return Identity.load(Settings.dir()).id;
+		try return Identity.load(Settings.dir()).id catch( e : Identity.IdentityUnreadable ) {
+			Sys.stderr().writeString("identite.g55: " + e.message + "\n");
+			throw Lang.t("mp.identity.unreadable");
+		}
 	}
 
 	/** hospedar con los archivos del servidor en dir (listenPort 0: sin red, solo este juego; > 0 abre ese puerto en bindHost,
@@ -57,14 +61,14 @@ class MultiSession {
 		// los kubes del editor del anfitrion (su carpeta) son los del servidor
 		m.server.loadKubes(KubeData.dir());
 		if( listenPort > 0 ) m.server.listen(bindHost, listenPort);
-		m.client = new NetClient(id, Settings.myPseudo(), "", 0, m.server.fingerprint);
+		m.client = new NetClient(id, Settings.myPseudo(), "", 0, Handshake.pin(m.server.publicKey()));
 		m.client.connectLocal(m.server.connectLocal());
 		// el planeta que genera el juego del anfitrion lo toma su servidor (ServerWorlds.adoptTerrain): no se genera dos veces
 		WorldData.onGenerated = function( w ) if( m.server != null && Std.isOfType(w, World) ) m.server.worlds.adoptTerrain(w);
 		return m;
 	}
 
-	/** unirse a la partida de host:port; expectedFp: huella recordada (null la primera vez) */
+	/** unirse a la partida de host:port; expectedFp: clave recordada (Handshake.pinMatches; null la primera vez) */
 	public static function join( host : String, port : Int, password : String, expectedFp : Null<String>, tuto = -1 ) : MultiSession {
 		var m = new MultiSession();
 		m.client = new NetClient(identity(), Settings.myPseudo(), password, tuto, expectedFp);

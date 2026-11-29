@@ -2,9 +2,9 @@ import haxe.io.Bytes;
 import Msg;
 
 enum NetEvent {
-	/** el servidor ha contestado al saludo: su nombre y su huella (la primera vez se guarda; si cambia llega EKeyChanged) */
+	/** el servidor ha contestado al saludo: su nombre y su clave (Handshake.pin; la primera vez se guarda; si cambia llega EKeyChanged) */
 	EServer( name : String, fingerprint : String, password : Bool );
-	/** la huella del servidor no es la que se recordaba: se ha cortado (otro servidor en esa direccion, o alguien en medio) */
+	/** la clave del servidor no es la que se recordaba: se ha cortado (otro servidor en esa direccion, o alguien en medio) */
 	EKeyChanged( expected : String, got : String );
 	EWelcome( id : Int, name : String, role : Role, creative : Bool, firstTime : Bool );
 	ERefused( reason : RefuseReason, detail : String );
@@ -42,6 +42,7 @@ class NetClient {
 	var connecting : sys.thread.Deque<Dynamic>;
 	var connectStart = 0.;
 	public var serverName(default, null) = "";
+	/** la clave publica del servidor en hexadecimal (Handshake.pin): lo que se recuerda de el */
 	public var fingerprint(default, null) : String;
 	public var myId(default, null) = -1;
 	/** diferencia entre la hora del servidor y la de aqui (s) */
@@ -50,7 +51,8 @@ class NetClient {
 	var pingTime = 0.;
 	static inline var CONNECT_TIMEOUT = 15.;
 
-	/** expectedFp: huella recordada de ese servidor (null = primera vez); tuto: -1 preguntar, 0 no, 1 si */
+	/** expectedFp: clave recordada de ese servidor, o su huella corta de antes (Handshake.pinMatches; null = primera vez); tuto: -1
+	    preguntar, 0 no, 1 si */
 	public function new( identity : Identity, pseudo : String, password : String, tuto : Int, expectedFp : Null<String> ) {
 		this.identity = identity;
 		// el de settings.json puede estar editado a mano: mas largo, el servidor rechazaria el CLogin (NetReader.string)
@@ -136,9 +138,9 @@ class NetClient {
 				finish("invalid server signature");
 				return;
 			}
-			fingerprint = Handshake.fingerprint(pk);
+			fingerprint = Handshake.pin(pk);
 			serverName = name;
-			if( expectedFp != null && expectedFp != fingerprint ) {
+			if( expectedFp != null && !Handshake.pinMatches(expectedFp, pk) ) {
 				events.push(EKeyChanged(expectedFp, fingerprint));
 				finish("server fingerprint changed");
 				return;
