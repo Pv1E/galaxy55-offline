@@ -82,15 +82,9 @@ class ServerFiles {
 		writeAtomic(dir + "/serveur.json", haxe.Json.stringify(options, null, "\t"));
 	}
 
+	/** por caracteres (SafeText): copiar unidad a unidad lanzaba con cualquier emoji y cortar por unidades dejaba medio par */
 	public static function cleanName( s : String ) : String {
-		s = StringTools.trim(s == null ? "" : s);
-		var out = new StringBuf();
-		for( i in 0...s.length ) {
-			var c = s.charCodeAt(i);
-			if( c >= 32 && c != 127 ) out.addChar(c);
-		}
-		var r = out.toString();
-		if( r.length > Msg.SERVER_NAME_MAX ) r = r.substr(0, Msg.SERVER_NAME_MAX);
+		var r = SafeText.clean(s, Msg.SERVER_NAME_MAX);
 		return r == "" ? "Galaxy 55" : r;
 	}
 

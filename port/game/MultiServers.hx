@@ -26,7 +26,7 @@ class MultiServers {
 			if( e == null || !Std.isOfType(e.host, String) || !Std.isOfType(e.port, Int) ) continue;
 			var name : String = Std.isOfType(e.name, String) ? e.name : e.host;
 			var fp : String = Std.isOfType(e.fp, String) && ~/^[0-9a-f]{8,128}$/.match(e.fp) ? e.fp : null;
-			out.push({ name : name.substr(0, NAME_MAX), host : (e.host : String).substr(0, 253), port : e.port, fp : fp });
+			out.push({ name : SafeText.cut(name, NAME_MAX), host : SafeText.cut(e.host, 253), port : e.port, fp : fp });
 		}
 		return out;
 	}
@@ -132,9 +132,10 @@ class ServerProbe {
 			var t0 = sent.exists(k) ? sent.get(k) : sent.exists("*") ? sent.get("*") : haxe.Timer.stamp();
 			if( !sent.exists(k) ) lan.set(k, true);
 			results.set(k, {
-				name : Std.isOfType(o.name, String) ? (o.name : String).substr(0, 48) : host,
-				version : Std.isOfType(o.version, String) ? (o.version : String).substr(0, 16) : "?",
-				content : Std.isOfType(o.content, String) ? (o.content : String).substr(0, 64) : "",
+				// por caracteres y sin medio emoji (SafeText): lo contesta cualquiera en la red local
+				name : Std.isOfType(o.name, String) ? SafeText.cut(o.name, 48) : host,
+				version : Std.isOfType(o.version, String) ? SafeText.cut(o.version, 16) : "?",
+				content : Std.isOfType(o.content, String) ? SafeText.cut(o.content, 64) : "",
 				players : Std.isOfType(o.players, Int) ? o.players : 0,
 				port : port,
 				password : o.password == true,

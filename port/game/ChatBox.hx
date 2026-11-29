@@ -35,7 +35,11 @@ class ChatBox extends h2d.Object {
 		input.textColor = Theme.TEXT;
 		input.y = BOTTOM + 8;
 		input.inputWidth = Std.int(700 / SCALE);
-		input.onChange = function() if( input.text.length > Msg.CHAT_MAX ) input.text = input.text.substr(0, Msg.CHAT_MAX);
+		// por caracteres, como los cuenta el servidor, y sin medio emoji (SafeText): un texto pegado no se corta en mitad de un par
+		input.onChange = function() {
+			var t = SafeText.cut(input.text, Msg.CHAT_MAX);
+			if( t != input.text ) input.text = t;
+		};
 		input.onKeyDown = function( e : hxd.Event ) {
 			switch( e.keyCode ) {
 			case hxd.Key.ENTER, hxd.Key.NUMPAD_ENTER:

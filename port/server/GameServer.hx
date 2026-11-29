@@ -432,15 +432,9 @@ class GameServer {
 		for( o in sessions ) if( o.state == SPlay ) o.send(SUserJoin(netPlayer(p, o)));
 	}
 
+	/** por caracteres (SafeText): copiar unidad a unidad lanzaba con cualquier emoji y cortar por unidades dejaba medio par */
 	function cleanPseudo( p : String ) : String {
-		var out = new StringBuf();
-		p = StringTools.trim(p == null ? "" : p);
-		for( i in 0...p.length ) {
-			var c = p.charCodeAt(i);
-			if( c >= 32 && c != 127 && c != "#".code ) out.addChar(c);
-		}
-		var s = out.toString();
-		if( s.length > Msg.NAME_MAX ) s = s.substr(0, Msg.NAME_MAX);
+		var s = SafeText.clean(p, Msg.NAME_MAX, "#".code);
 		return s == "" ? "User" + StringTools.lpad(Std.string(SecureRandom.int(1000000)), "0", 6) : s;
 	}
 
@@ -479,13 +473,12 @@ class GameServer {
 		db.commit();
 	}
 
+	/**
+	 * un mensaje del chat sin caracteres de control y con CHAT_MAX caracteres como mucho (SafeText): copiar unidad a unidad
+	 * lanzaba con cualquier emoji, y lo que dice la consola no tenia limite (un STalk mas largo, todos los clientes lo rechazan)
+	 */
 	function clean( msg : String ) : String {
-		var out = new StringBuf();
-		for( i in 0...msg.length ) {
-			var c = msg.charCodeAt(i);
-			if( c >= 32 && c != 127 ) out.addChar(c);
-		}
-		return StringTools.trim(out.toString());
+		return SafeText.clean(msg, Msg.CHAT_MAX);
 	}
 
 	function talk( s : Session, chan : Int, to : Int, msg : String ) {

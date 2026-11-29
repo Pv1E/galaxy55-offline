@@ -53,7 +53,8 @@ class NetClient {
 	/** expectedFp: huella recordada de ese servidor (null = primera vez); tuto: -1 preguntar, 0 no, 1 si */
 	public function new( identity : Identity, pseudo : String, password : String, tuto : Int, expectedFp : Null<String> ) {
 		this.identity = identity;
-		this.pseudo = pseudo;
+		// el de settings.json puede estar editado a mano: mas largo, el servidor rechazaria el CLogin (NetReader.string)
+		this.pseudo = SafeText.cut(pseudo, Msg.NAME_MAX);
 		this.password = password == null ? "" : password;
 		this.tuto = tuto;
 		this.expectedFp = expectedFp;

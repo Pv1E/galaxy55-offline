@@ -58,6 +58,7 @@ class NetTest {
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
+		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
@@ -1793,6 +1794,83 @@ class NetTest {
 		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false,
 			faces : haxe.io.Bytes.alloc(100) }));
 		check("kubes: uno malformado (caras de otro tamano) se rechaza", rejects(() -> Msg.decodeServer(bad)));
+	}
+
+	/**
+	 * Textos con emojis (SafeText): un String de HashLink es UTF-16 y un emoji ocupa dos unidades. Pseudo, chat, lo que dice la
+	 * consola, nombre del servidor y de un kube con un emoji justo en el limite llegan enteros o cortados por caracteres, nunca
+	 * en medio del par (con medio par al final Bytes.ofString se sale de la cadena: Access violation), y NetWriter.string cambia
+	 * un sustituto suelto por U+FFFD. Antes, copiar unidad a unidad (StringBuf.addChar) lanzaba con cualquier emoji.
+	 */
+	static function textTest( dir : String ) {
+		var emoji = "\u{1F600}", hi = emoji.substr(0, 1), lo = emoji.substr(1, 1);
+		function rep( c : String, n : Int ) return StringTools.lpad("", c, n);
+		check("textos: un emoji cuenta un caracter", SafeText.length("a" + emoji + "b") == 3 && SafeText.length(hi + "x") == 2);
+		check("textos: se corta por caracteres sin partir el emoji", SafeText.cut(rep("A", 23) + emoji, 24) == rep("A", 23) + emoji
+			&& SafeText.cut(rep("A", 24) + emoji, 24) == rep("A", 24) && SafeText.cut(rep("A", 23) + emoji + "B", 24) == rep("A", 23) + emoji);
+		check("textos: un sustituto suelto se quita al cortar", SafeText.cut("ab" + hi, 10) == "ab" && SafeText.cut(lo + "ab" + hi + "cd" + emoji, 10) == "abcd" + emoji);
+		var w = new NetWriter();
+		for( s in ["ab" + hi, lo + "x", "y" + hi + "z", "ok" + emoji] ) w.string(s);
+		var r = new NetReader(w.getBytes());
+		var got = [for( _ in 0...4 ) r.string(4)].join("|");
+		check("textos: NetWriter.string cambia un sustituto suelto por U+FFFD", got == "ab\u{FFFD}|\u{FFFD}x|y\u{FFFD}z|ok" + emoji, got);
+		var kn = rep("K", 23) + emoji + "zz", kName = rep("K", 23) + emoji;
+		check("textos: nombre de kube cortado por caracteres", KubeCore.cleanName(kn) == kName && KubeCore.cleanName(rep("K", 24) + emoji) == rep("K", 24));
+		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0,
+			noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
+		check("textos: SKubeDef con un emoji en el limite vale", switch( kd ) { case SKubeDef(_, k): k.name == kName && KubeCore.valid(k); default: false; });
+
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		// un kube del servidor con ese nombre en su kube.json (KubeCore.fromKubeFile)
+		var kdir = dir + "/kubes";
+		sys.FileSystem.createDirectory(kdir);
+		var entries = new List<haxe.zip.Entry>();
+		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes("port/kubes/acier.kube"))) ) {
+			var data = haxe.zip.Reader.unzip(e);
+			if( e.fileName.split("/").pop().toLowerCase() == "kube.json" ) {
+				var j : Dynamic = haxe.Json.parse(data.toString());
+				j.name = kn;
+				data = Bytes.ofString(haxe.Json.stringify(j));
+			}
+			entries.add({ fileName : e.fileName, fileSize : data.length, fileTime : e.fileTime, compressed : false, dataSize : data.length, data : data,
+				crc32 : haxe.crypto.Crc32.make(data) });
+		}
+		var zo = new haxe.io.BytesOutput();
+		new haxe.zip.Writer(zo).write(entries);
+		sys.io.File.saveBytes(kdir + "/emoji.kube", zo.getBytes());
+		server = new GameServer(dir);
+		server.loadKubes(kdir);
+		clients = [];
+		var p24 = rep("P", 23) + emoji;
+		var a = add(new TestClient(p24, secret(80)));
+		a.local(server.connectLocal());
+		check("textos: pseudo de 24 caracteres con un emoji al final, entero", until(() -> a.welcome != null) && a.name == p24, a.lastEvent());
+		check("textos: kube del servidor con un emoji en el nombre", until(() -> a.has(m -> switch( m ) { case SKubeDef(_, k): k.name == kName; default: false; })));
+		var b = add(new TestClient("Zoé " + emoji + " x", secret(81)));
+		b.local(server.connectLocal());
+		check("textos: pseudo con un emoji en medio", until(() -> b.welcome != null) && b.name == "Zoé " + emoji + " x", b.lastEvent());
+		var c = add(new TestClient(p24, secret(82)));
+		c.local(server.connectLocal());
+		check("textos: pseudo repetido con emoji lleva #2", until(() -> c.welcome != null) && c.name == p24 + "#2", c.lastEvent());
+		var d = add(new TestClient(rep("L", 30), secret(83)));
+		d.local(server.connectLocal());
+		check("textos: un pseudo demasiado largo se corta antes de mandarlo", until(() -> d.welcome != null) && d.name == rep("L", Msg.NAME_MAX), d.lastEvent());
+		var m200 = rep("c", Msg.CHAT_MAX - 1) + emoji;
+		a.client.send(CTalk(CWorld, 0, m200));
+		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(m200)));
+		server.consoleSay(rep("s", Msg.CHAT_MAX - 1) + emoji + " y mas");
+		check("textos: la consola corta lo que dice a " + Msg.CHAT_MAX + " caracteres", until(() -> b.heard(rep("s", Msg.CHAT_MAX - 1) + emoji))
+			&& b.kicked == null && !b.closed, b.lastEvent());
+		var sn = rep("S", Msg.SERVER_NAME_MAX - 1) + emoji;
+		a.client.send(CAdmin(AServerName, 0, sn + "T"));
+		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _): n == sn; default: false; })),
+			server.files.options.name);
+		var e = add(new TestClient("Eli", secret(84)));
+		e.local(server.connectLocal());
+		check("textos: se entra con ese nombre en el SServerHello", until(() -> e.welcome != null)
+			&& Lambda.exists(e.events, ev -> switch( ev ) { case EServer(n, _, _): n == sn; default: false; }), e.lastEvent());
+		server.stop();
 	}
 
 	static function add( c : TestClient ) {
