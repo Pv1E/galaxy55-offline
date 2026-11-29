@@ -15,7 +15,7 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 | I want to… | Look at |
 |---|---|
-| **Play without compiling** | [pre-release v1.0](../../releases/tag/v1.0): download the zip, unzip it, run `jugar.bat` (Linux and macOS: see below) |
+| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): download the zip, unzip it, run `jugar.bat` (Linux and macOS: see below) |
 | **Controls and how to build** | [`port/README.md`](port/README.md) |
 | **See or report bugs** | [`BUGS.md`](BUGS.md) (known bugs); to report a new one, open an *issue* or message me |
 | **See what is missing** | [`TODO.md`](TODO.md) (to-do list) |
@@ -26,7 +26,7 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 ## Play in 3 steps
 
-1. Download the zip from the [pre-release v1.0](../../releases/tag/v1.0) and **unzip everything** (keep all its folders).
+1. Download the zip from the [release v1.0](../../releases/tag/v1.0) and **unzip everything** (keep all its folders).
 2. Check that there is a **`res/`** folder next to `galaxy55.hl` (with `texture.png`, `lazer.png`… inside). If you see loose files named
    like `res\texture.png` instead, extraction failed: unzip again with a different program. (Symptom: `Can't read res/texture.png`.)
 3. Windows: double-click `jugar.bat` (if it doesn't open, `jugar_dx.bat`). **Linux / macOS (not tested by us):** on Linux, take
@@ -125,7 +125,7 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 | Quiero… | Mira |
 |---|---|
-| **Jugar sin compilar** | [pre-release v1.0](../../releases/tag/v1.0): descarga el zip, descomprímelo y abre `jugar.bat` (Linux y macOS: más abajo) |
+| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): descarga el zip, descomprímelo y abre `jugar.bat` (Linux y macOS: más abajo) |
 | **Controles y cómo compilar** | [`port/LEEME.md`](port/LEEME.md) |
 | **Ver o avisar de errores** | [`ERRORES.md`](ERRORES.md); para avisar de uno nuevo, abre un *issue* o escríbeme |
 | **Saber qué falta por hacer** | [`PENDIENTES.md`](PENDIENTES.md) |
@@ -136,7 +136,7 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 ### Jugar en 3 pasos
 
-1. Descarga el zip de la [pre-release v1.0](../../releases/tag/v1.0) y **descomprímelo entero** (con todas sus carpetas).
+1. Descarga el zip de la [release v1.0](../../releases/tag/v1.0) y **descomprímelo entero** (con todas sus carpetas).
 2. Comprueba que hay una carpeta **`res/`** junto a `galaxy55.hl` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
    archivos sueltos llamados `res\texture.png`, la extracción falló: vuelve a descomprimir con otro programa. (Síntoma: `Can't read res/texture.png`.)
 3. Windows: doble clic en `jugar.bat` (si no abre, `jugar_dx.bat`). **Linux / macOS (sin probar por nosotros):** en Linux, toma
@@ -224,7 +224,7 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 | Je veux… | Voir |
 |---|---|
-| **Jouer sans compiler** | [pré-version v1.0](../../releases/tag/v1.0) : télécharge le zip, décompresse-le et lance `jugar.bat` (Linux et macOS : plus bas) |
+| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : télécharge le zip, décompresse-le et lance `jugar.bat` (Linux et macOS : plus bas) |
 | **Les commandes et la compilation** | [`port/LISEZMOI.md`](port/LISEZMOI.md) |
 | **Voir ou signaler des bugs** | [`BUGS.fr.md`](BUGS.fr.md) (bugs connus) ; pour en signaler un nouveau, ouvre une *issue* ou écris-moi |
 | **Voir ce qui manque** | [`TODO.fr.md`](TODO.fr.md) (liste des tâches) |
@@ -235,7 +235,7 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 ### Jouer en 3 étapes
 
-1. Télécharge le zip de la [pré-version v1.0](../../releases/tag/v1.0) et **décompresse-le entièrement** (avec tous ses dossiers).
+1. Télécharge le zip de la [version v1.0](../../releases/tag/v1.0) et **décompresse-le entièrement** (avec tous ses dossiers).
 2. Vérifie qu'il y a un dossier **`res/`** à côté de `galaxy55.hl` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
    des fichiers isolés nommés `res\texture.png`, l'extraction a échoué : décompresse à nouveau avec un autre programme. (Symptôme : `Can't read res/texture.png`.)
 3. Windows : double-clic sur `jugar.bat` (s'il ne s'ouvre pas, `jugar_dx.bat`). **Linux / macOS (non testé par nous) :** sous Linux,

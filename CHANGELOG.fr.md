@@ -2,7 +2,7 @@
 
 [Español : `CHANGELOG.md`](CHANGELOG.md) · [English: `CHANGELOG.en.md`](CHANGELOG.en.md)
 
-## v1.0 — pre-release
+## v1.0
 - **Multijoueur** (ajout du port, PR 156) : bouton Multijoueur au menu principal, entre Nouvelle partie et l'Éditeur de Kubes,
   avec les serveurs enregistrés et les parties du réseau local (état, joueurs, ping, version), ajout et modification, mot de
   passe et pseudo. « Créer une partie » part d'une partie enregistrée (ou d'une nouvelle), qui reste la même : la liste la

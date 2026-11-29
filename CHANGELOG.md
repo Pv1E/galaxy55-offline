@@ -2,7 +2,7 @@
 
 [English: `CHANGELOG.en.md`](CHANGELOG.en.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
-## v1.0 — pre-release
+## v1.0
 - **Multijugador** (añadido del port, PR 156): botón Multijugador en el menú principal, entre Nueva partida y el Editor de
   kubes, con los servidores guardados y las partidas de la red local (estado, jugadores, ping, versión), añadir y modificar,
   contraseña y pseudo. "Crear una partida" parte de una partida guardada (o de una nueva), que sigue siendo la misma: la lista

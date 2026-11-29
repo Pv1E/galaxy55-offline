@@ -388,7 +388,8 @@ A tener en cuenta:
 - El 172 no se ha probado en una Intel: falta que el jugador de la Intel HD 4600 (Linux) diga si el sintetizador ya no lo frena.
 
 ## v1.0 preparada (2026-11-29)
-Changelogs ES/EN/FR con la sección "v1.0 — pre-release" (PR 150-175) y ERRORES/BUGS con su línea v1.0; enlaces de los README a
+La v1.0 sale como release normal, ya no como pre-release (decisión de Cornor923): changelogs ES/EN/FR con la sección "v1.0"
+(PR 150-175) y ERRORES/BUGS con su línea v1.0; enlaces de los README a
 `releases/tag/v1.0` y nombres de los zips (`galaxy55-offline-v1.0.zip`, `-linux.zip` y `-mac.zip`, y la app
 `Galaxy55-1.0-macOS.zip`); `GameVersion.VERSION = "1.0"` (menú "v1.0 · port nativo", versión de las partidas y la que comparan
 el servidor y los clientes); notas en `port/RELEASE.md` (3 idiomas) con todo lo nuevo desde la v0.9. En el README, las novedades
@@ -403,8 +404,11 @@ Falta (pasos de Pvie): compilar el juego, la versión DirectX y el servidor (el 
 `public static inline var NO_ACTIVATE = 0;` y compilar con `-cp` a esa carpeta), los zips (`package.ps1 -Version 1.0 -HashLink
 ..\tools-portable\hashlink\hashlink-1.16.0-win`, con `-LinuxHashLink` y `-Hlc`), probarlos (OpenGL y DirectX: crear una
 partida, cargar un planeta, abrir la base de datos; y una partida multijugador contra el servidor dedicado), la etiqueta `v1.0`
-y la pre-release con los zips y el texto de `RELEASE.md`. El workflow de macOS añade la app a esa release si ya existe cuando
-se empuja la etiqueta; si no, relanzarlo a mano sobre `v1.0` o subir el zip de sus artefactos.
+y la release (normal, sin marcar "pre-release") con los zips y el texto de `RELEASE.md`. Para macOS van los dos: el zip
+`galaxy55-offline-v1.0-mac.zip` de `package.ps1` (con `-Hlc`) y la app `Galaxy55-1.0-macOS.zip` del workflow de macOS, que la
+añade a la release si ya existe cuando se empuja la etiqueta; si no, relanzarlo a mano sobre `v1.0` o subir el zip de sus
+artefactos. La pre-release `multijoueur-mac` del fork de Cornor923 (la publicaba el workflow antiguo con la rama de prueba
+`feat/multijoueur`, nunca se difundió) se ha borrado.
 
 ## Lo siguiente (orden acordado en octubre; la lista al día es `PENDIENTES.md`)
 1. (HECHO: bahías del hangar y tienda en el centro, v0.8) **Pvie está construyendo en Minecraft el hangar y la zona de comercio dentro de la Hades:**

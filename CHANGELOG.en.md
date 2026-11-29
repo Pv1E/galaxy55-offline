@@ -2,7 +2,7 @@
 
 [Español: `CHANGELOG.md`](CHANGELOG.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
-## v1.0 — pre-release
+## v1.0
 - **Multiplayer** (port addition, PR 156): Multiplayer button in the main menu, between New game and the Kube editor, with saved
   servers and local network games (status, players, ping, version), add and edit, password and nickname. "Create a game" starts
   from a saved game (or a new one), which stays the same game: the list marks it "Multiplayer", played alone without network it
