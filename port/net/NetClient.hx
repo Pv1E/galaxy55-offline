@@ -98,9 +98,10 @@ class NetClient {
 	public inline function isPlaying() return state == CPlaying;
 	public inline function isDone() return state == CDone;
 
-	public function send( m : ClientMsg ) {
-		if( state != CPlaying ) return;
-		channel.send(Msg.encodeClient(m));
+	/** false si no se ha podido mandar (sin conexion, o mas grande que Channel.MAX_FRAME) */
+	public function send( m : ClientMsg ) : Bool {
+		if( state != CPlaying ) return false;
+		return channel.send(Msg.encodeClient(m));
 	}
 
 	public function pump() {
@@ -156,6 +157,8 @@ class NetClient {
 			events.push(EServer(name, fingerprint, needPwd));
 			var k = Handshake.keys(eph.sk, seph, t);
 			channel.setKeys(k.c2s, k.s2c);
+			// ya con su firma: lo que mande puede ser grande (el terreno de un planeta muy cambiado, SPlanetData)
+			channel.maxIn = Msg.PLANET_FRAME;
 			var me = identity.keysFor(pk);
 			var loginSig = Nacl.sign(Handshake.loginMessage(t), me.sk);
 			channel.send(Msg.encodeClient(CLogin(me.pk, loginSig, pseudo, password, tuto)));

@@ -32,6 +32,8 @@ class TcpTransport implements Transport {
 	var tmp = Bytes.alloc(1 << 16);
 	var reason : String;
 	var peer : String;
+	/** bytes que lee como mucho cada read (el servidor lo baja para las conexiones que aun no han entrado, GameServer) */
+	public var readMax = 1 << 22;
 
 	public function new( s : sys.net.Socket ) {
 		sock = s;
@@ -87,7 +89,7 @@ class TcpTransport implements Transport {
 		var acc : haxe.io.BytesBuffer = null;
 		while( true ) {
 			var n = 0;
-			try n = sock.input.readBytes(tmp, 0, tmp.length) catch( e : haxe.io.Error ) {
+			try n = sock.input.readBytes(tmp, 0, readMax < tmp.length ? readMax : tmp.length) catch( e : haxe.io.Error ) {
 				if( e == Blocked ) break;
 				close("read: " + e);
 				break;
@@ -101,7 +103,7 @@ class TcpTransport implements Transport {
 			if( n <= 0 ) break;
 			if( acc == null ) acc = new haxe.io.BytesBuffer();
 			acc.addBytes(tmp, 0, n);
-			if( acc.length > 1 << 22 ) break;
+			if( acc.length >= readMax ) break;
 		}
 		return acc == null ? null : acc.getBytes();
 	}

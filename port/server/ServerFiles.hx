@@ -37,9 +37,11 @@ class ServerFiles {
 	public var banned(default, null) = new Map<String, Bool>();
 	/** derechos dados (droits.txt): Msg.Grant de cada uid */
 	public var grants(default, null) = new Map<String, Int>();
-	var managersStamp : String = null;
-	var bannedStamp : String = null;
-	var grantsStamp : String = null;
+	/** contenido de cada archivo editable a mano tal como se aplico, y el leido la vez anterior aun sin aplicar (fresh) */
+	var stamps = new Map<String, String>();
+	var seen = new Map<String, String>();
+	/** archivos que no se pueden leer o han desaparecido, ya apuntados en el registro */
+	var warned = new Map<String, Bool>();
 	var checkTime = 0.;
 	/** pseudos para los comentarios de los archivos */
 	public var names : String -> String;
@@ -60,9 +62,12 @@ class ServerFiles {
 	function loadOptions() : ServerOptions {
 		var o = defaults();
 		var path = dir + "/serveur.json";
-		if( sys.FileSystem.exists(path) ) {
+		// bloqueado por otro programa: sin sus opciones (la contrasena) el servidor no arranca (antes, las de siempre, sin contrasena)
+		var text = readText(path, true);
+		if( text == null ) throw "serveur.json cannot be read (is another program using it?): the server does not start without its options";
+		if( text != "" ) {
 			try {
-				var j : Dynamic = haxe.Json.parse(sys.io.File.getContent(path));
+				var j : Dynamic = haxe.Json.parse(text);
 				if( Std.isOfType(j.name, String) ) o.name = cleanName(j.name);
 				if( Std.isOfType(j.port, Int) && j.port > 0 && j.port < 65536 ) o.port = j.port;
 				if( Std.isOfType(j.passwordHash, String) ) o.passwordHash = j.passwordHash;
@@ -71,7 +76,12 @@ class ServerFiles {
 				if( Std.isOfType(j.upnp, Bool) ) o.upnp = j.upnp;
 				if( Std.isOfType(j.deathDrop, Bool) ) o.deathDrop = j.deathDrop;
 				if( Std.isOfType(j.test, Bool) ) o.test = j.test;
-			} catch( e : Dynamic ) log("serveur.json unreadable (" + e + "): using the default values");
+			} catch( e : Dynamic ) {
+				// estropeado a mano: se aparta para poder arreglarlo (serveur.json.bad) antes de escribir las de siempre
+				try sys.io.File.saveContent(path + ".bad", text) catch( _ : Dynamic ) {}
+				o = defaults();
+				log("serveur.json unreadable (" + e + "): using the default values (the file is kept as serveur.json.bad)");
+			}
 		}
 		options = o;
 		saveOptions();
@@ -79,7 +89,14 @@ class ServerFiles {
 	}
 
 	public function saveOptions() {
-		writeAtomic(dir + "/serveur.json", haxe.Json.stringify(options, null, "\t"));
+		write("serveur.json", haxe.Json.stringify(options, null, "\t"));
+	}
+
+	/** escribe uno de sus archivos (writeAtomic); si no se puede, lo apunta y sigue (lo de la memoria vale hasta el siguiente intento) */
+	function write( name : String, content : String ) : Bool {
+		if( writeAtomic(dir + "/" + name, content) ) return true;
+		log("cannot write " + name + " (" + lastWriteError + "): kept in memory, written at the next change");
+		return false;
 	}
 
 	/** por caracteres (SafeText): copiar unidad a unidad lanzaba con cualquier emoji y cortar por unidades dejaba medio par */
@@ -113,9 +130,10 @@ class ServerFiles {
 	public function serverKeys() : { pk : Bytes, sk : Bytes } {
 		var path = dir + "/cle_serveur.g55";
 		var seed : Bytes = null;
-		if( sys.FileSystem.exists(path) ) {
+		var text = readText(path, true);
+		if( text != "" ) {
 			try {
-				var j : Dynamic = haxe.Json.parse(sys.io.File.getContent(path));
+				var j : Dynamic = haxe.Json.parse(text);
 				seed = haxe.crypto.Base64.decode(j.seed);
 				if( seed.length != 32 ) seed = null;
 			} catch( e : Dynamic ) seed = null;
@@ -124,35 +142,32 @@ class ServerFiles {
 		if( seed == null ) {
 			seed = SecureRandom.keyBytes(32);
 			if( SecureRandom.lastKeyWeak ) log("WARNING: server key made without system randomness (seed and timings only)");
-			writeAtomic(path, haxe.Json.stringify({ v : 1, seed : haxe.crypto.Base64.encode(seed), warning : "Server key: never give it to anyone." }, null, "\t"));
+			// una clave que no se guarda cambiaria en cada arranque (los jugadores verian otro servidor): sin ella no se arranca
+			if( !writeAtomic(path, haxe.Json.stringify({ v : 1, seed : haxe.crypto.Base64.encode(seed), warning : "Server key: never give it to anyone." }, null, "	")) )
+				throw "cannot write cle_serveur.g55 (" + lastWriteError + ")";
 		}
 		return Nacl.signKeyPair(seed);
 	}
 
 	// ---------------------------------------------------------------- gestionnaires y prohibidos
 
-	/** contenido del archivo ("" si no existe): se compara con el de la ultima lectura (la fecha solo tiene segundos) */
-	static function stampOf( path : String ) : String {
-		try return sys.FileSystem.exists(path) ? sys.io.File.getContent(path) : "" catch( e : Dynamic ) return "";
-	}
-
 	/** vuelve a leer los archivos si han cambiado (cada 2 s desde GameServer.pump); true si algo cambio */
 	public function poll( dt : Float ) : Bool {
 		checkTime -= dt;
 		if( checkTime > 0 ) return false;
-		checkTime = 2;
-		return reloadLists(false);
+		var changed = reloadLists(false);
+		// un cambio visto y aun sin tomar (fresh) se vuelve a mirar enseguida
+		checkTime = seen.keys().hasNext() ? 0.5 : 2;
+		return changed;
 	}
 
 	function reloadLists( force : Bool ) : Bool {
 		var changed = false;
-		var mp = dir + "/gestionnaires.txt", bp = dir + "/bannis.txt", gp = dir + "/droits.txt";
-		var ms = stampOf(mp), bs = stampOf(bp), gs = stampOf(gp);
-		if( force || ms != managersStamp ) {
-			managersStamp = ms;
+		var ms = fresh("gestionnaires.txt", force, true);
+		if( ms != null ) {
 			ownerUid = null;
 			managers = new Map();
-			for( l in readLines(mp) ) {
+			for( l in lines(ms) ) {
 				var f = l.split(" ");
 				// "proprietaire": los archivos escritos antes de pasar el servidor al ingles
 				if( (f[0] == "owner" || f[0] == "proprietaire") && f.length > 1 && isUid(f[1]) ) {
@@ -162,19 +177,19 @@ class ServerFiles {
 			}
 			changed = true;
 		}
-		if( force || bs != bannedStamp ) {
-			bannedStamp = bs;
+		var bs = fresh("bannis.txt", force, false);
+		if( bs != null ) {
 			banned = new Map();
-			for( l in readLines(bp) ) {
+			for( l in lines(bs) ) {
 				var f = l.split(" ");
 				if( isUid(f[0]) ) banned.set(f[0], true);
 			}
 			changed = true;
 		}
-		if( force || gs != grantsStamp ) {
-			grantsStamp = gs;
+		var gs = fresh("droits.txt", force, false);
+		if( gs != null ) {
 			grants = new Map();
-			for( l in readLines(gp) ) {
+			for( l in lines(gs) ) {
 				var f = l.split(" ").filter(w -> w != "");
 				if( !isUid(f[0]) ) continue;
 				var g = 0;
@@ -186,19 +201,66 @@ class ServerFiles {
 		return changed;
 	}
 
-	static function isUid( s : String ) : Bool {
-		if( s == null || s.length != 16 ) return false;
-		for( i in 0...16 ) {
-			var c = s.charCodeAt(i);
-			if( !((c >= "0".code && c <= "9".code) || (c >= "a".code && c <= "f".code)) ) return false;
+	/**
+	 * Lo nuevo de un archivo que se edita a mano, o null si no hay nada que aplicar (cambio del port: antes se tomaba tal cual cada
+	 * 2 s). Un cambio se aplica cuando se ha leido igual dos veces seguidas (con medio segundo entre las dos): un editor que lo
+	 * escribe en dos veces no deja ver un archivo a medias. Uno que no se puede leer (bloqueado por otro programa) no cambia nada, ni gestionnaires.txt desaparecido
+	 * (keepIfGone): sin el, el propietario dejaba de serlo y el siguiente que entraba pasaba a ser el propietario. Al arrancar
+	 * (force) se toma tal cual; si no se puede leer, el servidor no arranca.
+	 */
+	function fresh( name : String, force : Bool, keepIfGone : Bool ) : Null<String> {
+		var path = dir + "/" + name;
+		var s = readText(path, force);
+		if( force ) {
+			if( s == null ) throw name + " cannot be read (is another program using it?): the server does not start without it";
+			stamps.set(name, s);
+			seen.remove(name);
+			return s;
 		}
-		return true;
+		if( s == stamps.get(name) ) {
+			if( warned.remove(name) ) log(name + " can be read again");
+			seen.remove(name);
+			return null;
+		}
+		var gone = s == "" && keepIfGone && stamps.get(name) != "" && !sys.FileSystem.exists(path);
+		if( s == null || gone ) {
+			if( !warned.exists(name) ) log(name + (gone ? " has disappeared" : " cannot be read") + ": keeping what it said until it is back");
+			warned.set(name, true);
+			seen.remove(name);
+			return null;
+		}
+		if( warned.remove(name) ) log(name + " can be read again");
+		if( seen.get(name) != s ) {
+			seen.set(name, s);
+			return null;
+		}
+		seen.remove(name);
+		stamps.set(name, s);
+		return s;
 	}
 
-	static function readLines( path : String ) : Array<String> {
-		if( !sys.FileSystem.exists(path) ) return [];
+	/**
+	 * Contenido de un archivo del servidor, o si falta, el que dejo una escritura cortada (writeAtomic: el .tmp entero, si no el
+	 * .bak). "" si no hay ninguno; null si existe y no se puede leer (bloqueado por otro programa: antivirus, sincronizacion). retry:
+	 * se insiste unos 2 s (al arrancar; el bucle del servidor no espera)
+	 */
+	public static function readText( path : String, retry = false ) : Null<String> {
+		for( p in [path, path + ".tmp", path + ".bak"] ) {
+			if( !sys.FileSystem.exists(p) ) continue;
+			var n = 0;
+			while( true ) {
+				try return sys.io.File.getContent(p) catch( e : Dynamic ) {}
+				if( !retry || ++n >= 20 ) return null;
+				Sys.sleep(0.1);
+			}
+		}
+		return "";
+	}
+
+	/** las lineas con algo de un archivo de listas (lo que va tras # es un comentario) */
+	static function lines( content : String ) : Array<String> {
 		var out = [];
-		for( l in sys.io.File.getContent(path).split("\n") ) {
+		for( l in content.split("\n") ) {
 			var s = l;
 			var h = s.indexOf("#");
 			if( h >= 0 ) s = s.substr(0, h);
@@ -206,6 +268,15 @@ class ServerFiles {
 			if( s != "" ) out.push(s);
 		}
 		return out;
+	}
+
+	static function isUid( s : String ) : Bool {
+		if( s == null || s.length != 16 ) return false;
+		for( i in 0...16 ) {
+			var c = s.charCodeAt(i);
+			if( !((c >= "0".code && c <= "9".code) || (c >= "a".code && c <= "f".code)) ) return false;
+		}
+		return true;
 	}
 
 	function nameOf( uid : String ) : String {
@@ -231,8 +302,7 @@ class ServerFiles {
 		var s = new StringBuf();
 		s.add("# Players banned from the server: one id per line (the nickname after # is only a reminder).\n");
 		for( u in banned.keys() ) s.add(u + " # " + nameOf(u) + "\n");
-		writeAtomic(dir + "/bannis.txt", s.toString());
-		bannedStamp = stampOf(dir + "/bannis.txt");
+		saveList("bannis.txt", s.toString());
 	}
 
 	public function setGrant( uid : String, g : Grant, on : Bool ) {
@@ -249,8 +319,7 @@ class ServerFiles {
 			s.add(u + (v & (GCreative : Int) != 0 ? " creative" : "") + (v & (GLicenses : Int) != 0 ? " licenses" : "") + " # " + nameOf(u) + "
 ");
 		}
-		writeAtomic(dir + "/droits.txt", s.toString());
-		grantsStamp = stampOf(dir + "/droits.txt");
+		saveList("droits.txt", s.toString());
 	}
 
 	function saveManagers() {
@@ -259,8 +328,14 @@ class ServerFiles {
 		s.add("# One id per line; the nickname after # is only a reminder.\n");
 		if( ownerUid != null ) s.add("owner " + ownerUid + " # " + nameOf(ownerUid) + "\n");
 		for( u in managers.keys() ) if( u != ownerUid ) s.add(u + " # " + nameOf(u) + "\n");
-		writeAtomic(dir + "/gestionnaires.txt", s.toString());
-		managersStamp = stampOf(dir + "/gestionnaires.txt");
+		saveList("gestionnaires.txt", s.toString());
+	}
+
+	/** escribe un archivo de listas; escrito, es lo que ya esta aplicado (no se vuelve a leer como un cambio) */
+	function saveList( name : String, content : String ) {
+		if( !write(name, content) ) return;
+		stamps.set(name, content);
+		seen.remove(name);
 	}
 
 	// ---------------------------------------------------------------- registros
@@ -285,9 +360,28 @@ class ServerFiles {
 		} catch( e : Dynamic ) {}
 	}
 
-	public static function writeAtomic( path : String, content : String ) {
-		sys.io.File.saveContent(path + ".tmp", content);
-		if( sys.FileSystem.exists(path) ) sys.FileSystem.deleteFile(path);
-		sys.FileSystem.rename(path + ".tmp", path);
+	/** por que fallo el ultimo writeAtomic */
+	public static var lastWriteError(default, null) : String;
+
+	/**
+	 * Escribe un archivo sin perderlo si se corta a mitad (cambio del port: antes se borraba y luego se renombraba, y un corte entre
+	 * los dos lo perdia): el contenido a .tmp, el de antes a .bak, el .tmp a su sitio y fuera el .bak (en Windows renombrar no pisa
+	 * un archivo que existe). Tras un corte siempre queda uno entero que readText lee. false si no se pudo (bloqueado, disco lleno):
+	 * el de antes sigue en su sitio
+	 */
+	public static function writeAtomic( path : String, content : String ) : Bool {
+		var tmp = path + ".tmp", bak = path + ".bak";
+		try {
+			sys.io.File.saveContent(tmp, content);
+			if( sys.FileSystem.exists(bak) ) sys.FileSystem.deleteFile(bak);
+			if( sys.FileSystem.exists(path) ) sys.FileSystem.rename(path, bak);
+			sys.FileSystem.rename(tmp, path);
+		} catch( e : Dynamic ) {
+			if( !sys.FileSystem.exists(path) && sys.FileSystem.exists(bak) ) try sys.FileSystem.rename(bak, path) catch( _ : Dynamic ) {}
+			lastWriteError = Std.string(e);
+			return false;
+		}
+		try sys.FileSystem.deleteFile(bak) catch( e : Dynamic ) {}
+		return true;
 	}
 }

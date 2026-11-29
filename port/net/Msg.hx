@@ -299,6 +299,19 @@ class Msg {
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
+	/**
+	 * SPlanetData puede pasar de Channel.MAX_FRAME (un planeta muy cambiado): su trama tiene este limite en los dos lados
+	 * (GameServer.Session.send, NetClient), los demas mensajes el de siempre
+	 */
+	public static inline var PLANET_FRAME = EDITS_MAX + (4 << 10);
+	/**
+	 * CSaveRecord: la partida comprimida y en JSON (sin los cambios de los planetas ni lo que el servidor no mira,
+	 * SaveData.forServer); el servidor no descomprime mas (cada una le cuesta inflarla y leerla)
+	 */
+	public static inline var RECORD_ZIP_MAX = 1 << 20;
+	public static inline var RECORD_MAX = 2 << 20;
+	/** trama mas grande que el servidor acepta de un jugador ya dentro (su mensaje mayor es CSaveRecord) */
+	public static inline var CLIENT_FRAME = RECORD_ZIP_MAX + (64 << 10);
 	public static inline var NAME_MAX = 24;
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
@@ -518,7 +531,7 @@ class Msg {
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX); var gi = r.uintIn(1, 0xFFFF);
 			var level = r.uintIn(0, 15); var slot = r.uintIn(0, 255);
 			CPlace(seq, x, y, z, gi, level, slot);
-		case 13: CSaveRecord(r.bytes(Channel.MAX_FRAME));
+		case 13: CSaveRecord(r.bytes(RECORD_ZIP_MAX));
 		case 14:
 			var pid = r.uintIn(0, 1 << 20); var open = r.bool(); var av = r.bool(); var sv = r.bool(); var vr = r.uintIn(0, 0xFF);
 			CAccess(pid, open, av, sv, vr);
@@ -721,7 +734,7 @@ class Msg {
 		case 11: SRecord(r.bytes(Channel.MAX_FRAME));
 		case 12:
 			var key = r.string(48); var seed = r.int(); var biome = r.string(32); var size = r.uintIn(1, 8); var gv = r.uintIn(0, 1000);
-			var events = r.string(200); var shipAt = r.string(200); var edits = r.bytes(Channel.MAX_FRAME); var owner = r.string(NAME_MAX + 8);
+			var events = r.string(200); var shipAt = r.string(200); var edits = r.bytes(EDITS_MAX); var owner = r.string(NAME_MAX + 8);
 			var rights = r.uintIn(0, 0xFFFF);
 			SPlanetData(key, seed, biome, size, gv, events, shipAt, edits, owner, rights);
 		case 13:

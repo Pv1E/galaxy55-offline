@@ -93,6 +93,16 @@ class ServerDb {
 		inTx = false;
 	}
 
+	/**
+	 * deshace la transaccion abierta (tras un error a mitad: base de datos ocupada, disco lleno...), para que lo siguiente no se
+	 * guarde junto a lo que quedo a medias (anadido del port). Si SQLite ya la habia deshecho, no pasa nada
+	 */
+	public function rollback() {
+		if( !inTx ) return;
+		inTx = false;
+		try cnx.rollback() catch( e : Dynamic ) {}
+	}
+
 	public function meta( k : String ) : Null<String> {
 		var rs = cnx.request("SELECT v FROM meta WHERE k = " + q(k));
 		return rs.hasNext() ? Std.string(rs.next().v) : null;
@@ -135,19 +145,13 @@ class ServerDb {
 	}
 
 	/**
-	 * Todos los planetas guardados (para los accesos: pocos por jugador). Las claves se leen enteras antes de pedir cada fila: en HashLink cada request cierra la anterior de la
-	 * misma conexion (hashlink/libs/sqlite/sqlite.c, finalize_request), asi que un getPlanet dentro del bucle lo cortaba tras la
-	 * primera fila y solo se veia un planeta (ownedCount no llegaba nunca al limite de licencias; sendForeign, un solo planeta de
-	 * los demas)
+	 * Todos los planetas guardados (para los accesos: pocos por jugador), en una sola consulta (cambio del port: antes una por
+	 * planeta). Las filas se leen enteras sin otra consulta en medio: en HashLink cada request cierra la anterior de la misma
+	 * conexion (hashlink/libs/sqlite/sqlite.c, finalize_request), asi que un getPlanet dentro del bucle lo cortaba tras la primera
+	 * fila y solo se veia un planeta (ownedCount no llegaba nunca al limite de licencias; sendForeign, un solo planeta de los demas)
 	 */
 	public function allPlanets() : Array<PlanetRow> {
-		var out = [];
-		var keys = [for( o in cnx.request("SELECT gkey FROM planets") ) Std.string(o.gkey)];
-		for( k in keys ) {
-			var p = getPlanet(k);
-			if( p != null ) out.push(p);
-		}
-		return out;
+		return [for( o in cnx.request("SELECT * FROM planets") ) planetOf(o)];
 	}
 
 	public function getPlayer( uid : String ) : Null<PlayerRow> {
@@ -192,9 +196,12 @@ class ServerDb {
 
 	/** planeta guardado (gkey = galaxia del descubridor + ":" + id del planeta), null si nadie ha aterrizado aun */
 	public function getPlanet( gkey : String ) : Null<PlanetRow> {
-		var rs = cnx.request("SELECT gkey, owner, galaxy, pid, seed, biome, size, gen, shipAt, access, events FROM planets WHERE gkey = " + q(gkey));
-		if( !rs.hasNext() ) return null;
-		var o : Dynamic = rs.next();
+		var rs = cnx.request("SELECT * FROM planets WHERE gkey = " + q(gkey));
+		return rs.hasNext() ? planetOf(rs.next()) : null;
+	}
+
+	/** una fila de planets (SELECT *: cada columna por su nombre, una nueva se anade solo aqui) */
+	static function planetOf( o : Dynamic ) : PlanetRow {
 		return { gkey : Std.string(o.gkey), owner : Std.string(o.owner), galaxy : Std.string(o.galaxy), pid : Std.int(o.pid), seed : Std.int(o.seed),
 			biome : Std.string(o.biome), size : Std.int(o.size), gen : Std.int(o.gen), shipAt : o.shipAt == null ? "" : Std.string(o.shipAt),
 			access : o.access == null ? "" : Std.string(o.access), events : o.events == null ? "" : Std.string(o.events) };

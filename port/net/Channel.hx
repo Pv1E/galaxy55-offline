@@ -7,11 +7,20 @@ import haxe.io.Bytes;
  */
 class Channel {
 
-	/** mensaje mas grande que se acepta (antes de cifrar) */
+	/** mensaje mas grande que se acepta (antes de cifrar); SPlanetData puede ir mas alla (Msg.PLANET_FRAME) */
 	public static inline var MAX_FRAME = 4 << 20;
+	/** antes de entrar (saludo, CLogin): los mensajes son de unos cientos de bytes */
+	public static inline var HELLO_FRAME = 4 << 10;
 
 	public var transport(default, null) : Transport;
-	var inBuf = Bytes.alloc(1 << 16);
+	/**
+	 * trama mas grande que se acepta al recibir (sin la etiqueta del cifrado). Pequena hasta entrar (cambio del port: una conexion
+	 * que aun no ha dicho quien es no hace guardar 4 MiB al otro lado); la sube quien la usa (GameServer.login, NetClient)
+	 */
+	public var maxIn = HELLO_FRAME;
+	var inBuf = Bytes.alloc(1 << 12);
+	/** lo llegado y aun sin leer va de inPos a inLen (se lee avanzando inPos: mover el resto tras cada trama era cuadratico) */
+	var inPos = 0;
 	var inLen = 0;
 	var sendKey : Bytes;
 	var recvKey : Bytes;
@@ -57,12 +66,13 @@ class Channel {
 	 */
 	static inline function exhausted( ctr : Int ) return ctr == -1;
 
-	public function send( msg : Bytes ) {
-		if( transport.closed ) return;
-		if( msg.length > MAX_FRAME ) throw "frame too large: " + msg.length;
+	/** false si el mensaje pasa de max (no se manda nada: quien llama corta la conexion, antes se lanzaba en medio del juego) */
+	public function send( msg : Bytes, max = MAX_FRAME ) : Bool {
+		if( transport.closed ) return true;
+		if( msg.length > max ) return false;
 		if( sendKey != null && exhausted(sendCtr) ) {
 			close("too many frames (nonce counter)");
-			return;
+			return true;
 		}
 		var payload = sendKey == null ? msg : box.seal(msg, nonce(sendNonce, sendCtr++), sendKey);
 		var n = payload.length, h = 0;
@@ -74,6 +84,7 @@ class Channel {
 		transport.send(header.sub(0, h));
 		transport.send(payload);
 		bytesOut += h + payload.length;
+		return true;
 	}
 
 	/** el siguiente mensaje completo llegado (null si no hay); cierra la conexion si algo no cuadra */
@@ -83,15 +94,24 @@ class Channel {
 		if( b != null ) {
 			bytesIn += b.length;
 			if( inLen + b.length > inBuf.length ) {
-				var nb = Bytes.alloc(Std.int(Math.max(inBuf.length * 2, inLen + b.length)));
-				nb.blit(0, inBuf, 0, inLen);
-				inBuf = nb;
+				// sitio: lo ya leido del principio se aprovecha; si no basta, un tampon mayor
+				var live = inLen - inPos;
+				if( live + b.length > inBuf.length ) {
+					var nb = Bytes.alloc(Std.int(Math.max(inBuf.length * 2, live + b.length)));
+					nb.blit(0, inBuf, inPos, live);
+					inBuf = nb;
+				} else inBuf.blit(0, inBuf, inPos, live);
+				inPos = 0;
+				inLen = live;
 			}
 			inBuf.blit(inLen, b, 0, b.length);
 			inLen += b.length;
 		}
-		if( inLen == 0 ) return null;
-		var n = 0, shift = 0, p = 0;
+		if( inPos >= inLen ) {
+			inPos = inLen = 0;
+			return null;
+		}
+		var n = 0, shift = 0, p = inPos;
 		while( true ) {
 			if( p >= inLen ) return null;
 			var c = inBuf.get(p++);
@@ -99,21 +119,19 @@ class Channel {
 			if( c & 0x80 == 0 ) break;
 			shift += 7;
 			if( shift > 28 ) {
-				inLen = 0;
-				transport.close("invalid frame length");
+				drop("invalid frame length");
 				return null;
 			}
 		}
-		var limit = MAX_FRAME + (recvKey != null ? Nacl.TAG : 0);
+		var limit = maxIn + (recvKey != null ? Nacl.TAG : 0);
 		if( n > limit || n < 0 ) {
-			inLen = 0;
-			transport.close("frame too large (" + n + ")");
+			drop("frame too large (" + n + ")");
 			return null;
 		}
 		if( inLen - p < n ) return null;
 		var payload = inBuf.sub(p, n);
-		inBuf.blit(0, inBuf, p + n, inLen - p - n);
-		inLen -= p + n;
+		inPos = p + n;
+		if( inPos >= inLen ) inPos = inLen = 0;
 		if( recvKey == null ) return payload;
 		if( exhausted(recvCtr) ) {
 			inLen = 0;
@@ -122,11 +140,17 @@ class Channel {
 		}
 		var msg = box.open(payload, 0, payload.length, nonce(recvNonce, recvCtr++), recvKey);
 		if( msg == null ) {
-			inLen = 0;
-			transport.close("frame tampered with or out of order");
+			drop("frame tampered with or out of order");
 			return null;
 		}
 		return msg;
+	}
+
+	/** algo no cuadra: se olvida lo llegado (y su tampon) y se cierra */
+	function drop( why : String ) {
+		inPos = inLen = 0;
+		inBuf = Bytes.alloc(16);
+		transport.close(why);
 	}
 
 	public function flush() transport.flush();

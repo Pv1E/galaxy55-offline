@@ -4129,7 +4129,8 @@ class GalaxyApp extends hxd.App {
 		switch( m ) {
 		case SRecord(data):
 			closeWaiting();
-			var info = try SaveData.parse(haxe.Json.parse(NetZip.unpackString(data, 64 << 20)), "multijoueur") catch( e : Dynamic ) null;
+			var o : Dynamic = try haxe.Json.parse(NetZip.unpackString(data, 64 << 20)) catch( e : Dynamic ) null;
+			var info = o == null ? null : try SaveData.parse(o, "multijoueur") catch( e : Dynamic ) null;
 			// los contenedores del equipo de los planetas los lleva el servidor (ServerItems): no salen de la partida
 			if( info != null ) info.deathDrops = null;
 			// solo lo que este juego puede usar (un servidor roto u hostil, o con sus bloques de remplazo): NetSanitize.sanitizeRecord
@@ -4145,6 +4146,14 @@ class GalaxyApp extends hxd.App {
 			space = null;
 			if( game != null ) leaveGame();
 			saveOnMap = false;
+			// en un planeta: su terreno llega justo detras, empaquetado como al aterrizar (ServerWorlds.sendRecord, SPlanetData); la
+			// partida empieza entonces
+			if( o.planetData == true ) {
+				pendingLand = info;
+				state = Loading;
+				showPlanetLoading();
+				return;
+			}
 			startGame(info);
 		case SPlanetData(_, seed, biome, size, gv, events, shipAt, edits, _, rights):
 			mpRights = rights;
@@ -4319,8 +4328,9 @@ class GalaxyApp extends hxd.App {
 	function writeSave( info : SaveInfo, thumb : Bool ) : Bool {
 		if( mp != null ) {
 			if( !mp.isPlaying() ) return false;
-			mp.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(info)))));
-			return true;
+			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
+			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
+			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));
 		}
 		return SaveData.write(info, thumb ? captureThumb() : null);
 	}

@@ -13,6 +13,8 @@ import EscorpUpgrades;
  * gestionnaires.txt y droits.txt editados a mano y descubrimiento en la red local; partida solo compartida (sharedWorldTest);
  * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes, tabla de nombres de
  * la base (dbNamesTest) y endurance.
+ * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes, robustez del servidor
+ * (robustnessTest) y endurance.
  * Sale con 1 si algo falla. hl port/out/net_test.hl [carpeta de datos temporal]
  */
 class NetTest {
@@ -66,6 +68,7 @@ class NetTest {
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
+		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -472,15 +475,6 @@ class NetTest {
 		w.client.send(CLand("", pid));
 		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
 		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
-		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
-		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
-		var wd = null;
-		for( m in w.msgs ) switch( m ) {
-			case SPlanetData(_, _, biome, size, _, _, _, ed, "Xavier", _): wd = { e : NetZip.unpackInts(ed, Msg.EDITS_MAX >> 2), side : NetSanitize.worldCells(size, biome) };
-			default:
-		}
-		check("acceso: los cambios del planeta (SPlanetData) pasan tal cual por el cliente (NetSanitize)", wd != null && wd.e.length > 0
-			&& NetSanitize.netEdits(wd.e, wd.side).join(",") == wd.e.join(","), wd == null ? "sin SPlanetData" : wd.e.length + " valores");
 		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
 		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
 		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
@@ -493,6 +487,14 @@ class NetTest {
 		// dice quien esta); quitarle el acceso la expulsa, y entonces si
 		x.client.send(CTakeoff);
 		until(() -> xs.instance == null);
+		var wd = null;
+		for( m in w.msgs ) switch( m ) {
+			case SPlanetData(_, _, biome, size, _, _, _, ed, "Xavier", _): wd = { e : NetZip.unpackInts(ed, Msg.EDITS_MAX >> 2), side : NetSanitize.worldCells(size, biome) };
+			default:
+		}
+		check("acceso: los cambios del planeta (SPlanetData) pasan tal cual por el cliente (NetSanitize)", wd != null && wd.e.length > 0
+			&& NetSanitize.netEdits(wd.e, wd.side).join(",") == wd.e.join(","), wd == null ? "sin SPlanetData" : wd.e.length + " valores");
+		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
 		x.client.send(CAbandon(pid));
 		check("acceso: no se abandona con otro jugador dentro", until(() -> x.has(m -> m.match(SNotice("mp.abandon.occupied", ["Wanda"]))))
 			&& server.db.getPlanet(wuid + ":" + pid) != null);
@@ -512,6 +514,10 @@ class NetTest {
 		w.client.send(CLand("", pid));
 		check("acceso: el dueno de la galaxia no vuelve al planeta cedido y abandonado", until(() -> Lambda.count(w.msgs, m -> m.match(SPlanetLost("mp.land.denied"))) > wlost)
 			&& server.db.getPlanet(wuid + ":" + pid) == null && ws.instance == null);
+		var wsess = @:privateAccess server.sessionById(w.id);
+		check("acceso: expulsada, su partida queda en el espacio (sin esperar a que guarde)", wsess.record.uni.space == true && wsess.instance == null);
+		x.client.send(CAbandon(pid));
+		check("acceso: ya sin nadie, se abandona", until(() -> server.db.getPlanet(wuid + ":" + pid) == null));
 		// su galaxia: el primer planeta es el principal y no se libera; otro si, desde el principal (SPatch con el abandonado)
 		var xuid = server.db.findIdentity("ed25519", Identity.fromSecret(secret(10)).keysFor(server.publicKey()).pk.toHex());
 		var own = [for( sy in ExpData.ExpOffline.make(xrec.uni.seed, xrec.uni.start).systems ) for( p in sy.planets ) p.id];
@@ -2150,6 +2156,240 @@ class NetTest {
 		ServerWorlds.fixedSeed = keepSeed;
 	}
 
+	/** el servidor ha cerrado la conexion s (lo que llega se tira) */
+	static function closedByServer( s : sys.net.Socket ) : Bool {
+		s.setBlocking(false);
+		var b = Bytes.alloc(1 << 12);
+		try {
+			while( s.input.readBytes(b, 0, b.length) > 0 ) {}
+		} catch( e : haxe.io.Error ) {
+			return e != Blocked;
+		} catch( e : Dynamic ) {
+			return true;
+		}
+		return false;
+	}
+
+	static function rawConnect( port : Int ) : sys.net.Socket {
+		var s = new sys.net.Socket();
+		s.connect(new sys.net.Host("127.0.0.1"), port);
+		return s;
+	}
+
+	/**
+	 * Robustez del servidor (anadido del port): conexiones a medias (trama grande antes de entrar, tiempo para entrar, limite con
+	 * RFull), un cliente que manda demasiados mensajes (se tiran; solo si sigue, fuera; el del anfitrion nunca), la partida que
+	 * manda el cliente (sin terreno, una cada 2 s, la ultima no se pierde al salir), entrar estando en un planeta cuyo terreno
+	 * pasa de una trama, la base de datos ocupada (se corta esa conexion, el resto sigue y se guarda despues), gestionnaires.txt
+	 * que desaparece un momento y un archivo del servidor cortado a mitad de escribirlo.
+	 */
+	static function robustnessTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55087);
+		clients = [];
+		var a = add(new TestClient("Ana", secret(70)));
+		a.tcp(55087);
+		check("robustez: entra la primera", until(() -> a.welcome != null), a.lastEvent());
+		var b = add(new TestClient("Bea", secret(71)));
+		b.tcp(55087);
+		until(() -> b.welcome != null);
+		b.client.send(CNewGame(false));
+		until(() -> b.has(m -> m.match(SRecord(_))));
+		var bs = @:privateAccess server.sessionById(b.id);
+
+		// antes de entrar: una trama que dice 1 MiB se corta enseguida
+		var raw = rawConnect(55087);
+		var w = new NetWriter();
+		w.uint(1 << 20);
+		raw.output.write(w.getBytes());
+		raw.output.write(Bytes.alloc(1000));
+		check("robustez: trama de 1 MiB antes de entrar: cortada", until(() -> closedByServer(raw)));
+		raw.close();
+		// sin entrar a tiempo, fuera
+		server.loginTimeout = 1;
+		var idle = rawConnect(55087);
+		check("robustez: sin entrar a tiempo: cortada", until(() -> closedByServer(idle), 4));
+		idle.close();
+		server.loginTimeout = 15;
+		// demasiadas a medias: la de mas recibe RFull
+		server.maxPending = 2;
+		var r1 = rawConnect(55087), r2 = rawConnect(55087);
+		until(() -> false, 0.3);
+		var r3 = rawConnect(55087);
+		var c3 = new Channel(new Transport.TcpTransport(r3));
+		var full = false;
+		until(() -> {
+			var m = c3.receive();
+			if( m != null ) switch( Msg.decodeServer(m) ) { case SRefuse(r, _): full = r == RFull; default: }
+			full;
+		});
+		check("robustez: demasiadas conexiones a medias: RFull", full);
+		for( r in [r1, r2, r3] ) r.close();
+		server.maxPending = 64;
+		b.client.send(CTalk(CWorld, 0, "sigo"));
+		check("robustez: los que juegan siguen", until(() -> b.heard("sigo") && a.heard("sigo")));
+		check("robustez: descubrimiento: red local si, Internet con limite", @:privateAccess GameServer.lanAddress("192.168.1.20")
+			&& @:privateAccess GameServer.lanAddress("10.0.0.1") && @:privateAccess GameServer.lanAddress("127.0.0.1")
+			&& !@:privateAccess GameServer.lanAddress("8.8.8.8") && !@:privateAccess GameServer.lanAddress("172.32.0.1"));
+
+		// mensajes de mas: un golpe se tira sin echar; si sigue, fuera. El jugador del anfitrion (en memoria) nunca
+		var f = add(new TestClient("Flo", secret(72)));
+		f.tcp(55087);
+		until(() -> f.welcome != null);
+		for( _ in 0...250 ) f.client.send(CPing(0));
+		until(() -> false, 1);
+		check("robustez: un golpe de mensajes de mas: se tiran, sin echar", f.kicked == null && @:privateAccess server.sessionById(f.id) != null);
+		for( _ in 0...3000 ) f.client.send(CPing(0));
+		check("robustez: si sigue llegando de mas: fuera (RFlood)", until(() -> f.kicked == RFlood), f.lastEvent());
+		var h = add(new TestClient("Hel", secret(73)));
+		h.local(server.connectLocal());
+		until(() -> h.welcome != null);
+		for( _ in 0...3000 ) h.client.send(CPing(0));
+		until(() -> false, 1);
+		check("robustez: el jugador del anfitrion nunca sale por mensajes de mas", h.kicked == null && @:privateAccess server.sessionById(h.id) != null);
+
+		// la partida del cliente: sin terreno (aunque el planeta este muy cambiado), una cada 2 s y la ultima al salir
+		var big : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(bs.record));
+		big.edits = [for( i in 0...2000000 ) i];
+		big.uni.planets = [{ id : 3, edits : [for( i in 0...200000 ) i] }];
+		big.px = 7.5;
+		var lite = SaveData.forServer(big);
+		var json = haxe.Json.stringify(SaveData.serverEncode(lite));
+		check("robustez: la partida que va al servidor no lleva el terreno", json.length < 200000 && lite.edits.length == 0 && lite.uni.planets[0].edits.length == 0
+			&& lite.px == 7.5 && big.edits.length == 2000000, json.length + " bytes");
+		function record( px : Float ) {
+			var r : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(bs.record));
+			r.px = px;
+			b.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
+		}
+		for( i in 1...7 ) record(i);
+		until(() -> false, 0.3);
+		check("robustez: CSaveRecord: unas pocas seguidas se toman, las demas esperan", bs.record.px == 4 && bs.pendingRecord != null, "" + bs.record.px);
+		check("robustez: CSaveRecord: la que esperaba se toma despues (la ultima)", until(() -> bs.record.px == 6, 4), "" + bs.record.px);
+		for( i in 10...16 ) record(i);
+		until(() -> false, 0.1);
+		var buid = bs.uid;
+		b.client.close();
+		until(() -> @:privateAccess server.sessionById(b.id) == null);
+		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(buid).record);
+		check("robustez: CSaveRecord: la ultima se guarda al salir", saved.px == 15, "" + saved.px);
+
+		// entrar estando en un planeta cuyo terreno pasa de una trama (Channel.MAX_FRAME): llega entero (SPlanetData) tras la partida
+		var p = add(new TestClient("Pol", secret(74)));
+		p.tcp(55087);
+		until(() -> p.welcome != null);
+		p.client.send(CNewGame(false));
+		until(() -> p.has(m -> m.match(SRecord(_))));
+		p.client.send(CLand("", TutoSetup.PLANET));
+		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
+		var ps = @:privateAccess server.sessionById(p.id);
+		var gkey = ps.uid + ":" + TutoSetup.PLANET;
+		p.client.close();
+		until(() -> @:privateAccess server.sessionById(p.id) == null);
+		@:privateAccess {
+			var inst = server.worlds.instances.get(gkey);
+			if( inst != null ) {
+				inst.cancel();
+				server.worlds.instances.remove(gkey);
+			}
+		}
+		// claves negativas que el generador no usa (como las del mar): al azar, no se comprimen
+		var junk = [];
+		for( _ in 0...700000 ) {
+			junk.push(-(3 + Std.random(0x3FFFFFFF)));
+			junk.push(Std.random(0x3FFFFFFF));
+		}
+		server.db.saveEditChunk(gkey, 999999, junk);
+		var p2 = add(new TestClient("Pol", secret(74)));
+		p2.tcp(55087);
+		var got : { record : Dynamic, edits : Bytes } = { record : null, edits : null };
+		until(() -> {
+			for( m in p2.msgs ) switch( m ) {
+				case SRecord(d): got.record = haxe.Json.parse(NetZip.unpackString(d, 1 << 24));
+				case SPlanetData(_, _, _, _, _, _, _, e, _, _): got.edits = e;
+				default:
+			}
+			got.edits != null;
+		}, 20);
+		var n = got.edits == null ? -1 : NetZip.unpackInts(got.edits, Msg.EDITS_MAX >> 2).length;
+		check("robustez: entrar en un planeta muy cambiado: la partida sin terreno y el terreno entero detras", got.record != null
+			&& got.record.planetData == true && (got.record.edits : Array<Int>).length == 0 && got.edits.length > Channel.MAX_FRAME && n >= junk.length,
+			(got.edits == null ? "sin SPlanetData" : got.edits.length + " bytes, " + n + " enteros") + ", " + p2.lastEvent());
+		p2.client.send(CTalk(CWorld, 0, "planeta grande"));
+		check("robustez: y sigue jugando", until(() -> p2.heard("planeta grande")));
+		check("robustez: el terreno ya no queda en la partida guardada", (haxe.Json.parse(server.db.getPlayer(ps.uid).record).edits : Array<Int>).length == 0);
+
+		// base de datos ocupada (otro programa la tiene): el mensaje que escribe corta solo esa conexion, el servidor sigue y lo
+		// que no se pudo guardar se guarda despues
+		var other = sys.db.Sqlite.open(dir + "/monde.sqlite");
+		other.request("BEGIN EXCLUSIVE");
+		a.client.send(CSetMode(!a.creative));
+		check("robustez: base de datos ocupada: se corta esa conexion", until(() -> a.kicked == RProtocol), a.lastEvent());
+		p2.client.send(CTalk(CWorld, 0, "aun aqui"));
+		check("robustez: base de datos ocupada: los demas siguen", until(() -> p2.heard("aun aqui")));
+		var p2s = @:privateAccess server.sessionById(p2.id);
+		p2s.record.playSeconds = 123456;
+		server.worlds.markRecord(p2s);
+		until(() -> false, 1.5);
+		other.request("COMMIT");
+		other.close();
+		check("robustez: base de datos libre: lo que esperaba se guarda", until(() -> {
+			var r = server.db.getPlayer(p2s.uid);
+			r != null && haxe.Json.parse(r.record).playSeconds >= 123456;
+		}, 4));
+		var log = sys.io.File.getContent(dir + "/serveur.log");
+		check("robustez: base de datos ocupada: apuntado, sin parar", log.indexOf("cannot save the world") >= 0 && log.indexOf("the world is saved again") >= 0
+			&& !server.stopped);
+
+		// su planeta ya no es suyo mientras no estaba (cedido, sin acceso): al volver a entrar, en el espacio y sin terreno que esperar
+		p2.client.close();
+		until(() -> @:privateAccess server.sessionById(p2.id) == null);
+		var prow = server.db.getPlanet(gkey);
+		prow.owner = "0123456789abcdef";
+		server.db.putPlanet(prow);
+		var p3 = add(new TestClient("Pol", secret(74)));
+		p3.tcp(55087);
+		var back : Dynamic = null;
+		until(() -> {
+			for( m in p3.msgs ) switch( m ) { case SRecord(d): back = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: }
+			back != null;
+		});
+		until(() -> false, 0.3);
+		check("robustez: sin acceso a donde estaba: entra en el espacio", back != null && back.uni.space == true && back.planetData != true
+			&& !p3.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))) && @:privateAccess server.sessionById(p3.id).instance == null);
+
+		// gestionnaires.txt desaparece un momento (otro programa lo reescribe): el propietario sigue siendolo
+		var owner = server.files.ownerUid;
+		var g = sys.io.File.getContent(dir + "/gestionnaires.txt");
+		sys.FileSystem.deleteFile(dir + "/gestionnaires.txt");
+		until(() -> false, 3);
+		check("robustez: gestionnaires.txt desaparecido: el propietario sigue", owner != null && server.files.ownerUid == owner
+			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("gestionnaires.txt has disappeared") >= 0);
+		sys.io.File.saveContent(dir + "/gestionnaires.txt", g);
+		// parar con un cliente que no lee y mucho por mandarle: se espera a que salga el aviso, pero no mas de 1 s
+		var p3s = @:privateAccess server.sessionById(p3.id);
+		for( _ in 0...3 ) p3s.send(SRecord(Bytes.alloc(3 << 20)));
+		var t0 = haxe.Timer.stamp();
+		server.stop();
+		var took = haxe.Timer.stamp() - t0;
+		check("robustez: parar con un cliente que no lee no se queda esperando", server.stopped && took < 2.5, Std.int(took * 1000) + " ms");
+		clients = [];
+
+		// un archivo del servidor cortado entre los dos renombrados (writeAtomic): se lee el que quedo entero
+		var fd = dir + "_archivos";
+		deleteDir(fd);
+		var files = new ServerFiles(fd);
+		files.setPassword("secreto");
+		sys.FileSystem.rename(fd + "/serveur.json", fd + "/serveur.json.tmp");
+		var again = new ServerFiles(fd);
+		check("robustez: serveur.json cortado a mitad: la contrasena sigue", again.hasPassword() && again.checkPassword("secreto")
+			&& sys.FileSystem.exists(fd + "/serveur.json"));
+		deleteDir(fd);
+	}
+
 	static function kubeSlotsTest() {
 		var first = KubeCore.blocksFor(0)[0].index;
 		var p = SaveNames.resolve("BNoSuchBlockFromANewerVersion");
@@ -2192,6 +2432,14 @@ class NetTest {
 		server.loadKubes(kd);
 		check("kubes: al volver a arrancar cada uno guarda su numero", server.kubes.list.length == 3 && server.kubes.list[0] == null
 			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && server.kubes.list[2].id == "beton",
+			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
+		server.stop();
+		// kubes.json cortado entre los dos renombrados (ServerFiles.writeAtomic): se lee el .tmp y los numeros siguen
+		sys.FileSystem.rename(dir + "/kubes.json", dir + "/kubes.json.tmp");
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		check("kubes: kubes.json cortado a mitad de escribirlo: los numeros siguen", server.kubes.list.length == 3 && server.kubes.list[0] == null
+			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && sys.FileSystem.exists(dir + "/kubes.json"),
 			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
 		server.stop();
 		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false,

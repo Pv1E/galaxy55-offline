@@ -117,6 +117,8 @@ class CryptoTest {
 		var ca = new Channel(pair[0]), cb = new Channel(pair[1]);
 		ca.setKeys(key, alicePk);
 		cb.setKeys(alicePk, key);
+		// como tras entrar (GameServer/NetClient): antes de la firma el limite de una trama es Channel.HELLO_FRAME
+		cb.maxIn = Channel.MAX_FRAME;
 		var allBack = true;
 		for( len in [5, 300, 0, 70000, 40] ) {
 			var m = Bytes.alloc(len);

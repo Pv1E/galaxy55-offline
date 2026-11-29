@@ -1,0 +1,25 @@
+# multijugador (anadido del port): volver a entrar estando en un planeta. La partida (SRecord) llega sin el terreno y dice que
+# viene detras (planetData); el juego espera el SPlanetData, como al aterrizar, y empieza en el planeta donde se quedo.
+# port/dev/devrun.ps1 -Script port/dev/mp_login_planet.txt -Data <carpeta vacia>
+waitfor planet
+mp host 55193
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+print pos
+mp leave
+waitfor mpend 600
+wait 30
+mp host 55193
+waitfor mp 600
+waitfor planet 6000
+wait 30
+print pos
+print mp
+mp leave
+waitfor mpend 600
+quit

@@ -82,10 +82,15 @@ class ServerMain {
 			var dt = now - last;
 			last = now;
 			if( dt > 0.25 ) dt = 0.25;
-			server.pump(dt);
+			// un error ya no para el servidor (cambio del port): pump se protege por partes, esto es lo ultimo
+			try server.pump(dt) catch( e : Dynamic ) server.files.log("server error [loop]: " + e);
 			var l = lines.pop(false);
 			while( l != null ) {
-				if( !command(server, StringTools.trim(l)) ) running = false;
+				var ok = try command(server, StringTools.trim(l)) catch( e : Dynamic ) {
+					Sys.println("error: " + e);
+					true;
+				}
+				if( !ok ) running = false;
 				l = lines.pop(false);
 			}
 			Sys.sleep(0.01);
