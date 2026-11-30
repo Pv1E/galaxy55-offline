@@ -292,6 +292,13 @@ class World extends WorldData {
 	var meshExtra = new Array<Array<h3d.scene.Mesh>>();
 	var meshCx = new Array<Float>();
 	var meshCy = new Array<Float>();
+	/**
+	 * casillas de meshes que han quedado libres al rehacer un trozo (anadido del port): las mallas nuevas las vuelven a usar. Antes
+	 * cada trozo rehecho anadia las suyas al final y dejaba null en las de antes: el array solo crecia (en la nave, unas 70 casillas
+	 * mas por cada fabricacion con los bloques de la zona del sintetizador) y cullChunks lo recorre entero en cada imagen (updateWrap,
+	 * cada vez que se mueve la camara en el planeta)
+	 */
+	var freeMeshes = new Array<Int>();
 	var curCx = 0.;
 	var curCy = 0.;
 	var wrapX = -1e9;
@@ -344,10 +351,13 @@ class World extends WorldData {
 	public var lightTop = -1;
 	var ownSky = true;
 
-	/** genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION) */
-	public function new( seed : Int, biomeName : String, sizeChunks : Int, parent : h3d.scene.Object, atlas : h3d.mat.Texture, menuFog = false, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?sharedSky : Sky, ?genVersion : Null<Int> ) {
+	/**
+	 * genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION). events: los
+	 * eventos del calendario de su primera generacion (SaveInfo.events); null = ninguno
+	 */
+	public function new( seed : Int, biomeName : String, sizeChunks : Int, parent : h3d.scene.Object, atlas : h3d.mat.Texture, menuFog = false, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?sharedSky : Sky, ?genVersion : Null<Int>, ?events : Array<String> ) {
 		var tNew = haxe.Timer.stamp();
-		super(seed, biomeName, sizeChunks, savedEdits, shipData, genVersion);
+		super(seed, biomeName, sizeChunks, savedEdits, shipData, genVersion, events);
 		this.menuFog = menuFog;
 		genThread = GEN_THREAD;
 		this.atlas = atlas;
@@ -475,6 +485,7 @@ class World extends WorldData {
 		meshes = [];
 		meshCx = [];
 		meshCy = [];
+		freeMeshes = [];
 		root.remove();
 	}
 
@@ -1724,10 +1735,19 @@ class World extends WorldData {
 	}
 
 	function addChunkMesh( poly : ChunkPrim, mat : h3d.mat.Material ) {
-		meshes.push(new h3d.scene.Mesh(poly, mat, root));
-		if( curList != null ) curList.push(meshes.length - 1);
-		meshCx.push(curCx);
-		meshCy.push(curCy);
+		var m = new h3d.scene.Mesh(poly, mat, root);
+		var i = freeMeshes.pop();
+		if( i == null ) {
+			i = meshes.length;
+			meshes.push(m);
+			meshCx.push(curCx);
+			meshCy.push(curCy);
+		} else {
+			meshes[i] = m;
+			meshCx[i] = curCx;
+			meshCy[i] = curCy;
+		}
+		if( curList != null ) curList.push(i);
 	}
 
 	/** material de una de las pasadas del Kube invisible (ver INV_*): con la curvatura de FogShader y su propio stencil */
@@ -1921,6 +1941,7 @@ class World extends WorldData {
 				om.remove();
 				om.primitive.dispose();
 				meshes[i] = null;
+				freeMeshes.push(i);
 			}
 		curList = [];
 		chunkMeshes[cid] = curList;
@@ -1963,6 +1984,9 @@ class World extends WorldData {
 						var oE = al ? openAlphaNear(x + 1, y, z) : open(x + 1, y, z);
 						var oS = al ? openAlphaNear(x, y - 1, z) : open(x, y - 1, z);
 						var oN = al ? openAlphaNear(x, y + 1, z) : open(x, y + 1, z);
+						// anadido del port: la planta de un cubo de cristal (BFInBox), con su modelo y su textura. Tambien sin caras de
+						// cristal: rodeado de otros cubos de cristal se ve a traves de ellos
+						if( b.inBox != null ) addModel(alphaBuf, b.inBox, fx, fy, fz);
 						if( !(oU || oD || oW || oE || oS || oN) ) continue;
 						// la vitre teintee y la glace noire tambien marcan donde dejan ver los Kubes invisibles (emitInvisible)
 						var reps = role == INV_REVEAL ? 2 : 1;

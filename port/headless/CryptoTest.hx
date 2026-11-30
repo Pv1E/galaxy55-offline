@@ -2,7 +2,8 @@ import haxe.io.Bytes;
 
 /**
  * Pruebas de port/net/Nacl.hx (anadido del port) con los vectores publicados: SHA-512 (FIPS 180), Ed25519 (RFC 8032),
- * X25519 (RFC 7748), Poly1305 (RFC 8439) y crypto_box_beforenm / secretbox de las pruebas de NaCl. Sale con 1 si algo falla.
+ * X25519 (RFC 7748), Poly1305 (RFC 8439) y crypto_box_beforenm / secretbox de las pruebas de NaCl; SecretBox (buffers
+ * reutilizados) contra el secretbox de antes, el canal cifrado (Channel) y la semilla de SecureRandom. Sale con 1 si algo falla.
  */
 class CryptoTest {
 
@@ -86,6 +87,64 @@ class CryptoTest {
 		var emptyOpen = Nacl.secretboxOpen(empty, nonce, key);
 		checkBool("secretbox vacio", empty.length == 16 && emptyOpen != null && emptyOpen.length == 0);
 
+		// SecretBox (un canal: los mismos buffers para todo) igual que el secretbox de antes, en los tamanos alrededor de los bloques
+		// de Poly1305 (16), del primer bloque del flujo (32) y de Salsa20 (64)
+		var sb = new Nacl.SecretBox();
+		var same = true, opens = true;
+		for( len in [0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 63, 64, 65, 95, 96, 97, 127, 128, 129, 200, 1000, 4099] ) {
+			var m = Bytes.alloc(len);
+			for( i in 0...len ) m.set(i, (i * 31 + len) & 0xFF);
+			var nl = nonce.sub(0, 24);
+			nl.set(0, len & 0xFF);
+			var got = sb.seal(m, nl, key);
+			if( got.compare(oldSecretbox(m, nl, key)) != 0 ) same = false;
+			var back = sb.open(got, 0, got.length, nl, key);
+			if( back == null || back.compare(m) != 0 ) opens = false;
+		}
+		checkBool("SecretBox reutilizado = secretbox de antes (22 tamanos)", same);
+		checkBool("SecretBox reutilizado abre", opens);
+		var framed = Bytes.alloc(7 + 16 + msg.length);
+		sb.sealInto(framed, 7, msg, 0, msg.length, nonce, key);
+		checkBool("SecretBox en medio de un buffer", framed.sub(7, 16 + msg.length).compare(box) == 0);
+		var inner = sb.open(framed, 7, 16 + msg.length, nonce, key);
+		checkBool("SecretBox abre en medio de un buffer", inner != null && inner.compare(msg) == 0);
+		var reopened = sb.open(box, 0, box.length, nonce, key);
+		checkBool("SecretBox abre tras rechazar uno", sb.open(alt, 0, alt.length, nonce, key) == null && reopened != null && reopened.compare(msg) == 0);
+
+		// canal cifrado en memoria: tramas de varios tamanos, y cierre antes de que el contador de nonces de la vuelta (2^32 tramas,
+		// aqui adelantado): un nonce repetido descubriria los mensajes
+		var pair = Transport.LocalTransport.pair();
+		var ca = new Channel(pair[0]), cb = new Channel(pair[1]);
+		ca.setKeys(key, alicePk);
+		cb.setKeys(alicePk, key);
+		// como tras entrar (GameServer/NetClient): antes de la firma el limite de una trama es Channel.HELLO_FRAME
+		cb.maxIn = Channel.MAX_FRAME;
+		var allBack = true;
+		for( len in [5, 300, 0, 70000, 40] ) {
+			var m = Bytes.alloc(len);
+			for( i in 0...len ) m.set(i, (i ^ len) & 0xFF);
+			ca.send(m);
+			var r = cb.receive();
+			if( r == null || r.compare(m) != 0 ) allBack = false;
+		}
+		checkBool("canal: tramas de varios tamanos", allBack);
+		@:privateAccess ca.sendCtr = -2;
+		@:privateAccess cb.recvCtr = -2;
+		ca.send(Bytes.ofString("ultima"));
+		var last = cb.receive();
+		checkBool("canal: la ultima trama antes de la vuelta llega", last != null && last.toString() == "ultima" && !ca.transport.closed);
+		ca.send(Bytes.ofString("una de mas"));
+		checkBool("canal: cierra antes de repetir un nonce", ca.transport.closed && ca.transport.closeReason.indexOf("nonce") >= 0);
+		var pair2 = Transport.LocalTransport.pair();
+		var cc = new Channel(pair2[0]), cd = new Channel(pair2[1]);
+		cc.setKeys(key, alicePk);
+		cd.setKeys(alicePk, key);
+		@:privateAccess cd.recvCtr = -1;
+		cc.send(Bytes.ofString("x"));
+		checkBool("canal: el que recibe tambien cierra", cd.receive() == null && cd.transport.closed && cd.transport.closeReason.indexOf("nonce") >= 0);
+
+		randomTest("port/out/crypto_test_alea");
+
 		var t0 = haxe.Timer.stamp();
 		var n = 20;
 		var kp = Nacl.signKeyPair(hex(vectors[0][0]));
@@ -105,11 +164,53 @@ class CryptoTest {
 		t0 = haxe.Timer.stamp();
 		Nacl.secretboxOpen(bigBox, nonce, key);
 		var tOpen = haxe.Timer.stamp() - t0;
-		Sys.println('tiempos: firma ${ms(tSign)} ms, verificacion ${ms(tVerify)} ms, x25519 ${ms(tDh)} ms, secretbox 1 MB ${ms(tBox)} ms, abrir 1 MB ${ms(tOpen)} ms');
+		var small = Bytes.alloc(100), ns = 20000;
+		t0 = haxe.Timer.stamp();
+		for( i in 0...ns ) {
+			var b = sb.seal(small, nonce, key);
+			sb.open(b, 0, b.length, nonce, key);
+		}
+		var tSmall = (haxe.Timer.stamp() - t0) / ns;
+		Sys.println('tiempos: firma ${ms(tSign)} ms, verificacion ${ms(tVerify)} ms, x25519 ${ms(tDh)} ms, secretbox 1 MB ${ms(tBox)} ms, abrir 1 MB ${ms(tOpen)} ms, cifrar y abrir 100 B ${Math.round(tSmall * 1e7) / 10} us');
 
 		Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 		Sys.exit(fails == 0 ? 0 : 1);
 	}
 
 	static function ms( t : Float ) return Math.round(t * 10000) / 10;
+
+	/** el secretbox de antes (flujo y mensaje con 32 ceros delante, del doble del mensaje): la referencia de SecretBox */
+	static function oldSecretbox( msg : Bytes, nonce : Bytes, key : Bytes ) : Bytes {
+		var len = msg.length;
+		var stream = Bytes.alloc(32 + len), padded = Bytes.alloc(32 + len);
+		padded.fill(0, 32, 0);
+		padded.blit(32, msg, 0, len);
+		Nacl.xsalsa20Xor(stream, 0, padded, 0, 32 + len, nonce, key);
+		var out = Bytes.alloc(16 + len);
+		Nacl.poly1305(out, 0, stream, 32, len, stream, 0);
+		out.blit(16, stream, 32, len);
+		return out;
+	}
+
+	/**
+	 * semilla de SecureRandom (alea.bin): una cortada (corte de luz) no cuenta y se pide el azar del sistema (en Windows antes valia
+	 * para siempre); la nueva se escribe entera sin dejar el .tmp y cambia en cada arranque; una clave de siempre lleva el azar del
+	 * sistema (en Windows PowerShell: sin el, esta prueba falla y el juego avisaria al jugador)
+	 */
+	static function randomTest( dir : String ) {
+		sys.FileSystem.createDirectory(dir);
+		var seed = dir + "/alea.bin";
+		sys.io.File.saveBytes(seed, Bytes.alloc(10));
+		SecureRandom.init(dir);
+		checkBool("azar: semilla cortada no cuenta, azar del sistema (" + SecureRandom.source + ")", SecureRandom.source == "system");
+		var first = sys.io.File.getBytes(seed);
+		checkBool("azar: semilla nueva entera, sin .tmp", first.length == 64 && !sys.FileSystem.exists(seed + ".tmp"));
+		SecureRandom.init(dir);
+		checkBool("azar: la semilla cambia en cada arranque", sys.io.File.getBytes(seed).compare(first) != 0);
+		var k = SecureRandom.keyBytes(32);
+		checkBool("azar: clave de siempre con el azar del sistema", k.length == 32 && !SecureRandom.lastKeyWeak && !SecureRandom.takeWeakKey());
+		checkBool("azar: dos peticiones distintas", SecureRandom.bytes(32).compare(SecureRandom.bytes(32)) != 0);
+		sys.FileSystem.deleteFile(seed);
+		sys.FileSystem.deleteDirectory(dir);
+	}
 }

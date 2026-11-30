@@ -5,7 +5,7 @@ import haxe.io.Bytes;
  * 1. CHello (sin cifrar): clave X25519 efimera del cliente;
  * 2. SServerHello (sin cifrar): clave X25519 efimera del servidor y su clave Ed25519 de siempre, con la firma de la
  *    transcripcion T = SHA-512("g55-hs-v1", efimera del cliente, efimera del servidor, clave del servidor). El cliente comprueba
- *    la firma y la huella que recordaba de ese servidor;
+ *    la firma y la clave que recordaba de ese servidor (pinMatches);
  * 3. los dos sacan del secreto X25519 una clave por sentido (keys) y desde aqui todo va cifrado (Channel.setKeys);
  * 4. CLogin: la clave publica del jugador para este servidor (Identity.keysFor) y su firma de loginMessage(T). Quien escucha
  *    la red no ve nada; quien no tiene el archivo de identidad no puede firmar.
@@ -46,9 +46,19 @@ class Handshake {
 		return b.getBytes();
 	}
 
-	/** huella corta de una clave publica de servidor (la que se ensena y se recuerda) */
+	/** huella corta (64 bits) de una clave publica de servidor: la que se ensena (registro del servidor) */
 	public static function fingerprint( pk : Bytes ) : String {
 		return haxe.crypto.Sha256.make(pk).toHex().substr(0, 16);
+	}
+
+	/** lo que el cliente recuerda de un servidor (MultiServers): su clave publica entera, 64 cifras hexadecimales (cambio del port:
+	    antes la huella corta, 64 bits) */
+	public static function pin( pk : Bytes ) : String return pk.toHex();
+
+	/** pk es la clave recordada saved: la clave entera, o la huella corta que guardaban las versiones de antes (el juego la cambia por
+	    la clave entera tras entrar) */
+	public static function pinMatches( saved : String, pk : Bytes ) : Bool {
+		return saved.length == pk.length * 2 ? saved == pin(pk) : saved == fingerprint(pk);
 	}
 }
 

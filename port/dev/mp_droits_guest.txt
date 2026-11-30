@@ -1,0 +1,12 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_droits_host.txt; sin derechos al entrar, el creativo cuando se lo dan
+waitfor planet
+wait 300
+mp join 55198
+waitfor mp 9000
+waitfor mpgrant0 9000
+print mp
+waitfor mpgrant1 20000
+mp mode 1
+wait 60
+print mp
+waitfor mpend 20000

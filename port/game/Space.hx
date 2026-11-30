@@ -16,7 +16,7 @@ class Space {
 	public var uni(default, null) : UniInfo;
 	/** tutorial en curso: la nave esta averiada, solo se aterriza en el planeta del tutorial y no se sale del sistema */
 	public var tutorial = false;
-	/** licencias sin limite aunque la partida sea de aventura (GalaxyApp.managerLicenses: gestionnaires del multijugador) */
+	/** licencias sin limite aunque la partida sea de aventura (GalaxyApp.grantedLicenses: derecho del multijugador, Grant GLicenses) */
 	public var unlimited : Void -> Bool = function() return false;
 	/** aviso de lo que no se puede hacer (GalaxyApp.showToast) */
 	public var onRefuse : String -> Void = function(_) {};
@@ -63,8 +63,9 @@ class Space {
 		return false;
 	}
 
-	/** la ventana del planeta ofrece abandonarlo (Licenses): solo los que tienen licencia, y no en el tutorial */
-	public function canAbandon( p : ExpPlanet ) : Bool return !tutorial && Licenses.has(uni, p.id);
+	/** la ventana del planeta ofrece abandonarlo (Licenses): solo los que tienen licencia y, en multijugador, los cedidos por otro
+	    jugador (ForeignMap.abandonable); no en el tutorial. Siempre desde el mapa: en el planeta en el que se esta no se abandona */
+	public function canAbandon( p : ExpPlanet ) : Bool return !tutorial && (Licenses.has(uni, p.id) || ForeignMap.abandonable(p.id, uni) >= 0);
 
 	/** al aterrizar, antes de cargar el planeta */
 	public function land( p : ExpPlanet ) {}

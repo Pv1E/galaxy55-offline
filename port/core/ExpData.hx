@@ -70,8 +70,11 @@ class ExpOffline {
 	public static inline var SYSTEMS = 10;
 	static var ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
+	/** multijugador: los sistemas de las galaxias de otros jugadores en el mapa tienen ids desde aqui (ForeignMap) */
+	public static inline var FOREIGN = 1000;
+
 	/** nombre de un sistema; a partir de la segunda vuelta de NAMES (sistemas que sustituyen a otros) lleva un numero */
-	static function systemName( id : Int ) : String {
+	public static function systemName( id : Int ) : String {
 		var round = Std.int(id / NAMES.length);
 		return SYS + " " + NAMES[id % NAMES.length] + (round > 0 ? " " + ROMAN[(round - 1) % ROMAN.length] : "");
 	}
@@ -120,10 +123,12 @@ class ExpOffline {
 		return s;
 	}
 
-	/** nombres del sector, los sistemas y los planetas en el idioma actual (al cambiar de idioma con el mapa abierto) */
+	/** nombres del sector, los sistemas y los planetas en el idioma actual (al cambiar de idioma con el mapa abierto); los de otros
+	    jugadores (ids desde FOREIGN) los pone ForeignMap.relabel: antes salian como los del jugador ("Sistema Eskel...") */
 	public static function relabel( d : ExpInfos ) {
 		d.sector.name = SEC + " " + d.sector.seed;
 		for( s in d.systems ) {
+			if( s.id >= FOREIGN ) continue;
 			s.name = systemName(s.id);
 			for( i in 0...s.planets.length ) s.planets[i].name = s.name + " " + (i + 1);
 		}

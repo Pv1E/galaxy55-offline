@@ -130,7 +130,7 @@ class DataGen {
 		{ id : BWinterHerb3, type : BTModel2Side, texture : [43,2], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BWinterWood, type : BTFull, texture : [43,1], texUp : [44,1], texDown : [44,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BWood, name : "Bois Frimas", basePrice : 100 },
 		{ id : BBlackIce, type : BTAlpha, texture : [39,3], texUp : [40,3], texDown : [40,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.4, weight : null, flags : [BFSlippy,BFDropChance(7)], matter : BIce, name : "Glace noire", basePrice : 100 },
-		{ id : BBlackIceLight, type : BTFull, texture : [39,4], texUp : [40,4], texDown : [40,4], shadeX : 1.0, shadeY : 1.2, shadeUp : 1.5, shadeDown : null, power : null, weight : null, flags : [BFSlippy,BFNoShade,BFLight(15.0,3.0)], matter : BAlienRock, name : "Coeur noir", basePrice : 100 },
+		{ id : BBlackIceLight, type : BTFull, texture : [39,4], texUp : [40,4], texDown : [40,4], shadeX : 1.0, shadeY : 1.2, shadeUp : 1.5, shadeDown : null, power : 2.5, weight : null, flags : [BFSlippy,BFNoShade,BFLight(15.0,3.0)], matter : null, name : "Coeur noir", basePrice : 100 },
 		{ id : BIceStalactite1, type : BTModel2Side, texture : [45,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFAnchor(Up),BFMagnet(None),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BIceStalactite2, type : BTModel2Side, texture : [46,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFModel(MCross),BFAnchor(Up),BFMagnet(None),BFDetail], matter : null, name : "-", basePrice : null },
 		{ id : BBlackLight, type : BTReduced, texture : [38,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.0, weight : null, flags : [BFSize(.3,.3,.3,.7,.7,.7),BFLight(12.0)], matter : BIce, name : "Lumière noire", basePrice : 100 },
@@ -376,7 +376,16 @@ class DataGen {
 		{ id : BKubePortraitWomanTurn2, type : BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BFOnWall(2),BFSize(0.09375,0.0,0.125,0.90625,0.0625,0.90625),BFMagnet(None)], matter : null, name : "-", basePrice : null },
 		{ id : BKubePortraitWomanTurn3, type : BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BFOnWall(3),BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BFMagnet(None)], matter : null, name : "-", basePrice : null },
 		{ id : BChristmasLeaves, type : BTFull, texture : [0,44], texUp : [1,44], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFCoverable,BFLight(12.0,3.0)], matter : BGreenLeaves, name : "Feuille de Noël", basePrice : 100 },
-		{ id : BChristmasLeavesCover, type : BTFull, texture : [3,44], texUp : [41,1], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFLight(12.0,3.0)], matter : BGreenLeaves, name : "-", basePrice : null }
+		{ id : BChristmasLeavesCover, type : BTFull, texture : [3,44], texUp : [41,1], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFLight(12.0,3.0)], matter : BGreenLeaves, name : "-", basePrice : null },
+		{ id : BHeater, type : BTFull, texture : [0,46], texUp : [1,46], texDown : [18,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BShipHull, name : "Braise solidifiée", basePrice : 100 },
+		{ id : BAcidHerbBox, type : BTFull, texture : [0,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFDamage(2.0)], matter : BIron, name : "Dryade urticante en boîte", basePrice : 100 },
+		{ id : BGlassBoxHighHerb1, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHighHerb1)], matter : BGlass, name : "Herbe haute sous verre", basePrice : 100 },
+		{ id : BGlassBoxHighHerb3, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHighHerb3)], matter : BGlass, name : "Sbeleleb mauve sous verre", basePrice : 100 },
+		{ id : BGlassBoxHighHerb5, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHighHerb5)], matter : BGlass, name : "Sbeleleb bleue sous verre", basePrice : 100 },
+		{ id : BGlassBoxAcidHerb1, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BAcidHerb1)], matter : BGlass, name : "Dryade urticante sous verre", basePrice : 100 },
+		{ id : BGlassBoxAcidHerbCeil, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BAcidHerbCeil)], matter : BGlass, name : "Dryade souterraine sous verre", basePrice : 100 },
+		{ id : BGlassBoxHealPlant, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHealPlant),BFLight(15.0,2.0)], matter : BGlass, name : "Calendula sauvage sous verre", basePrice : 100 },
+		{ id : BGlassBoxCavePlantCeil, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BCavePlantCeil)], matter : BGlass, name : "Tombeline sous verre", basePrice : 100 }
 	];
 
 	public static var BIOMES : Array<BiomeData> = [
@@ -393,8 +402,8 @@ class DataGen {
 
 	public static var CHARGES : Array<ChargeData> = [
 		{ id : CYellow, max : 99, effects : [CECanBreak(BRock),CECanBreak(BBlueCrystalLight),CECanBreak(BBlueCrystalDense)] },
-		{ id : CBlue, max : 50, effects : [CECanBreak(BHardRock),CECanBreak(BMinAluminium),CECanBreak(BMinIron)] },
-		{ id : CPink, max : 20, effects : [CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
+		{ id : CBlue, max : 50, effects : [CECanBreak(BHardRock),CECanBreak(BMinAluminium),CECanBreak(BMinIron),CECanBreak(BMarsRockFossil),CECanBreak(BAlienRock)] },
+		{ id : CPink, max : 10, effects : [CECanBreak(BBlackIceLight)] },
 		{ id : CBonus, max : 99999, effects : [] }
 	];
 
@@ -473,7 +482,17 @@ class DataGen {
 		{ id : 71, schema : [CSSingle(BShipGlass),CSSingle(BKubeRubis)], out : BShipGlassRed, count : null },
 		{ id : 72, schema : [CSSingle(BShipGlass),CSSingle(BKubeSaphir)], out : BShipGlassBlue, count : null },
 		{ id : 73, schema : [CSSingle(BShipGlass),CSSingle(BKubeEmeraude)], out : BShipGlassGreen, count : null },
-		{ id : 74, schema : [CSSingle(BShipGlass),CSSingle(BKubeAmethyste)], out : BShipGlassPink, count : null }
+		{ id : 74, schema : [CSSingle(BShipGlass),CSSingle(BKubeAmethyste)], out : BShipGlassPink, count : null },
+		{ id : 82, schema : [CSSingle(BIron),CSSingle(BAcidHerb1)], out : BAcidHerbBox, count : null },
+		{ id : 90, schema : [CSBase(BLavaRock,2),CSBase(BLavaRock,2)], out : BHeater, count : 2 },
+		{ id : 91, schema : [CSSingle(BIron),CSSingle(BLava)], out : BHeater, count : 2 },
+		{ id : 100, schema : [CSSingle(BGlass),CSSingle(BHighHerb1)], out : BGlassBoxHighHerb1, count : null },
+		{ id : 101, schema : [CSSingle(BGlass),CSSingle(BHighHerb3)], out : BGlassBoxHighHerb3, count : null },
+		{ id : 102, schema : [CSSingle(BGlass),CSSingle(BHighHerb5)], out : BGlassBoxHighHerb5, count : null },
+		{ id : 103, schema : [CSSingle(BGlass),CSSingle(BAcidHerb1)], out : BGlassBoxAcidHerb1, count : null },
+		{ id : 104, schema : [CSSingle(BGlass),CSSingle(BAcidHerbCeil)], out : BGlassBoxAcidHerbCeil, count : null },
+		{ id : 105, schema : [CSSingle(BGlass),CSSingle(BHealPlant)], out : BGlassBoxHealPlant, count : null },
+		{ id : 106, schema : [CSSingle(BGlass),CSSingle(BCavePlantCeil)], out : BGlassBoxCavePlantCeil, count : null }
 	];
 
 }

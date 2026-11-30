@@ -1,4 +1,6 @@
 import Common;
+import gen.Generator.MIN_VERSION as MIN_GEN_VERSION;
+import gen.Generator.VERSION as GEN_VERSION;
 
 /**
  * Datos de un mundo (planeta, cometa o nave) sin nada de dibujo (anadido del port para el multijugador): celdas, generacion,
@@ -76,8 +78,11 @@ class WorldData {
 	/** --loadtime (World.loadTime): lo que ha costado cada fase de la carga, en segundos, y cuantos pasos (step) ha llevado */
 	var load = { init : 0., gen : 0., cells : 0., sea : 0., edits : 0., light : 0., mesh : 0., meshEmit : 0., steps : 0, editCells : 0 };
 
-	/** genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION) */
-	public function new( seed : Int, biomeName : String, sizeChunks : Int, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?genVersion : Null<Int> ) {
+	/**
+	 * genVersion: version del generador del planeta (SaveInfo.genVersion); null = la actual (gen.Generator.VERSION). events: los
+	 * eventos del calendario de su primera generacion (SaveInfo.events, SPlanetData); null = ninguno
+	 */
+	public function new( seed : Int, biomeName : String, sizeChunks : Int, ?savedEdits : Array<Int>, ?shipData : ShipData.ShipDataInfo, ?genVersion : Null<Int>, ?events : Array<String> ) {
 		this.savedEdits = savedEdits;
 		this.seed = seed;
 		this.biomeName = biomeName;
@@ -86,9 +91,10 @@ class WorldData {
 		var comet = shipData == null && CometRules.isComet(biomeName);
 		size = comet ? CometRules.SIZE : sizeChunks << Const.BITS;
 		var biome : BiomeKind = Type.createEnum(BiomeKind, biomeName);
-		// los eventos del calendario de hoy (CalendarEvents: el Sapin de Noel en diciembre). El planeta se rehace con su semilla
-		// en cada carga: lo que pone un evento solo esta mientras dura
-		genArgs = { seed : seed, biome : biome, comet : comet, version : genVersion, events : shipData == null && !comet ? CalendarEvents.active() : [] };
+		// los eventos del calendario de su primera generacion (CalendarEvents: el Sapin de Noel), nunca los de hoy: el planeta se
+		// rehace con su semilla en cada carga y lo que pone un evento tiene que seguir alli (antes salia o se iba segun la fecha,
+		// debajo de lo construido)
+		genArgs = { seed : seed, biome : biome, comet : comet, version : genVersion, events : shipData == null && !comet && events != null ? events.copy() : [] };
 		gen = newGenerator();
 		var bd = Data.getBiome(biome);
 		if( shipData == null ) {
@@ -114,9 +120,11 @@ class WorldData {
 	function newGenerator() : gen.DetailsGenerator {
 		var a = genArgs;
 		var g = a.comet ? new CometGenerator(size, a.seed) : new gen.DetailsGenerator(size, a.seed);
-		// la version 0 (el generador del original) ya no existe: un planeta de antes se genera con la 1 y la partida guarda su 0
-		// (SaveData: "Ancienne partie")
-		if( a.version != null ) g.version = a.version < 1 ? 1 : a.version;
+		// la version 0 (el generador del original) ya no existe: un planeta de antes se genera con la mas antigua que sigue
+		// (MIN_VERSION) y la partida guarda su 0 (SaveData: "Ancienne partie"); uno de la 1 o posterior, con la suya. Uno de una
+		// version que este juego no conoce (mas reciente) con la de ahora, y la partida guarda la suya (SaveData.isNewerGeneration:
+		// se avisa al abrirla)
+		if( a.version != null ) g.version = a.version < MIN_GEN_VERSION ? MIN_GEN_VERSION : (a.version > GEN_VERSION ? GEN_VERSION : a.version);
 		g.events = a.events;
 		g.reserveBlocks(a.biome);
 		return g;
@@ -160,14 +168,14 @@ class WorldData {
 
 	/**
 	 * Toma el terreno que src acaba de generar (llamado desde onGenerated: su generador ha terminado y aun no ha cambiado
-	 * nada) si es el mismo planeta (semilla, bioma, tamano, version y tipo de generador): las celdas y lo del generador que se
+	 * nada) si es el mismo planeta (semilla, bioma, tamano, version, eventos y tipo de generador): las celdas y lo del generador que se
 	 * usa despues (bloques por id local, agua, anomalias), y sigue como genStep (cambios guardados). false si no es el mismo
 	 * o este ya esta generado.
 	 */
 	public function adoptGenerated( src : WorldData ) : Bool {
 		if( terrainDone || isShip || src.isShip || src.seed != seed || src.biomeName != biomeName || src.size != size ) return false;
 		var g = gen, sg = src.gen;
-		if( g.version != sg.version || Type.getClass(g) != Type.getClass(sg) ) return false;
+		if( g.version != sg.version || g.events.join(",") != sg.events.join(",") || Type.getClass(g) != Type.getClass(sg) ) return false;
 		g.blocks = sg.blocks.copy();
 		g.btrans = sg.btrans.copy();
 		var h = new IntHash<Int>();
@@ -518,16 +526,24 @@ class WorldData {
 		registered = gen.blocks.length;
 	}
 
-	/** id local (de este planeta) de un bloque global; lo da de alta si el mundo no lo tenia */
+	/**
+	 * id local (de este planeta) de un bloque global; lo da de alta si el mundo no lo tenia. Un bloque que no es el de su BlockKind
+	 * (los de remplazo de SaveNames: nombre desconocido o kube del editor en aventura, con el BlockKind de BKubeMystery) va por su
+	 * indice global como los kubes del editor: con gen.alloc la celda tenia el BKubeMystery de siempre y al romperla se perdia
+	 * su nombre
+	 */
 	public function localId( b : Block ) : Int {
 		if( b == null ) return 0;
-		var id = b.k == BKubeEditor ? editorId(b) : gen.alloc(b.k);
+		var id = b.k == BKubeEditor || Block.get(b.k) != b ? editorId(b) : gen.alloc(b.k);
 		for( i in registered...gen.blocks.length ) registerId(i);
 		registered = gen.blocks.length;
 		return id;
 	}
 
-	/** los kubes del editor (EditorKubes) comparten BlockKind: gen.alloc los confundiria; se dan de alta por su indice global */
+	/**
+	 * los kubes del editor (EditorKubes) y los bloques de remplazo comparten BlockKind: gen.alloc los confundiria; se dan de alta
+	 * por su indice global (mas alla de los de BlockKind: no se cruza con las claves de gen.alloc)
+	 */
 	function editorId( b : Block ) : Int {
 		var id = gen.hblocks.get(b.index);
 		if( id != null ) return id;
@@ -638,6 +654,14 @@ class WorldData {
 		waterFlood++;
 		// cambio del port: sin mar (waterTotal = 0) el umbral seria 0 y cada bloque de agua bajaria un mar que no existe
 		if( !floodFlag && waterTotal > 0 && waterFlood >= waterTotal / seaLevel ) floodFlag = true;
+	}
+
+	/**
+	 * Cambio del port: la braise solidificada (WorldProcess.dry) ha quitado un bloque del mar. Al quitarla el mar vuelve a llenar
+	 * su esfera y cada bloque cuenta (addFlood): aqui se descuenta antes, asi el nivel del mar no baja por poner y quitar braises.
+	 */
+	public function removeFlood() {
+		waterFlood--;
 	}
 
 	/** bloques de agua que faltan para la siguiente bajada (pruebas) */

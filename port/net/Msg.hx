@@ -46,7 +46,22 @@ enum abstract AdminOp(Int) to Int from Int {
 	var AServerName = 5;
 	var ALanVisible = 6;
 	var ADeathDrop = 7;
-	public static inline var MAX = 7;
+	/** dar (arg "1") o quitar (arg "0") el derecho al creativo (Grant.GCreative) al jugador target */
+	var ACreative = 8;
+	/** lo mismo con las licencias sin limite (Grant.GLicenses) */
+	var ALicenses = 9;
+	public static inline var MAX = 9;
+}
+
+/**
+ * Derechos de un jugador en el servidor, aparte de su papel (anadido del port): un gestionnaire modera, el creativo y las licencias
+ * sin limite van a parte. El propietario los tiene todos; los da y los quita un gestionnaire que ya los tiene (ACreative,
+ * ALicenses). En una partida de aventura compartida (Crear una partida desde una partida solo de aventura) no los tiene nadie.
+ */
+enum abstract Grant(Int) to Int from Int {
+	var GCreative = 1;
+	var GLicenses = 2;
+	public static inline var ALL = 3;
 }
 
 /**
@@ -65,7 +80,7 @@ enum abstract EconOp(Int) to Int from Int {
 	var EAbandonContract = 4;
 	/** dar tierra roja al contrato especial */
 	var EGiveSpecial = 5;
-	/** comprar la mejora ESCorp a */
+	/** la mejora ESCorp a (su id): n = la accion (EscorpUpgrades.UpgradeAction: comprar, encender, apagar) */
 	var EUpgrade = 6;
 	/** planeta n como planeta principal */
 	var EMainPlanet = 7;
@@ -133,8 +148,8 @@ typedef NetInv = { t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : 
  */
 typedef NetLoot = { id : Int, x : Float, y : Float, z : Float, vx : Float, vy : Float, vz : Float, gi : Int, n : Int, delay : Float, container : Bool };
 
-/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel y donde esta */
-typedef NetPlayer = { id : Int, name : String, role : Int, place : String };
+/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta */
+typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, place : String };
 
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
@@ -225,9 +240,10 @@ enum ServerMsg {
 	SKicked( reason : Int, detail : String );
 	/** la partida del jugador en este servidor (SaveInfo en JSON comprimido), con el terreno del planeta donde esta */
 	SRecord( data : Bytes );
-	/** datos de un planeta al aterrizar: semilla, bioma, tamano, version del generador, sitio de la nave (JSON o ""), cambios
+	/** datos de un planeta al aterrizar: semilla, bioma, tamano, version del generador, eventos del calendario de su primera
+	    generacion (CalendarEvents.encode: el cliente genera con ellos, no con su fecha), sitio de la nave (JSON o ""), cambios
 	    del terreno (pares de enteros comprimidos), nombre del propietario y derechos del jugador alli (Access) */
-	SPlanetData( key : String, seed : Int, biome : String, size : Int, genVersion : Int, shipAt : String, edits : Bytes, owner : String, rights : Int );
+	SPlanetData( key : String, seed : Int, biome : String, size : Int, genVersion : Int, events : String, shipAt : String, edits : Bytes, owner : String, rights : Int );
 	SChanges( list : Array<NetChange> );
 	/** respuesta a CBreak o CPlace: aceptado, o no y lo que hay de verdad en la celda (current) */
 	SSetResult( seq : Int, ok : Bool, current : Int );
@@ -258,7 +274,7 @@ enum ServerMsg {
 	SHit( dmg : Float );
 	/** una bomba ha explotado en (x, y, z): efecto y temblor */
 	SBomb( x : Float, y : Float, z : Float );
-	/** un campo de la partida tal como lo tiene el servidor (credits, market, contracts, special, upgrades, licenses), en JSON */
+	/** un campo de la partida tal como lo tiene el servidor (credits, market, contracts, special, escorp, licenses...), en JSON */
 	SPatch( key : String, json : String );
 	/** su nave: celdas cambiadas por el servidor (clave de la nave, como SChanges) */
 	SShipCells( list : Array<NetChange> );
@@ -279,10 +295,23 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 10;
+	public static inline var PROTOCOL = 13;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
+	/**
+	 * SPlanetData puede pasar de Channel.MAX_FRAME (un planeta muy cambiado): su trama tiene este limite en los dos lados
+	 * (GameServer.Session.send, NetClient), los demas mensajes el de siempre
+	 */
+	public static inline var PLANET_FRAME = EDITS_MAX + (4 << 10);
+	/**
+	 * CSaveRecord: la partida comprimida y en JSON (sin los cambios de los planetas ni lo que el servidor no mira,
+	 * SaveData.forServer); el servidor no descomprime mas (cada una le cuesta inflarla y leerla)
+	 */
+	public static inline var RECORD_ZIP_MAX = 1 << 20;
+	public static inline var RECORD_MAX = 2 << 20;
+	/** trama mas grande que el servidor acepta de un jugador ya dentro (su mensaje mayor es CSaveRecord) */
+	public static inline var CLIENT_FRAME = RECORD_ZIP_MAX + (64 << 10);
 	public static inline var NAME_MAX = 24;
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
@@ -296,9 +325,23 @@ class Msg {
 		w.uint(s.flags); w.int(s.charge); w.float(s.hx); w.float(s.hy); w.float(s.hz);
 	}
 
+	/** angulo llevado a -PI..PI: el juego suma al yaw sin limite al girar (un mando a tope da una vuelta cada 2 s) */
+	public static function wrapAngle( a : Float ) : Float {
+		a %= Math.PI * 2;
+		if( a > Math.PI ) a -= Math.PI * 2;
+		else if( a < -Math.PI ) a += Math.PI * 2;
+		return a;
+	}
+
+	/**
+	 * yaw y pitch: cualquier real finito vale (float ya rechaza NaN e infinito). Antes un yaw fuera de -1000..1000 (unos minutos
+	 * girando hacia el mismo lado, o una partida solo larga traida al servidor) cerraba la conexion: se lleva a -PI..PI. El pitch
+	 * lo limita el juego a +-PI/2 (GameView.clampPitch); aqui igual
+	 */
 	static function readState( r : NetReader ) : NetState {
 		var id = r.uint(); var x = r.floatIn(-1e5, 1e5); var y = r.floatIn(-1e5, 1e5); var z = r.floatIn(-1e3, 1e4);
-		var yaw = r.floatIn(-1e3, 1e3); var pitch = r.floatIn(-1e3, 1e3); var flags = r.uintIn(0, 255); var charge = r.intIn(-1, 15);
+		var yaw = wrapAngle(r.float()); var pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, r.float()));
+		var flags = r.uintIn(0, 255); var charge = r.intIn(-1, 15);
 		var hx = r.floatIn(-1e5, 1e5); var hy = r.floatIn(-1e5, 1e5); var hz = r.floatIn(-1e3, 1e4);
 		return { id : id, x : x, y : y, z : z, yaw : yaw, pitch : pitch, flags : flags, charge : charge, hx : hx, hy : hy, hz : hz };
 	}
@@ -358,6 +401,7 @@ class Msg {
 		w.uint(p.id);
 		w.string(p.name);
 		w.uint(p.role);
+		w.uint(p.grants);
 		w.string(p.place);
 	}
 
@@ -365,12 +409,18 @@ class Msg {
 		var id = r.uint();
 		var name = r.string(NAME_MAX + 8);
 		var role = r.uintIn(0, Role.MAX);
+		var grants = r.uintIn(0, Grant.ALL);
 		var place = r.string(64);
-		return { id : id, name : name, role : role, place : place };
+		return { id : id, name : name, role : role, grants : grants, place : place };
 	}
 
+	/** el escritor de encodeClient / encodeServer, reutilizado (cambio del port: un buffer nuevo que crecia en cada mensaje); solo
+	    desde el hilo principal, como todo el multijugador */
+	static var writer = new NetWriter(1024);
+
 	public static function encodeClient( m : ClientMsg ) : Bytes {
-		var w = new NetWriter();
+		var w = writer;
+		w.reset();
 		w.byte(Type.enumIndex(m));
 		switch( m ) {
 		case CHello(proto, version, content, eph):
@@ -481,7 +531,7 @@ class Msg {
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX); var gi = r.uintIn(1, 0xFFFF);
 			var level = r.uintIn(0, 15); var slot = r.uintIn(0, 255);
 			CPlace(seq, x, y, z, gi, level, slot);
-		case 13: CSaveRecord(r.bytes(Channel.MAX_FRAME));
+		case 13: CSaveRecord(r.bytes(RECORD_ZIP_MAX));
 		case 14:
 			var pid = r.uintIn(0, 1 << 20); var open = r.bool(); var av = r.bool(); var sv = r.bool(); var vr = r.uintIn(0, 0xFF);
 			CAccess(pid, open, av, sv, vr);
@@ -525,7 +575,9 @@ class Msg {
 			var seq = r.uint(); var op = r.uintIn(0, EconOp.MAX); var a = r.string(64); var n = r.uintIn(0, 1 << 20);
 			CEcon(seq, op, a, n);
 		case 31:
-			var dx = r.intIn(-COORD_MAX, COORD_MAX); var dy = r.intIn(-COORD_MAX, COORD_MAX);
+			// cualquier entero: pilotando, la nave no lleva la cuenta en 0..size y unos minutos de vuelo pasaban de COORD_MAX (el
+			// servidor lo lleva al tamano del planeta, ServerItems)
+			var dx = r.int(); var dy = r.int();
 			CShipOffset(dx, dy);
 		case 32:
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
@@ -550,7 +602,8 @@ class Msg {
 	}
 
 	public static function encodeServer( m : ServerMsg ) : Bytes {
-		var w = new NetWriter();
+		var w = writer;
+		w.reset();
 		w.byte(Type.enumIndex(m));
 		switch( m ) {
 		case SServerHello(name, pk, eph, sig, password):
@@ -561,8 +614,8 @@ class Msg {
 			w.uint(reason); w.string(detail);
 		case SRecord(data):
 			w.bytes(data);
-		case SPlanetData(key, seed, biome, size, genVersion, shipAt, edits, owner, rights):
-			w.string(key); w.int(seed); w.string(biome); w.uint(size); w.uint(genVersion); w.string(shipAt); w.bytes(edits);
+		case SPlanetData(key, seed, biome, size, genVersion, events, shipAt, edits, owner, rights):
+			w.string(key); w.int(seed); w.string(biome); w.uint(size); w.uint(genVersion); w.string(events); w.string(shipAt); w.bytes(edits);
 			w.string(owner); w.uint(rights);
 		case SChanges(list):
 			w.uint(list.length);
@@ -681,8 +734,9 @@ class Msg {
 		case 11: SRecord(r.bytes(Channel.MAX_FRAME));
 		case 12:
 			var key = r.string(48); var seed = r.int(); var biome = r.string(32); var size = r.uintIn(1, 8); var gv = r.uintIn(0, 1000);
-			var shipAt = r.string(200); var edits = r.bytes(Channel.MAX_FRAME); var owner = r.string(NAME_MAX + 8); var rights = r.uintIn(0, 0xFFFF);
-			SPlanetData(key, seed, biome, size, gv, shipAt, edits, owner, rights);
+			var events = r.string(200); var shipAt = r.string(200); var edits = r.bytes(EDITS_MAX); var owner = r.string(NAME_MAX + 8);
+			var rights = r.uintIn(0, 0xFFFF);
+			SPlanetData(key, seed, biome, size, gv, events, shipAt, edits, owner, rights);
 		case 13:
 			var n = r.count(CHANGES_MAX, 2);
 			SChanges([for( _ in 0...n ) { var k = r.uint(); var v = r.uint(); { key : k, v : v }; }]);
