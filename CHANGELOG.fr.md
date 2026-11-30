@@ -9,7 +9,7 @@
   marque « Multijoueur », jouée seule sans réseau elle garde ce qui a été fait en multijoueur, et elle se réhéberge. On choisit
   le nom du serveur, le port (55055 sauf changement ; l'hôte le change en cours de partie), le mot de passe, la visibilité sur
   le réseau local, l'UPnP (si la box refuse, le jeu dit quel port ouvrir à la main) et le dépôt de l'équipement à la mort.
-  Serveur dédié sans fenêtre : `galaxy55-serveur.bat` (`.sh` sous Linux et macOS ; console : `stop`, `list`, `kick`, `ban`,
+  Serveur dédié sans fenêtre : `Galaxy55_Serveur.exe` (`.sh` sous Linux et macOS ; console : `stop`, `list`, `kick`, `ban`,
   `op`, `say`, `port`…). Identité secrète sans compte (`identite.g55`, dans le dossier des données : copie-la pour la garder et
   ne la donne à personne), connexion chiffrée et même version obligatoire pour tous. Les joueurs Windows, Linux et macOS jouent
   ensemble.
@@ -30,7 +30,7 @@
   monde.
 - **Améliorations ESCorp** (ajout du port, PR 164) : l'écran Améliorations ESCorp (ordinateur de bord > Contacter l'ESCorp) a ses
   six premières améliorations, payées en hexalite : « Agrandissement du stockage » (+2 cases de blocs par niveau, 200 x niveau,
-  de 4 à 20 cases sur deux lignes), « Réservoirs du stockage » (+24 charges jaunes, +12 bleues et +2 roses par niveau, 300
+  de 4 à 20 cases sur deux lignes), « Réservoirs du stockage » (+24 charges de Citronox, +12 d'etherium et +2 roses par niveau, 300
   chacun, sans plafond), « Licence d'exploration supplémentaire » (+1 par niveau, 500 x niveau, de 3 à 10 ; absente avec des
   licences illimitées), « Sauvegarde d'équipement : comètes » (250) et « Sauvegarde d'équipement : planète principale » (500 ;
   liée à ta planète principale actuelle, perdue si elle change), activables et désactivables gratuitement, et « Bouées de
@@ -64,9 +64,8 @@
   clic à côté ; Échap ou Ctrl+Z l'annulent, et ses pixels vides laissent voir ce qui est dessous. Le presse-papiers dure tant que
   le jeu est ouvert.
 - **Hexalite** (changement du port, PR 151 et 164 : dans l'original ils n'avaient pas de nom et le port les appelait bonus) : les
-  cristaux verts et leur charge sont maintenant Petit cristal d'hexalite, Cristal d'hexalite, Gros cristal d'hexalite et
-  Hexalite, et leurs anomalies Cristaux d'hexalite et Cristaux d'hexalite souterrains. Aucun texte ne l'appelle plus charge
-  (« Ton hexalite : 1250 », « 300 hexalite »). Les parties ne changent pas.
+  cristaux verts s'appellent maintenant Petit cristal d'hexalite, Cristal d'hexalite et Gros cristal d'hexalite, ce qu'ils
+  donnent Hexalite, et leurs anomalies Cristaux d'hexalite et Cristaux d'hexalite souterrains. Les parties ne changent pas.
 - **Sources et cascades de lave** (ajout du port, PR 150) : dans la base de données ESCorp, la source de lave des grottes et la
   cascade de lave sont des anomalies à part, Source de lave et Cascade de lave, avec leur notification (avant, elles étaient
   annoncées comme Source souterraine et Cascade, d'eau). Les planètes ne changent pas ; une partie qui a déjà identifié une source
@@ -81,7 +80,7 @@
   planètes sous licence, sauf la principale et celle où tu te trouves, avec leur biome ; en libérer une demande confirmation et
   fait comme Abandonner sur la carte stellaire. En multijoueur, chaque ligne dit qui est sur la planète et a « Accès » ; une
   planète avec d'autres joueurs dessus ne peut être ni libérée ni abandonnée.
-- La charge bleue casse maintenant la Roche antique et les fossiles (les deux Fossiles), et donc aussi la Bombe antique ; la
+- La charge d'etherium casse maintenant la Roche antique et les fossiles (les deux Fossiles), et donc aussi la Bombe antique ; la
   charge rose ne casse plus que le Coeur noir, qui se mine toujours aussi vite (changement du port, PR 173 : dans l'original,
   c'était la charge rose). Le robot marchand n'achète ni ne vend plus la Roche antique, les fossiles, la Bombe antique, le Coeur
   noir ni la Lumière noire (ils sont grisés dans la boutique).
@@ -117,7 +116,10 @@
 - Moins de travail après avoir utilisé le synthétiseur (PR 172) : les particules des blocs de sa zone ne créent plus 1,5 à 1,8 Mo
   par image (maintenant environ 50 Ko) et les maillages du vaisseau ne grossissent plus à chaque recette. Un joueur avec une
   Intel HD 4600 sous Linux voyait le jeu ralentir en l'utilisant ; ce n'est pas reproduit ici (à confirmer que c'est corrigé).
-- Un double-clic sur `galaxy55.exe` lance le jeu (PR 156 ; avant, il se fermait aussitôt et il fallait `jugar.bat`).
+- Sous Windows, le zip se lance avec `Galaxy55.exe` (OpenGL), `Galaxy55_DX.exe` (DirectX) et `Galaxy55_Serveur.exe` (serveur
+  dédié, dans sa console), à la place de `jugar.bat`, `jugar_dx.bat` et `galaxy55-serveur.bat`, qui restent dans le dépôt pour
+  lancer ce qu'on compile (PR 156 et 176). Si le serveur ne peut pas démarrer (port déjà pris…), sa console reste ouverte avec
+  l'erreur.
 - Un kube mystère (bloc inconnu) garde son nom quand on le casse ; une partie d'un générateur plus récent prévient avant de
   s'ouvrir (avant, elle était générée sans rien dire avec celui de cette version) ; un vaisseau jamais piloté ne change plus de
   place si le terrain change, car sa place est enregistrée au premier atterrissage (PR 175).

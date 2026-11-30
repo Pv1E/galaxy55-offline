@@ -8,7 +8,7 @@ bugs, see `BUGS.md` in the repository root); the original Flash game, with its b
 ## Play
 
 Build it (see below) and double-click `jugar.bat`, or download the portable zip from the
-[release](../../../releases/tag/v1.0). The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
+[release](../../../releases/tag/v1.0) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
 In New game you choose name and mode: **Adventure** (as in the original, with an empty inventory) or **Creative** (our addition, with biome and size).
 Customize sets the seed and whether dying leaves your equipment on the ground (port addition, on unless changed); Edit, in the saves list, changes it later.
 Saved games (one `.g55` file per game, in `saves`) and settings go to `%APPDATA%\Galaxy55\` (change it with the `GALAXY55_DATA` environment variable), and screenshots (F2) to its `screenshots` folder.
@@ -31,7 +31,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Dig or place | left click, E or Shift (hold). With an empty hand you dig; with a block you place it if something supports it |
 | Choose slot | 1-0 or mouse wheel (goes from one end of the bar to the other; turned off in Options > Controls); Tab = digger (empty hand) |
 | Drop the selected stack | R or Del |
-| Activate (on-board computer, doors, ancient bomb) | aim, press and release. Holding on until the block breaks digs it out instead: that is how an ancient bomb is picked up without setting it off (it needs a blue charge, like ancient rock). The synthesizer computer also works with a block in hand and with right click (port change) |
+| Activate (on-board computer, doors, ancient bomb) | aim, press and release. Holding on until the block breaks digs it out instead: that is how an ancient bomb is picked up without setting it off (it needs an Etherium charge, like ancient rock). The synthesizer computer also works with a block in hand and with right click (port change) |
 | ESCorp canteen (chest) | aim, press and release. The game goes on: drag and drop between the canteen and the inventory (right click half or one, Shift/Ctrl + click half/one, double click gathers; or arrows and Enter, or d-pad, A and X), dragging outside the window looks around and walking away closes it (so do Esc and B) |
 | Return to the ship | Shift+K (leaves what you carry in a container, see below), or step into the landing light beam |
 | Pilot the ship (port addition) | on-board computer > Pilot the ship: WASD or left stick move it over the planet, mouse or right stick turn the camera, E, Esc, B or Start leave it where it is (it slows down, straightens up and lands by itself) |
@@ -56,7 +56,7 @@ and macOS play together.
   "Multiplayer") and can be played alone, without network. For Internet play the port (TCP and UDP) must be forwarded on the
   router if UPnP fails: the game tells which one. A shared adventure game gives nobody creative mode or unlimited licenses, not
   even the host.
-- **Dedicated server** without a window: `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux and the `-mac` zip) or
+- **Dedicated server** without a window: `Galaxy55_Serveur.exe` (Windows), `sh galaxy55-serveur.sh` (Linux and the `-mac` zip) or
   `galaxy55-serveur.command` (next to the macOS app), in every download of the release, with its data in the `serveur` folder; or `hl port\out\server.hl --data FOLDER --port PORT`. The first player to join
   is the owner. Console commands: `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` and `deop` (managers), `creative`,
   `nocreative`, `licenses` and `nolicenses` (rights), `say`, `save` and `port`. Its editor kubes are the `.kube` files of
@@ -148,14 +148,14 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   F key also says which anomaly you are in.
 - The on-board computer menu has its own look, as in the Flash version (the original was a web page).
   Trade, ESCorp contracts and ESCorp upgrades are in its "Contact ESCorp" sub-menu (port addition).
-- The ESCorp upgrades are an addition of this port, paid with hexalite (the green charge, which the laser does not use): storage
-  expansion (+2 block slots per level, 200 x level, up to 20 slots in two rows), storage tanks (+24 yellow, +12 blue and +2 pink
+- The ESCorp upgrades are an addition of this port, paid with hexalite: storage
+  expansion (+2 block slots per level, 200 x level, up to 20 slots in two rows), storage tanks (+24 Citronox, +12 Etherium and +2 pink
   charges in the storage per level, 300 each, no cap), extra exploration license (one more per level, 500 x level, up to 10
   besides the main planet), equipment backup for comets (250) and for the main planet (500; tied to the current main planet and
   lost when it changes), both switchable for free, and life buoys (50 each: a death or Shift+K that would leave the equipment
   uses one and you keep everything). The backups and buoys are hidden when the game (or the multiplayer server) does not drop
   the equipment; the license upgrade, when licenses are unlimited. In multiplayer the server replays every purchase. The green
-  crystals and their charge had no name in the original: hexalite is the port's.
+  crystals had no name in the original: hexalite is the port's.
 - The ESCorp canteen window also shows your inventory, works with drag and drop like the inventory screen (I in adventure,
   also a port addition), also closes with Esc, B or Close, and works with the keyboard and the gamepad (while it is open the arrow keys move its cursor, not the player). Its contents are kept in the save (the original
   kept them on the server) and fall to the ground when it is broken.
@@ -225,7 +225,7 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
 - A save with blocks this version does not know (saved by a newer one) asks before loading; if accepted, it is copied to
   `saves/backups` and those blocks are deleted.
 - The ship storage (on-board computer > Storage) is an addition of this port: 4 block slots, like a canteen, and charges
-  without slots (yellow up to 24, blue 12, pink 2, hexalite without limit; 10 pink charges at most in the inventory), more with
+  without slots (Citronox up to 24, Etherium 12, pink 2), hexalite without limit (and 10 pink charges at most in the inventory), more with
   the ESCorp upgrades. The original's was on the server and is lost.
 - When you die or press Shift+K, what you carry (blocks and charges, not credits) stays in a small ESCorp canteen where you
   were, which never expires and is kept in the save (in the original the server left it, as loot that expired, and the local
@@ -252,7 +252,7 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   when standing on it).
 - The solid ember is an addition of this port: like solid nitrogen, but instead of freezing the water of its sphere it removes
   it and keeps it out while it stays.
-- The blue charge breaks ancient rock, the fossils and the ancient bomb, and the pink one only the black heart (a change of this
+- The Etherium charge breaks ancient rock, the fossils and the ancient bomb, and the pink one only the black heart (a change of this
   port: in the original the pink charge broke them all). Mining without the charge you need shows a notice (the original said
   nothing).
 - Mining the block under it no longer leaves the base of a hexalite crystal or the plant hidden in frozen earth floating (a

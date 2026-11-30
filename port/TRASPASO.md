@@ -348,12 +348,12 @@ Añadidos del port: 155 (avisos de cargas), 156 (multijugador), 159 (liberar una
 Navidad), 162 (anomalía bajo la línea F en creativo), 164 (mejoras ESCorp), 167 (línea y selección del editor de kubes), 168
 (Brasa solidificada), 169 (plantas en caja) y 174 (derechos del multijugador). Cambios del port respecto al original: 151
 (hexalita), 152 (caléndulas), 154 (sintetizador del tutorial), 157 (ayuda quitada por defecto), 164 (morir a bordo, cargas
-rosas), 169 (contacto por los lados), 170 y 171 (generador versiones 2 y 3) y 173 (roca exótica con la carga azul). Arreglos: 150
+rosas), 169 (contacto por los lados), 170 y 171 (generador versiones 2 y 3) y 173 (roca exótica con la carga de eterium). Arreglos: 150
 (manantiales y cascadas de lava), 153 (rueda a 0 del trackpad), 158 (capas del agua), 160 y 165 (multijugador), 163 (trozos
 fuera de la vista), 166 (base de la hexalita, fallo del original), 172 (sintetizador) y 175 (revisión de todo lo anterior antes
 de la release).
 Al preparar la v1.0 se añadieron a LEEME/README/LISEZMOI el multijugador (menú, carpeta del servidor, consola), `core/`, `net/` y
-`server/` en "Qué hay", los zips de Linux y macOS y la carga azul de la bomba exótica (el 173 lo dejó apuntado); las entradas
+`server/` en "Qué hay", los zips de Linux y macOS y la carga de eterium de la bomba exótica (el 173 lo dejó apuntado); las entradas
 del multijugador que el 156 había puesto en los changelogs (`d5b558f`) se perdieron al fusionar la v0.9 y se rehicieron.
 A tener en cuenta:
 - Protocolo 13 (`Msg.PROTOCOL`: 9 al entrar el 156, 10 con el 159, 11 con el 164, 12 con el 174 y 13 con el 175). Un cliente
@@ -379,7 +379,9 @@ A tener en cuenta:
   la v1.0, sin avisar.
 - `settings.json`: la ayuda en pantalla se guarda como `helpText` y se ignora `showHelp` (157), así que se quita una vez para
   todos.
-- Paquetes: `package.ps1 -Version X` hace `galaxy55-offline-vX.zip` (Windows, con `server.hl` y `galaxy55-serveur.bat`),
+- Paquetes: `package.ps1 -Version X` hace `galaxy55-offline-vX.zip` (Windows: `Galaxy55.exe`, `Galaxy55_DX.exe` y
+  `Galaxy55_Serveur.exe`, copias de `hl.exe` de `galaxy55_exe.ps1` que cargan con un doble clic `hlboot.dat`, `dxboot.dat` y
+  `svboot.dat`, los tres `.hl` con otro nombre; sin `.bat`, que se quedan en `port/` para probar lo compilado),
   `galaxy55-offline-vX-linux.zip` (con `-LinuxHashLink`, el HashLink 1.16 y SDL3 de `build-hl-linux.sh`, hecho en ubuntu:22.04;
   sin él usa el `hl` del sistema) y `galaxy55-offline-vX-mac.zip` (con `-Hlc`, el código C que `build-hlc-sources.sh` hace en
   Linux, y `compilar.sh`; sin él no hay zip de macOS). La app de macOS, `Galaxy55-X-macOS.zip`, la hace `.github/workflows/mac.yml`
@@ -405,7 +407,7 @@ Falta (pasos de Pvie): compilar el juego, la versión DirectX y el servidor (el 
 ..\tools-portable\hashlink\hashlink-1.16.0-win`, con `-LinuxHashLink` y `-Hlc`), probarlos (OpenGL y DirectX: crear una
 partida, cargar un planeta, abrir la base de datos; y una partida multijugador contra el servidor dedicado), la etiqueta `v1.0`
 y una sola release (normal, sin marcar "pre-release") con todo y el texto de `RELEASE.md`: Windows, Linux y macOS juntos, cada
-descarga con su servidor dedicado (`galaxy55-serveur.bat`, `.sh`, y `.command` junto a la app de macOS), nunca una release por
+descarga con su servidor dedicado (`Galaxy55_Serveur.exe`, `.sh`, y `.command` junto a la app de macOS), nunca una release por
 plataforma (como la antigua `multijoueur-mac`). Para macOS van los dos: el zip
 `galaxy55-offline-v1.0-mac.zip` de `package.ps1` (con `-Hlc`) y la app `Galaxy55-1.0-macOS.zip` del workflow de macOS, que la
 añade a la release si ya existe cuando se empuja la etiqueta; si no, relanzarlo a mano sobre `v1.0` o subir el zip de sus

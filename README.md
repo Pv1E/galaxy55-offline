@@ -15,7 +15,7 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 | I want to… | Look at |
 |---|---|
-| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `jugar.bat` (Linux and macOS: see below) |
+| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `Galaxy55.exe` (Linux and macOS: see below) |
 | **Controls and how to build** | [`port/README.md`](port/README.md) |
 | **See or report bugs** | [`BUGS.md`](BUGS.md) (known bugs); to report a new one, open an *issue* or message me |
 | **See what is missing** | [`TODO.md`](TODO.md) (to-do list) |
@@ -27,9 +27,9 @@ It was shut down and its server no longer exists. This project ports it to a **n
 ## Play in 3 steps
 
 1. Download the zip from the [release v1.0](../../releases/tag/v1.0) and **unzip everything** (keep all its folders).
-2. Check that there is a **`res/`** folder next to `galaxy55.hl` (with `texture.png`, `lazer.png`… inside). If you see loose files named
+2. Check that there is a **`res/`** folder next to `Galaxy55.exe` (with `texture.png`, `lazer.png`… inside). If you see loose files named
    like `res\texture.png` instead, extraction failed: unzip again with a different program. (Symptom: `Can't read res/texture.png`.)
-3. Windows: double-click `jugar.bat` (if it doesn't open, `jugar_dx.bat`). **Linux / macOS (not tested by us):** on Linux, take
+3. Windows: double-click `Galaxy55.exe` (if it doesn't open, `Galaxy55_DX.exe`). **Linux / macOS (not tested by us):** on Linux, take
    `galaxy55-offline-v1.0-linux.zip` and run `sh jugar.sh` in a terminal inside the folder (with its `hashlink` folder there is
    nothing to install on 64-bit Linux with glibc 2.35 or newer; see its `LEEME.txt`). On macOS, `Galaxy55-1.0-macOS.zip` holds
    `Galaxy 55.app` (Apple Silicon; the first time, allow it in System Settings > Privacy & Security), and
@@ -38,14 +38,11 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 ## New in v1.0
 
-All by **Cornor923**: **online multiplayer** (host a saved game from the game or run a dedicated server, local network
-discovery and UPnP, chat, planets open to explorer or visitor guests, managers and rights, players on Windows, Linux and
-macOS together), the first six **ESCorp upgrades**, paid with hexalite (bigger ship storage, extra licenses, equipment
-backups, life buoys), a **Christmas tree** on planets discovered in December, **boxed plants** and the **Solid Ember** that
-keeps water out, and **line and selection tools** in the kube editor. Also releasing a license from the on-board computer,
-lava springs and lava falls in the ESCorp database, notices for missing charges, higher framerates and planet generator
-versions 2 and 3, **only on newly discovered planets**: v0.9 saves keep their planets. Details in the
-[release notes](../../releases/tag/v1.0) and the [`CHANGELOG.en.md`](CHANGELOG.en.md).
+**Multiplayer**: host one of your saved games from the game or run a dedicated server, find games on your local network,
+chat, and open your planets to explorers or visitors. Windows, Linux and macOS players play together. Also the first six
+**ESCorp upgrades**, paid with hexalite (bigger ship storage, more licenses, equipment backups, life buoys), a **Christmas
+tree** in December, **boxed plants**, **Solid Ember**, which keeps water away, and **line and selection tools** in the
+kube editor. Details in the [release notes](../../releases/tag/v1.0) and the [`CHANGELOG.en.md`](CHANGELOG.en.md).
 
 <p>
 <img src="docs/img/multijugador.jpg" width="49%" alt="Two players together on a planet, with two chat messages">
@@ -125,7 +122,7 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 | Quiero… | Mira |
 |---|---|
-| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `jugar.bat` (Linux y macOS: más abajo) |
+| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `Galaxy55.exe` (Linux y macOS: más abajo) |
 | **Controles y cómo compilar** | [`port/LEEME.md`](port/LEEME.md) |
 | **Ver o avisar de errores** | [`ERRORES.md`](ERRORES.md); para avisar de uno nuevo, abre un *issue* o escríbeme |
 | **Saber qué falta por hacer** | [`PENDIENTES.md`](PENDIENTES.md) |
@@ -137,9 +134,9 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 ### Jugar en 3 pasos
 
 1. Descarga el zip de la [release v1.0](../../releases/tag/v1.0) y **descomprímelo entero** (con todas sus carpetas).
-2. Comprueba que hay una carpeta **`res/`** junto a `galaxy55.hl` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
+2. Comprueba que hay una carpeta **`res/`** junto a `Galaxy55.exe` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
    archivos sueltos llamados `res\texture.png`, la extracción falló: vuelve a descomprimir con otro programa. (Síntoma: `Can't read res/texture.png`.)
-3. Windows: doble clic en `jugar.bat` (si no abre, `jugar_dx.bat`). **Linux / macOS (sin probar por nosotros):** en Linux, toma
+3. Windows: doble clic en `Galaxy55.exe` (si no abre, `Galaxy55_DX.exe`). **Linux / macOS (sin probar por nosotros):** en Linux, toma
    `galaxy55-offline-v1.0-linux.zip` y ejecuta `sh jugar.sh` en una terminal dentro de la carpeta (con su carpeta `hashlink` no
    hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo; ver su `LEEME.txt`). En macOS, `Galaxy55-1.0-macOS.zip`
    trae `Galaxy 55.app` (procesador Apple; la primera vez, permítela en Ajustes del Sistema > Privacidad y seguridad), y
@@ -148,14 +145,11 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 ### Novedades de la v1.0
 
-Todo de **Cornor923**: el **multijugador** (hospedar una partida guardada desde el juego o un servidor dedicado, partidas de
-la red local y UPnP, chat, planetas abiertos a invitados exploradores o visitantes, gestores y derechos, jugadores de Windows,
-Linux y macOS juntos), las seis primeras **mejoras de la ESCorp**, a cambio de hexalita (almacén más grande, licencias de más,
-salvaguardas del equipo, salvavidas), un **árbol de Navidad** en los planetas descubiertos en diciembre, las **plantas en caja**
-y la **Brasa solidificada**, que no deja entrar el agua, y las herramientas de **línea y selección** del editor de kubes.
-También liberar una licencia desde el ordenador de a bordo, los manantiales y las cascadas de lava en la Base de datos ESCorp,
-avisos cuando falta una carga, más imágenes por segundo y las versiones 2 y 3 del generador de planetas, **solo en los planetas
-que se descubren a partir de ahora**: las partidas de la v0.9 conservan sus planetas. Detalles en las
+El **multijugador**: hospeda una de tus partidas desde el juego o monta un servidor dedicado, encuentra las partidas de tu
+red local, chatea y abre tus planetas a exploradores o visitantes. Los jugadores de Windows, Linux y macOS juegan juntos.
+También las seis primeras **mejoras de la ESCorp**, a cambio de hexalita (almacén más grande, más licencias, salvaguardas del
+equipo, salvavidas), un **árbol de Navidad** en diciembre, las **plantas en caja**, la **Brasa solidificada**, que aparta el
+agua, y las herramientas de **línea y selección** del editor de kubes. Detalles en las
 [notas de la release](../../releases/tag/v1.0) y el [`CHANGELOG.md`](CHANGELOG.md).
 
 <p>
@@ -224,7 +218,7 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 | Je veux… | Voir |
 |---|---|
-| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `jugar.bat` (Linux et macOS : plus bas) |
+| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `Galaxy55.exe` (Linux et macOS : plus bas) |
 | **Les commandes et la compilation** | [`port/LISEZMOI.md`](port/LISEZMOI.md) |
 | **Voir ou signaler des bugs** | [`BUGS.fr.md`](BUGS.fr.md) (bugs connus) ; pour en signaler un nouveau, ouvre une *issue* ou écris-moi |
 | **Voir ce qui manque** | [`TODO.fr.md`](TODO.fr.md) (liste des tâches) |
@@ -236,9 +230,9 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 ### Jouer en 3 étapes
 
 1. Télécharge le zip de la [version v1.0](../../releases/tag/v1.0) et **décompresse-le entièrement** (avec tous ses dossiers).
-2. Vérifie qu'il y a un dossier **`res/`** à côté de `galaxy55.hl` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
+2. Vérifie qu'il y a un dossier **`res/`** à côté de `Galaxy55.exe` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
    des fichiers isolés nommés `res\texture.png`, l'extraction a échoué : décompresse à nouveau avec un autre programme. (Symptôme : `Can't read res/texture.png`.)
-3. Windows : double-clic sur `jugar.bat` (s'il ne s'ouvre pas, `jugar_dx.bat`). **Linux / macOS (non testé par nous) :** sous Linux,
+3. Windows : double-clic sur `Galaxy55.exe` (s'il ne s'ouvre pas, `Galaxy55_DX.exe`). **Linux / macOS (non testé par nous) :** sous Linux,
    prends `galaxy55-offline-v1.0-linux.zip` et lance `sh jugar.sh` dans un terminal ouvert dans le dossier (avec son dossier
    `hashlink`, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent ; voir son `LEEME.txt`). Sur macOS,
    `Galaxy55-1.0-macOS.zip` contient `Galaxy 55.app` (puce Apple ; la première fois, autorise-la dans Réglages Système >
@@ -248,15 +242,12 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 ### Nouveautés de la v1.0
 
-Tout de **Cornor923** : le **multijoueur** (héberger une partie enregistrée depuis le jeu ou un serveur dédié, parties du
-réseau local et UPnP, chat, planètes ouvertes à des invités explorateurs ou visiteurs, gestionnaires et droits, joueurs
-Windows, Linux et macOS ensemble), les six premières **améliorations ESCorp**, payées en hexalite (stockage plus grand,
-licences en plus, sauvegardes d'équipement, bouées de sauvetage), un **sapin de Noël** sur les planètes découvertes en
-décembre, les **plantes en boîte** et la **Braise solidifiée**, qui empêche l'eau d'entrer, et les outils **ligne et
-sélection** de l'éditeur de Kubes. Aussi libérer une licence depuis l'ordinateur de bord, les sources et les cascades de lave
-dans la base de données ESCorp, des notifications quand une charge manque, plus d'images par seconde et les versions 2 et 3 du
-générateur de planètes, **seulement sur les planètes découvertes à partir de maintenant** : les parties de la v0.9 gardent
-leurs planètes. Détails dans les [notes de la version](../../releases/tag/v1.0) et le [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
+Le **multijoueur** : héberge une de tes parties depuis le jeu ou lance un serveur dédié, trouve les parties de ton réseau
+local, discute et ouvre tes planètes à des explorateurs ou des visiteurs. Les joueurs Windows, Linux et macOS jouent
+ensemble. Aussi les six premières **améliorations ESCorp**, payées en hexalite (stockage plus grand, plus de licences,
+sauvegardes d'équipement, bouées de sauvetage), un **sapin de Noël** en décembre, les **plantes en boîte**, la **Braise
+solidifiée**, qui repousse l'eau, et les outils **ligne et sélection** de l'éditeur de Kubes. Détails dans les
+[notes de la version](../../releases/tag/v1.0) et le [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
 
 <p>
 <img src="docs/img/multijugador.jpg" width="49%" alt="Deux joueurs ensemble sur une planète, avec deux messages du chat">

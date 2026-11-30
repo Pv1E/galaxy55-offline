@@ -8,7 +8,7 @@ connus, voir `BUGS.fr.md` à la racine du dépôt) ; le jeu Flash d'origine, ave
 ## Jouer
 
 Compile-le (voir plus bas) et double-clique sur `jugar.bat`, ou télécharge le zip portable depuis la
-[release](../../../releases/tag/v1.0). Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
+[release](../../../releases/tag/v1.0) et lance `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
 Dans Nouvelle partie, tu choisis le nom et le mode : **Aventure** (comme dans l'original, inventaire vide) ou **Créatif** (notre ajout, avec biome et taille).
 Personnaliser fixe la graine (« Seed ») et le dépôt de l'équipement à la mort (ajout du port, activé sauf changement) ; Modifier, dans la liste des parties, le change ensuite.
 Les parties (un fichier `.g55` par partie, dans `saves`) et les réglages sont enregistrés dans `%APPDATA%\Galaxy55\` (modifiable avec la variable d'environnement `GALAXY55_DATA`), et les captures d'écran (F2) dans son dossier `screenshots`.
@@ -31,7 +31,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Creuser ou poser | clic gauche, E ou Maj (maintenir). Main vide : tu creuses ; avec un bloc, tu le poses si quelque chose le soutient |
 | Choisir une case | 1–0 ou molette de la souris (passe d'un bout de la barre à l'autre ; se désactive dans Options > Contrôles) ; Tab = laser de minage (main vide) |
 | Jeter la pile choisie | R ou Suppr |
-| Activer (ordinateur de bord, portes, bombe antique) | viser, appuyer et relâcher. En maintenant jusqu'à ce que le bloc casse, on le creuse : c'est ainsi qu'on ramasse une bombe antique sans la faire exploser (il faut la charge bleue, comme pour la roche antique). L'ordinateur du synthétiseur marche aussi avec un bloc en main et au clic droit (changement du portage) |
+| Activer (ordinateur de bord, portes, bombe antique) | viser, appuyer et relâcher. En maintenant jusqu'à ce que le bloc casse, on le creuse : c'est ainsi qu'on ramasse une bombe antique sans la faire exploser (il faut une charge d'etherium, comme pour la roche antique). L'ordinateur du synthétiseur marche aussi avec un bloc en main et au clic droit (changement du portage) |
 | Conteneur ESCorp (coffre) | viser, appuyer et relâcher. Le jeu continue : glisser-déposer entre le conteneur et l'inventaire (clic droit la moitié ou un, Maj/Ctrl + clic la moitié/un, double clic rassemble ; ou flèches et Entrée, ou croix, A et X), glisser hors de la fenêtre fait regarder et s'éloigner le ferme (Échap et B aussi) |
 | Retourner au vaisseau | Maj+K (laisse ce que tu portes dans un conteneur, voir plus bas), ou entrer dans le rayon de lumière d'atterrissage |
 | Piloter le vaisseau (ajout du portage) | ordinateur de bord > Piloter le vaisseau : WASD ou stick gauche le déplacent au-dessus de la planète, la souris ou le stick droit tournent la caméra, E, Échap, B ou Start le laissent où il est (il freine, se redresse et atterrit tout seul) |
@@ -57,7 +57,7 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   La partie reste la même (la liste la marque « Multijoueur ») et se joue seule, sans réseau. Pour jouer par Internet, il faut
   ouvrir le port (TCP et UDP) sur la box si l'UPnP n'y arrive pas : le jeu dit lequel. Une partie d'aventure partagée ne donne à
   personne le mode créatif ni les licences illimitées, pas même à l'hôte.
-- **Serveur dédié** sans fenêtre : `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux et zip `-mac`) ou
+- **Serveur dédié** sans fenêtre : `Galaxy55_Serveur.exe` (Windows), `sh galaxy55-serveur.sh` (Linux et zip `-mac`) ou
   `galaxy55-serveur.command` (à côté de l'app macOS), dans chaque téléchargement de la release, avec
   ses données dans le dossier `serveur` ; ou `hl port\out\server.hl --data DOSSIER --port PORT`. Le premier joueur qui entre est
   le propriétaire. Commandes de la console : `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` et `deop` (gestionnaires),
@@ -153,15 +153,15 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   touche F dit aussi dans quelle anomalie tu te trouves.
 - Le menu de l'ordinateur de bord a son propre style, comme dans la version Flash (l'original était une page web).
   Commercer, Contrats ESCorp et Améliorations ESCorp sont dans son sous-menu « Contacter l'ESCorp » (ajout du port).
-- Les améliorations ESCorp sont un ajout du port, payées en hexalite (la charge verte, que le laser n'utilise pas) :
+- Les améliorations ESCorp sont un ajout du port, payées en hexalite :
   agrandissement du stockage (+2 cases de blocs par niveau, 200 x niveau, jusqu'à 20 cases sur deux lignes), réservoirs du
-  stockage (+24 charges jaunes, +12 bleues et +2 roses dans le stockage par niveau, 300 chacun, sans plafond), licence
+  stockage (+24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage par niveau, 300 chacun, sans plafond), licence
   d'exploration supplémentaire (une de plus par niveau, 500 x niveau, jusqu'à 10 en plus de la planète principale), sauvegarde
   d'équipement sur les comètes (250) et sur la planète principale (500 ; liée à la principale actuelle, perdue si elle change),
   activables et désactivables gratuitement, et bouées de sauvetage (50 l'unité : une mort ou un Maj+K qui laisserait
   l'équipement en consomme une et tu gardes tout). Les sauvegardes et les bouées n'apparaissent pas si la partie (ou le serveur
   multijoueur) ne laisse pas l'équipement au sol ; la licence, avec des licences illimitées. En multijoueur, le serveur rejoue
-  chaque achat. Les cristaux verts et leur charge n'avaient pas de nom dans l'original : celui d'hexalite est du portage.
+  chaque achat. Les cristaux verts n'avaient pas de nom dans l'original : celui d'hexalite est du portage.
 - La fenêtre du conteneur ESCorp montre aussi ton inventaire, se manie par glisser-déposer comme l'écran d'inventaire (I en
   aventure, ajout du port lui aussi), se ferme aussi avec Échap, B ou Fermer et se manie au clavier et à la manette (tant qu'elle est ouverte, les flèches déplacent sa sélection et pas le joueur). Son contenu est gardé dans
   la partie (dans l'original, sur le serveur) et tombe au sol quand on le casse.
@@ -239,7 +239,7 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
 - Une partie avec des blocs que cette version ne connaît pas (enregistrée par une plus récente) demande confirmation avant
   de se charger ; si on accepte, elle est copiée dans `saves/backups` et ces blocs sont supprimés.
 - Le stockage du vaisseau (ordinateur de bord > Stockage) est un ajout du port : 4 cases de blocs, comme un conteneur, et les
-  charges sans cases (jaunes jusqu'à 24, bleues 12, roses 2, hexalite sans limite ; 10 charges roses au plus dans
+  charges sans cases (Citronox jusqu'à 24, etherium 12, roses 2), l'hexalite sans limite (et 10 charges roses au plus dans
   l'inventaire), davantage avec les améliorations ESCorp. Celui de l'original était sur le serveur et il est perdu.
 - À la mort ou avec Maj+K, ce que tu portes (blocs et charges, pas les crédits) reste dans un petit conteneur ESCorp là où tu
   étais, qui n'expire pas et est gardé dans la partie (dans l'original, le serveur le laissait, en butin qui expirait, et le
@@ -270,7 +270,7 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   l'original, la calendula en boîte seulement debout dessus).
 - La braise solidifiée est un ajout du portage : comme l'azote solidifié, mais au lieu de geler l'eau de sa sphère, elle
   l'enlève et l'empêche d'entrer tant qu'elle reste.
-- La charge bleue casse la roche antique, les fossiles et la bombe antique, et la rose seulement le coeur noir (changement du
+- La charge d'etherium casse la roche antique, les fossiles et la bombe antique, et la rose seulement le coeur noir (changement du
   portage : dans l'original, la charge rose les cassait tous). Miner sans la charge qu'il faut affiche une notification
   (l'original ne disait rien).
 - Miner le bloc dessous ne laisse plus flotter la base d'un cristal d'hexalite ni la plante cachée dans la terre glaciale

@@ -9,7 +9,7 @@
   la marca "Multijugador", jugada sola y sin red conserva lo hecho en multijugador y se puede volver a hospedar. Se eligen el
   nombre del servidor, el puerto (55055 si no se cambia; el anfitrión lo cambia durante la partida), la contraseña, si se ve en
   la red local, UPnP (si el router no lo acepta, el juego dice qué puerto abrir a mano) y el equipo al suelo. Servidor dedicado
-  sin ventana: `galaxy55-serveur.bat` (`.sh` en Linux y macOS; consola: `stop`, `list`, `kick`, `ban`, `op`, `say`, `port`…).
+  sin ventana: `Galaxy55_Serveur.exe` (`.sh` en Linux y macOS; consola: `stop`, `list`, `kick`, `ban`, `op`, `say`, `port`…).
   Identidad secreta sin cuenta (`identite.g55`, en la carpeta de datos: cópiala para conservarla y no se la des a nadie),
   conexión cifrada y la misma versión obligatoria para todos. Juegan juntos jugadores de Windows, Linux y macOS.
 - En multijugador (añadido del port, PR 156, 159 y 174) cada jugador tiene su galaxia. Sus planetas se abren a invitados
@@ -27,7 +27,7 @@
   `serveur/kubes` en un servidor dedicado), sin escribir nada en el disco del jugador. En multijugador la pausa no para el mundo.
 - **Mejoras de la ESCorp** (añadido del port, PR 164): la pantalla Mejoras ESCorp (ordenador de a bordo > Contactar con la
   ESCorp) tiene sus seis primeras mejoras, a cambio de hexalita: "Ampliación del almacén" (+2 casillas de bloques por nivel, 200
-  x nivel, de 4 a 20 casillas en dos filas), "Depósitos del almacén" (+24 cargas amarillas, +12 azules y +2 rosas por nivel, 300
+  x nivel, de 4 a 20 casillas en dos filas), "Depósitos del almacén" (+24 cargas de citronox, +12 de eterium y +2 rosas por nivel, 300
   cada uno, sin tope), "Licencia de exploración adicional" (+1 por nivel, 500 x nivel, de 3 a 10; no sale con licencias sin
   límite), "Salvaguarda del equipo: cometas" (250) y "Salvaguarda del equipo: planeta principal" (500; ligada a tu planeta
   principal de ahora, se pierde al cambiarlo), que se activan y desactivan gratis, y "Salvavidas" (50 cada uno: una muerte o un
@@ -60,9 +60,8 @@
   herramientas. Lo pegado flota donde se copió, también en otra cara o en otro kube, hasta Intro o un clic fuera; Esc o Ctrl+Z
   lo anulan, y sus píxeles vacíos dejan ver lo de debajo. El portapapeles dura mientras el juego está abierto.
 - **Hexalita** (cambio del port, PR 151 y 164: en el original no tenían nombre y el port los llamaba de bonus): los cristales
-  verdes y su carga son ahora Cristal de hexalita pequeño, Cristal de hexalita, Cristal de hexalita grande y Hexalita, y sus
-  anomalías, Cristales de hexalita y Cristales de hexalita subterráneos. Ningún texto la llama ya carga ("Tu hexalita: 1250",
-  "300 hexalita"). Las partidas no cambian.
+  verdes se llaman ahora Cristal de hexalita pequeño, Cristal de hexalita y Cristal de hexalita grande, lo que dan Hexalita, y
+  sus anomalías, Cristales de hexalita y Cristales de hexalita subterráneos. Las partidas no cambian.
 - **Manantiales y cascadas de lava** (añadido del port, PR 150): en la Base de datos ESCorp, la fuente de lava de las grutas y
   la cascada de lava son anomalías propias, Manantial de lava y Cascada de lava, con su aviso (antes se anunciaban como
   Manantial subterráneo y Cascada, de agua). Los planetas no cambian; una partida que ya identificó como Manantial subterráneo
@@ -76,7 +75,7 @@
   los planetas con licencia, menos el principal y aquel en el que estás, con su bioma; liberar uno pide confirmación y es como
   Abandonar en el mapa de estrellas. En multijugador cada fila dice quién está en el planeta y tiene "Accesos"; un planeta con
   otros jugadores dentro no se puede liberar ni abandonar.
-- La carga azul rompe ahora la Roca exótica y los fósiles (Roca fósil y Cactus fósil), y así también la Bomba exótica; la carga
+- La carga de eterium rompe ahora la Roca exótica y los fósiles (Roca fósil y Cactus fósil), y así también la Bomba exótica; la carga
   rosa solo rompe el Corazón negro, que tarda lo mismo en picarse (cambio del port, PR 173: en el original los rompía la carga
   rosa). El robot comerciante ya no compra ni vende la Roca exótica, los fósiles, la Bomba exótica, el Corazón negro ni la Luz
   negra (en la tienda salen en gris).
@@ -110,7 +109,10 @@
 - Menos trabajo tras usar el sintetizador (PR 172): las partículas de los bloques de su zona ya no crean 1,5-1,8 MB por
   fotograma (ahora unos 50 KB) y las mallas de la nave ya no crecen con cada receta. Un jugador con una Intel HD 4600 en Linux
   notaba el juego cada vez más lento al usarlo; aquí no se reproduce (por confirmar que se arregla).
-- Un doble clic en `galaxy55.exe` abre el juego (PR 156; antes se cerraba enseguida y había que usar `jugar.bat`).
+- En Windows, el zip se abre con `Galaxy55.exe` (OpenGL), `Galaxy55_DX.exe` (DirectX) y `Galaxy55_Serveur.exe` (servidor
+  dedicado, en su consola), en lugar de `jugar.bat`, `jugar_dx.bat` y `galaxy55-serveur.bat`, que se quedan en el repositorio
+  para abrir lo que se compila (PR 156 y 176). Si el servidor no puede arrancar (puerto ocupado...), su consola se queda
+  abierta con el error.
 - Un kube misterioso (bloque desconocido) conserva su nombre al romperlo; una partida de un generador más nuevo avisa antes de
   abrirse (antes se generaba sin decir nada con el de esta versión); una nave que nunca se ha pilotado ya no cambia de sitio si
   cambia el terreno, porque su sitio se guarda en el primer aterrizaje (PR 175).

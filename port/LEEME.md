@@ -30,7 +30,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Excavar o colocar | clic izquierdo, E o Mayús (mantener). Con la mano vacía excava; con un bloque, lo coloca si algo lo sujeta |
 | Elegir casilla | 1–0 o la rueda del ratón (pasa de un extremo de la barra al otro; se quita en Opciones > Controles); Tab = excavador (mano vacía) |
 | Tirar la pila elegida | R o Supr |
-| Activar (ordenador de a bordo, puertas, bomba exótica) | apuntar y pulsar y soltar. Si se mantiene hasta que el bloque se rompe, se excava: así se recoge la bomba exótica sin que explote (hace falta la carga azul, como para la roca exótica). El ordenador del sintetizador también funciona con un bloque en la mano y con el clic derecho (cambio del port) |
+| Activar (ordenador de a bordo, puertas, bomba exótica) | apuntar y pulsar y soltar. Si se mantiene hasta que el bloque se rompe, se excava: así se recoge la bomba exótica sin que explote (hace falta una carga de eterium, como para la roca exótica). El ordenador del sintetizador también funciona con un bloque en la mano y con el clic derecho (cambio del port) |
 | Cantina de ESCorp (cofre) | apuntar y pulsar y soltar. El juego no se para: arrastrar y soltar entre la cantina y el inventario (clic derecho la mitad o una, Mayús/Ctrl + clic la mitad/una, doble clic junta; o flechas e Intro, o cruceta, A y X), arrastrar fuera de la ventana mira y alejarse la cierra (Esc y B también) |
 | Volver a la nave | Mayús+K (deja lo que llevas en un contenedor, ver más abajo), o entrar en el haz de luz del aterrizaje |
 | Pilotar la nave (añadido del port) | ordenador de a bordo > Pilotar la nave: WASD o palanca izquierda la mueven sobre el planeta, el ratón o la palanca derecha giran la cámara, E, Esc, B o Start la dejan donde está (frena, se endereza y aterriza sola) |
@@ -55,7 +55,7 @@ de Windows, Linux y macOS juegan juntos.
   (la lista la marca "Multijugador") y se puede jugar sola, sin red. Para jugar por Internet hay que abrir el puerto (TCP y UDP)
   en el router si UPnP no lo consigue: el juego dice cuál. Una partida de aventura compartida no da a nadie el modo creativo ni
   las licencias sin límite, tampoco al anfitrión.
-- **Servidor dedicado** sin ventana: `galaxy55-serveur.bat` (Windows), `sh galaxy55-serveur.sh` (Linux y zip `-mac`) o
+- **Servidor dedicado** sin ventana: `Galaxy55_Serveur.exe` (Windows), `sh galaxy55-serveur.sh` (Linux y zip `-mac`) o
   `galaxy55-serveur.command` (junto a la app de macOS), en cada descarga de la release,
   con sus datos en la carpeta `serveur`; o `hl port\out\server.hl --data CARPETA --port PUERTO`. El primer jugador que entra es
   el propietario. Órdenes de la consola: `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` y `deop` (gestores), `creative`,
@@ -149,14 +149,14 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   creativo, la tecla F dice también en qué anomalía estás.
 - El menú del ordenador de a bordo tiene un aspecto propio, como en la versión Flash (el original era una página web).
   Comerciar, Contratos ESCorp y Mejoras ESCorp están en su submenú "Contactar con la ESCorp" (añadido del port).
-- Las mejoras de la ESCorp son un añadido de este port, a cambio de hexalita (la carga verde, que el láser no usa): ampliación
+- Las mejoras de la ESCorp son un añadido de este port, a cambio de hexalita: ampliación
   del almacén (+2 casillas de bloques por nivel, 200 x nivel, hasta 20 casillas en dos filas), depósitos del almacén (+24
-  cargas amarillas, +12 azules y +2 rosas en el almacén por nivel, 300 cada uno, sin tope), licencia de exploración adicional
+  cargas de citronox, +12 de eterium y +2 rosas en el almacén por nivel, 300 cada uno, sin tope), licencia de exploración adicional
   (una más por nivel, 500 x nivel, hasta 10 además del planeta principal), salvaguarda del equipo en los cometas (250) y en el
   planeta principal (500; ligada al principal de ahora, se pierde al cambiarlo), las dos se activan y desactivan gratis, y
   salvavidas (50 cada uno: una muerte o un Mayús+K que dejaría el equipo gasta uno y lo conservas todo). Las salvaguardas y los
   salvavidas no salen si la partida (o el servidor multijugador) no deja el equipo en el suelo; la licencia, con licencias sin
-  límite. En multijugador el servidor repite cada compra. Los cristales verdes y su carga no tenían nombre en el original: el de
+  límite. En multijugador el servidor repite cada compra. Los cristales verdes no tenían nombre en el original: el de
   hexalita es del port.
 - La ventana de la cantina de ESCorp muestra también tu inventario, se maneja arrastrando y soltando como la pantalla de
   inventario (I en aventura, también añadido del port), se cierra además con Esc, B o Cerrar y se maneja con el teclado y el mando (mientras está abierta, las flechas mueven su marca y no al jugador). Lo que guarda va en la partida
@@ -227,7 +227,7 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
 - Una partida con bloques que esta versión no conoce (guardada por una más nueva) pregunta antes de cargarse; si se acepta,
   se copia en `saves/backups` y se borran esos bloques.
 - El almacén de la nave (ordenador de a bordo > Almacén) es un añadido de este port: 4 casillas de bloques, como una cantina, y
-  las cargas sin casillas (amarillas hasta 24, azules 12, rosas 2, hexalita sin límite; 10 cargas rosas como mucho en el
+  las cargas sin casillas (citronox hasta 24, eterium 12, rosas 2), la hexalita sin límite (y 10 cargas rosas como mucho en el
   inventario), más con las mejoras de la ESCorp. El del original estaba en el servidor y se perdió.
 - Al morir o con Mayús+K, lo que llevas (bloques y cargas, no los créditos) queda en una cantina de ESCorp pequeña donde
   estabas, que no caduca y se guarda en la partida (en el original lo dejaba el servidor, en un botín que caducaba, y el modo
@@ -256,7 +256,7 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   la caléndula enjaulada solo de pie encima).
 - La brasa solidificada es un añadido de este port: como el nitrógeno sólido, pero en vez de helar el agua de su esfera la
   quita y no la deja entrar mientras está.
-- La carga azul rompe la roca exótica, los fósiles y la bomba exótica, y la rosa solo el corazón negro (cambio de este port: en
+- La carga de eterium rompe la roca exótica, los fósiles y la bomba exótica, y la rosa solo el corazón negro (cambio de este port: en
   el original los rompía todos la carga rosa). Picar sin la carga que hace falta da un aviso (el original no decía nada).
 - Al picar el bloque de debajo, la base de un cristal de hexalita y la planta escondida en la tierra glacial ya no se quedan
   flotando (cambio de este port: fallo del original).

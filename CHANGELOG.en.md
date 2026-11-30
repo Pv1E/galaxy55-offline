@@ -8,7 +8,7 @@
   from a saved game (or a new one), which stays the same game: the list marks it "Multiplayer", played alone without network it
   keeps what was done in multiplayer, and it can be hosted again. You choose the server name, the port (55055 unless changed;
   the host can change it during the game), the password, whether it shows on the local network, UPnP (if the router refuses,
-  the game tells which port to forward by hand) and the death drop. Dedicated server without a window: `galaxy55-serveur.bat`
+  the game tells which port to forward by hand) and the death drop. Dedicated server without a window: `Galaxy55_Serveur.exe`
   (`.sh` on Linux and macOS; console: `stop`, `list`, `kick`, `ban`, `op`, `say`, `port`…). Secret identity without an account
   (`identite.g55`, in the data folder: copy it to keep it and never give it to anyone), encrypted connection and the same version
   required for everyone. Players on Windows, Linux and macOS play together.
@@ -27,7 +27,7 @@
   not stop the world.
 - **ESCorp upgrades** (port addition, PR 164): the ESCorp upgrades screen (on-board computer > Contact ESCorp) has its first six
   upgrades, paid with hexalite: "Storage expansion" (+2 block slots per level, 200 x level, from 4 to 20 slots in two rows),
-  "Storage tanks" (+24 yellow, +12 blue and +2 pink charges per level, 300 each, no cap), "Extra exploration license" (+1 per
+  "Storage tanks" (+24 Citronox, +12 Etherium and +2 pink charges per level, 300 each, no cap), "Extra exploration license" (+1 per
   level, 500 x level, from 3 to 10; hidden with unlimited licenses), "Equipment backup: comets" (250) and "Equipment backup: main
   planet" (500; tied to your current main planet, lost when it changes), switched on and off for free, and "Life buoys" (50
   each: a death or Shift+K that would leave the equipment on the ground uses one and you keep everything; their count shows on
@@ -58,9 +58,8 @@
   was copied, also on another face or in another kube, until Enter or a click outside; Esc or Ctrl+Z cancel it, and its empty
   pixels keep what is underneath. The clipboard lasts while the game is open.
 - **Hexalite** (port change, PRs 151 and 164: in the original they had no name and the port called them bonus): the green
-  crystals and their charge are now Small Hexalite Crystal, Hexalite Crystal, Large Hexalite Crystal and Hexalite, and their
-  anomalies Hexalite crystals and Underground hexalite crystals. No text calls it a charge any more ("Your hexalite: 1250",
-  "300 hexalite"). Saves do not change.
+  crystals are now called Small Hexalite Crystal, Hexalite Crystal and Large Hexalite Crystal, what they give Hexalite, and
+  their anomalies Hexalite crystals and Underground hexalite crystals. Saves do not change.
 - **Lava springs and lava falls** (port addition, PR 150): in the ESCorp database, the cave lava source and the lava cascade are
   anomalies of their own, Lava spring and Lava fall, with their notice (before, they were announced as Underground spring and
   Waterfall, of water). Planets do not change; a save that already identified a lava source as Underground spring keeps it.
@@ -73,7 +72,7 @@
   planets, except the main one and the one you are on, with their biome; releasing one asks for confirmation and works like
   Abandon on the star map. In multiplayer each row says who is on the planet and has "Access"; a planet with other players on it
   cannot be released or abandoned.
-- The blue charge now breaks Ancient Rock and the fossils (both Fossils), and so the Ancient Bomb too; the pink charge only
+- The Etherium charge now breaks Ancient Rock and the fossils (both Fossils), and so the Ancient Bomb too; the pink charge only
   breaks the Black Heart, which takes as long to mine as before (port change, PR 173: in the original the pink charge broke
   them). The merchant robot no longer buys or sells Ancient Rock, the fossils, the Ancient Bomb, the Black Heart or Black Light
   (they show greyed out in the shop).
@@ -107,7 +106,10 @@
 - Less work after using the synthesizer (PR 172): the particles of its area's blocks no longer create 1.5-1.8 MB per frame (now
   about 50 KB) and the ship's meshes no longer grow with each craft. A player with an Intel HD 4600 on Linux saw the game get
   slower when using it; it is not reproduced here (to be confirmed that it is fixed).
-- Double-clicking `galaxy55.exe` starts the game (PR 156; it used to close at once and `jugar.bat` was needed).
+- On Windows, the zip starts with `Galaxy55.exe` (OpenGL), `Galaxy55_DX.exe` (DirectX) and `Galaxy55_Serveur.exe` (dedicated
+  server, in its console), instead of `jugar.bat`, `jugar_dx.bat` and `galaxy55-serveur.bat`, which stay in the repository to
+  run what you build (PRs 156 and 176). If the server cannot start (port already in use…), its console stays open with the
+  error.
 - A mystery kube (unknown block) keeps its name when broken; a save from a newer generator warns before opening (before, it was
   silently generated with this version's); a ship that was never piloted no longer moves if the terrain changes, since its spot
   is saved at the first landing (PR 175).

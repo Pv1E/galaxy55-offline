@@ -338,8 +338,8 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
       partida, accesos del planeta y Pausa > Opciones multijugador; punto de aterrizaje compartido (`CShipMove`, `SShipMove`);
       partida con servidor jugada sin red (insignia "Multijugador"); puerto cambiable (`GameServer.setPort`,
       `Settings.hostPort`); el servidor del anfitrión toma el terreno que su juego ya generó (`WorldData.adoptGenerated`).
-    - Paquetes: `server.hl`, `galaxy55-serveur.bat` / `.sh`, `sqlite.hdll`, `ssl.hdll` y `hlboot.dat` (doble clic en
-      `galaxy55.exe`); zip de Linux con HashLink 1.16 y SDL 3.4.12 (`port/tools/build-hl-linux.sh`, hecho en ubuntu:22.04,
+    - Paquetes: `server.hl` (en Windows `svboot.dat` de `Galaxy55_Serveur.exe`; `galaxy55-serveur.sh` en Linux y macOS),
+      `sqlite.hdll`, `ssl.hdll` y los exe de Windows (`Galaxy55.exe`, `Galaxy55_DX.exe`, ver Traspaso); zip de Linux con HashLink 1.16 y SDL 3.4.12 (`port/tools/build-hl-linux.sh`, hecho en ubuntu:22.04,
       glibc 2.35 o más); zip de macOS con HashLink/C (`build-hlc-sources.sh` en Linux con la imagen haxe:4.3.7, que renombra los
       archivos que solo se distinguen por las mayúsculas; `build-hlc.sh` pasa a `compilar.sh`, con `-ffp-contract=off`, libuv,
       un `alc_reopen_device_soft` vacío y "Galaxy 55.app"); workflow `.github/workflows/mac.yml` con `mac-app.sh`
@@ -414,7 +414,7 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
   - 171 (cambio del port): `Generator.chainOrder` corre cada cadena de `coverAll` desde su fuente (`BCascadeSource`,
     `BCascadeFall`, `BCascadeFall2`...); al fusionar `main` (ya con el 170) pasó a `Generator.VERSION` 3. Cascadas colgadas en 23
     de 240 planetas con la v1, ninguna después. Guion `cascada_fuente` (`--bgbiome=BIWinterPeaks --seed=16 --size=1`).
-  - 173 (cambio del port): la carga azul rompe las materias `BAlienRock` y `BMarsRockFossil` (y así `BMarsCactusFossil` y
+  - 173 (cambio del port): la carga de eterium rompe las materias `BAlienRock` y `BMarsRockFossil` (y así `BMarsCactusFossil` y
     `BArtiBomb`); `BBlackIceLight` es su propia materia, con potencia 2,5. `Market.NOT_TRADED`: esos bloques y `BBlackLight`.
     `KubData.chargeFor` sigue la materia. Guion `cargas_antiguo`.
   - 174 (añadido del port): derechos `Msg.Grant` (modo creativo y licencias sin límite) aparte del papel de gestor:
