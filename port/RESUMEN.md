@@ -287,6 +287,167 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
   - 148: shader `WaterGrazing` en el material del agua (`World.hx`), antes de la niebla: de refilón (coseno entre la vista y la
     cara de 0,5 a 0,1, es decir de 60° a 84°) el agua toma el color medio de su casilla, el último nivel de `Atlas.mipped`;
     `Atlas.MIP_LEVELS` pasa a público. Guion `agua_refilon` (`--bgbiome=BIAcidForest`).
+- PR 150-175 de Cornor923 (2026-11-22 a 2026-11-29):
+  - 150: `StructureDef.lavaGroup`, el tipo de anomalía de una estructura cuando sale con lava: `detCaveCascade`,
+    `detCaveCeilCascade` y `detCascade` ponen `DetailsGenerator.poseLava` según el bloque que tiran y `pose()` usa `lavaGroup`.
+    Anomalías nuevas `cavelava` y `lavafall` en `kubindex.json`, cada una tras su versión de agua (la lava y el basalto apuntan a
+    ellas); nombres cortos para que quepan en la notificación (`KubNotify`, 300 px). Solo nombres: las sumas de `gen_ref.txt` no
+    cambian (sí los nombres de 4 líneas); 160 cascadas bien etiquetadas en 720 planetas. `GenMain --registry` conoce
+    `lavaGroup`. Índices de `kub nav` corridos uno en `kubindex`, `kubindex_anomalias` y `anomalia_invisible`. Guion
+    `anomalies_lave` (`--seed=76 --size=2`).
+  - 151 (cambio del port): `BBonusSmall`, `BBonusMedium`, `BBonusLarge`, `BBonusCharge` y la carga `CBonus` se llaman hexalita
+    (`BlockNames`, `KubText`, `kubindex.json`, `upgrades.*` de `Lang`); `EscorpUpgrades.bonus()` pasa a `hexalite()`. Se quedan
+    los identificadores `BBonus*` / `CBonus` (las partidas guardan por nombre), el paso `bonus` del generador, sus flujos de azar
+    y los ids de anomalía `bonus` / `cavebonus` (cambiarlos cambiaría los planetas; lo dice un comentario de
+    `DetailsGenerator`). Guiones `bonus_names`, `palette_bonus`, `contacter_escorp` y `stockage_vaisseau`.
+  - 152 (cambio del port): `PortRules.DROP_CHANCE` sustituye el `BFDropChance` de `BHealBox` (100 %) y de `BHealPlant`
+    (10 %); `DataGen.hx` no cambia y la Base de datos lee el mismo `getDropChance()`. Guion `calendula_suelta` (20 cajas, 20
+    sueltos; 200 caléndulas, 18).
+  - 153: hlsdl 1.16 (SDL3) da la rueda en float y `sdl.c` la guarda en un int: los gestos lentos del trackpad llegan como
+    `wheelDelta = 0`, que contaba como un paso hacia arriba. `GalaxyApp.onWindowEvent` y la lista y el zoom del editor de kubes
+    ignoran el 0. Guion `rueda_trackpad`.
+  - 154 (cambio del port): `Tutorial.synthRule` solo acepta en la zona del sintetizador los ingredientes de las recetas que
+    permite `Tutorial.craftAllowed` (bauxita y aluminio); lo demás no se pone ni se gasta y la zona lo dice en rojo, como el
+    hangar. Guion `tuto_sintetizador_poner`.
+  - 155 (añadido del port): en el tutorial, una carga que sube late con un halo y su aviso sale 3 s junto al contador
+    (`InvBar`); la carga que falta para picar va a las notificaciones de la Base de datos (`KubNotify.missingCharge`, 2,5 s,
+    franja roja con `KubNews.bar` = `Theme.DANGER`) y `KubNews.key` conserva la que ya está en pantalla. Las cargas se nombran
+    por su bloque (`charge.got.*`, `charge.name.*`). Guion `cargas_aviso`.
+  - 156 (añadido del port, multijugador: 46 commits y tres fusiones de `main`):
+    - Núcleo `port/core` (sin Heaps): `WorldData` (celdas, generación, cambios guardados, mar) separado de `World` (luz, mallas,
+      cielo), que lo extiende por ganchos; `WorldProcess`, las partidas (`SaveData`, `SaveArchive`, `SaveNames`,
+      `UnknownBlocks`), licencias, cometas, mercado, contratos, Base de datos, almacén y la preparación del tutorial pasan al
+      núcleo, con sus partes de juego en `DeathDropsPlay`, `TutoSeed` y `ShipStorage`. Generador v1 en `WorldData` (hilo solo en
+      el juego; cada generador con su búfer, sin mutex). `GameVersion.VERSION` (`GalaxyApp.VERSION` es un alias) y
+      `GameVersion.contentHash()` (versión, generador, bloques, biomas y recetas), que el servidor y los clientes comparan.
+    - Red `port/net`: protocolo `Msg` con lector acotado (`NetReader`), TweetNaCl en Haxe puro (`Nacl`, con vectores de
+      prueba), canal cifrado X25519 + XSalsa20-Poly1305 (`Channel`, `Handshake`), clave Ed25519 por servidor, identidad
+      (`Identity`, `identite.g55`) y `NetClient`.
+    - Servidor `port/server`: `GameServer` (propietario, gestores, prohibidos, contraseña, chat registrado, descubrimiento en la
+      red local por UDP en el 55055), `ServerWorlds` (planetas generados y simulados en el servidor, cambios por trozo en una
+      transacción por segundo), `ServerItems` (inventarios, sueltos con la física del juego, cantinas, contenedores de muerte,
+      puertas y bombas), `ServerEcon` (tienda, contratos, licencias y planeta principal con `CEcon` y `SPatch`), `ServerShip`
+      (la nave de cada jugador, `CShipSet`, `CShipCraft`, almacén), hangar comprobado (`CSaveShip`), cometas y tutorial de cada
+      jugador, `ServerKubes` (kubes del editor como píxeles en bruto, `SKubeDef`, números fijos en `kubes.json`), `ServerDb`
+      (SQLite en WAL, `monde.sqlite`), `Upnp` (SSDP, WANIPConnection / WANPPPConnection, en un hilo), `ServerFiles`
+      (`serveur.json`, `gestionnaires.txt`, `bannis.txt`, registros en inglés) y `ServerMain` (dedicado: `--data`, `--port`,
+      consola).
+    - Juego: `MultiServers` (`multijoueur.json`, sondeo de la red local), `MultiSession` (anfitrión dentro del proceso o
+      cliente TCP; datos en `saves/<id>.serveur`), `NetGame`, `RemotePlayers` (conos con nombre y láser), `ChatBox`,
+      `ForeignMap` (sistemas de otros jugadores en el mapa, iconos de Kube en `mp_icons.png`), pantallas Multijugador, Crear una
+      partida, accesos del planeta y Pausa > Opciones multijugador; punto de aterrizaje compartido (`CShipMove`, `SShipMove`);
+      partida con servidor jugada sin red (insignia "Multijugador"); puerto cambiable (`GameServer.setPort`,
+      `Settings.hostPort`); el servidor del anfitrión toma el terreno que su juego ya generó (`WorldData.adoptGenerated`).
+    - Paquetes: `server.hl` (en Windows `svboot.dat` de `Galaxy55_Serveur.exe`; `galaxy55-serveur.sh` en Linux y macOS),
+      `sqlite.hdll`, `ssl.hdll` y los exe de Windows (`Galaxy55.exe`, `Galaxy55_DX.exe`, ver Traspaso); zip de Linux con HashLink 1.16 y SDL 3.4.12 (`port/tools/build-hl-linux.sh`, hecho en ubuntu:22.04,
+      glibc 2.35 o más); zip de macOS con HashLink/C (`build-hlc-sources.sh` en Linux con la imagen haxe:4.3.7, que renombra los
+      archivos que solo se distinguen por las mayúsculas; `build-hlc.sh` pasa a `compilar.sh`, con `-ffp-contract=off`, libuv,
+      un `alc_reopen_device_soft` vacío y "Galaxy 55.app"); workflow `.github/workflows/mac.yml` con `mac-app.sh`
+      (dylibbundler, firma ad hoc, sin `LC_RPATH` repetido). `package.ps1` ya no vacía una salida en uso o con datos de un
+      servidor.
+    - Pruebas: `port/headless/NetTest.hx` (red, mundo, objetos, economía, nave, hangar, cometas, tutorial y kubes; resistencia
+      de 30 s con 6 bots y un libro de 120 rocas, `--soak=S`), `CryptoTest.hx`, `GenMain --interleave`, `--rngseed`,
+      `--fixeddt`, `--mpprof`, `port/dev/multirun.ps1` y los guiones `mp_*.txt` (`mp_multios` entre sistemas, `mp_dedicated`
+      con un servidor dedicado). Al fusionarse: GENREF OK (21), SaveTest 195/0, NetTest 388 comprobaciones.
+  - 157: la ayuda de teclas se guarda como `helpText` (desactivada por defecto) y se ignora el `showHelp` de los
+    `settings.json` de antes, que siempre la guardaban a `true`. Guion `ayuda_por_defecto.ps1`.
+  - 158: `World.addLiquid` separa las caras del agua en dos mallas, contra el aire y contra otro bloque (`waterTouchBuf`), y
+    `emitMesh` dibuja el agua en tres pasadas: `LAYER_WATER` (contra el aire, sin escribir profundidad), `LAYER_WATER_DEPTH`
+    (`waterDepth()`, solo profundidad, como `water0` del original) y `LAYER_WATER_TOUCH` (contra otros bloques, `LessEqual`,
+    como `water1`). `LAYER_INVIS*` pasan a -9..-7. Mismos FPS (126-167). Guion `agua_capas` (`--bgbiome=BIAutumn`).
+  - 159 (añadido del port): ordenador de a bordo > Licencias > Liberar una licencia (`Licenses.abandon`, como Abandonar). En
+    multijugador el servidor rechaza `CAbandon` con jugadores dentro (`mp.abandon.occupied`), quitar el acceso expulsa
+    (`mp.planet.removed`) y el cliente aplica el abandono con el `SPatch "licenses"` del servidor, también el de un planeta que
+    el servidor nunca cargó. `Msg.PROTOCOL` 10. Guiones `licencias_liberar` y `mp_liberar_host` + `mp_liberar_guest`.
+  - 160: `ServerItems.placesFrom`: una variante (la puerta en Y por `BFFlip`, los giros de cuadro por `BFOnWall`) sale de la
+    casilla de su bloque principal (`Block.getMain`), en `CPlace` y `CShipSet`. 7 comprobaciones en NetTest.
+  - 161 (añadido del port): `port/core/CalendarEvents.hx` (eventos por días del año, `--date=AAAA-MM-DD`); `Generator.events`,
+    `StructureDef.event` y `DetailsGenerator.placeEvents` (las estructuras de un evento van después de todo: sin evento, los
+    planetas son idénticos byte a byte y `Generator.VERSION` no cambia). Estructura `christmastree` (`detChristmasTree`: tronco
+    de 2x2 de `BWinterWood`, `BWinterLeaves`, guirnaldas y corona de `BChristmasLeaves`, 6 `BKubeNoel` y un disco de
+    `BWinterSoil`), en el 19,6 % de 20 000 semillas. `StructureDef.snow` (radio 11), `Snow.area` y `GalaxyApp.snowArea` (nieve
+    sobre la anomalía mientras dura su evento). Bloques `BChristmasLeaves` (`BFLight(12, 3)`) y `BChristmasLeavesCover` (tiene
+    que ir justo detrás, `BFCoverable`), fila 44 del atlas; el robot los compra y no los vende. `kubindex.json`: anomalía con
+    campo `event`. Guion `sapin_noel` (`--date=2026-12-15 --seed=1234 --size=1`).
+  - 162 (añadido del port): `GameView.anomaliesHere()` (dentro de la caja del generador, `PlacedAnomaly.box`, sin margen, o hasta
+    2 bloques encima) y la línea `hud.anomaly` bajo las coordenadas, solo en creativo. Guion `anomalia_aqui`.
+  - 163: la raíz del mundo es un `ChunkRoot` cuyo `sync()` llama a `World.cullChunks` antes que a sus hijos: cada malla de trozo
+    (y sus copias `meshExtra`) se prueba contra los 4 planos laterales de la vista, con una esfera que cuenta la curvatura
+    (`Sky.FogShader`) y 1 bloque de olas, en coordenadas del mundo (la raíz de la nave se mueve y gira, `Ship.placeRoot`); sin
+    asignar memoria. Tamaño 3: 71 → 138 FPS de pie, 75 → 190 andando; tamaño 1: 82 → 219 y 105 → 288 (`--novsync
+    --frametime=50`, medianas de 6 lecturas).
+  - 164 (añadido del port): `port/core/EscorpUpgrades.hx` con cuatro tipos (niveles, interruptor, contador, una vez) y seis
+    mejoras; campos opcionales de la partida `upgradeLevels`, `upgradesOff` y `keepMainPlanet`; `CEcon EUpgrade` (id y acción),
+    `ServerEcon` repite las reglas y manda `SPatch "escorp"`; `Msg.PROTOCOL` 11. `DeathDrops.fate`, una regla para solo y
+    servidor (a bordo, exento, salvaguarda del cometa, del principal, salvavidas, contenedor); el servidor copia su opción
+    `deathDrop` en cada jugador (`SPatch "dropOnDeath"`). `StorageData.BASE_CHARGES` 24 / 12 / 2 / sin límite, carga rosa de
+    `DataGen.CHARGES` de 20 a 10, `LimitText` (`Ui.hx`) dibuja el ∞; morir a bordo no deja nada (los contenedores `"s"` de antes
+    se cargan); icono `bouee.png` de Kube en `NOTICE` y en `package.ps1`. SaveTest 207. Guion `ameliorations_escorp`;
+    `baseline.ps1`: 22 de 27 guiones iguales y los otros 5, cambios esperados.
+  - 165: `ServerDb.allPlanets()` lee primero todas las claves: en HashLink cada `request` de SQLite cierra la anterior de la
+    conexión (`finalize_request`) y el `getPlanet` dentro del bucle lo cortaba tras la primera fila (el límite de licencias
+    nunca se alcanzaba y el mapa solo mostraba un planeta compartido). `planetListTest` en NetTest.
+  - 166: `WorldProcess.onSet` solo pone el resultado de un `BFTransform` si tiene el apoyo que pide (`supported()`): debajo
+    para un detalle o un ancla `Down`, encima para `Up`. Antes `BBonusMediumRemain` y el `BYellowPlant` de `BWinterHidden`
+    quedaban flotando (fallo del original, mismo orden en `Process.hx`). Guion `hexalita_pie` (6 casos).
+  - 167 (añadido del port): `KubeEditor`, herramientas Línea (L / 5, vista previa en el lienzo y en 3D, Mayús a 0, 45 o 90°,
+    espejo) y Selección (R / 6, mover, Ctrl para copiar, bloque flotante con borde naranja que se aplica con Intro, un clic
+    fuera, cambiar de cara o de herramienta, guardar o cargar; portapapeles estático que sobrevive al cambio de idioma). Guion
+    `kube_selection_ligne` (capturas `port/out/kubesel_*.png`).
+  - 168 (añadido del port): `BHeater` al final de `BlockKind`, casillas 0-1 de la fila 46 del atlas y abajo la `[18,4]` del
+    congelador; recetas 90 y 91. `WorldProcess`: `repelled`, `heated`, `heatNear` (para el cliente multijugador, que no tiene
+    proceso propio), `addHeater` / `dry` / `removeHeater` y `checkHeaters`; `WorldData.removeFlood` para que el mar no baje.
+    `GameView.place` / `canPlace` y `ServerWorlds` rechazan el agua y las fuentes en la esfera (`place.heat_water`). `Snow.stops`
+    para también en el agua. Guiones `braise_mer` (3375 → 3124 → 3375 bloques, nivel del mar 32), `braise_flujo` y
+    `braise_craft`.
+  - 169 (añadido del port): `BAcidHerbBox` (casilla [0,45], `BFDamage(2.0)`, receta 82, 150 y solo compra) y 7 `BGlassBox*` con
+    la bandera nueva `BFInBox(planta)` → `Block.inBox`: cubo de vidrio `BTAlpha` [15,1] con el modelo de la planta dentro
+    (`World.buildChunk`, `IconMesh.box`, `Hand`), recetas 100-106, precio de la planta + 10. `PortRules.SIDE_CONTACT` y
+    `GameView.touched` (a 0,47 del centro en 8 direcciones, a la altura de los pies y de la cabeza). Paleta y `recipeOrder`.
+    Recetas 83-99 y 107 y siguientes libres. Guiones `boites_plantes`, `boites_plantes_craft` y `boites_plantes_rendu`.
+  - 170 (cambio del port): `Generator.VERSION` 2: lo que un líquido rompe en el juego (`Generator.flowBreaks`) cuenta como aire
+    en `addPropagate` (813 celdas paradas en 42 de 260 planetas con la v1, 0 con la v2); `Generator.MIN_VERSION` 1
+    (`SaveData.isOldGeneration`). Guion `lava_hierbas` (`--bgbiome=BIMars --seed=40 --size=2`).
+  - 172: las partículas guardan sus floats en un `FloatBuffer` que se reutiliza (`Parts.PartsPrim`): de 1,5-1,8 MB a unos 50 KB
+    por fotograma y de 4,3-5,4 a 3,5-3,8 ms (40 recetas seguidas); `World.freeMeshes` reutiliza las casillas libres de
+    `World.meshes` (la nave se queda en 12; antes, 2772 tras 40 recetas). Guion `sintetizador_repetido`. Sin probar en una Intel.
+  - 171 (cambio del port): `Generator.chainOrder` corre cada cadena de `coverAll` desde su fuente (`BCascadeSource`,
+    `BCascadeFall`, `BCascadeFall2`...); al fusionar `main` (ya con el 170) pasó a `Generator.VERSION` 3. Cascadas colgadas en 23
+    de 240 planetas con la v1, ninguna después. Guion `cascada_fuente` (`--bgbiome=BIWinterPeaks --seed=16 --size=1`).
+  - 173 (cambio del port): la carga de eterium rompe las materias `BAlienRock` y `BMarsRockFossil` (y así `BMarsCactusFossil` y
+    `BArtiBomb`); `BBlackIceLight` es su propia materia, con potencia 2,5. `Market.NOT_TRADED`: esos bloques y `BBlackLight`.
+    `KubData.chargeFor` sigue la materia. Guion `cargas_antiguo`.
+  - 174 (añadido del port): derechos `Msg.Grant` (modo creativo y licencias sin límite) aparte del papel de gestor:
+    `droits.txt` (se vuelve a leer como `gestionnaires.txt`), `GameServer.adventureWorld` (en una partida de aventura compartida
+    no los tiene nadie; lo pone `MultiSession.host`), órdenes de consola `creative`, `nocreative`, `licenses` y `nolicenses`;
+    `NetPlayer` lleva los derechos: `Msg.PROTOCOL` 12. Guiones `mp_droits_host` + `mp_droits_guest` y `mp_droits_aventura`.
+  - 175 (revisión antes de la release, un commit por tema):
+    - Eventos por planeta: `SaveInfo.events`, `UniPlanet.events`, columna `planets.events` y campo de `SPlanetData`
+      (`Msg.PROTOCOL` 13); día local. `shipAt` en el primer aterrizaje, aviso `newgen.ask` para una partida de un generador
+      más nuevo, y los bloques de relleno guardan su índice en las celdas. `gen_ref.txt`: 9 líneas `events=`.
+    - `SafeText` corta por carácter (como `NetReader.string`) en los campos de texto, el chat, el pseudo, los nombres de
+      servidor y de kube y `say`; `NetWriter.string` cambia los sustitutos sueltos por U+FFFD.
+    - `SecureRandom` (semilla de 64 bytes escrita con tmp + rename), identidad ilegible que no se sustituye
+      (`mp.identity.unreadable`), clave completa del servidor fijada (`Handshake.pin`), canal que se cierra antes de que su
+      contador de nonces dé la vuelta; asignaciones del cifrado por fotograma de 52 a 14.
+    - `ServerDb` formato 2: tablas de nombres de los bloques y las cargas en `meta` y renumeración en una transacción si
+      cambian (`dbNamesTest`).
+    - El servidor repite las reglas de solo: cometas, topes de cargas y de montones, planetas abandonados y cedidos, tutorial,
+      láser en `CBreak` y coordenadas dentro del planeta.
+    - Sin expulsiones: yaw en -PI..PI, desplazamiento de la nave módulo el tamaño del planeta y como mucho 10 veces por segundo,
+      contenedores de muerte sin retraso negativo ni peticiones en bucle; turbo minero en multijugador; `onSet` tras las roturas
+      del servidor.
+    - Menú principal, Salir y cerrar la ventana cierran la sesión después de guardar (`CBye`); `NetSanitize` valida lo que
+      llega del servidor; borrar una partida borra su `.serveur`.
+    - Servidor: ninguna excepción lo para (sesión cerrada, transacción deshecha, guardados reintentados), `SRecord` sin el
+      terreno (va en `SPlanetData`, que puede pasar de 4 MiB), `CSaveRecord` limitado, conexiones pendientes acotadas, archivos
+      y `kubes.json` escritos de forma atómica.
+    - Rendimiento: un solo búfer GPU para las partículas, texturas del láser y del aterrizaje compartidas, `WorldProcess.heated`
+      por cubos de 8x8 columnas.
+    - Workflow de macOS: en las etiquetas `v*` o a mano (versión de la etiqueta, de la entrada o de `GameVersion.VERSION`);
+      solo sube la app a una release que ya existe.
+    - GENREF OK (72), SaveTest 247/0, NetTest FIN OK (587), CryptoTest FIN OK. Guiones `mp_menu_solo`, `mp_login_planet` y
+      `mp_turbo_contenedor`.
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |
@@ -369,6 +530,14 @@ versiones (127); `edkube import|make|fill|delete|clear|refresh`, `kube:ARCHIVO[/
 PR 145 y 146 (2026-11-22): `runall.ps1`, `devrun.ps1 -OutFile -Shots`, `find ship|anomaly N|NOMBRE|shore`, `tuto spot N`,
 `bench`, `--loadtime`, `--nothread`, `--gencheck` y `--blockcount`; GenMain `--profile|--steps|--compare|--census|--locality|
 --allstructures|--fuzz|--registry`; `savetool.hxml` (`SaveTool dump`) y `savetest.hxml` (`SaveTest`, necesita `GALAXY55_DATA`).
+PR 150-175 (2026-11-22/29): `escorp hexalite N` y `storage invcharge hexalite N` (151, antes `bonus`), `print kub` con
+`desplazado=` (153), `print charges` con `aviso=` y `avisos=` (155); multijugador (156): `mp host PUERTO [adventure]|join PUERTO
+[contraseña]|joinat HOST PUERTO|say|pm|admin|mode|give|leave`, `waitfor mp|mpend|mpforeign|mpremotesN|mpplayersN|mpchatN|mpgrantN`,
+`print mp`, `print remotes`, `--fixeddt`, `--mpprof`, `--mpseed`, `--rngseed`, `port/dev/multirun.ps1`,
+`port/headless/net_test.hxml` (`NetTest`, `--soak=S`) y `crypto_test.hxml`; `helptext old` y `print helptext` (157);
+`rowact N ACCION` y `waitfor mapready|mponN` (159); `date AAAA-MM-DD|MM-DD|off`, `--date=` y GenMain `--events` (161);
+`print anomalies` (162); `upgrade ID [N]`, `upgrade buy|on|off ID`, `buoys N`, `print buoys` y `deathdrop oldship dx dy Bloque
+n` (164); `kube px X Y [N]` (167); `print kubmakes Bloque` (168); GenMain `--liquidos` (170); `print mallas` (172).
 Los ganchos antiguos `--screen=... --craft --at=...` siguen funcionando, pero para pruebas nuevas se usa Dev.
 
 ## Paquete de prueba (HECHO: zips con `package.ps1` y pre-releases en GitHub desde la v0.4; plan original de octubre de 2026)

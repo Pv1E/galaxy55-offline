@@ -2,6 +2,137 @@
 
 [English: `CHANGELOG.en.md`](CHANGELOG.en.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
+## v1.0
+- **Multijugador** (añadido del port, PR 156): botón Multijugador en el menú principal, entre Nueva partida y el Editor de
+  kubes, con los servidores guardados y las partidas de la red local (estado, jugadores, ping, versión), añadir y modificar,
+  contraseña y pseudo. "Crear una partida" parte de una partida guardada (o de una nueva), que sigue siendo la misma: la lista
+  la marca "Multijugador", jugada sola y sin red conserva lo hecho en multijugador y se puede volver a hospedar. Se eligen el
+  nombre del servidor, el puerto (55055 si no se cambia; el anfitrión lo cambia durante la partida), la contraseña, si se ve en
+  la red local, UPnP (si el router no lo acepta, el juego dice qué puerto abrir a mano) y el equipo al suelo. Servidor dedicado
+  sin ventana: `Galaxy55_Serveur.exe` (`.sh` en Linux y macOS; consola: `stop`, `list`, `kick`, `ban`, `op`, `say`, `port`…).
+  Identidad secreta sin cuenta (`identite.g55`, en la carpeta de datos: cópiala para conservarla y no se la des a nadie),
+  conexión cifrada y la misma versión obligatoria para todos. Juegan juntos jugadores de Windows, Linux y macOS.
+- En multijugador (añadido del port, PR 156, 159 y 174) cada jugador tiene su galaxia. Sus planetas se abren a invitados
+  exploradores (construyen, rompen y fabrican) o visitantes (solo visitan, con lo que se les deje: cantinas, bloques, recoger);
+  un gestor puede abrir el suyo de visita a todo el servidor. Un planeta se cede (quien lo recibe necesita una licencia libre) o
+  se abandona, y el sistema del anfitrión sale en el mapa del invitado, con los iconos de candado y de cámara de Kube. En un
+  planeta compartido solo el propietario pilota su nave y todos aterrizan donde la deja. Los demás jugadores son conos con su
+  nombre y su láser; chat de mundo, de planeta o privado (T; `/m pseudo texto`), lista de jugadores (Tab mantenido) y Pausa >
+  Opciones multijugador, donde los gestores nombran gestores, expulsan, prohíben y cambian el nombre, la contraseña, la red local
+  y el equipo al suelo. El modo creativo y las licencias sin límite son derechos aparte del papel de gestor (PR 174): el
+  propietario los tiene todos, un gestor solo da o quita los que tiene, y en una partida de aventura compartida no los tiene
+  nadie, ni el anfitrión (se guardan en `droits.txt`). El servidor decide todo lo que crea o destruye objetos (inventarios,
+  sueltos, cantinas, muerte, nave, sintetizador, hangar, tienda, contratos, licencias, cometas de cada jugador, tutorial): sin
+  duplicación, comprobado con una prueba de resistencia. Los kubes del editor los manda el servidor (los del anfitrión, o los de
+  `serveur/kubes` en un servidor dedicado), sin escribir nada en el disco del jugador. En multijugador la pausa no para el mundo.
+- **Mejoras de la ESCorp** (añadido del port, PR 164): la pantalla Mejoras ESCorp (ordenador de a bordo > Contactar con la
+  ESCorp) tiene sus seis primeras mejoras, a cambio de hexalita: "Ampliación del almacén" (+2 casillas de bloques por nivel, 200
+  x nivel, de 4 a 20 casillas en dos filas), "Depósitos del almacén" (+24 cargas de citronox, +12 de eterium y +2 rosas por nivel, 300
+  cada uno, sin tope), "Licencia de exploración adicional" (+1 por nivel, 500 x nivel, de 3 a 10; no sale con licencias sin
+  límite), "Salvaguarda del equipo: cometas" (250) y "Salvaguarda del equipo: planeta principal" (500; ligada a tu planeta
+  principal de ahora, se pierde al cambiarlo), que se activan y desactivan gratis, y "Salvavidas" (50 cada uno: una muerte o un
+  Mayús+K que dejaría el equipo en el suelo gasta uno y lo conservas todo; se cuentan a la derecha de la barra). Las
+  salvaguardas y los salvavidas no salen si la partida o el servidor no dejan el equipo en el suelo. En multijugador cada
+  jugador tiene las suyas y el servidor repite cada compra.
+- **Árbol de Navidad** (añadido del port, PR 161 y 175): primer evento del calendario. Del 1 al 31 de diciembre, alrededor de 1
+  de cada 5 planetas descubiertos esos días tiene un árbol de Navidad: tronco de 2x2 de Madera escarchada, tres pisos de Hojas de
+  pino, dos guirnaldas en espiral, una corona de Hojas de Navidad (bloque nuevo, con lucecitas que alumbran), 6 Kubes de Navidad
+  alrededor del tronco y un disco de Tierra glacial, todo nevado; mientras dura el evento, nieva sobre él en cualquier planeta.
+  El árbol se queda en su planeta después de diciembre (lo construido encima no flota y lo roto no vuelve) y los planetas ya
+  visitados no lo tienen nunca. La Base de datos ESCorp lo lista mientras dura el evento, una vez identificado o si un planeta de
+  la partida lo tiene. El robot compra las Hojas de Navidad, pero no las vende. El día es el del PC (en multijugador, el del
+  servidor).
+- **Plantas en caja** (añadido del port, PR 169): "Dryadia urticante enjaulada" (Hierro abajo y Dryadia urticante encima), que
+  hace daño como la planta, y 7 plantas en urna, un cubo de Vidrio con la planta dentro que ni cura ni hace daño (Vidrio abajo
+  y la planta encima): Hierba alta, Sbeleleb púrpura, Sbeleleb azul, Dryadia urticante, Driadia subterránea, Caléndula salvaje
+  (sigue alumbrando) y Colgantina. Se recuperan siempre al romperlas, los líquidos no las rompen y el robot las compra, pero no
+  las vende. La Caléndula enjaulada y la Dryadia urticante enjaulada curan o hacen daño también al tocar uno de sus lados, no
+  solo de pie encima (cambio del port).
+- **Brasa solidificada** (añadido del port, PR 168): el gemelo caliente del Nitrógeno sólido. Al ponerla quita el agua de su
+  esfera (la del congelador: radio 4, 251 celdas), el mar, el agua puesta y las cascadas, no la lava ni la arena movediza, y no
+  la deja entrar mientras está: bajo el mar abre una burbuja seca y las cascadas pasan por encima. Al quitarla, el agua vuelve.
+  El nivel del mar no baja por ella. En su esfera no se ponen agua ni fuentes de cascada (aviso en rojo, el bloque se queda en
+  la mano). Recetas: 8 de Basalto (dos capas de 2x2), o Hierro abajo y Lava encima, 2 cada una. El robot la compra a 50, pero no
+  la vende. Ya no nieva dentro de una burbuja bajo el mar.
+- **Editor de kubes: línea y selección** (añadido del port, PR 167): herramienta Línea (L o 5), que se ve mientras se arrastra
+  (clic derecho: goma; Mayús: horizontal, vertical o a 45°; con el espejo), y Selección (R o 6): arrastrar un rectángulo,
+  moverlo (Ctrl: una copia), Ctrl+C, Ctrl+X, Ctrl+V, Supr y Ctrl+A, con los botones Copiar, Cortar, Pegar y Borrar bajo las
+  herramientas. Lo pegado flota donde se copió, también en otra cara o en otro kube, hasta Intro o un clic fuera; Esc o Ctrl+Z
+  lo anulan, y sus píxeles vacíos dejan ver lo de debajo. El portapapeles dura mientras el juego está abierto.
+- **Hexalita** (cambio del port, PR 151 y 164: en el original no tenían nombre y el port los llamaba de bonus): los cristales
+  verdes se llaman ahora Cristal de hexalita pequeño, Cristal de hexalita y Cristal de hexalita grande, lo que dan Hexalita, y
+  sus anomalías, Cristales de hexalita y Cristales de hexalita subterráneos. Las partidas no cambian.
+- **Manantiales y cascadas de lava** (añadido del port, PR 150): en la Base de datos ESCorp, la fuente de lava de las grutas y
+  la cascada de lava son anomalías propias, Manantial de lava y Cascada de lava, con su aviso (antes se anunciaban como
+  Manantial subterráneo y Cascada, de agua). Los planetas no cambian; una partida que ya identificó como Manantial subterráneo
+  una fuente de lava lo conserva.
+- **Generador de planetas, versiones 2 y 3** (cambio del port, PR 170 y 171): la lava y las cascadas generadas rompen las
+  hierbas y plantas que encuentran, como en el juego, en vez de quedarse paradas encima o al lado (laderas de los volcanes de
+  Marte, cascadas de las Cumbres nevadas: con la versión 1, 813 celdas paradas en 42 de 260 planetas de prueba; con la 2,
+  ninguna), y las cascadas generadas corren desde su fuente (las de los techos de las grutas se quedaban colgadas en un bloque:
+  23 de 240 planetas). **Solo en los planetas que se visitan por primera vez**: los ya visitados guardan su versión y no cambian.
+- Liberar una licencia (añadido del port, PR 159): ordenador de a bordo > Licencias de exploración > "Liberar una licencia" lista
+  los planetas con licencia, menos el principal y aquel en el que estás, con su bioma; liberar uno pide confirmación y es como
+  Abandonar en el mapa de estrellas. En multijugador cada fila dice quién está en el planeta y tiene "Accesos"; un planeta con
+  otros jugadores dentro no se puede liberar ni abandonar.
+- La carga de eterium rompe ahora la Roca exótica y los fósiles (Roca fósil y Cactus fósil), y así también la Bomba exótica; la carga
+  rosa solo rompe el Corazón negro, que tarda lo mismo en picarse (cambio del port, PR 173: en el original los rompía la carga
+  rosa). El robot comerciante ya no compra ni vende la Roca exótica, los fósiles, la Bomba exótica, el Corazón negro ni la Luz
+  negra (en la tienda salen en gris).
+- La Caléndula enjaulada se recupera siempre al romperla y la Caléndula salvaje se suelta 1 vez de cada 10 (cambio del port,
+  PR 152: en el original, 9 de cada 10 y 1 de cada 20). En la zona del sintetizador y en el hangar todo se recupera, como antes.
+- Morir a bordo de la nave, encima de cualquier planeta o cometa, ya no deja el equipo en un contenedor: te lo quedas, en solo y
+  en multijugador (cambio del port, PR 164). Los contenedores que ya había a bordo se siguen cargando y recogiendo.
+- Cargas rosas: 10 como mucho en el inventario y 2 en el almacén de la nave (cambio del port, PR 164: antes 20 y 5; 20 en el
+  inventario del original). Una partida que tiene más las conserva: solo pueden bajar. Los contadores del almacén dicen "/ 24",
+  alineados a la derecha, y "/ ∞" para la hexalita.
+- Avisos de cargas (añadido del port, PR 155): en el tutorial, una carga recogida late con un halo y "+3 cargas de citronox" sale
+  3 s junto al contador. Picar un bloque sin la carga que necesita saca arriba a la derecha el aviso "Láser · Falta una carga",
+  con el nombre y el icono de la carga (el original no decía nada): uno solo mientras sigues picando, que se va 2,5 s después.
+  Nada en creativo ni en la zona del sintetizador.
+- Tutorial (cambio del port, PR 154): en la zona del sintetizador solo se pueden poner Mineral de aluminio y Aluminio, lo que
+  piden sus recetas; otro bloque no se pone ni se gasta, y la zona dice por qué en rojo un momento.
+- En creativo, la línea de la tecla F (coordenadas y FPS) dice debajo "Anomalía: <nombre>" cuando estás dentro de una anomalía o
+  encima de ella (añadido del port, PR 162).
+- La ayuda de teclas de arriba a la izquierda viene quitada (PR 157): se vuelve a poner en Opciones > Interfaz > "Ayuda en
+  pantalla". Se quita una vez para todos, también en las partidas de antes, y quien la vuelva a poner la conserva.
+- Más imágenes por segundo (PR 163): ya no se dibujan los trozos del planeta que quedan fuera de la vista, sin cambiar lo que se
+  ve. En el PC de pruebas, sin VSync: un planeta de tamaño 3 pasa de 71 a 138 FPS de pie y de 75 a 190 andando; uno de tamaño
+  1, de 82 a 219 y de 105 a 288 (medianas).
+- El agua vista a través de otra agua ya no cambia con el ángulo (PR 158): sin partes pálidas o saturadas en los montículos de
+  agua ni cortes rectos en los bordes de los trozos, sin manchas en escalera sobre las hojas sumergidas de los bosques inundados
+  de Otoño y sin el cubo oscuro del hielo sumergido visto desde un lado.
+- Con el trackpad de un Mac, la Base de datos ESCorp ya no vuelve arriba al bajar y la tienda, la paleta y la barra ya no
+  cambian solas de página o de casilla (PR 153). Un gesto muy lento no hace nada.
+- Al picar el bloque de debajo de un Cristal de hexalita, su base marrón ya no se queda flotando, ni la planta de citronox de
+  la Tierra glacial (PR 166, fallo del original).
+- Menos trabajo tras usar el sintetizador (PR 172): las partículas de los bloques de su zona ya no crean 1,5-1,8 MB por
+  fotograma (ahora unos 50 KB) y las mallas de la nave ya no crecen con cada receta. Un jugador con una Intel HD 4600 en Linux
+  notaba el juego cada vez más lento al usarlo; aquí no se reproduce (por confirmar que se arregla).
+- En Windows, el zip se abre con `Galaxy55.exe` (OpenGL), `Galaxy55_DX.exe` (DirectX) y `Galaxy55_Serveur.exe` (servidor
+  dedicado, en su consola), en lugar de `jugar.bat`, `jugar_dx.bat` y `galaxy55-serveur.bat`, que se quedan en el repositorio
+  para abrir lo que se compila (PR 156 y 176). Si el servidor no puede arrancar (puerto ocupado...), su consola se queda
+  abierta con el error.
+- Un kube misterioso (bloque desconocido) conserva su nombre al romperlo; una partida de un generador más nuevo avisa antes de
+  abrirse (antes se generaba sin decir nada con el de esta versión); una nave que nunca se ha pilotado ya no cambia de sitio si
+  cambia el terreno, porque su sitio se guarda en el primer aterrizaje (PR 175).
+- Multijugador, respecto a las versiones de prueba (PR 160, 165 y 175): la puerta blindada girada y los cuadros girados se ponen
+  en supervivencia; el límite de licencias se aplica y el mapa muestra todos los planetas compartidos; Menú principal, Salir o
+  cerrar la ventana cierran la sesión después de guardar (una partida sola jugada después ya no se guardaba en su archivo); un
+  emoji en el pseudo, el chat o un nombre ya no cierra el servidor ni el juego; ya no echan del servidor girar mucho rato hacia el
+  mismo lado (con el mando), pilotar la nave ni un contenedor de muerte que no cabe en el inventario o recién aterrizado; el
+  servidor ya no se para por un error en un mensaje, en su base de datos o en un archivo, y sus kubes del editor ya no cambian
+  cuando el juego tiene bloques nuevos; "Sí" a la pregunta del tutorial lo empieza de verdad; el turbo minero funciona; al romper
+  un bloque caen las lianas, las cortinas de hojas y las ventanas de encima y los líquidos corren, como en solo; una identidad
+  que no se puede leer ya no se sustituye sin avisar.
+- Paquetes (PR 156 y 175): el zip de Windows trae el servidor dedicado; Linux tiene su zip (`-linux`), con HashLink 1.16 y SDL3
+  en su carpeta `hashlink` (nada que instalar en Linux de 64 bits con glibc 2.35 o más nuevo), y macOS el suyo (`-mac`), con el
+  código C y `compilar.sh`, que hace una vez "Galaxy 55.app" en el Mac. Un workflow de GitHub Actions hace además una app de
+  macOS autónoma (procesador Apple) en cada etiqueta `v*` y la añade a su release si ya existe.
+- Banco de pruebas (PR 156-175): pruebas sin pantalla de la red (mundo, objetos, economía, nave, hangar, cometas, tutorial,
+  kubes y resistencia) y del cifrado, `port/dev/multirun.ps1` para abrir varias partidas a la vez y guiones `port/dev/mp_*.txt`;
+  `--date=AAAA-MM-DD` para los eventos del calendario; el comprobador de planetas cuenta los líquidos parados (`--liquidos`).
+
 ## v0.9 — pre-release
 - PRs 130-139 acoplados: contrato especial el primero en Contratos (130), Contenedor ESCorp con arrastrar y soltar (131),
   almacén de la nave en el ordenador de a bordo (132), al morir lo que llevas queda en un contenedor y opción para quitarlo (133),

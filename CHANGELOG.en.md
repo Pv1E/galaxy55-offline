@@ -2,6 +2,133 @@
 
 [Español: `CHANGELOG.md`](CHANGELOG.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
+## v1.0
+- **Multiplayer** (port addition, PR 156): Multiplayer button in the main menu, between New game and the Kube editor, with saved
+  servers and local network games (status, players, ping, version), add and edit, password and nickname. "Create a game" starts
+  from a saved game (or a new one), which stays the same game: the list marks it "Multiplayer", played alone without network it
+  keeps what was done in multiplayer, and it can be hosted again. You choose the server name, the port (55055 unless changed;
+  the host can change it during the game), the password, whether it shows on the local network, UPnP (if the router refuses,
+  the game tells which port to forward by hand) and the death drop. Dedicated server without a window: `Galaxy55_Serveur.exe`
+  (`.sh` on Linux and macOS; console: `stop`, `list`, `kick`, `ban`, `op`, `say`, `port`…). Secret identity without an account
+  (`identite.g55`, in the data folder: copy it to keep it and never give it to anyone), encrypted connection and the same version
+  required for everyone. Players on Windows, Linux and macOS play together.
+- In multiplayer (port addition, PRs 156, 159 and 174) each player has their own galaxy. Their planets open to explorer guests
+  (they build, break and craft) or visitors (they only visit, with what they are allowed: chests, blocks, picking up); a manager
+  can open theirs to visits by the whole server. A planet can be handed over (the receiver needs a free license) or abandoned,
+  and the host's system shows up on the guest's map, with Kube's padlock and camera icons. On a shared planet only the owner
+  pilots their ship and everyone lands where it is left. Other players are cones with their name and laser; world, planet or
+  private chat (T; `/m nickname text`), player list (hold Tab) and Pause > Multiplayer options, where managers name managers,
+  kick, ban and change the name, the password, the local network and the death drop. Creative mode and unlimited licenses are
+  rights apart from the manager role (PR 174): the owner has all of them, a manager only gives or takes those they hold, and in
+  a shared adventure game nobody has them, not even the host (they are stored in `droits.txt`). The server decides everything
+  that creates or destroys items (inventories, loose items, chests, death, ship, synthesizer, hangar, shop, contracts, licenses,
+  per-player comets, tutorial): no duplication, checked by an endurance test. Editor kubes are sent by the server (the host's,
+  or those of `serveur/kubes` on a dedicated server), with nothing written on the player's disk. In multiplayer the pause does
+  not stop the world.
+- **ESCorp upgrades** (port addition, PR 164): the ESCorp upgrades screen (on-board computer > Contact ESCorp) has its first six
+  upgrades, paid with hexalite: "Storage expansion" (+2 block slots per level, 200 x level, from 4 to 20 slots in two rows),
+  "Storage tanks" (+24 Citronox, +12 Etherium and +2 pink charges per level, 300 each, no cap), "Extra exploration license" (+1 per
+  level, 500 x level, from 3 to 10; hidden with unlimited licenses), "Equipment backup: comets" (250) and "Equipment backup: main
+  planet" (500; tied to your current main planet, lost when it changes), switched on and off for free, and "Life buoys" (50
+  each: a death or Shift+K that would leave the equipment on the ground uses one and you keep everything; their count shows on
+  the right of the item bar). The backups and buoys are hidden when the game or the server does not drop the equipment. In
+  multiplayer each player has their own and the server replays every purchase.
+- **Christmas tree** (port addition, PRs 161 and 175): the first calendar event. From December 1st to 31st, about 1 in 5 planets
+  discovered on those days has a Christmas tree: a 2x2 Frost Wood trunk, three tiers of Fir Tufts, two spiral garlands, a crown
+  of Christmas Leaves (a new block, with small lights that give light), 6 Christmas Kubes around the trunk and a disc of Frozen
+  Earth, all snowy; while the event runs, snow falls over it on any planet. The tree stays on its planet after December (what is
+  built on it does not float and what was broken does not come back), and planets already visited never get one. The ESCorp
+  database lists it while the event runs, once identified or if a planet of the game has one. The robot buys Christmas Leaves
+  but does not sell them. The day is the PC's (in multiplayer, the server's).
+- **Boxed plants** (port addition, PR 169): "Boxed Stinging Dryad" (Iron below and Stinging Dryad on top), which hurts like the
+  plant, and 7 plants in glass, a Basic Glass cube with the plant inside that neither heals nor hurts (Basic Glass below and the
+  plant on top): Tall Grass, Mauve Sbeleleb, Blue Sbeleleb, Stinging Dryad, Underground Dryad, Wild Calendula (still gives
+  light) and Hangvine. They are always recovered when broken, liquids do not break them, and the robot buys them but does not
+  sell them. The Boxed Calendula and the Boxed Stinging Dryad also heal or hurt when you touch one of their sides, not only when
+  standing on them (port change).
+- **Solid Ember** (port addition, PR 168): the hot twin of Solid Nitrogen. When placed it removes the water of its sphere (the
+  freezer's: radius 4, 251 cells), the sea, placed water and cascades, not lava or quicksand, and keeps water out while it
+  stays: under the sea it opens a dry bubble and cascades flow over it. When removed, the water comes back. The sea level does
+  not drop because of it. Water and cascade sources cannot be placed in its sphere (red message, the block stays in hand).
+  Recipes: 8 Basalt (two 2x2 layers), or Iron below and Lava on top, 2 each. The robot buys it at 50 but does not sell it. It no
+  longer snows inside a bubble under the sea.
+- **Kube editor: line and selection** (port addition, PR 167): a Line tool (L or 5), previewed while dragging (right click:
+  eraser; Shift: horizontal, vertical or 45°; with the mirror), and Select (R or 6): drag a rectangle, move it (Ctrl: a copy),
+  Ctrl+C, Ctrl+X, Ctrl+V, Delete and Ctrl+A, with Copy, Cut, Paste and Delete buttons under the tools. A paste floats where it
+  was copied, also on another face or in another kube, until Enter or a click outside; Esc or Ctrl+Z cancel it, and its empty
+  pixels keep what is underneath. The clipboard lasts while the game is open.
+- **Hexalite** (port change, PRs 151 and 164: in the original they had no name and the port called them bonus): the green
+  crystals are now called Small Hexalite Crystal, Hexalite Crystal and Large Hexalite Crystal, what they give Hexalite, and
+  their anomalies Hexalite crystals and Underground hexalite crystals. Saves do not change.
+- **Lava springs and lava falls** (port addition, PR 150): in the ESCorp database, the cave lava source and the lava cascade are
+  anomalies of their own, Lava spring and Lava fall, with their notice (before, they were announced as Underground spring and
+  Waterfall, of water). Planets do not change; a save that already identified a lava source as Underground spring keeps it.
+- **Planet generator, versions 2 and 3** (port change, PRs 170 and 171): generated lava and cascades break the herbs and plants
+  they meet, as in the game, instead of stopping above or beside them (Mars volcano flanks, Winter Peaks cascades: with version
+  1, 813 stopped cells in 42 of 260 test planets; with version 2, none), and generated cascades run from their source (cave
+  ceiling ones hung as a single block: 23 of 240 planets). **Only on planets visited for the first time**: those already
+  visited keep their version and do not change.
+- Release a license (port addition, PR 159): on-board computer > Exploration licenses > "Release a license" lists the licensed
+  planets, except the main one and the one you are on, with their biome; releasing one asks for confirmation and works like
+  Abandon on the star map. In multiplayer each row says who is on the planet and has "Access"; a planet with other players on it
+  cannot be released or abandoned.
+- The Etherium charge now breaks Ancient Rock and the fossils (both Fossils), and so the Ancient Bomb too; the pink charge only
+  breaks the Black Heart, which takes as long to mine as before (port change, PR 173: in the original the pink charge broke
+  them). The merchant robot no longer buys or sells Ancient Rock, the fossils, the Ancient Bomb, the Black Heart or Black Light
+  (they show greyed out in the shop).
+- The Boxed Calendula is always recovered when broken and the Wild Calendula drops itself 1 time in 10 (port change, PR 152: in
+  the original, 9 in 10 and 1 in 20). In the synthesizer area and in the hangar everything is recovered, as before.
+- Dying aboard the ship, above any planet or comet, no longer leaves the equipment in a container: you keep it, in solo and in
+  multiplayer (port change, PR 164). Containers already left aboard still load and can be picked up.
+- Pink charges: 10 at most in the inventory and 2 in the ship storage (port change, PR 164: 20 and 5 before; 20 in the
+  original's inventory). A game that has more keeps them: they can only go down. The storage counters read "/ 24",
+  right-aligned, and "/ ∞" for hexalite.
+- Charge notices (port addition, PR 155): in the tutorial, a charge picked up pulses with a halo and "+3 Citronox charges" shows
+  next to the counter for 3 s. Mining a block without the charge it needs shows the notice "Laser · Missing charge" at the top
+  right, with the charge's name and icon (the original said nothing): a single one while you keep mining, gone 2.5 s later.
+  Nothing in creative or on the synthesis area.
+- Tutorial (port change, PR 154): only Bauxite and Aluminium, what its recipes need, can be put on the synthesis area; any other
+  block is neither placed nor spent, and the area says why in red for a moment.
+- In creative, the F key line (coordinates and FPS) shows "Anomaly: <name>" under it when you are inside an anomaly or standing
+  on it (port addition, PR 162).
+- The keys help at the top left is off by default (PR 157): turn it back on in Options > Interface > "On-screen help". It goes off
+  once for everyone, older games included, and whoever turns it back on keeps it.
+- Higher framerates (PR 163): chunks of the planet out of view are no longer drawn, with no change to what you see. On the test
+  PC, without VSync: a size 3 planet goes from 71 to 138 FPS standing and from 75 to 190 walking; a size 1 planet, from 82 to 219
+  and from 105 to 288 (medians).
+- Water seen through other water no longer changes with the view angle (PR 158): no pale or saturated parts in water mounds or
+  straight cuts at chunk borders, no stepped patches over the submerged leaves of Autumn flooded forests and no dark cube of
+  submerged ice seen from one side.
+- With a Mac trackpad, the ESCorp database no longer jumps back to the top while scrolling down, and the shop, the palette and
+  the item bar no longer change page or slot by themselves (PR 153). A very slow gesture does nothing.
+- Mining the block under a Hexalite Crystal no longer leaves its brown base floating, nor the Citronox Plant of Frozen Earth
+  (PR 166, a bug of the original).
+- Less work after using the synthesizer (PR 172): the particles of its area's blocks no longer create 1.5-1.8 MB per frame (now
+  about 50 KB) and the ship's meshes no longer grow with each craft. A player with an Intel HD 4600 on Linux saw the game get
+  slower when using it; it is not reproduced here (to be confirmed that it is fixed).
+- On Windows, the zip starts with `Galaxy55.exe` (OpenGL), `Galaxy55_DX.exe` (DirectX) and `Galaxy55_Serveur.exe` (dedicated
+  server, in its console), instead of `jugar.bat`, `jugar_dx.bat` and `galaxy55-serveur.bat`, which stay in the repository to
+  run what you build (PRs 156 and 176). If the server cannot start (port already in use…), its console stays open with the
+  error.
+- A mystery kube (unknown block) keeps its name when broken; a save from a newer generator warns before opening (before, it was
+  silently generated with this version's); a ship that was never piloted no longer moves if the terrain changes, since its spot
+  is saved at the first landing (PR 175).
+- Multiplayer, compared with the test builds (PRs 160, 165 and 175): the turned armoured door and turned paintings can be placed
+  in survival; the license limit applies and the map shows every shared planet; Main menu, Quit or closing the window close the
+  session after saving (a solo game played afterwards was no longer saved to its file); an emoji in a nickname, the chat or a
+  name no longer crashes the server or the game; turning one way for a long time (with a gamepad), piloting the ship, or a death
+  container that does not fit in the inventory or has just landed no longer get you kicked; the server no longer stops on an
+  error in a message, its database or a file, and its editor kubes no longer change when the game gets new blocks; "Yes" to the
+  tutorial question really starts it; the mining turbo works; breaking a block makes the vines, leaf curtains and windows above
+  fall and liquids flow, as in solo; an identity that cannot be read is no longer replaced without a warning.
+- Packages (PRs 156 and 175): the Windows zip includes the dedicated server; Linux has its own zip (`-linux`), with HashLink
+  1.16 and SDL3 in its `hashlink` folder (nothing to install on 64-bit Linux with glibc 2.35 or newer), and macOS its own
+  (`-mac`), with the C code and `compilar.sh`, which builds "Galaxy 55.app" once on the Mac. A GitHub Actions workflow also
+  builds a self-contained macOS app (Apple Silicon) for each `v*` tag and adds it to its release if it exists.
+- Test bench (PRs 156-175): headless tests of the network (world, items, economy, ship, hangar, comets, tutorial, kubes and
+  endurance) and of the encryption, `port/dev/multirun.ps1` to open several games at once and `port/dev/mp_*.txt` scripts;
+  `--date=YYYY-MM-DD` for calendar events; the planet checker counts stopped liquids (`--liquidos`).
+
 ## v0.9 — pre-release
 - PRs 130-139 merged: special contract listed first (130), ESCorp Container drag and drop (131), ship storage on the board
   computer (132), dying leaves your gear in a container plus an option to turn it off (133), clicks outside a dialog no longer
