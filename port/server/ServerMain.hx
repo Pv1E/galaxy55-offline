@@ -1,7 +1,8 @@
 import Msg;
 
 /**
- * Servidor del multijugador sin ventana (anadido del port): `hl server.hl [--data CARPETA] [--port PUERTO]` (galaxy55-serveur.bat).
+ * Servidor del multijugador sin ventana (anadido del port): `hl server.hl [--data CARPETA] [--port PUERTO]` (Galaxy55_Serveur.exe
+ * en Windows, galaxy55-serveur.sh en Linux y macOS).
  * La primera vez crea en la carpeta (por defecto "serveur", junto al servidor) serveur.json, su clave y la base de datos; cada
  * jugador nuevo empieza en una galaxia nueva y el primero que entra es el propietario. Escribe el registro en la consola y lee
  * ordenes: stop, list, kick PSEUDO, ban PSEUDO, unban PSEUDO, op PSEUDO, deop PSEUDO, say TEXTO, save, help.
@@ -48,7 +49,16 @@ class ServerMain {
 			}
 			i++;
 		}
-		run(dir, port);
+		try run(dir, port) catch( e : Dynamic ) {
+			// Galaxy55_Serveur.exe abre su propia consola, que se cierra con el proceso: sin esta espera no se lee por que no arranco
+			// (puerto ocupado, otro servidor con la misma carpeta...)
+			Sys.println("server stopped: " + e);
+			if( Sys.systemName() == "Windows" ) {
+				Sys.println("Press Enter to close.");
+				try Sys.stdin().readLine() catch( eof : Dynamic ) {}
+			}
+			Sys.exit(1);
+		}
 	}
 
 	static function run( dir : String, port : Null<Int> ) {
