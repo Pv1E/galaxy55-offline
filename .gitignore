@@ -1,2 +1,6 @@
 port/out/
 *.exe
+# servidor de Eternaltwin (port/server_node.hxml)
+port/eternaltwin/server.js
+port/eternaltwin/server.js.map
+port/eternaltwin/node_modules/

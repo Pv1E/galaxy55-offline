@@ -8,6 +8,7 @@ import Msg;
  * ordenes: stop, list, kick PSEUDO, ban PSEUDO, unban PSEUDO, op PSEUDO, deop PSEUDO, say TEXTO, save, help.
  * Pruebas: `--gen SEMILLA BIOMA TAMANO` (suma de las celdas de un planeta, la de `print cellhash` del juego) y
  * `--newplayer SEMILLA` (partida nueva sin el juego).
+ * En Node (servidor de Eternaltwin, port/server_node.hxml: `node server.js`) todo lo guardado va a PostgreSQL: NodeServer.
  */
 class ServerMain {
 
@@ -32,6 +33,18 @@ class ServerMain {
 				+ ", licenses " + info.uni.licenses.length + ", contracts " + Contracts.active(info).length);
 			return;
 		}
+		#if nodejs
+		for( a in args ) if( a == "--help" || a == "-h" ) {
+			Sys.println("usage: node server.js [--date=YYYY-MM-DD] | node server.js --import-kubes FOLDER");
+			Sys.println("settings: GALAXY55_PORT, GALAXY55_HOST, GALAXY55_DATABASE_URL (or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER");
+			return;
+		}
+		if( args.length >= 2 && args[0] == "--import-kubes" ) {
+			NodeServer.importKubes(args[1]);
+			return;
+		}
+		NodeServer.start();
+		#else
 		var dir = "serveur", port : Null<Int> = null;
 		var i = 0;
 		while( i < args.length ) {
@@ -59,8 +72,10 @@ class ServerMain {
 			}
 			Sys.exit(1);
 		}
+		#end
 	}
 
+	#if !nodejs
 	static function run( dir : String, port : Null<Int> ) {
 		sys.FileSystem.createDirectory(dir);
 		var server = new GameServer(dir);
@@ -107,9 +122,10 @@ class ServerMain {
 		}
 		server.stop();
 	}
+	#end
 
 	/** una orden de la consola; false = parar */
-	static function command( server : GameServer, l : String ) : Bool {
+	public static function command( server : GameServer, l : String ) : Bool {
 		if( l == "" ) return true;
 		var sp = l.indexOf(" ");
 		var cmd = (sp < 0 ? l : l.substr(0, sp)).toLowerCase(), arg = sp < 0 ? "" : StringTools.trim(l.substr(sp + 1));
