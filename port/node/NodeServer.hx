@@ -1,11 +1,13 @@
 import Msg;
 
 /**
- * El servidor dedicado en Node, para Eternaltwin (anadido del port): `node server.js`. Lo mismo que `hl server.hl`, pero todo lo
- * guardado va a PostgreSQL (PgStore) y nada a una carpeta; se configura con variables de entorno:
- * - GALAXY55_PORT: puerto TCP del juego (55055); GALAXY55_HOST: donde escucha (0.0.0.0, todas las interfaces);
- * - GALAXY55_DATABASE_URL: postgres://usuario:contrasena@host:puerto/base; sin ella, las PGHOST, PGPORT, PGDATABASE, PGUSER y
- *   PGPASSWORD de PostgreSQL; GALAXY55_DATABASE_SCHEMA: esquema de las tablas (si no, el de siempre, public);
+ * El servidor dedicado en Node, para Eternaltwin (anadido del port): `node build/server.js`. Lo mismo que `hl server.hl`, pero
+ * todo lo guardado va a PostgreSQL (PgStore) y nada a una carpeta; se configura con variables de entorno (o un archivo .env en
+ * la carpeta de trabajo, el que escribe Katal, el desplegador de Eternaltwin; las variables ya puestas mandan):
+ * - GALAXY55_PORT: puerto TCP del juego (si no, PORT, el main_port de Katal; si no, 55055); GALAXY55_HOST: donde escucha
+ *   (0.0.0.0, todas las interfaces);
+ * - GALAXY55_DATABASE_URL: postgres://usuario:contrasena@host:puerto/base (si no, DATABASE_URL, la de Katal; si no, las PGHOST,
+ *   PGPORT, PGDATABASE, PGUSER y PGPASSWORD de PostgreSQL); GALAXY55_DATABASE_SCHEMA: esquema de las tablas (si no, public);
  * - GALAXY55_NAME: nombre del servidor en el juego (si no, el guardado; "Galaxy 55" la primera vez);
  * - GALAXY55_OWNER: uid (16 cifras hexadecimales) del propietario: el registro lo da cuando un jugador entra ("joins (uid,").
  *   Sin el, nadie pasa a ser propietario solo por entrar el primero (GALAXY55_FIRST_PLAYER_OWNER=1: como el dedicado de siempre).
@@ -38,8 +40,77 @@ class NodeServer {
 	static function dbConfig() : Dynamic {
 		var config : Dynamic = { max : 4, idleTimeoutMillis : 60000 };
 		var url = env("GALAXY55_DATABASE_URL");
+		if( url == null ) url = env("DATABASE_URL");
 		if( url != null ) config.connectionString = url;
 		return config;
+	}
+
+	static function gamePort() : Int {
+		return env("GALAXY55_PORT") != null ? intEnv("GALAXY55_PORT", 0) : intEnv("PORT", GameServer.DEFAULT_PORT);
+	}
+
+	static function errorText( e : Dynamic ) : String {
+		return e != null && e.message != null ? e.message : Std.string(e);
+	}
+
+	/**
+	 * Las variables del archivo .env de la carpeta de trabajo (KEY=valor por linea; # comentario), sin pisar las ya puestas: Katal
+	 * lo escribe en la raiz del repo (DATABASE_URL, PORT, SELF_URL...) y el servicio arranca ahi sin pasarlas
+	 */
+	public static function loadEnvFile() {
+		var path = haxe.io.Path.join([Sys.getCwd(), ".env"]);
+		if( !sys.FileSystem.exists(path) ) return;
+		var text = try sys.io.File.getContent(path) catch( e : Dynamic ) null;
+		if( text == null ) {
+			Sys.println(".env: cannot read " + path);
+			return;
+		}
+		for( line in ~/\r?\n/g.split(text) ) {
+			var l = StringTools.trim(line);
+			if( StringTools.startsWith(l, "export ") ) l = StringTools.trim(l.substr(7));
+			var i = l.indexOf("=");
+			if( l.charAt(0) == "#" || i <= 0 ) continue;
+			var k = StringTools.trim(l.substr(0, i));
+			var v = StringTools.trim(l.substr(i + 1));
+			var q = v.charAt(0);
+			if( v.length >= 2 && (q == '"' || q == "'") && v.charAt(v.length - 1) == q ) v = v.substr(1, v.length - 2);
+			if( Sys.getEnv(k) == null ) Sys.putEnv(k, v);
+		}
+	}
+
+	/** `node build/server.js --db-sync`: crea las tablas que falten y sale (katal:db:sync, con el rol admin de la base) */
+	public static function dbSync() {
+		PgStore.sync(dbConfig(), env("GALAXY55_DATABASE_SCHEMA"), s -> Sys.println(s)).then(function(_) {
+			js.Node.process.exit(0);
+			return null;
+		}, function( e : Dynamic ) {
+			Sys.println("cannot prepare the database: " + errorText(e));
+			js.Node.process.exit(1);
+			return null;
+		});
+	}
+
+	/**
+	 * `node build/server.js --web-page public/index.html`: la pagina del dominio del servidor (katal:build: nginx sirve public/),
+	 * con la direccion que se pone en el juego: GALAXY55_ADDRESS si esta (otro puerto publico), si no el host de SELF_URL (el
+	 * dominio, en el .env de Katal) y el puerto del juego
+	 */
+	public static function webPage( file : String ) {
+		var address = env("GALAXY55_ADDRESS");
+		if( address == null ) {
+			var self = env("SELF_URL");
+			var host = self == null ? null : try (js.Syntax.code("new URL({0})", self) : Dynamic).hostname catch( e : Dynamic ) null;
+			if( host == null || host == "" ) host = "localhost";
+			address = host + ":" + gamePort();
+		}
+		var name = env("GALAXY55_NAME");
+		var html = Res.text("index.html");
+		for( kv in [["{{ADDRESS}}", address], ["{{VERSION}}", GameVersion.VERSION], ["{{NAME}}", name == null ? "Galaxy 55" : ServerFiles.cleanName(name)]] )
+			html = html.split(kv[0]).join(StringTools.htmlEscape(kv[1], true));
+		var dir = haxe.io.Path.directory(file);
+		if( dir != "" ) sys.FileSystem.createDirectory(dir);
+		sys.io.File.saveContent(file, html);
+		Sys.println(file + ": " + address);
 	}
 
 	/**
@@ -82,14 +153,14 @@ class NodeServer {
 			});
 			return null;
 		}, function( e : Dynamic ) {
-			Sys.println("cannot open the database: " + (e != null && e.message != null ? e.message : Std.string(e)));
+			Sys.println("cannot open the database: " + errorText(e));
 			js.Node.process.exit(1);
 			return null;
 		});
 	}
 
 	public static function start() {
-		var port = intEnv("GALAXY55_PORT", GameServer.DEFAULT_PORT);
+		var port = gamePort();
 		var host = env("GALAXY55_HOST");
 		if( host == null ) host = "0.0.0.0";
 		var config = dbConfig();
@@ -103,14 +174,14 @@ class NodeServer {
 			}
 			return null;
 		}, function( e : Dynamic ) {
-			Sys.println("cannot open the database: " + (e != null && e.message != null ? e.message : Std.string(e)));
+			Sys.println("cannot open the database: " + errorText(e));
 			js.Node.process.exit(1);
 			return null;
 		});
 	}
 
 	static function run( host : String, port : Int ) {
-		server = new GameServer("serveur", store);
+		server = new GameServer("serveur", store, env("GALAXY55_NAME"));
 		var files = server.files;
 		server.firstPlayerOwns = env("GALAXY55_FIRST_PLAYER_OWNER") == "1";
 		var owner = env("GALAXY55_OWNER");
@@ -122,12 +193,7 @@ class NodeServer {
 				files.log("owner set by GALAXY55_OWNER: " + owner);
 			}
 		}
-		var name = env("GALAXY55_NAME");
 		var changed = false;
-		if( name != null && ServerFiles.cleanName(name) != files.options.name ) {
-			files.options.name = ServerFiles.cleanName(name);
-			changed = true;
-		}
 		// ni red local ni router: un servidor con su puerto abierto en Internet
 		if( files.options.lanVisible || files.options.upnp || files.options.port != port ) {
 			files.options.lanVisible = false;

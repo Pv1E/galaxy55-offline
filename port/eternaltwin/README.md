@@ -9,29 +9,85 @@ Players join from the game: Main menu > Multiplayer > Add, address `galaxy55.ete
 ## What it needs
 
 - Node.js 20.11 or newer.
-- PostgreSQL (tested with 17). The server creates its tables on the first start.
-- One TCP port reachable from the Internet (55055 unless changed). It is the game's own protocol over plain TCP, not HTTP, so
-  it cannot go through the web reverse proxy. The connection is encrypted by the game (X25519, XSalsa20-Poly1305) and the
-  server has its own Ed25519 key, stored in the database.
+- PostgreSQL (tested with 17).
+- One TCP port reachable from the Internet. It is the game's own protocol over plain TCP, not HTTP, so it cannot go through the
+  web reverse proxy. The connection is encrypted by the game (X25519, XSalsa20-Poly1305) and the server has its own Ed25519 key,
+  stored in the database.
 
-## Install and run
+## Deploying with Katal (Eternaltwin)
+
+The repository is laid out for Katal's automatic deployment of Node applications (`katal/src/etwin/auto.rs`):
+
+- `package.json` and `package-lock.json` at the root (package manager: npm, dependency `pg`, so the channel gets PostgreSQL).
+- `build/server.js` is committed: Katal does not compile Haxe. The systemd unit runs `node build/server.js` (the `main` of
+  `package.json`) in the repository, with `PORT`; the server reads the rest from the `.env` written by Katal (`DATABASE_URL`,
+  `SELF_URL` and the channel `environment`).
+- `katal:build` writes `public/index.html`, the page nginx serves on the domain: the address to type in the game, taken from the
+  domain (`SELF_URL`) and the game port, and the game version to download.
+- `katal:db:sync` (`node build/server.js --db-sync`) creates the missing tables with the admin role. The server itself runs with
+  the main role and only reads and writes rows: if the tables are missing, it stops and says to run `--db-sync`.
+
+The game port is the channel's `main_port`, and it must be open to the Internet. Proposed configuration in `eternaltwin/config`
+(`5050x` looked free in the list of internal ports):
+
+`pousty/apps/galaxy55/.json`
+
+    {
+      "repository": "https://github.com/Cornor923/galaxy55-offline.git",
+      "lead_discord": "<Discord role of the Galaxy 55 lead>"
+    }
+
+`pousty/apps/galaxy55/channels/.json`
+
+    {
+      "production": {
+        "domain": "galaxy55.eternaltwin.org",
+        "https": { "email": "contact@eternaltwin.org" },
+        "main_port": 50500,
+        "fallback_port": 50501,
+        "etwin_uri": "https://eternaltwin.org/",
+        "etwin_client_id": "galaxy55_production@clients",
+        "package_manager": "npm",
+        "ssr": false
+      }
+    }
+
+`pousty/apps/galaxy55/channels/production.json`
+
+    {
+      "release": "<commit of the branch feat/eternaltwin-serveur>",
+      "environment": { "GALAXY55_NAME": "Galaxy 55 Eternaltwin" }
+    }
+
+The OAuth client and the vault (`secret`, `etwin_client_secret`, `environment`) are required by Katal but not used yet: Eternaltwin
+accounts will come later. Once the owner has joined, their player id goes to `environment` as `GALAXY55_OWNER` (see
+"Administration").
+
+## Install and run by hand
 
     npm ci --omit=dev
-    GALAXY55_DATABASE_URL=postgres://user:password@host:5432/galaxy55 node server.js
+    GALAXY55_DATABASE_URL=postgres://user:password@host:5432/galaxy55 node build/server.js
 
-`server.js` is built from the repository (see "Build" below) or taken from the release zip `galaxy55-server-node-vX.zip`.
+With a role that can create tables, the server creates them on the first start; otherwise run `node build/server.js --db-sync`
+once with the owner of the schema. `build/server.js` is in the repository and in the release zip `galaxy55-server-node-vX.zip`.
 
 ## Settings (environment variables)
 
+They can also be in a `.env` file in the working directory (`KEY=value` lines); variables already set win.
+
 | Variable | Default | |
 | --- | --- | --- |
-| `GALAXY55_PORT` | `55055` | TCP port of the game |
+| `GALAXY55_PORT` | `PORT`, else `55055` | TCP port of the game |
 | `GALAXY55_HOST` | `0.0.0.0` | where to listen |
-| `GALAXY55_DATABASE_URL` | | `postgres://user:password@host:port/database`. Without it, the usual `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` |
-| `GALAXY55_DATABASE_SCHEMA` | `public` | schema of the tables (created if missing) |
+| `GALAXY55_DATABASE_URL` | `DATABASE_URL` | `postgres://user:password@host:port/database`. Without either, the usual `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` |
+| `GALAXY55_DATABASE_SCHEMA` | `public` | schema of the tables |
 | `GALAXY55_NAME` | `Galaxy 55` | server name shown in the game |
 | `GALAXY55_OWNER` | | player id of the owner (16 hexadecimal digits, see "Administration") |
 | `GALAXY55_FIRST_PLAYER_OWNER` | | `1`: the first player to join becomes the owner, as with the dedicated server of the release |
+| `GALAXY55_ADDRESS` | domain of `SELF_URL` and the game port | address shown on the web page (`--web-page`), if the public port is another one |
+
+Commands: `node build/server.js --db-sync` (create the missing tables and exit), `--web-page FILE` (write the web page),
+`--import-kubes FOLDER` (see "Administration"), `--help`.
 
 ## Database
 
@@ -49,12 +105,12 @@ numbers of the editor kubes). The lists can be edited with SQL (`UPDATE server_f
 
 ## Administration
 
-- The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. Put the owner's id in
-  `GALAXY55_OWNER` and restart: the owner names managers, kicks, bans and gives rights in the game (Pause > Multiplayer
-  options).
+- The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. The id is given by this server at the
+  first join. Put the owner's id in `GALAXY55_OWNER` and restart: the owner names managers, kicks, bans and gives rights in the
+  game (Pause > Multiplayer options).
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:
   `help`, `list`, `kick`, `ban`, `unban`, `op`, `deop`, `creative`, `licenses`, `say`, `save`, `stop`.
-- Editor kubes (`.kube` files made with the game's kube editor): `node server.js --import-kubes FOLDER`, then restart the
+- Editor kubes (`.kube` files made with the game's kube editor): `node build/server.js --import-kubes FOLDER`, then restart the
   server. A kube with the same name is replaced.
 
 ## Logs
@@ -66,10 +122,11 @@ Everything goes to the standard output. Chat lines start with `[chat]`; they inc
 `SIGTERM` or `SIGINT`: the server tells the players, saves, waits up to 20 seconds for PostgreSQL to have everything and exits
 (code 0, or 1 if something could not be written).
 
-Players can only join a server of exactly their game version: update the server with each release of the game. The database
-needs nothing: a new version with new blocks renumbers what is stored by itself at the first start.
+Players can only join a server of exactly their game version: update the server with each release of the game (a new commit
+with `build/server.js` rebuilt, then its hash as `release` in the Katal channel). The data needs nothing: a new version with new
+blocks renumbers what is stored by itself at the first start.
 
-Example of systemd unit:
+Example of systemd unit, outside Katal:
 
     [Unit]
     Description=Galaxy 55 server
@@ -77,7 +134,7 @@ Example of systemd unit:
 
     [Service]
     WorkingDirectory=/opt/galaxy55-server
-    ExecStart=/usr/bin/node server.js
+    ExecStart=/usr/bin/node build/server.js
     Environment=GALAXY55_PORT=55055
     Environment=GALAXY55_DATABASE_URL=postgres://galaxy55:password@localhost:5432/galaxy55
     Restart=on-failure
@@ -91,8 +148,8 @@ Example of systemd unit:
 With Haxe 4.3 and the `format` and `hxnodejs` libraries (`haxelib install format`, `haxelib install hxnodejs`), from the root
 of the repository:
 
-    haxe port/server_node.hxml          -> port/eternaltwin/server.js
-    cd port/eternaltwin && npm ci
+    haxe port/server_node.hxml          -> build/server.js (commit it: Katal deploys it as is)
+    npm ci
 
 or, on Windows, `powershell -File port\tools\package-eternaltwin.ps1 -Version 1.0`, which also makes the zip.
 
@@ -104,8 +161,8 @@ Checks:
 - `haxe port/headless/crypto_test_node.hxml` then `node port/out/node/crypto_test.js`: encryption (RFC test vectors).
 - `haxe port/headless/remote_test.hxml` then `hl port/out/remote_test.hl HOST PORT setup state.json`, restart the server, and
   `hl port/out/remote_test.hl HOST PORT check state.json`: three players (HashLink, like the game) on a running server with an
-  empty database: chat, a new game, the same terrain as the game, breaking and placing, buying and selling, death, a ban, and
-  after the restart that everything is still there.
+  empty database and `GALAXY55_FIRST_PLAYER_OWNER=1`: chat, a new game, the same terrain as the game, breaking and placing,
+  buying and selling, death, a ban, and after the restart that everything is still there.
 
 ## License
 

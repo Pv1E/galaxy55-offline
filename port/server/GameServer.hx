@@ -188,10 +188,17 @@ class GameServer {
 	 */
 	public var firstPlayerOwns = true;
 
-	/** dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node) */
-	public function new( dir : String, ?store : ServerStore ) {
+	/**
+	 * dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node);
+	 * name: otro nombre del servidor que el guardado (GALAXY55_NAME en Node), antes de la primera linea del registro
+	 */
+	public function new( dir : String, ?store : ServerStore, ?name : String ) {
 		SecureRandom.init(dir);
 		files = new ServerFiles(dir);
+		if( name != null && ServerFiles.cleanName(name) != files.options.name ) {
+			files.options.name = ServerFiles.cleanName(name);
+			files.saveOptions();
+		}
 		db = new ServerDb(dir + "/monde.sqlite", store);
 		files.names = db.displayOf;
 		keys = files.serverKeys();

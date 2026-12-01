@@ -94,7 +94,7 @@ Il faut (Windows) :
        haxe port\headless.hxml      générateur de planètes sans écran, HashLink
        haxe port\headless_flash.hxml  le même programme pour Flash (référence)
        haxe port\server.hxml        serveur multijoueur dédié (-> port\out\server.hl)
-       haxe port\server_node.hxml   le même serveur pour Node.js et PostgreSQL, pour Eternaltwin (-> port\eternaltwin\server.js ;
+       haxe port\server_node.hxml   le même serveur pour Node.js et PostgreSQL, pour Eternaltwin (-> build\server.js ;
                                     il faut haxelib install hxnodejs ; voir port\eternaltwin\README.md)
 
 `jugar.bat` cherche `hl` dans le `PATH` ; s'il est ailleurs, indique d'abord son chemin dans la variable `HL`.

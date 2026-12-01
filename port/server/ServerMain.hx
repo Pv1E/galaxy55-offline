@@ -8,7 +8,7 @@ import Msg;
  * ordenes: stop, list, kick PSEUDO, ban PSEUDO, unban PSEUDO, op PSEUDO, deop PSEUDO, say TEXTO, save, help.
  * Pruebas: `--gen SEMILLA BIOMA TAMANO` (suma de las celdas de un planeta, la de `print cellhash` del juego) y
  * `--newplayer SEMILLA` (partida nueva sin el juego).
- * En Node (servidor de Eternaltwin, port/server_node.hxml: `node server.js`) todo lo guardado va a PostgreSQL: NodeServer.
+ * En Node (servidor de Eternaltwin, port/server_node.hxml: `node build/server.js`) todo lo guardado va a PostgreSQL: NodeServer.
  */
 class ServerMain {
 
@@ -35,8 +35,17 @@ class ServerMain {
 		}
 		#if nodejs
 		for( a in args ) if( a == "--help" || a == "-h" ) {
-			Sys.println("usage: node server.js [--date=YYYY-MM-DD] | node server.js --import-kubes FOLDER");
-			Sys.println("settings: GALAXY55_PORT, GALAXY55_HOST, GALAXY55_DATABASE_URL (or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER");
+			Sys.println("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync | --import-kubes FOLDER | --web-page FILE");
+			Sys.println("settings (environment or .env): GALAXY55_PORT (or PORT), GALAXY55_HOST, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
+			return;
+		}
+		NodeServer.loadEnvFile();
+		if( args.length >= 1 && args[0] == "--db-sync" ) {
+			NodeServer.dbSync();
+			return;
+		}
+		if( args.length >= 2 && args[0] == "--web-page" ) {
+			NodeServer.webPage(args[1]);
 			return;
 		}
 		if( args.length >= 2 && args[0] == "--import-kubes" ) {

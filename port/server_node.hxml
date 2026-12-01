@@ -18,5 +18,6 @@
 -resource src/G55/fla/client/gfx/contracts.json@contracts.json
 -resource src/G55/fla/client/gfx/kubindex.json@kubindex.json
 -resource src/G55/fla/client/gfx/door.md@door.md
+-resource port/eternaltwin/index.html@index.html
 -main ServerMain
--js port/eternaltwin/server.js
+-js build/server.js

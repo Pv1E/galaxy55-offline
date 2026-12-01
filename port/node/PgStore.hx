@@ -36,6 +36,8 @@ class PgStore implements ServerStore {
 		"CREATE TABLE IF NOT EXISTS server_files (name TEXT PRIMARY KEY, content TEXT NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS kubes (id TEXT PRIMARY KEY, data BYTEA NOT NULL)",
 	];
+	/** las tablas e indices que crea SCHEMA */
+	static var OBJECTS = ["meta", "players", "identities", "identities_uid", "planets", "planet_edits", "planet_chests", "planet_loot", "server_files", "kubes"];
 
 	var pool : PgPool;
 	var log : String -> Void;
@@ -76,24 +78,63 @@ class PgStore implements ServerStore {
 
 	/**
 	 * Abre la base (config: la de pg.Pool; null = las variables PGHOST, PGUSER, PGPASSWORD, PGDATABASE...), crea las tablas que
-	 * falten y lo lee todo
+	 * falten y lo lee todo. Con todas ya creadas no se toca el esquema: el rol puede ser uno sin derecho a crear tablas (Katal, en
+	 * Eternaltwin: las crea antes `--db-sync` con el rol admin; el servidor va con el rol main)
 	 */
 	public static function open( config : Dynamic, schema : Null<String>, log : String -> Void ) : Promise<PgStore> {
+		var pool = newPool(config, schema, log);
+		if( pool == null ) return Promise.reject("invalid schema name: " + schema);
+		var s = new PgStore(pool, log);
+		return ensureTables(pool, schema, log).then(_ -> s.load()).then(function(_) {
+			current = s;
+			s.refreshTimer = js.Node.setInterval(s.refreshFiles, 2000);
+			return s;
+		});
+	}
+
+	/** `--db-sync`: crea las tablas que falten y cierra; lo que Katal lanza en cada despliegue con el rol admin (katal:db:sync) */
+	public static function sync( config : Dynamic, schema : Null<String>, log : String -> Void ) : Promise<Dynamic> {
+		var pool = newPool(config, schema, log);
+		if( pool == null ) return Promise.reject("invalid schema name: " + schema);
+		return ensureTables(pool, schema, log).then(function( created : Bool ) {
+			if( !created ) log("database: all the tables are there");
+			return pool.end();
+		});
+	}
+
+	static function newPool( config : Dynamic, schema : Null<String>, log : String -> Void ) : PgPool {
 		if( schema != null ) {
-			if( !~/^[a-z_][a-z0-9_]{0,62}$/.match(schema) ) return Promise.reject("invalid schema name: " + schema);
+			if( !~/^[a-z_][a-z0-9_]{0,62}$/.match(schema) ) return null;
 			// todas las conexiones con las tablas de ese esquema
 			config.options = "-c search_path=" + schema;
 		}
 		var pool = new PgPool(config);
 		pool.on("error", function(e) log("database: idle connection lost (" + message(e) + ")"));
-		var s = new PgStore(pool, log);
-		var p : Promise<Dynamic> = Promise.resolve(null);
-		if( schema != null ) p = p.then(_ -> pool.query("CREATE SCHEMA IF NOT EXISTS " + schema));
-		for( sql in SCHEMA ) p = p.then(_ -> pool.query(sql));
-		return p.then(_ -> s.load()).then(function(_) {
-			current = s;
-			s.refreshTimer = js.Node.setInterval(s.refreshFiles, 2000);
-			return s;
+		return pool;
+	}
+
+	/** crea el esquema y las tablas que falten (true: habia que crear algo) */
+	static function ensureTables( pool : PgPool, schema : Null<String>, log : String -> Void ) : Promise<Bool> {
+		var missing : Array<String> = null;
+		var schemaMissing = false;
+		return pool.query("SELECT n.nspname, c.relname FROM pg_namespace n LEFT JOIN pg_class c ON c.relnamespace = n.oid WHERE n.nspname = COALESCE($1::text, current_schema())",
+			[schema]).then(function( r : PgResult ) : Promise<Dynamic> {
+			var found = new Map<String, Bool>();
+			for( o in r.rows ) if( o.relname != null ) found.set(o.relname, true);
+			schemaMissing = r.rows.length == 0;
+			missing = [for( n in OBJECTS ) if( !found.exists(n) ) n];
+			if( missing.length == 0 ) return Promise.resolve(null);
+			log("database: creating " + (schemaMissing && schema != null ? "the schema " + schema + ", " : "") + missing.join(", "));
+			var p : Promise<Dynamic> = Promise.resolve(null);
+			if( schemaMissing && schema != null ) p = p.then(_ -> pool.query("CREATE SCHEMA IF NOT EXISTS " + schema));
+			for( sql in SCHEMA ) p = p.then(_ -> pool.query(sql));
+			return p;
+		}).then(_ -> missing.length > 0, function( e : Dynamic ) : Promise<Bool> {
+			// 42501: sin derecho a crear (el rol main de Katal)
+			if( missing != null && e != null && e.code == "42501" )
+				return Promise.reject("the tables " + missing.join(", ") + " are missing and this database role cannot create them ("
+					+ message(e) + "): run `node build/server.js --db-sync` first with the owner of the schema (Katal: katal:db:sync)");
+			return Promise.reject(e);
 		});
 	}
 
