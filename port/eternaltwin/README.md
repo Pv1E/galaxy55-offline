@@ -33,7 +33,7 @@ The game port is the channel's `main_port`, and it must be open to the Internet.
 `pousty/apps/galaxy55/.json`
 
     {
-      "repository": "https://github.com/Cornor923/galaxy55-offline.git",
+      "repository": "https://github.com/eternaltwin/galaxy55.git",
       "lead_discord": "<Discord role of the Galaxy 55 lead>"
     }
 
