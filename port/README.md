@@ -90,6 +90,8 @@ You need (Windows):
        haxe port\headless.hxml      screenless planet generator, HashLink
        haxe port\headless_flash.hxml  the same program for Flash (reference)
        haxe port\server.hxml        dedicated multiplayer server (-> port\out\server.hl)
+       haxe port\server_node.hxml   the same server for Node.js and PostgreSQL, for Eternaltwin (-> build\server.js;
+                                    needs haxelib install hxnodejs; see port\eternaltwin\README.md)
 
 `jugar.bat` looks for `hl` in the `PATH`; if it is elsewhere, set the `HL` variable to its path first.
 
@@ -133,6 +135,9 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   identity (`Identity`) and client (`NetClient`).
 - `server/` the multiplayer server (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
   `ServerDb`, `Upnp`); `ServerMain` is the dedicated server.
+- `node/` the same server in Node.js for Eternaltwin (`NodeServer`): PostgreSQL instead of SQLite and of the server folder
+  (`PgStore`), TCP (`NodeTransport`, `NodeListener`) and `NodeCompat`, which gives JavaScript the integers of HashLink (fields
+  that start at 0, `Math.ceil`/`floor`/`round` without -0): the planets come out the same. `eternaltwin/` is what gets deployed.
 - `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
 - `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship, the saves (`SaveTest`,

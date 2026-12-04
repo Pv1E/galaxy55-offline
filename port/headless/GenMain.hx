@@ -94,7 +94,7 @@ class GenMain {
 	/** el generador de un caso, como World: bloques reservados del bioma y startGenerate */
 	static function makeGen( seed : Int, biomeName : String, sizeChunks : Int, version : Int ) : gen.DetailsGenerator {
 		var biome : BiomeKind = Type.createEnum(BiomeKind, biomeName);
-		#if sys
+		#if (sys || nodejs)
 		var gen = isComet(biomeName) ? new CometGenerator(COMET_SIZE, seed) : new gen.DetailsGenerator(sizeChunks << Const.BITS, seed);
 		#else
 		var gen = new gen.DetailsGenerator(sizeChunks << Const.BITS, seed);
@@ -185,7 +185,7 @@ class GenMain {
 		nextFn();
 	}
 
-	#if sys
+	#if (sys || nodejs)
 	/**
 	 * Genera cada caso del fichero (lineas de refLine; # = comentario) con su version y lo compara con su linea. En HashLink run
 	 * acaba antes de volver (later no espera).
@@ -775,7 +775,7 @@ class GenMain {
 	}
 	#end
 
-	#if sys
+	#if (sys || nodejs)
 	static function refOf( g : gen.DetailsGenerator, seed : Int, biomeName : String, sizeChunks : Int, version : Int ) : String {
 		var bytes = g.getBytes().b;
 		var a = 1, b = 0;

@@ -17,7 +17,22 @@ class Res {
 	}
 
 	public static function bytes(name:String):haxe.io.Bytes {
+		#if nodejs
+		var b = haxe.Resource.getBytes(name);
+		if (b != null)
+			return b;
+		#end
 		return sys.io.File.getBytes(path(name));
+	}
+
+	/** el texto de un archivo de datos; en Node (servidor de Eternaltwin) el que va dentro de server.js (port/server_node.hxml, -resource) */
+	public static function text(name:String):String {
+		#if nodejs
+		var s = haxe.Resource.getString(name);
+		if (s != null)
+			return s;
+		#end
+		return sys.io.File.getContent(path(name));
 	}
 
 	/** gráficos del explorador: res/explore_<nombre> o src/G55/fla/explore/gfx/<nombre> */

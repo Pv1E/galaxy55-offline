@@ -9,6 +9,18 @@ class NetZip {
 	public static function deflate( b : Bytes ) : Bytes return haxe.zip.Compress.run(b, 6);
 
 	public static function inflate( b : Bytes, max : Int ) : Bytes {
+		#if nodejs
+		// en Node, zlib de Node (el haxe.zip.Uncompress de hxnodejs lee deflate sin cabecera zlib en execute, y no lo que escribe Compress)
+		var out : js.node.Buffer = null;
+		try {
+			out = js.node.Zlib.inflateSync(js.node.Buffer.hxFromBytes(b), cast { maxOutputLength : max + 1 });
+		} catch( e : Dynamic ) {
+			if( e != null && e.code == "ERR_BUFFER_TOO_LARGE" ) throw new NetReader.NetError("compressed data too large");
+			throw new NetReader.NetError("datos comprimidos invalidos: " + (e != null && e.message != null ? e.message : Std.string(e)));
+		}
+		if( out.length > max ) throw new NetReader.NetError("compressed data too large");
+		return js.node.Buffer.from(out).hxToBytes();
+		#else
 		var u = new haxe.zip.Uncompress();
 		var out = new haxe.io.BytesBuffer();
 		var buf = Bytes.alloc(1 << 16);
@@ -33,6 +45,7 @@ class NetZip {
 		}
 		u.close();
 		return out.getBytes();
+		#end
 	}
 
 	public static function packInts( a : Array<Int> ) : Bytes {

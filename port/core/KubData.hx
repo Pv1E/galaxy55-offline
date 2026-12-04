@@ -51,7 +51,7 @@ class KubData {
 	static var inst : KubData;
 
 	public static function get() : KubData {
-		if( inst == null ) inst = new KubData(Res.path("kubindex.json"));
+		if( inst == null ) inst = new KubData(Res.path("kubindex.json") #if nodejs , Res.text("kubindex.json") #end);
 		return inst;
 	}
 
@@ -81,8 +81,9 @@ class KubData {
 	/** recetas cuyo resultado no esta en recipeOrder ni comparte primer ingrediente con otra: al final */
 	static inline var UNLISTED = 100000.;
 
-	function new( path : String ) {
-		var o : Dynamic = try haxe.Json.parse(sys.io.File.getContent(path)) catch( e : Dynamic ) {
+	/** text: el contenido ya leido (Node: el de server.js) */
+	function new( path : String, ?text : String ) {
+		var o : Dynamic = try haxe.Json.parse(text != null ? text : sys.io.File.getContent(path)) catch( e : Dynamic ) {
 			Sys.stderr().writeString(path + ": " + e + "\n");
 			{};
 		};

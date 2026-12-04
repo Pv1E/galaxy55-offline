@@ -1053,7 +1053,7 @@ class ServerWorlds {
 		}
 	}
 
-	/** budgetMs: ya no se usa (los planetas se generan en otro hilo, PlanetInstance.generateAsync) */
+	/** budgetMs: el tiempo de generador de cada planeta en cada vuelta en Node; en HashLink los planetas se generan en otro hilo (PlanetInstance.generateAsync) */
 	public function pump( dt : Float, budgetMs : Float ) {
 		var t0 = haxe.Timer.stamp();
 		for( inst in instances ) {
@@ -1067,7 +1067,7 @@ class ServerWorlds {
 				}
 				continue;
 			}
-			if( inst.generateAsync() ) generated(inst, "generated");
+			if( inst.generateAsync(budgetMs) ) generated(inst, "generated");
 		}
 		if( prof && haxe.Timer.stamp() - t0 > 0.03 ) Sys.println("mpprof generate " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
 		tickAcc += dt;

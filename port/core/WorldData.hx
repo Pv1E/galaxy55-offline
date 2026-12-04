@@ -63,8 +63,10 @@ class WorldData {
 	 * cada planeta en su propio hilo (PlanetInstance.generateAsync) o de una vez
 	 */
 	var genThread = false;
+	#if target.threaded
 	/** el hilo ha acabado (lo suelta al terminar); null hasta que empieza */
 	var genLock : sys.thread.Lock;
+	#end
 	/** error del generador en el hilo (se lanza en el principal) */
 	var genError : Dynamic;
 	/** lo que ha tardado en el hilo (s) */
@@ -130,6 +132,7 @@ class WorldData {
 		return g;
 	}
 
+	#if target.threaded
 	/** genera el planeta en otro hilo (genThread); genLock se suelta al acabar, con genError si ha fallado */
 	function startGenThread() {
 		genLock = new sys.thread.Lock();
@@ -145,6 +148,7 @@ class WorldData {
 			lock.release();
 		});
 	}
+	#end
 
 	/** --gencheck: el planeta otra vez, en el hilo principal: tiene que salir igual que en el hilo (por nombre de bloque) */
 	function checkThreadGen() {
@@ -214,13 +218,16 @@ class WorldData {
 			return true;
 		}
 		if( !genFinished ) {
+			#if target.threaded
 			if( genThread ) {
 				if( genLock == null ) startGenThread();
 				if( !genLock.wait(0.) ) return false;
 				if( genError != null ) throw genError;
 				load.gen = genSpent;
 				checkThreadGen();
-			} else {
+			} else
+			#end
+			{
 				var p0 = gen.progress;
 				var busy = gen.process(Std.int(budgetMs));
 				var tg = haxe.Timer.stamp();
@@ -289,8 +296,12 @@ class WorldData {
 	function wideCells( src : haxe.io.Bytes ) {
 		var n = src.length;
 		cells = haxe.io.Bytes.alloc(n << 1);
+		#if hl
 		var s = hl.Bytes.fromBytes(src), d = hl.Bytes.fromBytes(cells);
 		for( p in 0...n ) d.setUI16(p << 1, s[p]);
+		#else
+		for( p in 0...n ) cells.setUInt16(p << 1, src.get(p));
+		#end
 	}
 
 	public inline function voxel( x : Int, y : Int, z : Int ) : Int {

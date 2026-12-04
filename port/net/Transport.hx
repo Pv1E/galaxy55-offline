@@ -20,6 +20,12 @@ interface Transport {
 	function close( reason : String ) : Void;
 }
 
+#if nodejs
+/** el TCP del servidor: NodeTransport en Node (servidor de Eternaltwin), TcpTransport en HashLink */
+typedef SocketTransport = NodeTransport;
+#else
+typedef SocketTransport = TcpTransport;
+
 /** TCP no bloqueante sobre sys.net.Socket (port/spike/SockSpike.hx) */
 class TcpTransport implements Transport {
 
@@ -117,6 +123,7 @@ class TcpTransport implements Transport {
 	/** el socket, para Socket.select (servidor dedicado) */
 	public function socket() return sock;
 }
+#end
 
 /** Dos extremos en memoria: lo que manda uno lo lee el otro (con un retraso de pruebas opcional, --netlag=ms) */
 class LocalTransport implements Transport {

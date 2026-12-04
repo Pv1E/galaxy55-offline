@@ -41,12 +41,25 @@ class ServerKubes {
 				else throw "not a list";
 			} catch( e : Dynamic ) {
 				// estropeado a mano: se aparta (kubes.json.bad) y los numeros se hacen de nuevo, como antes
-				try sys.io.File.saveContent(orderFile + ".bad", text) catch( _ : Dynamic ) {}
+				try #if nodejs ServerFiles.writeAtomic(orderFile + ".bad", text) #else sys.io.File.saveContent(orderFile + ".bad", text) #end catch( _ : Dynamic ) {}
 				files.log("kubes.json unreadable (" + e + "): kube numbers made again (the file is kept as kubes.json.bad)");
 				order = [];
 			}
 		}
 		var found = new Map<String, String>(), ids = [];
+		#if nodejs
+		// servidor de Eternaltwin: los .kube son filas de la tabla kubes (PgStore), id = nombre del archivo sin .kube
+		var data = new Map<String, haxe.io.Bytes>();
+		for( k in PgStore.current.kubes ) {
+			var id = k.id.toLowerCase();
+			if( !~/^[a-z0-9_.-]{1,40}$/.match(id) || found.exists(id) ) continue;
+			found.set(id, id);
+			data.set(id, k.data);
+			ids.push(id);
+		}
+		inline function kubeBytes( id : String ) return data.get(id);
+		#else
+		inline function kubeBytes( id : String ) return sys.io.File.getBytes(found.get(id));
 		if( dir != null && sys.FileSystem.exists(dir) && sys.FileSystem.isDirectory(dir) ) {
 			var names = sys.FileSystem.readDirectory(dir);
 			names.sort(Reflect.compare);
@@ -58,6 +71,7 @@ class ServerKubes {
 				ids.push(id);
 			}
 		}
+		#end
 		// los nuevos, por orden de nombre de archivo (ids sale ordenado de readDirectory)
 		for( id in ids ) if( order.indexOf(id) < 0 && order.length < KubeCore.MAX ) order.push(id);
 		this.ids = order;
@@ -65,7 +79,7 @@ class ServerKubes {
 		var loaded = 0;
 		for( i in 0...order.length ) {
 			var id = order[i];
-			var k = !found.exists(id) ? null : try KubeCore.fromKubeFile(sys.io.File.getBytes(found.get(id)), id) catch( e : Dynamic ) null;
+			var k = !found.exists(id) ? null : try KubeCore.fromKubeFile(kubeBytes(id), id) catch( e : Dynamic ) null;
 			list.push(k);
 			var blocks = KubeCore.blocksFor(i);
 			if( k != null ) {
@@ -77,7 +91,7 @@ class ServerKubes {
 		known = order.copy();
 		if( !ServerFiles.writeAtomic(orderFile, haxe.Json.stringify(order)) )
 			files.log("cannot write kubes.json (" + ServerFiles.lastWriteError + "): the numbers of new kubes are not kept");
-		if( loaded > 0 ) files.log(loaded + " editor kubes (" + dir + ")");
+		if( loaded > 0 ) files.log(loaded + " editor kubes (" + #if nodejs "table kubes" #else dir #end + ")");
 	}
 
 	/** a un jugador que entra: los kubes (los que hay) y cuantos numeros */
