@@ -16,6 +16,7 @@ class ServerMain {
 		// las reglas del port (lo que sueltan los bloques, etc.), como en el juego (GalaxyApp.init)
 		PortRules.apply();
 		if( args.length >= 4 && args[0] == "--gen" ) {
+			// sin eventos del calendario (los de un planeta son los de su primera generacion, no los de hoy): no depende de la fecha
 			var w = new WorldData(Std.parseInt(args[1]), args[2], Std.parseInt(args[3]));
 			var t0 = haxe.Timer.stamp();
 			while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
@@ -81,10 +82,15 @@ class ServerMain {
 			var dt = now - last;
 			last = now;
 			if( dt > 0.25 ) dt = 0.25;
-			server.pump(dt);
+			// un error ya no para el servidor (cambio del port): pump se protege por partes, esto es lo ultimo
+			try server.pump(dt) catch( e : Dynamic ) server.files.log("server error [loop]: " + e);
 			var l = lines.pop(false);
 			while( l != null ) {
-				if( !command(server, StringTools.trim(l)) ) running = false;
+				var ok = try command(server, StringTools.trim(l)) catch( e : Dynamic ) {
+					Sys.println("error: " + e);
+					true;
+				}
+				if( !ok ) running = false;
 				l = lines.pop(false);
 			}
 			Sys.sleep(0.01);
@@ -102,8 +108,8 @@ class ServerMain {
 			return false;
 		case "list":
 			var ps = server.playing();
-			Sys.println(ps.length + (ps.length == 1 ? " player" : " players") + (ps.length == 0 ? "" : ": " + [for( s in ps ) s.display + (s.role == Owner ? " (owner)" : s.role == Manager ? " (manager)" : "") + (s.where != "" ? " on a planet" : " in space")].join(", ")));
-		case "kick", "ban", "unban", "op", "deop":
+			Sys.println(ps.length + (ps.length == 1 ? " player" : " players") + (ps.length == 0 ? "" : ": " + [for( s in ps ) s.display + (s.role == Owner ? " (owner)" : s.role == Manager ? " (manager)" : "") + (s.has(GCreative) ? " (creative)" : "") + (s.has(GLicenses) ? " (unlimited licenses)" : "") + (s.where != "" ? " on a planet" : " in space")].join(", ")));
+		case "kick", "ban", "unban", "op", "deop", "creative", "nocreative", "licenses", "nolicenses":
 			var r = server.consoleAdmin(cmd, arg);
 			Sys.println(r);
 		case "say":
@@ -120,7 +126,7 @@ class ServerMain {
 				Sys.println(err == null ? "listening on port " + server.port : "port not changed: " + err);
 			}
 		case "help", "?":
-			Sys.println("commands: stop | list | kick NICKNAME | ban NICKNAME | unban NICKNAME | op NICKNAME | deop NICKNAME | say TEXT | save | port [NUMBER]");
+			Sys.println("commands: stop | list | kick NICKNAME | ban NICKNAME | unban NICKNAME | op NICKNAME | deop NICKNAME | creative NICKNAME | nocreative NICKNAME | licenses NICKNAME | nolicenses NICKNAME | say TEXT | save | port [NUMBER]");
 		default:
 			Sys.println("unknown command: " + cmd + " (help)");
 		}

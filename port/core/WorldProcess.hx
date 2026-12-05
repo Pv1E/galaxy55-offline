@@ -11,10 +11,13 @@ import Block;
  *   desaparecen (updatePropagate, cada 0,1 s con un retraso de 2 a 4 pasos);
  * - la hierba se cubre al quedar al aire (covered) y se descubre al taparla (uncover);
  * - al quitar un bloque se rompen los detalles de encima, lo anclado arriba o abajo y los tableaux colgados de el (anadido del port);
- * - congelador (BFreezer): el agua cercana pasa a hielo y la lava a roca; BFTransform cambia el bloque al quitarlo;
+ * - congelador (BFreezer): el agua cercana pasa a hielo y la lava a roca; BFTransform cambia el bloque al quitarlo (cambio
+ *   del port: no si lo que deja se queda sin apoyo, supported);
  * - bloques con BFTrack (PTrack: el turbo minero): con el jugador dentro de su radio, la potencia de excavacion pasa a 3;
  * - cada bloque del agua del bioma que se pone aqui cuenta para bajar el nivel del mar (api.processBlock de Process.set, que
- *   en el cliente original hace net/Local.hx); la bajada (World.reduceWater) se hace en la siguiente actualizacion.
+ *   en el cliente original hace net/Local.hx); la bajada (World.reduceWater) se hace en la siguiente actualizacion;
+ * - braise solidificada (BHeater, anadido del port): el agua de la misma esfera que el congelador desaparece y no vuelve a
+ *   entrar mientras siga puesta; el agua de encima se queda donde esta. Al quitarla, el agua de alrededor vuelve a fluir.
  * En el hangar (EditShip) no hay transformaciones (allowTransforms) y los liquidos no se mueven (allowFlow).
  * No se porta lo del servidor: camara compartida.
  */
@@ -69,11 +72,35 @@ class WorldProcess {
 			n++;
 			frame++;
 			if( frame % 4 == 0 ) updateFlood();
+			if( frame % 10 == 0 ) checkHeaters();
 			updateCover();
 			updatePropagate();
 			updateTrack(hx, hy, hz);
 		}
 		if( time > 0.1 ) time = 0;
+	}
+
+	/**
+	 * Multijugador, en el juego (anadido del port): el mundo lo mueve el servidor (PlanetInstance), aqui solo los turbos mineros,
+	 * que dan la potencia de excavacion del jugador (miningPower: el servidor no la mira). Sin esto el turbo no hacia nada en
+	 * multijugador. Las celdas que cambian (puestas aqui o llegadas del servidor) pasan por trackSet
+	 */
+	public function updateTracks( dt : Float, hx : Float, hy : Float, hz : Float ) {
+		time += dt;
+		var n = 0;
+		while( time >= 0.1 && n < 3 ) {
+			time -= 0.1;
+			n++;
+			updateTrack(hx, hy, hz);
+		}
+		if( time > 0.1 ) time = 0;
+	}
+
+	/** multijugador, en el juego: la parte de onSet de los turbos mineros (lo demas lo hace el servidor) */
+	public function trackSet( x : Int, y : Int, z : Int, old : Block, b : Block ) {
+		if( z >= WorldData.SHIP_Z ) return;
+		if( (old != null && old.hasProp(PTrack)) || (b != null && b.hasProp(PTrack)) )
+			checkTrack(x, y, z);
 	}
 
 	inline function pushFlood( x : Int, y : Int, z : Int ) {
@@ -116,6 +143,8 @@ class WorldProcess {
 
 	function flood( x : Int, y : Int, z : Int, b : Block ) {
 		if( z < 1 || z >= WorldData.HEIGHT - 1 ) return false;
+		// la esfera de una braise solidificada: como una pared (el mar no la llena ni baja por llenarla)
+		if( heated(x, y, z) ) return false;
 		var b2 = get(x, y, z);
 		if( b2 == b ) {
 			// agua puesta junto al mar: el mar la llena
@@ -168,9 +197,9 @@ class WorldProcess {
 				return;
 			}
 		}
-		// cae: la fuente suelta el paso 1, los pasos caen iguales
+		// cae: la fuente suelta el paso 1, los pasos caen iguales (la esfera de una braise para el agua como una pared)
 		var under = get(x, y, z - 1);
-		if( z > 1 && canPropagate(b, under) && !isWater(under) ) {
+		if( z > 1 && canPropagate(b, under) && !isWater(under) && !heated(x, y, z - 1) ) {
 			setWater(x, y, z - 1, b, st == 0 ? 1 : st);
 			return;
 		}
@@ -181,7 +210,7 @@ class WorldProcess {
 		for( d in DIRS ) {
 			var tx = x + d[0], ty = y + d[1];
 			var t = get(tx, ty, z);
-			if( !isWater(t) && canPropagate(b, t) )
+			if( !isWater(t) && canPropagate(b, t) && !heated(tx, ty, z) )
 				setWater(tx, ty, z, b, next);
 			else if( t == b ) {
 				var ts = placedStep(tx, ty, z, b);
@@ -232,6 +261,8 @@ class WorldProcess {
 		if( z >= WorldData.SHIP_Z ) return;
 		if( (old != null && old.hasProp(PTrack)) || (b != null && b.hasProp(PTrack)) )
 			checkTrack(x, y, z);
+		// braise quitada o cambiada por otro bloque: su esfera deja de estar seca y el agua de alrededor vuelve a fluir
+		if( old != null && old.k == BHeater && (b == null || b.k != BHeater) ) removeHeater(x, y, z);
 		var over = get(x, y, z + 1);
 		var under = get(x, y, z - 1);
 
@@ -263,6 +294,12 @@ class WorldProcess {
 					breakFn(real(x + d[0]), real(y + d[1]), z, p);
 			}
 		} else {
+			// agua puesta en la esfera de una braise sin pasar por el flujo (que no entra) ni por GameView.place (que no la pone):
+			// desaparece al momento, como la que habia al poner la braise
+			if( repelled(b) && heated(x, y, z) ) {
+				dry(x, y, z, b);
+				return;
+			}
 			// cubrir si se pone bajo un hueco o algo transparente
 			if( b.covered != null && (over == null || over.isTransparent()) )
 				cover.push({ x : x, y : y, z : z });
@@ -277,6 +314,8 @@ class WorldProcess {
 			switch( b.k ) {
 			case BFreezer:
 				if( allowTransforms ) freeze(x, y, z);
+			case BHeater:
+				addHeater(x, y, z);
 			default:
 			}
 		}
@@ -284,10 +323,22 @@ class WorldProcess {
 			for( f in old.flags )
 				switch( f ) {
 				case BFTransform(t, p):
-					if( allowTransforms && (p == null || GameRng.float() < p) )
+					if( allowTransforms && (p == null || GameRng.float() < p) && supported(x, y, z, Block.get(t)) )
 						set(x, y, z, b, Block.get(t));
 				default:
 				}
+	}
+
+	/**
+	 * Cambio del port: lo que deja un bloque al quitarlo (BFTransform) solo se pone si tiene el apoyo que onSet le pide: algo
+	 * debajo si es un detalle o va anclado abajo, algo encima si va anclado arriba. El original lo ponia siempre: al excavar la
+	 * roca de debajo de un cristal de hexalita mediano, el cristal se rompia (BFAnchor(Down)) y su pie (BBonusMediumRemain)
+	 * quedaba flotando; lo mismo la planta amarilla de BWinterHidden.
+	 */
+	function supported( x : Int, y : Int, z : Int, t : Block ) : Bool {
+		if( (t.hasFlag(BFDetail) || t.hasAnchor(Down)) && get(x, y, z - 1) == null ) return false;
+		if( t.hasAnchor(Up) && get(x, y, z + 1) == null ) return false;
+		return true;
 	}
 
 	/** congelador: esfera de radio 4, el liquido pasa a hielo y la lava a roca */
@@ -307,6 +358,201 @@ class WorldProcess {
 					else if( b.hasProp(PLiquid) )
 						set(x, y, z, b, ice);
 				}
+	}
+
+	// ---------------------------------------------------------------- braise solidificada (BHeater, anadido del port)
+
+	/** radio de la braise: el del congelador (freeze), celdas a dx^2 + dy^2 + dz^2 < HEAT_RADIUS^2 (3 de cada lado) */
+	public static inline var HEAT_RADIUS = 4;
+	static var NO_HEATERS : Array<HeaterCell> = [];
+	/** braises del planeta; null hasta que el terreno este generado (heaterList: el servidor crea el proceso antes) */
+	var heaters : Array<HeaterCell>;
+	/**
+	 * Cambio del port: las mismas braises (los mismos objetos que heaters, gridAdd y gridRemove a la vez) por casillas de 8 x 8
+	 * columnas, para que heated solo mire las de las casillas de alrededor de la celda y no todas las del planeta por cada celda
+	 * que se inunda. null hasta la primera braise, y para siempre si no se puede (gridOk): heated mira entonces la lista entera
+	 */
+	var heaterGrid : Array<Array<HeaterCell>>;
+	/** false si el lado del planeta no es multiplo de 8 o si alguna braise cae fuera de el (no hay casilla para ella) */
+	var gridOk = true;
+	static inline var GRID_BITS = 3;
+
+	/**
+	 * El agua que la braise quita de su esfera y no deja entrar: la de cada planeta (el mar o la puesta por el jugador) y la de
+	 * la cascada. Ni la lava ni la arena movediza (BFLiquid tambien) ni el hielo del mar de Marte.
+	 */
+	public static function repelled( b : Block ) : Bool {
+		if( b == null ) return false;
+		return switch( b.k ) {
+		case BCascadeSource, BCascadeFall, BCascadeFall2, BCascadeFall3, BCascadeFall4: true;
+		default: b.type == BTWater;
+		}
+	}
+
+	/**
+	 * Hay una braise a menos de HEAT_RADIUS de la celda, mirando los bloques (GameView.place y canPlace: el cliente de un
+	 * multijugador no lleva el proceso del mundo, y las braises de otros jugadores no pasan por su onSet)
+	 */
+	public static function heatNear( world : WorldData, x : Int, y : Int, z : Int ) : Bool {
+		var s = world.size, d = HEAT_RADIUS - 1;
+		for( dz in -d...d + 1 ) {
+			var zz = z + dz;
+			if( zz < 1 || zz >= WorldData.SHIP_Z ) continue;
+			for( dx in -d...d + 1 )
+				for( dy in -d...d + 1 ) {
+					if( dx * dx + dy * dy + dz * dz >= HEAT_RADIUS * HEAT_RADIUS ) continue;
+					var xx = (x + dx) % s, yy = (y + dy) % s;
+					if( xx < 0 ) xx += s;
+					if( yy < 0 ) yy += s;
+					var b = world.block(xx, yy, zz);
+					if( b != null && b.k == BHeater ) return true;
+				}
+		}
+		return false;
+	}
+
+	/** las braises puestas (World.editMap: el generador no pone ninguna), la primera vez que hacen falta con el terreno listo */
+	function heaterList() : Array<HeaterCell> {
+		if( heaters != null ) return heaters;
+		if( !world.isGenerated() ) return NO_HEATERS;
+		heaters = [];
+		var size = world.size, hi = Block.get(BHeater).index;
+		for( key in world.editMap.keys() ) {
+			if( (world.editMap.get(key) & 0xFFFF) != hi ) continue;
+			var c = key >> WorldData.ZBITS;
+			var h = { x : c % size, y : Std.int(c / size), z : key & (WorldData.HEIGHT - 1) };
+			heaters.push(h);
+			gridAdd(h);
+		}
+		return heaters;
+	}
+
+	/** la braise h entra en su casilla de heaterGrid */
+	function gridAdd( h : HeaterCell ) {
+		if( !gridOk ) return;
+		var s = world.size;
+		if( (s & ((1 << GRID_BITS) - 1)) != 0 || h.x < 0 || h.x >= s || h.y < 0 || h.y >= s ) {
+			gridOk = false;
+			heaterGrid = null;
+			return;
+		}
+		var n = s >> GRID_BITS;
+		if( heaterGrid == null ) heaterGrid = [for( i in 0...n * n ) null];
+		var k = (h.x >> GRID_BITS) + (h.y >> GRID_BITS) * n;
+		if( heaterGrid[k] == null ) heaterGrid[k] = [];
+		heaterGrid[k].push(h);
+	}
+
+	/** la braise h sale de su casilla de heaterGrid */
+	function gridRemove( h : HeaterCell ) {
+		if( heaterGrid == null ) return;
+		var c = heaterGrid[(h.x >> GRID_BITS) + (h.y >> GRID_BITS) * (world.size >> GRID_BITS)];
+		if( c != null ) c.remove(h);
+	}
+
+	/** la celda esta en la esfera de una braise: el agua no entra (flood, updatePlaced, updatePropagate) */
+	public function heated( x : Int, y : Int, z : Int ) : Bool {
+		var l = heaterList();
+		if( l.length == 0 ) return false;
+		x = real(x);
+		y = real(y);
+		var s = world.size;
+		if( heaterGrid != null && x >= 0 && x < s && y >= 0 && y < s ) {
+			// una braise que llega a la celda esta a HEAT_RADIUS - 1 = 3 columnas como mucho (dando la vuelta al planeta): en la
+			// casilla de x - 3 o en la de x + 3 (de 8 de ancho, entre las dos no cabe otra), y lo mismo en y. Las demas no llegan
+			var d = HEAT_RADIUS - 1, n = s >> GRID_BITS;
+			var bx0 = real(x - d) >> GRID_BITS, bx1 = real(x + d) >> GRID_BITS;
+			var by0 = real(y - d) >> GRID_BITS, by1 = real(y + d) >> GRID_BITS;
+			if( heatedIn(heaterGrid[bx0 + by0 * n], x, y, z) ) return true;
+			if( bx1 != bx0 && heatedIn(heaterGrid[bx1 + by0 * n], x, y, z) ) return true;
+			if( by1 == by0 ) return false;
+			if( heatedIn(heaterGrid[bx0 + by1 * n], x, y, z) ) return true;
+			return bx1 != bx0 && heatedIn(heaterGrid[bx1 + by1 * n], x, y, z);
+		}
+		return heatedIn(l, x, y, z);
+	}
+
+	/** alguna braise de l (null = ninguna) llega a la celda (x, y ya pasadas por real) */
+	function heatedIn( l : Array<HeaterCell>, x : Int, y : Int, z : Int ) : Bool {
+		if( l == null ) return false;
+		var s = world.size, h2 = s >> 1;
+		for( h in l ) {
+			var dx = x - h.x, dy = y - h.y, dz = z - h.z;
+			if( dx > h2 ) dx -= s else if( dx < -h2 ) dx += s;
+			if( dy > h2 ) dy -= s else if( dy < -h2 ) dy += s;
+			if( dx * dx + dy * dy + dz * dz < HEAT_RADIUS * HEAT_RADIUS ) return true;
+		}
+		return false;
+	}
+
+	/** braise puesta: se apunta y el agua de su esfera desaparece (en el hangar no: allowTransforms, como el congelador) */
+	function addHeater( x : Int, y : Int, z : Int ) {
+		x = real(x);
+		y = real(y);
+		var l = heaterList();
+		if( l == NO_HEATERS ) return;
+		var known = false;
+		for( h in l ) if( h.x == x && h.y == y && h.z == z ) known = true;
+		if( !known ) {
+			var h = { x : x, y : y, z : z };
+			l.push(h);
+			gridAdd(h);
+		}
+		if( !allowTransforms ) return;
+		var d = HEAT_RADIUS;
+		for( dx in -d...d + 1 )
+			for( dy in -d...d + 1 )
+				for( dz in -d...d + 1 ) {
+					if( dx * dx + dy * dy + dz * dz >= d * d ) continue;
+					var cz = z + dz;
+					if( cz < 1 || cz >= WorldData.SHIP_Z ) continue;
+					var cx = real(x + dx), cy = real(y + dy);
+					var b = get(cx, cy, cz);
+					if( repelled(b) ) dry(cx, cy, cz, b);
+				}
+	}
+
+	/**
+	 * Quita el agua de una celda de la esfera. La fuente de cascada (se apunta y se recoge) se suelta como al romperla: no se
+	 * pierde ni se duplica. Una celda del mar descuenta lo que contara al volver a llenarse (addFlood): el nivel no baja.
+	 */
+	function dry( x : Int, y : Int, z : Int, b : Block ) {
+		if( b.hasProp(PCanPick) ) {
+			// breakFn la quita y suelta lo suyo; en el juego y en el servidor (PlanetInstance) tambien llama a onSet: se llama aqui
+			// por si otro breakFn no lo hiciera (dos veces no cambia nada, como en flood)
+			breakFn(x, y, z, b);
+			onSet(x, y, z, b, null);
+			return;
+		}
+		if( b == world.seaBlock && world.waterLevelAt(x, y, z) == 0 ) world.removeFlood();
+		set(x, y, z, b, null);
+	}
+
+	/** braise quitada: deja de contar y el agua de alrededor de su esfera (radio + 1) vuelve a fluir, salvo donde haya otra */
+	function removeHeater( x : Int, y : Int, z : Int ) {
+		x = real(x);
+		y = real(y);
+		var l = heaterList();
+		for( h in l.copy() )
+			if( h.x == x && h.y == y && h.z == z ) {
+				l.remove(h);
+				gridRemove(h);
+			}
+		var d = HEAT_RADIUS + 1;
+		for( dx in -d...d + 1 )
+			for( dy in -d...d + 1 )
+				for( dz in -d...d + 1 )
+					if( dx * dx + dy * dy + dz * dz < d * d && z + dz >= 1 && z + dz < WorldData.SHIP_Z )
+						checkBroken(x + dx, y + dy, z + dz);
+	}
+
+	/** braises que ya no estan sin haber pasado por onSet (orden set de Dev, que no avisa al proceso) */
+	function checkHeaters() {
+		if( heaters == null || heaters.length == 0 ) return;
+		for( h in heaters.copy() ) {
+			var b = get(h.x, h.y, h.z);
+			if( b == null || b.k != BHeater ) removeHeater(h.x, h.y, h.z);
+		}
 	}
 
 	function checkBroken( x : Int, y : Int, z : Int ) {
@@ -346,9 +592,10 @@ class WorldProcess {
 				set(x, y, z, b, null);
 				continue;
 			}
-			// cae
+			// cae (el agua de la cascada no entra en la esfera de una braise: la toma por una pared)
 			var under = get(x, y, z - 1);
-			if( z > 1 && canPropagate(b, under) ) {
+			var wet = repelled(b);
+			if( z > 1 && canPropagate(b, under) && !(wet && heated(x, y, z - 1)) ) {
 				var tb = b.hasFlag(BFFallCopy) ? b : b.propagate;
 				if( under != null ) flowBreak(b, x, y, z - 1, under);
 				set(x, y, z - 1, null, tb);
@@ -360,6 +607,7 @@ class WorldProcess {
 			for( d in DIRS ) {
 				var tx = real(x + d[0]), ty = real(y + d[1]), tz = z;
 				var t = get(tx, ty, tz);
+				if( wet && heated(tx, ty, tz) ) continue;
 				if( canPropagate(b, t) ) {
 					if( t != null ) flowBreak(b, tx, ty, tz, t);
 					set(tx, ty, tz, null, b.propagate);
@@ -469,3 +717,4 @@ class WorldProcess {
 }
 
 private typedef TrackBlock = { x : Int, y : Int, z : Int, b : Block, dist : Int, on : Bool };
+private typedef HeaterCell = { x : Int, y : Int, z : Int };

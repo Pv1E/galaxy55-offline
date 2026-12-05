@@ -1,7 +1,7 @@
 # bomba antigua (BArtiBomb, Process.onActivate): al activarla (pulsar y soltar) vacia una esfera de radio 8 sin soltar nada
 # (dx, dy, dz de -8 a 7), quita de 20 (en el borde) a 150 (en el centro) de vida, pone el temblor a 1 y funde la pantalla de
 # blanco (en el borde) a rojo (en el centro). Las bombas que alcanza explotan despues, una por fotograma (cambio del port).
-# La roca madre (capa 0), la nave y el hangar no se rompen. Excavada hasta el final (con la carga rosa) se recoge sin explotar.
+# La roca madre (capa 0), la nave y el hangar no se rompen. Excavada hasta el final (con la carga azul) se recoge sin explotar.
 # Losa de roca de z=46 a 56 con aire encima en x 44..84, y 52..76
 wait 3
 maxfps 30
@@ -10,7 +10,7 @@ wait 30
 filla 44 52 84 76 46 56 BRock
 filla 44 52 84 76 57 75 none
 wait 20
-# 1) excavarla hasta el final (100 fotogramas con la carga rosa, como la roca antigua): sale suelta sin explotar y se recoge;
+# 1) excavarla hasta el final (100 fotogramas con la carga azul, como la roca antigua): sale suelta sin explotar y se recoge;
 #    se vuelve a poner desde el inventario y, al activarla (pulsar y soltar), explota
 set 64 64 57 BArtiBomb
 tp 64.5 60.5 57.01 0 0

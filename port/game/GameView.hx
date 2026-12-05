@@ -1,5 +1,6 @@
 import Common;
 import SaveData.SaveInfo;
+import DeathDrops;
 
 /** Bloque apuntado: (x,y,z) el bloque que se golpea, (tx,ty,tz) la celda libre delante de el, (hx,hy,hz) el punto de impacto. */
 typedef Select = {
@@ -188,8 +189,9 @@ class GameView {
 				px = at.x;
 				py = at.y;
 				pz = at.z;
-				yaw = at.yaw;
+				yaw = angleDiff(at.yaw);
 				pitch = at.pitch;
+				clampPitch();
 				info.inMother = null;
 			}
 			// robots (añadido del port): el comerciante del puesto y los drones
@@ -229,8 +231,11 @@ class GameView {
 			px = info.px;
 			py = info.py;
 			pz = info.pz;
-			yaw = info.yaw;
+			// cambio del port: -PI..PI (las partidas de antes lo guardaban sin limite; en multijugador un yaw muy grande cerraba la
+			// conexion, Msg.readState)
+			yaw = angleDiff(info.yaw);
 			pitch = info.pitch;
+			clampPitch();
 			// anadido del port: si el sitio guardado ha quedado dentro de algo solido (una partida migrada con la tabla que no era, un
 			// planeta que ahora se genera distinto), el jugador sube a la superficie
 			var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
@@ -314,7 +319,7 @@ class GameView {
 		info.px = px;
 		info.py = py;
 		info.pz = pz;
-		info.yaw = yaw;
+		info.yaw = angleDiff(yaw);
 		info.pitch = pitch;
 		info.life = life;
 		info.fly = false;
@@ -323,8 +328,9 @@ class GameView {
 		info.edits = world.editsFlat();
 		if( ship != null ) info.shipEdits = ship.world.editsFlat();
 		// anadido del port: el sitio donde se dejo la nave pilotandola; a mitad de vuelo, el sitio en que aterrizaria ahora, con el
-		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar)
-		if( ship != null && ship.moved ) info.shipAt = { x : ship.x, y : ship.y };
+		// jugador movido lo mismo (asi no aparece dentro de una pared ni fuera de la nave al cargar). Sin sitio guardado, el del
+		// aterrizaje (World.shipPlace): asi ya no depende del terreno de despues (las partidas de antes lo guardan la primera vez)
+		if( ship != null && (ship.moved || info.shipAt == null) ) info.shipAt = { x : ship.x, y : ship.y };
 		if( ship != null && piloting ) {
 			var d = ship.snapDelta();
 			info.shipAt = ship.landingSpot();
@@ -337,7 +343,7 @@ class GameView {
 
 	/** Mirar con el raton: mismos divisores que Game (lookLock: 260 en horizontal, 360 en vertical). */
 	public function look( dx : Float, dy : Float ) {
-		yaw += dx * Settings.mouseSens / 260.0;
+		yaw = angleDiff(yaw + dx * Settings.mouseSens / 260.0);
 		pitch -= dy * Settings.mouseSens / 360.0 * (Settings.invertY ? -1 : 1);
 		clampPitch();
 	}
@@ -452,6 +458,8 @@ class GameView {
 			clampPitch();
 		} else
 			turnSpeed = 0;
+		// cambio del port: el yaw se queda en -PI..PI (el raton, el mando, las teclas de giro y pilotando lo suman sin limite)
+		yaw = angleDiff(yaw);
 
 		if( debugJet && actionKeys ) useJetpack = true;
 		if( debugSpeed != 0 || debugStrafe != 0 ) {
@@ -534,9 +542,12 @@ class GameView {
 			var c = bombQueue.shift();
 			explodeBomb(c.x, c.y, c.z);
 		}
-		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame)
+		// en multijugador el proceso del mundo corre en el servidor: aqui llegan sus cambios (NetGame); aqui solo los turbos mineros
 		if( net == null ) process.update(realDt, px, py, pz + viewZ * 0.5);
-		else net.update(realDt);
+		else {
+			process.updateTracks(realDt, px, py, pz + viewZ * 0.5);
+			net.update(realDt);
+		}
 		world.flush();
 		if( !piloting ) drops.update(this, tmod); // pilotando, los sueltos de la nave van con ella (pilotMove)
 		fx.update(this, realDt, tmod);
@@ -725,15 +736,21 @@ class GameView {
 
 	/** Game.returnToShip (modo local): fundido sin controles, rojo al morir y blanco con Mayus+K; al acabar, de vuelta en la
 	    nave con la vida y el oxigeno llenos; los ojos bajan 0.8 al morir y suben 0.5 con Mayus+K. Sustituye a un fundido de
-	    golpe o de curacion. Como en el juego en linea (CReturnShip), el equipo se queda en el sitio (DeathDrops); lose = false
-	    para la vuelta de emergencia de la cometa */
+	    golpe o de curacion. Como en el juego en linea (CReturnShip), el equipo se queda en el sitio (DeathDrops), salvo que una
+	    mejora de la ESCorp lo guarde (DeathDrops.fate: sauvegarde d'equipement, bouee); lose = false para la vuelta de emergencia
+	    de la cometa */
 	public function returnToShip( manual : Bool, lose = true ) {
 		if( fadeFX != null && fadeFX.lock ) return; // hero.lock: ya se esta volviendo
-		// multijugador: en el planeta el contenedor lo deja el servidor (NetGame.sentDeath)
-		var netDeath = lose && net != null && pz < World.SHIP_Z;
-		if( netDeath && !creative && info.tuto == null ) net.sentDeath(manual);
-		var left = lose && !netDeath ? DeathDropsPlay.leave(this, manual) : null;
+		var fate = lose ? DeathDrops.decide(info, inv.inv, DeathDropsPlay.spot(this)) : GNothing;
+		var left = null;
+		// multijugador: en el planeta decide el servidor con su partida (la misma regla, ServerItems.death) y deja el contenedor;
+		// aqui se adelanta lo que dira (NetGame.sentDeath vacia el inventario si cae)
+		if( net != null ) {
+			if( lose && pz < World.SHIP_Z && !creative && info.tuto == null ) net.sentDeath(manual, fate == GDropped);
+		} else if( fate == GDropped )
+			left = DeathDropsPlay.leave(this, manual);
 		if( left != null ) onEquipmentLeft();
+		else if( fate == GKeptComet || fate == GKeptMain || fate == GKeptBuoy ) onEquipmentKept(fate);
 		fadeFX = { t : 0., col : manual ? 0xFFFFFF : 0xFF0000, speed : 2., alpha : null, lock : true, dz : manual ? -0.5 : 0.8, done : function() {
 			life = 100;
 			oxygen = 100;
@@ -745,6 +762,10 @@ class GameView {
 
 	/** el equipo se acaba de quedar en el sitio (DeathDrops.leave), al empezar el fundido */
 	public dynamic function onEquipmentLeft() {}
+
+	/** el equipo se ha quedado con el jugador gracias a una mejora de la ESCorp (DeathDrops.fate: cometa, planeta principal o
+	    bouee, ya gastada), al empezar el fundido */
+	public dynamic function onEquipmentKept( fate : DeathDrops.GearFate ) {}
 
 	// ---------------------------------------------------------------- cometa (Comets, añadido del port)
 
@@ -827,22 +848,22 @@ class GameView {
 			fadeFX = { t : 0., col : 0x00C5E8, speed : 10., alpha : t -> Math.sin(t * 3.14) * 0.35, lock : false, dz : 0., done : function() {} };
 	}
 
-	/** Hero.update: bloques que hacen dano (lava, agua acida, carbon ardiente, hierbas acidas) o que curan (planta y caja de
-	    curacion), y ahogarse sin oxigeno */
+	/** Hero.update: bloques que hacen dano (lava, agua acida, carbon ardiente, hierbas acidas, dryade en caja) o que curan (planta
+	    y caja de curacion), y ahogarse sin oxigeno. Cambio del port: las cajas de plantas tambien de lado (touched) */
 	function updateLife( dt : Float ) {
 		inline function at( z : Float ) return world.block(Math.floor(px), Math.floor(py), Std.int(z));
+		// cambio del port: sin listas nuevas en cada imagen (touched rellena touchedBuf y los bloques se miran uno a uno, en el
+		// mismo orden que antes)
+		var side = touchedBuf;
+		side.resize(0);
+		if( !(damageRecover > 0 && healRecover > 0) ) touched(side);
 		if( damageRecover > 0 )
 			damageRecover -= dt;
 		else {
-			var maxHit = 0.;
-			for( b in [standingBlock, at(pz + 0.1), at(pz + viewZ + 0.15)] ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFDamage(v): if( v > maxHit ) maxHit = v;
-					default:
-					}
-			}
+			var maxHit = damageOf(standingBlock, 0.);
+			maxHit = damageOf(at(pz + 0.1), maxHit);
+			maxHit = damageOf(at(pz + viewZ + 0.15), maxHit);
+			for( b in side ) maxHit = damageOf(b, maxHit);
 			if( maxHit > 0 ) {
 				hit(maxHit);
 				damageRecover = 10.;
@@ -854,17 +875,57 @@ class GameView {
 		}
 		if( healRecover > 0 )
 			healRecover -= dt;
-		else
-			for( b in [standingBlock, at(pz + 0.1)] ) {
-				if( b == null ) continue;
-				for( f in b.flags )
-					switch( f ) {
-					case BFHeal(v):
-						heal(v);
-						healRecover = 20.;
-					default:
-					}
+		else {
+			healFrom(standingBlock);
+			healFrom(at(pz + 0.1));
+			for( b in side ) healFrom(b);
+		}
+	}
+
+	/** el mayor de max y del dano de b (BFDamage), para updateLife */
+	static function damageOf( b : Block, max : Float ) : Float {
+		if( b != null )
+			for( f in b.flags )
+				switch( f ) {
+				case BFDamage(v): if( v > max ) max = v;
+				default:
+				}
+		return max;
+	}
+
+	/** las curas de b (BFHeal), cada una con la suya, para updateLife */
+	function healFrom( b : Block ) {
+		if( b == null ) return;
+		for( f in b.flags )
+			switch( f ) {
+			case BFHeal(v):
+				heal(v);
+				healRecover = 20.;
+			default:
 			}
+	}
+
+	/** distancia del centro del jugador a la que una caja de plantas se toca de lado: doMove lo deja a 0.45 de una pared (sus
+	    sondas), y de pie en el centro de la celda de al lado (a 0.5) no se toca */
+	static inline var TOUCH = 0.47;
+
+	/** lo que rellena touched (la misma lista en cada imagen) */
+	var touchedBuf : Array<Block> = [];
+
+	/**
+	 * Cambio del port: las cajas de plantas (PortRules.sideContact) pegadas al jugador por un lado, en 8 direcciones, a la altura
+	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3), sin repetir ninguna, en out. En el original solo se notaban al
+	 * pisarlas.
+	 */
+	function touched( out : Array<Block> ) {
+		for( k in 0...8 ) {
+			var a = k * Math.PI / 4;
+			var x = Math.floor(px + Math.cos(a) * TOUCH), y = Math.floor(py + Math.sin(a) * TOUCH);
+			for( i in 0...2 ) {
+				var b = world.block(x, y, Std.int(pz + (i == 0 ? 0.1 : 1.3)));
+				if( b != null && PortRules.sideContact(b) && out.indexOf(b) < 0 ) out.push(b);
+			}
+		}
 	}
 
 	/** Hero.updateAngleView: los ojos van hacia 1.5 - t * dz del fundido (bajan al morir o con un golpe, suben con Mayus+K) o,
@@ -1268,6 +1329,8 @@ class GameView {
 
 	/** multijugador: solo el propietario del planeta pilota (mueve el punto de aterrizaje de todos) */
 	public var netOwner = true;
+	/** multijugador: visitante en este planeta (Rights.RVisitor): no pierde el equipo al morir aqui (DeathDropsPlay.spot) */
+	public var netVisitor = false;
 
 	/** multijugador: el propietario ha llevado su nave a (x, y) (SShipMove): la nuestra va alli, y con ella quien vaya dentro */
 	public function netShipMoved( x : Int, y : Int ) {
@@ -2001,6 +2064,7 @@ class GameView {
 		var here = world.block(x, y, z);
 		if( here != null && !overridable(here) ) return false;
 		if( inShip ) return true; // select.ignoreMagnets del original
+		if( heatRefused(x, y, z, put) ) return false;
 		var tmp : Block;
 		if( put.wall >= 0 ) return (tmp = world.block(s.x, s.y, s.z)) != null && tmp.hasMagnet(LeftRight);
 		if( hand.canPut(Up) && (tmp = world.block(x, y, z + 1)) != null && tmp.hasMagnet(Down) ) return true;
@@ -2012,6 +2076,11 @@ class GameView {
 			if( (tmp = world.block(x, y + 1, z)) != null && tmp.hasMagnet(LeftRight) ) return true;
 		}
 		return false;
+	}
+
+	/** agua o fuente de cascada en la esfera de una braise solidificada (WorldProcess.repelled): no se pone (en el hangar no hay braise que valga) */
+	function heatRefused( x : Int, y : Int, z : Int, b : Block ) : Bool {
+		return hangar == null && z < World.SHIP_Z && WorldProcess.repelled(b) && WorldProcess.heatNear(world, x, y, z);
 	}
 
 	/**
@@ -2033,6 +2102,8 @@ class GameView {
 		var why = refused != null ? Lang.t("hangar." + refused) : (hangar != null && hangarRule != null ? hangarRule(true, s.tx, s.ty, s.tz, hand) : null);
 		// tutorial: en la zona del sintetizador, solo la bauxita y el aluminio (Tutorial.synthRule)
 		if( why == null && hangar == null && s.tz >= World.SHIP_Z && ship.inCraft(s.tx, s.ty, s.tz) ) why = Tutorial.synthRule(info, hand);
+		// el agua (y la fuente de cascada) no se pone en la esfera de una braise solidificada: se queda en la mano
+		if( why == null && heatRefused(s.tx, s.ty, s.tz, hand) ) why = Lang.t("place.heat_water");
 		if( why != null ) {
 			if( !placedHold ) {
 				hangarRefused = why;
@@ -2062,8 +2133,10 @@ class GameView {
 		if( put.type == BTWater && !inShip && hangar == null ) world.setWater(x, y, z, put, WorldProcess.PLACED);
 		else world.setBlock(x, y, z, put);
 		if( !inShip ) {
-			if( net != null ) net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
-			else process.onSet(x, y, z, here, put);
+			if( net != null ) {
+				net.sentPlace(x, y, z, put, put.type == BTWater && hangar == null ? WorldProcess.PLACED : 0, @:privateAccess inv.blockIndex);
+				process.trackSet(x, y, z, here, put);
+			} else process.onSet(x, y, z, here, put);
 		}
 		if( inShip ) {
 			ship.craft(x, y, z, put, this);
@@ -2140,8 +2213,10 @@ class GameView {
 		if( z >= World.SHIP_Z ) {
 			ship.craft(x, y, z, null, this);
 			if( net != null ) net.sentShipSet(x, y, z, b, null, 0);
-		} else if( net != null ) { if( !isProcess ) net.sentBreak(x, y, z, b); }
-		else process.onSet(x, y, z, b, null);
+		} else if( net != null ) {
+			if( !isProcess ) net.sentBreak(x, y, z, b);
+			process.trackSet(x, y, z, b, null);
+		} else process.onSet(x, y, z, b, null);
 	}
 
 	/** bloque de una zona de sintetizador gastado en una receta: desaparece con su efecto de rotura */

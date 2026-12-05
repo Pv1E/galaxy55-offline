@@ -1,4 +1,5 @@
 import Ui;
+import EscorpUpgrades;
 import MultiServers;
 import ChatBox;
 import Msg;
@@ -396,6 +397,8 @@ class GalaxyApp extends hxd.App {
 			// en el mapa se guarda la partida en el espacio; durante el despegue el planeta aun esta cargado, y mientras se prepara
 			// el mapa la partida ya esta en el espacio. Con miniatura (al salir)
 			if( state == Playing || state == Paused || state == Exploring || (state == Loading && (pendingExplorer > 0 || explorer != null)) ) saveGame(false, true);
+			// multijugador: la partida guardada (CSaveRecord) llega al servidor, que si es el del anfitrion se para guardandolo todo
+			closeMulti();
 			return true;
 		};
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
@@ -594,7 +597,11 @@ class GalaxyApp extends hxd.App {
 	function rebuildScreens( stay : String ) {
 		var again = state == Menu || state == Paused || state == Exploring;
 		clearUi();
-		if( state == Exploring && explorer != null ) explorer.relabel();
+		if( state == Exploring && explorer != null ) {
+			// multijugador: los sistemas de otros jugadores, antes que las etiquetas del mapa (que leen los nombres)
+			ForeignMap.relabel(explorer.infos);
+			explorer.relabel();
+		}
 		if( again ) show(stay);
 	}
 
@@ -848,7 +855,11 @@ class GalaxyApp extends hxd.App {
 		if( mp != null ) return;
 		joining = e;
 		tutoAsked = false;
-		var m = MultiSession.join(e.host, e.port, password, e.fp);
+		// identite.g55 que no se puede leer (MultiSession.identity): el motivo, y se puede volver a intentar
+		var m = try MultiSession.join(e.host, e.port, password, e.fp) catch( err : Dynamic ) {
+			showToast(Std.string(err), 8);
+			return;
+		};
 		startMulti(m);
 		showWaiting(Lang.t("mp.connecting"));
 	}
@@ -856,6 +867,8 @@ class GalaxyApp extends hxd.App {
 	/** cada imagen con una partida multijugador: el fin de la conexion, la primera vez (tutorial), la huella del servidor */
 	function mpWatch() {
 		if( mp == null ) return;
+		// identidad o clave del servidor recien creada sin el azar del sistema (SecureRandom.keyBytes): se avisa una vez
+		if( SecureRandom.takeWeakKey() ) showToast(Lang.t("mp.weakrandom"), 10);
 		if( mp.ended != null ) {
 			endMulti();
 			return;
@@ -866,8 +879,10 @@ class GalaxyApp extends hxd.App {
 			var n = mp.notices.shift();
 			showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : ""), 5);
 		}
-		while( chatShown < mp.chat.length ) {
-			var c = mp.chat[chatShown];
+		// el historial guarda los ultimos (MultiSession.chatBase): lo quitado sin mostrar se salta
+		if( chatShown < mp.chatBase ) chatShown = mp.chatBase;
+		while( chatShown < mp.chatBase + mp.chat.length ) {
+			var c = mp.chat[chatShown - mp.chatBase];
 			// un mensaje de alguien espera a que haya chat (al empezar a jugar)
 			if( c.chan != CServer && chatBox == null ) break;
 			chatShown++;
@@ -887,10 +902,15 @@ class GalaxyApp extends hxd.App {
 		if( mp.firstTime && mp.autoNewGame == null && !tutoAsked && game == null && state == Menu ) {
 			tutoAsked = true;
 			closeWaiting();
+			// el No va en onNo: en onClose (que tambien va antes del Si) mandaba CNewGame(false) primero y el servidor no hacia caso
+			// al CNewGame(true) de despues (Si daba una partida sin tutorial). Si la sesion se acaba con la pregunta abierta,
+			// endMulti la quita (mpCleanup)
 			askConfirm(current, Lang.t("mp.tuto.ask"), Lang.t("mp.tuto.warn"), Theme.ACCENT, function() {
-				mp.client.send(CNewGame(true));
-				showWaiting(Lang.t("mp.connecting"));
-			}, function() {
+				if( mp != null && mp.isPlaying() ) {
+					mp.client.send(CNewGame(true));
+					showWaiting(Lang.t("mp.connecting"));
+				}
+			}, null, null, null, null, function() {
 				if( mp != null && mp.isPlaying() && waitScreen == null && game == null && spaceInfo == null ) {
 					mp.client.send(CNewGame(false));
 					showWaiting(Lang.t("mp.connecting"));
@@ -958,9 +978,10 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * Pausa > Opciones multijugador (anadido del port): los jugadores conectados (papel y sitio) para todos; para los
-	 * gestionnaires, en cada uno nombrar o destituir, expulsar y prohibir (nunca al propietario), bascular su propio modo, y las
-	 * opciones del servidor (nombre, contrasena, red local, equipo al suelo). Todo pasa por el servidor (CAdmin, CSetMode).
+	 * Pausa > Opciones multijugador (anadido del port): los jugadores conectados (papel, derechos y sitio) para todos; para los
+	 * gestionnaires, en cada uno nombrar o destituir, sus derechos (los que el gestionnaire tiene), expulsar y prohibir (nunca al
+	 * propietario), y las opciones del servidor (nombre, contrasena, red local, equipo al suelo); con el derecho al creativo,
+	 * bascular su propio modo. Todo pasa por el servidor (CAdmin, CSetMode).
 	 */
 	function buildMpOptions() : Screen {
 		var s = new ServerListScreen(ui);
@@ -981,15 +1002,21 @@ class GalaxyApp extends hxd.App {
 		for( p in l ) {
 			var me = p.id == mp.myId;
 			var acts = !manager || me || p.role == (Owner : Int) ? [] : [p.role == (Manager : Int) ? "demote" : "promote", "kick", "ban"];
-			var role = p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player");
-			var row = new ServerRow(s, p.name + (me ? "  " + Lang.t("mp.you") : ""), role, acts, false);
+			// sus derechos: los da o los quita el gestionnaire que los tiene (en una partida de aventura compartida, nadie)
+			if( acts.length > 0 && mp.grants != 0 ) acts.insert(1, "rights");
+			var tags = [p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
+			if( p.grants & (GCreative : Int) != 0 ) tags.push(Lang.t("mp.grant.creative"));
+			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
+			var row = new ServerRow(s, p.name + (me ? "  " + Lang.t("mp.you") : ""), tags.join("  ·  "), acts, false);
 			row.setInfo(PlayerList.placeName(p.place), Theme.DIM);
 			s.rows.push(row);
 			s.add(row, s.listX, s.listY);
-			var id = p.id, name = p.name;
+			var id = p.id, name = p.name, grants = p.grants;
 			row.onAction = function( a ) {
 				if( mp == null || !mp.isPlaying() ) return;
 				switch( a ) {
+				case "rights":
+					askRights(s, id, name, grants);
 				case "promote", "demote":
 					mp.client.send(CAdmin(a == "promote" ? APromote : ADemote, id, ""));
 					haxe.Timer.delay(reopenMpOptions, 400);
@@ -1004,14 +1031,16 @@ class GalaxyApp extends hxd.App {
 		}
 		s.layout();
 		var y = 430.;
-		if( manager ) {
-			var info = mp.serverInfo;
+		if( mp.has(GCreative) ) {
 			var mode = new Button(s, Lang.t(game != null && game.creative ? "mp.mode.tosurvival" : "mp.mode.tocreative"), 340, 48);
 			s.add(mode, 130, y);
 			mode.onActivate = function() {
 				switchMode();
 				haxe.Timer.delay(reopenMpOptions, 400);
 			};
+		}
+		if( manager ) {
+			var info = mp.serverInfo;
 			var name = new TextField(s, Lang.t("mp.create.name"), info != null ? info.name : mp.serverName, 680, 48, 320);
 			name.maxLen = Msg.SERVER_NAME_MAX;
 			s.add(name, 490, y);
@@ -1040,6 +1069,43 @@ class GalaxyApp extends hxd.App {
 		back.onActivate = function() show("pause");
 		s.onBack = function() show("pause");
 		return s;
+	}
+
+	/**
+	 * Opciones multijugador, Derechos de un jugador: una casilla por derecho que tiene el gestionnaire (Grant), que lo da o lo quita
+	 * al momento (CAdmin ACreative, ALicenses); al cerrar, la lista vuelve con lo que dice el servidor
+	 */
+	function askRights( parent : Screen, id : Int, name : String, grants : Int ) {
+		if( (modal != null && modal.parent != null) || mp == null ) return;
+		parent.active = false;
+		var m = new Screen(ui);
+		var bg = new h2d.Graphics(m);
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 290, 200, 700, 300, Theme.PANEL, 1);
+		Theme.rect(bg, 290, 200, 700, 4, Theme.ACCENT);
+		var t = Theme.text(m, Lang.t("mp.rights.title").split("%n%").join(name), 2.2, Theme.TEXT, 0, 226);
+		t.x = (W - t.textWidth * t.scaleX) * 0.5;
+		var y = 290;
+		function box( g : Grant, key : String, op : AdminOp ) {
+			if( !mp.has(g) ) return;
+			var c = new CheckBox(m, Lang.t(key), grants & (g : Int) != 0, 620, 48);
+			m.add(c, 330, y);
+			y += 56;
+			c.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(op, id, v ? "1" : "0"));
+		}
+		box(GCreative, "mp.grant.creative", ACreative);
+		box(GLicenses, "mp.grant.licenses", ALicenses);
+		var back = new Button(m, Lang.t("back"), 250, 52);
+		m.add(back, (W - 250) * 0.5, 420);
+		var close = function() {
+			m.remove();
+			parent.active = true;
+			haxe.Timer.delay(reopenMpOptions, 300);
+		};
+		back.onActivate = close;
+		m.onBack = close;
+		m.setFocus(0);
+		modal = m;
 	}
 
 	/** Pausa > Opciones del multijugador, campo Puerto del anfitrion: su servidor escucha en el nuevo (GameServer.setPort) */
@@ -1183,7 +1249,8 @@ class GalaxyApp extends hxd.App {
 		s.add(give, 450, 620);
 		s.add(back, 770, 620);
 		inv.onActivate = function() askPickPlayer(s, Lang.t("mp.access.invite"), true, function( id, role ) if( mp != null ) mp.client.send(CInvite(pid, id, role)));
-		give.onActivate = function() askPickPlayer(s, Lang.t("mp.access.transfer"), false, function( id, _ ) {
+		// el principal no se cede, como no se abandona (askAbandon); el servidor tampoco lo acepta (CTransfer)
+		give.onActivate = function() if( Licenses.isMain(universe(), pid) ) showToast(Lang.t("mp.transfer.main"), 5) else askPickPlayer(s, Lang.t("mp.access.transfer"), false, function( id, _ ) {
 			var name = "";
 			if( mp != null ) for( p in mp.players ) if( p.id == id ) name = p.name;
 			askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), Lang.t("mp.access.transfer.warn"), Theme.DANGER, function() {
@@ -1242,15 +1309,49 @@ class GalaxyApp extends hxd.App {
 		m.setFocus(0);
 		modal = m;
 	}
-	/** la conexion se ha acabado (cerrada, rechazada, expulsado): al menu Multijugador con el motivo; con contrasena se pide */
-	function endMulti() {
-		var key = mp.ended, reason = mp.endReason;
+	/**
+	 * Este juego deja la partida multijugador (Menu principal, Salir, cerrar la ventana; despues de saveGame, que manda la partida):
+	 * MultiSession.close (CBye; si hospeda, su servidor lee lo ultimo, avisa a los demas con RServerStop y se para guardandolo todo)
+	 * y lo de la sesion que queda en el juego. Cambio del port: antes solo endMulti la cerraba, y tras Menu principal seguia viva
+	 */
+	function closeMulti() {
+		if( mp == null ) return;
 		var m = mp;
 		mp = null;
 		m.close();
+		mpCleanup();
+	}
+
+	/** lo que queda de la sesion ya cerrada (closeMulti, endMulti): lo guardado para el planeta, los derechos, los kubes del
+	    servidor, la espera y la pregunta abierta (la del tutorial mandaria con mp nulo) */
+	function mpCleanup() {
 		mpHeld = [];
+		mpRights = 0;
+		foreignStale = false;
 		EditorKubes.useLocal();
 		closeWaiting();
+		if( modal != null ) {
+			if( modal.parent != null ) modal.remove();
+			modal = null;
+			if( current != null ) current.active = true;
+		}
+	}
+
+	/** la conexion se ha acabado (cerrada, rechazada, expulsado): al menu Multijugador con el motivo; con contrasena se pide */
+	function endMulti() {
+		var key = mp.ended, reason = mp.endReason, here = mp.closedHere;
+		var m = mp;
+		mp = null;
+		m.close();
+		mpCleanup();
+		// cargando un planeta (o la nodriza): el mundo a medio hacer se deja (antes quedaba entero en memoria en cada corte)
+		if( loadWorld != null || loadShip != null || loadSteps.length > 0 ) {
+			if( loadShip != null ) loadShip.dispose();
+			if( loadWorld != null ) loadWorld.dispose();
+			loadShip = null;
+			loadWorld = null;
+			loadSteps = [];
+		}
 		if( game != null || explorer != null || state != Menu ) {
 			if( explorer != null ) {
 				explorer.dispose();
@@ -1282,7 +1383,8 @@ class GalaxyApp extends hxd.App {
 			askPassword(joining);
 			return;
 		}
-		if( key != "mp.closed" || reason != null ) showToast(Lang.t(key), 6);
+		// cerrada desde aqui (Cancelar): sin aviso; cortada (servidor apagado, firma, red, anfitrion caido): "Conexion cerrada"
+		if( !here ) showToast(Lang.t(key), 6);
 	}
 
 	function askPassword( e : SavedServer ) {
@@ -1397,11 +1499,8 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			close();
-			// de un generador anterior: el mismo aviso que al abrirla en solo (playSave)
-			if( SaveData.isOldGeneration(info) )
-				askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, function() start(info), null, null, Lang.t("continue"), Lang.t("back"));
-			else
-				start(info);
+			// de un generador anterior o mas reciente: los mismos avisos que al abrirla en solo (playSave)
+			generatorWarnings(parent, info, function() start(info));
 		};
 		cancel.onActivate = close;
 		m.onBack = close;
@@ -1412,7 +1511,7 @@ class GalaxyApp extends hxd.App {
 	/** una partida guardada que ya tiene servidor (se creo una partida multijugador con ella): su servidor, sin red */
 	function playServerSave( info : SaveInfo ) {
 		if( mp != null ) return;
-		var m = try MultiSession.host(serverDir(info), 0, "127.0.0.1") catch( e : Dynamic ) {
+		var m = try MultiSession.host(serverDir(info), 0, "127.0.0.1", null, info.creative != true) catch( e : Dynamic ) {
 			showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
 			return;
 		};
@@ -1427,7 +1526,7 @@ class GalaxyApp extends hxd.App {
 	function mpLive() return mp != null && (mp.server == null || mp.server.listening);
 
 	/** el servidor de una partida guardada esta a su lado: saves/<id>.serveur */
-	static function serverDir( info : SaveInfo ) return SaveData.dir() + "/" + info.id + ".serveur";
+	static function serverDir( info : SaveInfo ) return SaveData.serverDir(info.id);
 
 	/** puerto para hospedar info: el de su servidor (serveur.json) si ya se hospedo, si no el ultimo usado (Settings.hostPort) */
 	static function hostPortFor( info : SaveInfo ) : Int {
@@ -1462,7 +1561,7 @@ class GalaxyApp extends hxd.App {
 			files.setPassword(password);
 			Settings.hostPort = port;
 			Settings.save();
-			MultiSession.host(dir, port, "0.0.0.0", record);
+			MultiSession.host(dir, port, "0.0.0.0", record, info.creative != true);
 		} catch( e : Dynamic ) {
 			showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
 			return;
@@ -1598,6 +1697,8 @@ class GalaxyApp extends hxd.App {
 	 * pequeno). La eleccion del tutorial queda en la partida (SaveInfo.tutorial).
 	 */
 	public function startNewGame( name : String, seed : Int, creative : Bool, tutorial : Bool, biome : String, size : Int, dropOnDeath = true ) {
+		// una sesion multijugador aun viva: la partida en solo se jugaria con su servidor (NetGame, writeSave) y no en su archivo
+		closeMulti();
 		if( !creative ) {
 			startAdventure(name, seed, tutorial, dropOnDeath);
 			return;
@@ -1667,6 +1768,8 @@ class GalaxyApp extends hxd.App {
 	 * queda como estaba). Una que no se puede leer no se abre.
 	 */
 	function playSave( parent : Screen, listed : SaveInfo ) {
+		// una sesion multijugador aun viva: la partida en solo se jugaria con su servidor (NetGame, writeSave) y no en su archivo
+		closeMulti();
 		// multijugador: una partida que ya tiene servidor se juega con el, sin red (como en solo, el mundo se para en la pausa)
 		if( sys.FileSystem.exists(serverDir(listed)) ) {
 			playServerSave(listed);
@@ -1687,11 +1790,25 @@ class GalaxyApp extends hxd.App {
 			if( UnknownBlocks.total(r) == 0 ) play();
 			else askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), Lang.t("unknown.warn"), Theme.DANGER, play);
 		}
-		// una partida de un generador anterior: cada vez que se abre (Continuar / Volver)
-		if( SaveData.isOldGeneration(info) )
-			askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, unknown, null, null, Lang.t("continue"), Lang.t("back"));
+		generatorWarnings(parent, info, unknown);
+	}
+
+	/**
+	 * Avisos del generador cada vez que se abre una partida (Continuar / Volver): de un generador anterior (SaveData.isOldGeneration)
+	 * o, anadido del port, de uno mas reciente que este (isNewerGeneration: la guardo una version mas nueva u otra linea del juego;
+	 * antes se generaba sin decir nada con el de ahora). next: lo que sigue si se acepta
+	 */
+	function generatorWarnings( parent : Screen, info : SaveInfo, next : Void -> Void ) {
+		function old() {
+			if( SaveData.isOldGeneration(info) )
+				askConfirm(parent, Lang.t("old.ask"), Lang.t("old.warn"), Theme.ACCENT, next, null, null, Lang.t("continue"), Lang.t("back"));
+			else
+				next();
+		}
+		if( SaveData.isNewerGeneration(info) )
+			askConfirm(parent, Lang.t("newgen.ask"), Lang.t("newgen.warn"), Theme.DANGER, old, null, null, Lang.t("continue"), Lang.t("back"));
 		else
-			unknown();
+			old();
 	}
 	/** aviso que se muestra al terminar de cargar la partida (playSave) */
 	var loadToast : String;
@@ -1753,17 +1870,26 @@ class GalaxyApp extends hxd.App {
 		parent.active = false;
 		var m = new Screen(ui);
 		var bg = new h2d.Graphics(m);
-		Theme.fullRect(bg, 0x000000, 0.55);
-		Theme.rect(bg, 390, 250, 500, 220, Theme.PANEL, 1);
-		Theme.rect(bg, 390, 250, 500, 4, Theme.DANGER);
 		var t = Theme.text(m, Lang.t("delete.ask"), 2.4, Theme.TEXT, 0, 280);
 		t.x = (W - t.textWidth * t.scaleX) * 0.5;
 		var n = Theme.text(m, info.name, 2.0, Theme.CYAN, 0, 325);
 		n.x = (W - n.textWidth * n.scaleX) * 0.5;
+		// con su servidor (se creo una partida multijugador con ella): SaveData.delete lo borra tambien, con lo de los demas
+		// jugadores; se avisa debajo del nombre y la ventana crece lo que haga falta
+		var by = 390.;
+		if( sys.FileSystem.exists(serverDir(info)) ) {
+			var w = Theme.text(m, Lang.t("delete.server"), 1.6, Theme.DANGER, 410, 365);
+			w.maxWidth = 460 / w.scaleX;
+			w.textAlign = Center;
+			by = Math.max(by, 365 + w.textHeight * w.scaleY + 20);
+		}
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 390, 250, 500, by + 80 - 250, Theme.PANEL, 1);
+		Theme.rect(bg, 390, 250, 500, 4, Theme.DANGER);
 		var no = new Button(m, Lang.t("no"), 210, 52);
 		var yes = new Button(m, Lang.t("yes"), 210, 52);
-		m.add(no, 410, 390);
-		m.add(yes, 640 + 10, 390);
+		m.add(no, 410, by);
+		m.add(yes, 640 + 10, by);
 		m.setFocus(0);
 		var close = function() {
 			m.remove();
@@ -2137,10 +2263,11 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * multijugador: los gestionnaires (y el propietario) escanean sin limite de licencias, tambien en una partida de aventura;
-	 * el servidor tampoco se lo pone (ServerWorlds.planetRow, cesion de planeta). Se mira cada vez: op/deop llegan en directo.
+	 * multijugador: con el derecho a licencias sin limite (Grant GLicenses: el propietario, o dado por un gestionnaire) se escanea
+	 * sin limite, tambien en una partida de aventura; el servidor tampoco se lo pone (ServerWorlds.planetRow, cesion de planeta).
+	 * Se mira cada vez: los derechos llegan en directo.
 	 */
-	function managerLicenses() : Bool return mp != null && mp.isPlaying() && mp.isManager();
+	function grantedLicenses() : Bool return mp != null && mp.isPlaying() && mp.has(GLicenses);
 
 	/**
 	 * Licencias de exploracion (Licenses, anadido del port): cuantas hay en uso, el planeta principal y, si el planeta en el que
@@ -2166,8 +2293,8 @@ class GalaxyApp extends hxd.App {
 			return t;
 		}
 		var count = Licenses.unlimited(info) ? Lang.t("licenses.unlimited")
-			: managerLicenses() ? Lang.t("licenses.unlimited.manager")
-			: Lang.t("licenses.count").split("%max%").join("" + Licenses.MAX);
+			: grantedLicenses() ? Lang.t("licenses.unlimited.grant")
+			: Lang.t("licenses.count").split("%max%").join("" + Licenses.max(info));
 		line(count.split("%n%").join("" + uni.licenses.length), 1.8, Theme.TEXT);
 		line(Lang.t("shop.credits") + " " + (info.credits == null ? Market.START_CREDITS : info.credits), 1.8, Theme.ACCENT);
 		if( Licenses.isMain(uni, here) )
@@ -2353,7 +2480,7 @@ class GalaxyApp extends hxd.App {
 		s.add(back, x, y + 3 * 62 + 14);
 		trade.onActivate = function() if( !Tutorial.active(game.info) ) openShop();
 		contracts.onActivate = openContracts;
-		upgrades.onActivate = openUpgrades;
+		upgrades.onActivate = function() openUpgrades();
 		// tutorial: en el paso de los contratos se marcan los Contratos ESCorp (Comerciar esta desactivado: show les da el foco)
 		if( Tutorial.active(game.info) && game.info.tuto.step == Tutorial.CONTRACTS ) markTutoButton(s, contracts);
 		var leave = function() {
@@ -2365,57 +2492,94 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** Mejoras ESCorp: la pantalla se rehace cada vez (las cargas de hexalita que llevas y lo desbloqueado) */
-	function openUpgrades() {
+	/** Mejoras ESCorp: la pantalla se rehace cada vez (la hexalita que llevas y lo comprado); focus: la mejora que se queda con
+	    el foco (la que se acaba de comprar o de encender, para volver a comprar seguido) */
+	function openUpgrades( ?focus : String ) {
 		if( game == null || !Tutorial.upgradesAllowed(game.info) ) return;
 		var old = screens.get("upgrades");
 		if( old != null ) old.remove();
 		screens.remove("upgrades");
 		show("upgrades");
+		if( focus != null ) {
+			var b = upgradeButtons.get(focus);
+			if( b != null && b.enabled ) current.setFocus(current.widgets.indexOf(b));
+		}
+	}
+
+	/** botones de la pantalla de mejoras por id (openUpgrades les devuelve el foco) */
+	var upgradeButtons = new Map<String, Button>();
+
+	/** donde se miran las mejoras (EscorpUpgrades.UpgradeCtx): el modo de juego y, en multijugador, si tienes licencias sin limite */
+	function upgradeCtx() : EscorpUpgrades.UpgradeCtx {
+		return { creative : game != null && game.creative, freeLicenses : grantedLicenses() };
 	}
 
 	/**
-	 * Mejoras ESCorp (EscorpUpgrades, anadido del port): las cargas de hexalita que llevas y un boton por mejora con su precio
-	 * (desbloquear, con confirmacion); sin ninguna, el aviso. Se compone como las licencias (desde arriba y centrada en alto).
-	 * Volver o Esc vuelven al submenu Contactar con la ESCorp, con el foco en Mejoras ESCorp
+	 * Mejoras ESCorp (EscorpUpgrades, anadido del port): la hexalita que llevas y un boton por mejora (las que no sirven en esta
+	 * partida no salen), con su descripcion debajo. A la izquierda del boton, su nombre; a la derecha, segun su clase:
+	 *   - por niveles: "nivel 2/8 · 600 hexalita" (sin tope, "nivel 3 · 300 hexalita"), y al final "nivel maximo"
+	 *   - interruptor: su precio; comprado, "Activada" o "Desactivada" (el boton lo cambia, gratis y sin confirmacion)
+	 *   - contador: "Nombre: 4" y el precio de uno mas
+	 *   - de una vez: su precio, o "Desbloqueada"
+	 * Comprar pide confirmacion (askUpgrade). Una mejora bloqueada (EscorpUpgrades.blocked) sale desactivada con el motivo en
+	 * lugar de la descripcion. Se compone como las licencias (desde arriba y centrada en alto); con las seis mejoras y una
+	 * descripcion en dos lineas cabe en 1280 x 720 sin pisar la barra del inventario (de ahi la hexalita en la linea de la
+	 * frase de arriba y los botones de 42). Volver o Esc vuelven al submenu Contactar con la ESCorp, con el foco en Mejoras ESCorp
 	 */
 	function buildUpgrades() : Screen {
-		var PW = 860;
+		var PW = 1000;
 		var s = new Screen(ui);
 		var bg = new h2d.Graphics(s);
 		var title = Theme.text(s, Lang.t("upgrades.title"), 3.2, Theme.TEXT);
-		var px = (W - PW) * 0.5 + 40, y = 100.;
-		var info = Theme.text(s, Lang.t("upgrades.info"), 1.6, Theme.DIM, px, y);
-		info.maxWidth = (PW - 80) / info.scaleX;
-		y += info.textHeight * info.scaleY + 18;
-		// las cargas de hexalita: el icono de la barra del inventario (InvBar) y cuantas llevas, en su verde
-		var have = EscorpUpgrades.hexalite(game.inv);
-		var icon = new h2d.Bitmap(EscorpUpgrades.icon(), s);
-		icon.setScale(2.5);
-		icon.setPosition(px, y);
-		Theme.text(s, Lang.t("upgrades.balance").split("%n%").join("" + have), 2.0, EscorpUpgrades.COLOR, px + 54, y + 6);
-		y += 40 + 16;
+		var px = (W - PW) * 0.5 + 40, y = 84.;
+		// la hexalita, a la derecha: el icono de la barra del inventario (InvBar) y cuanta llevas, en su verde
+		var inv = game.inv, gi = game.info, ctx = upgradeCtx();
+		var have = EscorpUpgrades.hexalite(inv);
+		var bal = Theme.text(s, Lang.t("upgrades.balance").split("%n%").join("" + have), 1.8, EscorpUpgrades.COLOR);
+		bal.x = Std.int(px + PW - 80 - bal.textWidth * bal.scaleX);
+		bal.y = y + 3;
+		var icon = new h2d.Bitmap(EscorpIcons.hexalite(), s);
+		icon.setScale(2);
+		icon.setPosition(bal.x - 42, y);
+		// la frase, a la izquierda, en lo que deje la hexalita
+		var info = Theme.text(s, Lang.t("upgrades.info"), 1.5, Theme.DIM, px, y + 7);
+		info.maxWidth = (icon.x - 24 - px) / info.scaleX;
+		y += Math.max(32, 7 + info.textHeight * info.scaleY) + 8;
 		var sep = new h2d.Graphics(s);
 		Theme.rect(sep, px, y, PW - 80, 1, 0xFFFFFF, 0.12);
-		y += 22;
-		if( EscorpUpgrades.ALL.length == 0 ) {
+		y += 10;
+		var list = [for( u in EscorpUpgrades.ALL ) if( EscorpUpgrades.shown(gi, u, ctx) ) u];
+		if( list.length == 0 ) {
 			var none = Theme.text(s, Lang.t("upgrades.none"), 1.8, Theme.TEXT, px, y + 10);
 			none.maxWidth = (PW - 80) / none.scaleX;
 			none.textAlign = Center;
 			y += none.textHeight * none.scaleY + 34;
 		}
-		for( u in EscorpUpgrades.ALL ) {
-			var bought = EscorpUpgrades.has(game.info, u.id);
-			var price = bought ? Lang.t("upgrades.bought") : Lang.t("upgrades.cost").split("%n%").join("" + u.cost);
-			var b = new Button(s, Lang.t("upgrade." + u.id) + "  ·  " + price, PW - 80, 54);
-			b.enabled = EscorpUpgrades.canBuy(game.info, game.inv, u);
-			b.onActivate = function() askUpgrade(s, u);
+		upgradeButtons = new Map();
+		for( u in list ) {
+			var b = new InfoButton(s, upgradeLabel(gi, u), PW - 80, 42);
+			b.setValue(upgradeValue(gi, u));
+			var toggle = u.kind == KSwitch && EscorpUpgrades.has(gi, u.id);
+			b.enabled = toggle ? EscorpUpgrades.open(gi) : EscorpUpgrades.canBuy(gi, inv, u, ctx);
+			b.onActivate = function() if( toggle ) switchUpgrade(u) else askUpgrade(s, u);
 			s.add(b, px, y);
-			y += 62;
+			upgradeButtons.set(u.id, b);
+			// la bouee de Kube junto al nombre, como en la barra (InvBar)
+			if( u.id == EscorpUpgrades.BUOY ) {
+				var l = @:privateAccess b.label;
+				var ic = new h2d.Bitmap(EscorpIcons.buoy(), b);
+				ic.setScale(2);
+				ic.x = Std.int(l.x + l.textWidth * l.scaleX + 12);
+				ic.y = Std.int((b.h - 32) * 0.5);
+			}
+			var why = EscorpUpgrades.blocked(gi, u);
+			var d = Theme.text(s, Lang.t(why != null ? why : "upgrade." + u.id + ".desc"), 1.25, why != null ? Theme.ACCENT : Theme.DIM, px + 22, y + 44);
+			d.maxWidth = (PW - 80 - 22) / d.scaleX;
+			y += 44 + d.textHeight * d.scaleY + 8;
 		}
-		var back = new Button(s, Lang.t("back"));
-		s.add(back, (W - 460) * 0.5, y + 14);
-		var h = Std.int(y + 14 + 54 + 30);
+		var back = new Button(s, Lang.t("back"), 460, 48);
+		s.add(back, (W - 460) * 0.5, y + 6);
+		var h = Std.int(y + 6 + 48 + 20);
 		var top = (H - h) * 0.5;
 		for( c in s ) if( c != bg && c != title ) c.y += top;
 		drawPanel(bg, title, PW, h);
@@ -2428,16 +2592,63 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** desbloquear una mejora: con confirmacion (precio en cargas de hexalita); hecho, la pantalla se rehace */
-	function askUpgrade( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
+	/** nombre del boton de una mejora: el suyo; un contador, con lo que queda ("Bouees de sauvetage : 4") */
+	function upgradeLabel( info : SaveInfo, u : EscorpUpgrades.EscorpUpgrade ) : String {
 		var name = Lang.t("upgrade." + u.id);
-		askConfirm(parent, Lang.t("upgrades.ask").split("%name%").join(name), Lang.t("upgrades.ask.cost").split("%n%").join("" + u.cost), Theme.ACCENT, function() {
-			if( !EscorpUpgrades.buy(game.info, game.inv, u) ) {
-				showToast(Lang.t("upgrades.missing").split("%n%").join("" + u.cost), 4);
+		if( u.kind != KCounter ) return name;
+		return Lang.t("upgrades.count").split("%name%").join(name).split("%n%").join("" + EscorpUpgrades.level(info, u.id));
+	}
+
+	/** lo de la derecha del boton de una mejora: nivel y precio, estado del interruptor... (buildUpgrades) */
+	function upgradeValue( info : SaveInfo, u : EscorpUpgrades.EscorpUpgrade ) : String {
+		var p = EscorpUpgrades.price(info, u);
+		var cost = Lang.t("upgrades.cost").split("%n%").join("" + p);
+		return switch( u.kind ) {
+		case KLevels:
+			var n = EscorpUpgrades.level(info, u.id);
+			if( p < 0 ) Lang.t("upgrades.level.top");
+			else (u.max == null ? Lang.t("upgrades.level.open") : Lang.t("upgrades.level").split("%max%").join("" + u.max)).split("%n%").join("" + n) + "  ·  " + cost;
+		case KSwitch:
+			!EscorpUpgrades.has(info, u.id) ? cost : Lang.t(EscorpUpgrades.isOn(info, u.id) ? "upgrades.on" : "upgrades.off");
+		case KOnce:
+			p < 0 ? Lang.t("upgrades.bought") : cost;
+		case KCounter: cost;
+		}
+	}
+
+	/** comprar una mejora: con confirmacion (y su precio); hecha, la pantalla se rehace con el foco en ella */
+	function askUpgrade( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
+		var name = Lang.t("upgrade." + u.id), p = EscorpUpgrades.price(game.info, u);
+		var ask = switch( u.kind ) {
+		case KLevels: Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(game.info, u.id) + 1));
+		case KCounter: Lang.t("upgrade." + u.id + ".ask");
+		default: Lang.t("upgrades.ask");
+		}
+		askConfirm(parent, ask.split("%name%").join(name), Lang.t("upgrades.ask.cost").split("%n%").join("" + p), Theme.ACCENT, function() {
+			if( !upgradeAction(u, UBuy) ) {
+				showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
 				return;
 			}
-			openUpgrades();
+			openUpgrades(u.id);
 		});
+	}
+
+	/** un interruptor comprado: se enciende o se apaga al momento, sin confirmacion */
+	function switchUpgrade( u : EscorpUpgrades.EscorpUpgrade ) {
+		if( upgradeAction(u, EscorpUpgrades.isOn(game.info, u.id) ? UOff : UOn) ) openUpgrades(u.id);
+	}
+
+	/** hace la accion en la partida (EscorpUpgrades.apply); en multijugador el servidor la repite (CEcon EUpgrade) */
+	function upgradeAction( u : EscorpUpgrades.EscorpUpgrade, action : EscorpUpgrades.UpgradeAction ) : Bool {
+		if( !EscorpUpgrades.apply(game.info, game.inv, u.id, action, upgradeCtx()) ) return false;
+		if( game.net != null ) game.net.sentEcon(EUpgrade, u.id, action);
+		onUpgradeChanged();
+		return true;
+	}
+
+	/** algo de las mejoras ha cambiado (compra, interruptor, SPatch del servidor): lo que dependa de ellas se pone al dia */
+	function onUpgradeChanged() {
+		if( invBar != null ) invBar.refresh();
 	}
 
 	static inline var TUTO_MARK = "tutoMark";
@@ -2491,6 +2702,8 @@ class GalaxyApp extends hxd.App {
 	function askMainPlanet( parent : Screen, id : Int, name : String ) {
 		var price = Licenses.mainPrice(universe());
 		var warn = price == 0 ? Lang.t("licenses.ask.free") : Lang.t("licenses.ask.paid").split("%n%").join("" + price);
+		// la sauvegarde d'equipement del planeta principal es la del de ahora: se pierde (EscorpUpgrades.mainChanged)
+		if( EscorpUpgrades.has(game.info, EscorpUpgrades.KEEP_MAIN) ) warn += "\n" + Lang.t("licenses.ask.keepmain");
 		askConfirm(parent, Lang.t("licenses.ask").split("%name%").join(name), warn, Theme.ACCENT, function() {
 			var err = Licenses.setMain(game.info, id);
 			if( err != null ) {
@@ -2498,6 +2711,7 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			if( game.net != null ) game.net.sentEcon(EMainPlanet, "", id);
+			onUpgradeChanged();
 			openLicenses();
 		});
 	}
@@ -2509,9 +2723,12 @@ class GalaxyApp extends hxd.App {
 			showToast(Lang.t("license.keepmain"), 5);
 			return;
 		}
-		if( occupiedToast(p.id) ) return;
+		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el que lleva CAbandon y el sitio de los que esten en el
+		var real = ForeignMap.abandonable(p.id, universe());
+		var pid = real >= 0 ? real : p.id;
+		if( occupiedToast(pid) ) return;
 		explorer.paused = true;
-		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(p.id), function() {
+		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(pid), function() {
 			if( explorer != null ) explorer.paused = false;
 		});
 	}
@@ -2562,7 +2779,7 @@ class GalaxyApp extends hxd.App {
 
 	/** ventana de confirmacion (como askSkip): titulo, aviso (de color col) y No / Si. parent queda inactivo mientras tanto.
 	    host: donde se pone (ui; los paneles que van encima de ui, como los contratos, la ponen en s2d para que se vea) */
-	function askConfirm( parent : Screen, title : String, warn : String, col : Int, onYes : Void -> Void, ?onClose : Void -> Void, ?host : h2d.Object, ?yesLabel : String, ?noLabel : String ) {
+	function askConfirm( parent : Screen, title : String, warn : String, col : Int, onYes : Void -> Void, ?onClose : Void -> Void, ?host : h2d.Object, ?yesLabel : String, ?noLabel : String, ?onNo : Void -> Void ) {
 		if( modal != null && modal.parent != null ) return;
 		if( parent != null ) parent.active = false;
 		var m = new Screen(host != null ? host : ui);
@@ -2586,8 +2803,13 @@ class GalaxyApp extends hxd.App {
 			if( parent != null ) parent.active = true;
 			if( onClose != null ) onClose();
 		};
-		no.onActivate = close;
-		m.onBack = close;
+		// onClose va con las dos respuestas (tambien antes de onYes); onNo solo con No o Volver
+		var refuse = function() {
+			close();
+			if( onNo != null ) onNo();
+		};
+		no.onActivate = refuse;
+		m.onBack = refuse;
 		yes.onActivate = function() {
 			close();
 			onYes();
@@ -2800,6 +3022,8 @@ class GalaxyApp extends hxd.App {
 		var infos = ExpData.ExpOffline.make(uni.seed, uni.start, uni.licenses, uni.pos, uni.abandoned, uni.gone);
 		// multijugador: los sistemas de otros jugadores donde este tiene planetas abiertos (ForeignMap)
 		if( mp != null ) ForeignMap.inject(infos, mp.foreign);
+		mapForeign = foreignKey();
+		foreignStale = false;
 		Explorer.robotStart = uni.robot;
 		explorer = new Explorer(s2d, infos, shipFrames, takeoff ? Ship.finishFrame : null);
 		hxd.System.allowTimeout = true;
@@ -2810,6 +3034,30 @@ class GalaxyApp extends hxd.App {
 	}
 	/** el mapa que se esta preparando viene de un despegue */
 	var mapTakeoff = false;
+	/** multijugador: la lista de SForeign con la que se hizo el mapa, y si ha cambiado despues (el mapa se rehace en refreshForeign) */
+	var mapForeign = "";
+	var foreignStale = false;
+
+	function foreignKey() return mp == null ? "" : haxe.Json.stringify(mp.foreign);
+
+	/**
+	 * SForeign distinto del del mapa abierto (anadido del port): el mapa se rehace con los sistemas nuevos, cuando ya esta abierto
+	 * y quieto (sin la pausa, una ventana, un salto ni una pregunta), con la nave y el robot donde estaban. Antes se rehacia al
+	 * llegar, aunque la lista fuera la misma (el servidor la manda a todos en cada cambio de acceso: todo el mapa a la pantalla de
+	 * carga), y mientras se preparaba tras un despegue el segundo mapa ya no era de despegue (sin CTakeoff: el servidor seguia
+	 * con el jugador en el planeta)
+	 */
+	function refreshForeign() {
+		if( !foreignStale || state != Exploring || explorer == null || !explorer.ready || current != null || explorer.paused
+			|| (modal != null && modal.parent != null) || @:privateAccess (explorer.locked || explorer.serverLock || explorer.win != null) ) return;
+		foreignStale = false;
+		if( foreignKey() == mapForeign ) return;
+		storeMapPos();
+		Explorer.shipStart = universe().ship;
+		explorer.dispose();
+		explorer = null;
+		startExplorer();
+	}
 
 	/** el mapa ya esta hecho (Explorer.prepare): se conecta con la partida y se muestra */
 	function openExplorer() {
@@ -2819,7 +3067,7 @@ class GalaxyApp extends hxd.App {
 		var uni = universe();
 		space = new Space(spaceInfo);
 		space.tutorial = Tutorial.active(spaceInfo);
-		space.unlimited = managerLicenses;
+		space.unlimited = grantedLicenses;
 		// los avisos largos (licencias) se quedan mas tiempo
 		space.onRefuse = function(msg) showToast(msg, Math.max(2.2, msg.length * 0.06));
 		explorer.onTravel = space.travel;
@@ -2945,6 +3193,9 @@ class GalaxyApp extends hxd.App {
 			pendingLand = old;
 			state = Loading;
 			showPlanetLoading();
+			// lo que llego del planeta anterior despues de CTakeoff no es de este (NetGame.apply lo pondria con su tamano); lo de
+			// este (sus sueltos: ServerWorlds.enterRow) llega despues de CLand y antes de SPlanetData
+			mpHeld = [];
 			mp.client.send(CLand(foreign.pub, foreign.pid));
 			return;
 		}
@@ -2960,7 +3211,7 @@ class GalaxyApp extends hxd.App {
 		// los cambios del planeta del que despegaste se guardan con su id (si aun tiene licencia: abandonado, se pierden)
 		uni.planets = uni.planets.filter(function(q) return q.id != uni.planetId);
 		if( Licenses.has(uni, uni.planetId) ) uni.planets.push({ id : uni.planetId, edits : old.edits, shipAt : old.shipAt, genVersion : old.genVersion,
-			seed : old.seed, biome : old.biome, size : old.sizeChunks });
+			events : old.events, seed : old.seed, biome : old.biome, size : old.sizeChunks });
 		var target : SaveData.UniPlanet = null;
 		for( q in uni.planets ) if( q.id == p.id ) target = q;
 		uni.planets = uni.planets.filter(function(q) return q.id != p.id);
@@ -2984,6 +3235,8 @@ class GalaxyApp extends hxd.App {
 		old.shipAt = target != null ? target.shipAt : null; // donde se dejo la nave en ese planeta (anadido del port)
 		// el generador con el que se visito por primera vez; un planeta sin cambios guardados sale con el de ahora (anadido del port)
 		old.genVersion = target != null ? SaveData.genVersion(target.genVersion) : gen.Generator.VERSION;
+		// y los eventos del calendario de entonces (el Sapin de Noel); uno que se pisa por primera vez, los de hoy (anadido del port)
+		old.events = target != null ? target.events : CalendarEvents.active();
 		old.px = old.py = old.pz = -1;
 		old.yaw = old.pitch = 0;
 		// multijugador: el terreno es del servidor; se pide y la partida empieza cuando llega (onMpMessage, SPlanetData)
@@ -2991,6 +3244,8 @@ class GalaxyApp extends hxd.App {
 			pendingLand = old;
 			state = Loading;
 			showPlanetLoading();
+			// como arriba: nada del planeta anterior en el nuevo
+			mpHeld = [];
 			mp.client.send(CLand("", p.id));
 			return;
 		}
@@ -3305,7 +3560,7 @@ class GalaxyApp extends hxd.App {
 			? new World(info.seed, "BIMoon", (Mothership.data() != null ? Mothership.sizeChunks : 1), s3d, atlas, false, null, Mothership.withShip(Hangar.currentShip(info)))
 			: info.hangar == true
 			? new World(info.seed, "BIShed", 1, s3d, atlas, false, null, TutoSeed.holed(info, Hangar.shedData(Hangar.currentShip(info))))
-			: new World(info.seed, info.biome, info.sizeChunks, s3d, atlas, false, info.edits, null, null, SaveData.genVersion(info.genVersion));
+			: new World(info.seed, info.biome, info.sizeChunks, s3d, atlas, false, info.edits, null, null, SaveData.genVersion(info.genVersion), info.events);
 		if( info.mothership == true ) {
 			loadWorld.sky.fog.curve = 0.00001;
 			loadWorld.lightTop = Mothership.Z0 + Mothership.LZ + 4;
@@ -3342,9 +3597,10 @@ class GalaxyApp extends hxd.App {
 		// multijugador (anadido del port): lo que hace el jugador va al servidor y lo de los demas llega a este mundo
 		if( mp != null && mp.isPlaying() && loadInfo.mothership != true && loadInfo.hangar != true ) {
 			var net = game.net = new NetGame(mp, game, s3d, s2d);
-			game.netSwitch = mp.isManager();
+			game.netSwitch = mp.has(GCreative);
 			game.netSetMode(mp.creative);
 			game.netOwner = mpRights & (ROwner : Int) != 0;
+			game.netVisitor = mpRights & (RVisitor : Int) != 0;
 			net.onToast = function(s) showToast(s);
 			net.onCloseChest = closeChest;
 			net.onOpenChest = function( box ) {
@@ -3396,6 +3652,9 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		invBar = new InvBar(s2d, game.inv, atlas, W);
+		// las bouees de sauvetage, si quedan y la partida pierde el equipo (si no, no sirven)
+		invBar.buoys = function() return game != null && DeathDrops.enabled(game.info) ? EscorpUpgrades.buoys(game.info) : 0;
+		invBar.refresh();
 		// Base de datos ESCorp: los kubes de tu nave se conocen y el planeta o la cometa quedan explorados
 		Kubindex.shipKnown(game.info);
 		Kubindex.visit(game.info);
@@ -3407,6 +3666,16 @@ class GalaxyApp extends hxd.App {
 			closeInventory();
 			closeChest();
 			showToast(Lang.t("deathdrop.left"), 4);
+		};
+		game.onEquipmentKept = function( fate ) {
+			// una mejora de la ESCorp lo ha guardado: el aviso dice cual (con la bouee, cuantas quedan) y la barra las cuenta
+			var msg = switch( fate ) {
+			case GKeptComet: Lang.t("deathdrop.kept.comet");
+			case GKeptMain: Lang.t("deathdrop.kept.main");
+			default: Lang.t("deathdrop.kept.buoy").split("%n%").join("" + EscorpUpgrades.buoys(game.info));
+			}
+			showToast(msg, 4);
+			onUpgradeChanged();
 		};
 		game.onChest = openChest;
 		game.onChestBreak = function(t) if( chest != null && chest.box == t ) closeChest();
@@ -3472,6 +3741,9 @@ class GalaxyApp extends hxd.App {
 
 	function toMainMenu() {
 		saveGame(false, true);
+		// multijugador: la sesion se acaba aqui, despues de mandar la partida (antes seguia viva: una partida en solo continuada
+		// despues se jugaba con el servidor, que recibia su CSaveRecord, y no se guardaba en su archivo)
+		closeMulti();
 		if( explorer != null ) {
 			explorer.dispose();
 			explorer = null;
@@ -3490,6 +3762,8 @@ class GalaxyApp extends hxd.App {
 	}
 
 	function quit() {
+		// multijugador (Pausa > Salir, tras saveGame): despedida y, si hospeda, su servidor guarda y se para (GameServer.stop)
+		closeMulti();
 		hxd.System.exit();
 	}
 
@@ -3737,7 +4011,7 @@ class GalaxyApp extends hxd.App {
 		// en el hangar no (su ordenador no se activa: WInShip): solo a bordo y en la nave nodriza
 		if( game == null || storage != null || game.hangar != null || Tutorial.active(game.info) ) return;
 		if( current != null ) resume();
-		storage = new ShipStorage(s2d, atlas, game.inv, StorageData.ensure(game.info));
+		storage = new ShipStorage(s2d, atlas, game.inv, StorageData.ensure(game.info), game.info);
 		storage.onClose = closeStorage;
 		// multijugador: el stockage es del servidor (ServerShip.storage); cada cambio se le manda con el inventario
 		if( game.net != null ) {
@@ -3855,13 +4129,15 @@ class GalaxyApp extends hxd.App {
 		switch( m ) {
 		case SRecord(data):
 			closeWaiting();
-			var info = try SaveData.parse(haxe.Json.parse(NetZip.unpackString(data, 64 << 20)), "multijoueur") catch( e : Dynamic ) null;
-			if( info == null ) {
+			var o : Dynamic = try haxe.Json.parse(NetZip.unpackString(data, 64 << 20)) catch( e : Dynamic ) null;
+			var info = o == null ? null : try SaveData.parse(o, "multijoueur") catch( e : Dynamic ) null;
+			// los contenedores del equipo de los planetas los lleva el servidor (ServerItems): no salen de la partida
+			if( info != null ) info.deathDrops = null;
+			// solo lo que este juego puede usar (un servidor roto u hostil, o con sus bloques de remplazo): NetSanitize.sanitizeRecord
+			if( info == null || !NetSanitize.sanitizeRecord(info) ) {
 				showToast(Lang.t("mp.badrecord"));
 				return;
 			}
-			// los contenedores del equipo de los planetas los lleva el servidor (ServerItems): no salen de la partida
-			info.deathDrops = null;
 			if( explorer != null ) {
 				explorer.dispose();
 				explorer = null;
@@ -3870,17 +4146,33 @@ class GalaxyApp extends hxd.App {
 			space = null;
 			if( game != null ) leaveGame();
 			saveOnMap = false;
+			// en un planeta: su terreno llega justo detras, empaquetado como al aterrizar (ServerWorlds.sendRecord, SPlanetData); la
+			// partida empieza entonces
+			if( o.planetData == true ) {
+				pendingLand = info;
+				state = Loading;
+				showPlanetLoading();
+				return;
+			}
 			startGame(info);
-		case SPlanetData(_, seed, biome, size, gv, shipAt, edits, _, rights):
+		case SPlanetData(_, seed, biome, size, gv, events, shipAt, edits, _, rights):
 			mpRights = rights;
 			var old = pendingLand;
 			if( old == null ) return;
+			// un bioma que este juego no tiene (servidor roto u hostil): WorldData lanzaba al crear el mundo. Como un planeta perdido
+			if( !NetSanitize.knownBiome(biome) ) {
+				onMpMessage(SPlanetLost("mp.land.denied"));
+				return;
+			}
 			pendingLand = null;
 			old.seed = seed;
 			old.biome = biome;
 			old.sizeChunks = size;
 			old.genVersion = gv;
-			old.edits = try NetZip.unpackInts(edits, Msg.EDITS_MAX >> 2) catch( e : Dynamic ) [];
+			// los eventos del calendario del planeta los decide el servidor (los de su primera generacion), no la fecha de aqui
+			old.events = CalendarEvents.decode(events);
+			// sin celdas fuera de este mundo ni bloques que no existen aqui (NetSanitize.netEdits), antes de que WorldData los ponga
+			old.edits = NetSanitize.netEdits(try NetZip.unpackInts(edits, Msg.EDITS_MAX >> 2) catch( e : Dynamic ) [], NetSanitize.worldCells(size, biome));
 			old.shipAt = null;
 			if( shipAt != "" ) try {
 				var o : Dynamic = haxe.Json.parse(shipAt);
@@ -3903,19 +4195,18 @@ class GalaxyApp extends hxd.App {
 				startExplorer();
 			}
 		case SForeign(_):
-			// el mapa abierto se rehace con los sistemas nuevos de otros jugadores
-			if( explorer != null && game == null && spaceInfo != null ) {
-				storeMapPos();
-				explorer.dispose();
-				explorer = null;
-				startExplorer();
-			}
+			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
+			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
+			if( explorer != null && game == null && spaceInfo != null && foreignKey() != mapForeign ) foreignStale = true;
 		case SKubesEnd(n):
 			// los kubes del editor del servidor (solo en memoria) en vez de los de la carpeta
 			EditorKubes.useServer(mp.kubes, n);
 		case SRights(r):
 			mpRights = r;
-			if( game != null && game.net != null ) game.netOwner = r & (ROwner : Int) != 0;
+			if( game != null && game.net != null ) {
+				game.netOwner = r & (ROwner : Int) != 0;
+				game.netVisitor = r & (RVisitor : Int) != 0;
+			}
 		case SAccess(pid, open, allV, serverV, vr, guests):
 			accessState = { pid : pid, open : open, allVisitors : allV, serverVisit : serverV, vr : vr, guests : guests };
 			reopenAccess();
@@ -3935,17 +4226,18 @@ class GalaxyApp extends hxd.App {
 				showToast(Lang.t(c ? "mode.now.creative" : "mode.now.survival"));
 			}
 		case SUserJoin(p) if( game != null && game.net != null && p.id == mp.myId ):
-			game.netSwitch = mp.isManager();
+			game.netSwitch = mp.has(GCreative);
 		case SInventory(_, inv) if( game == null || game.net == null ):
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
 			if( game != null && game.hangar != null ) return;
 			var info = game != null ? game.info : spaceInfo != null ? spaceInfo : pendingLand != null ? pendingLand : loadInfo;
 			if( info != null && info.inv != null ) {
+				// sin bloques ni cargas que no existan aqui (NetSanitize.netSlot: un servidor roto u hostil)
 				var t = info.inv.t;
-				for( k in 0...t.length ) t[k] = k < inv.t.length && inv.t[k] != null ? { k : inv.t[k].k, n : inv.t[k].n } : null;
+				for( k in 0...t.length ) t[k] = k < inv.t.length ? NetSanitize.netSlot(inv.t[k]) : null;
 				info.inv.charges.splice(0, info.inv.charges.length);
-				for( c in inv.charges ) info.inv.charges.push({ c : c.c, n : c.n });
+				for( c in inv.charges ) if( NetSanitize.netCharge(c.c) ) info.inv.charges.push({ c : c.c, n : c.n });
 				if( game != null && game.info == info ) game.inv.display();
 			}
 		default:
@@ -3976,15 +4268,26 @@ class GalaxyApp extends hxd.App {
 		case "market":
 			if( game != null && game.info == info ) game.market.load(v) else info.market = v;
 		case "contracts":
-			info.contracts = v;
+			// con la forma de los de una partida (SaveData.parseContracts: listas de numeros, bloques que existen); si no, se dejan
+			var c = SaveData.parseContracts(v);
+			if( c != null || v == null ) info.contracts = c;
 		case "special":
 			info.special = v;
-		case "upgrades":
-			info.upgrades = v;
+		case "escorp":
+			// las mejoras de la ESCorp como las tiene el servidor (ServerEcon, tras EUpgrade, EMainPlanet o una muerte)
+			EscorpUpgrades.applyState(info, v);
+			if( game != null && game.info == info ) onUpgradeChanged();
+		case "dropOnDeath":
+			// un gestionnaire ha cambiado la opcion del servidor de perder el equipo (ServerWorlds.syncDropOption)
+			if( Std.isOfType(v, Bool) ) info.dropOnDeath = v;
+			if( game != null && game.info == info ) onUpgradeChanged();
 		case "ship":
 			// la nave del hangar no cuadra (ServerShip.saveShip): se queda la de antes (se vera al volver a cargar la nave)
 			if( Std.isOfType(v, String) || v == null ) {
-				info.shipData = v;
+				// una que no tiene la forma de una nave (NetSanitize.netShipData): se deja la que habia
+				var ship : String = v == null ? null : NetSanitize.netShipData(v);
+				if( v != null && ship == null ) return;
+				info.shipData = ship;
 				info.shipEdits = [];
 				showToast(Lang.t("mp.ship.refused"), 5);
 			}
@@ -3995,10 +4298,11 @@ class GalaxyApp extends hxd.App {
 			// en su sitio: la pantalla del stockage abierta sigue con las mismas listas
 			var st = StorageData.ensure(info);
 			if( v != null && v.t != null && v.charges != null ) {
+				// sin bloques ni cargas que no existan aqui (NetSanitize.netSlot)
 				var t : Array<Dynamic> = v.t, ch : Array<Dynamic> = v.charges;
-				for( i in 0...st.t.length ) st.t[i] = i < t.length && t[i] != null ? { k : Std.int(t[i].k), n : Std.int(t[i].n) } : null;
+				for( i in 0...st.t.length ) st.t[i] = i < t.length && t[i] != null ? NetSanitize.netSlot({ k : Std.int(t[i].k), n : Std.int(t[i].n) }) : null;
 				st.charges.splice(0, st.charges.length);
-				for( c in ch ) st.charges.push({ c : Std.int(c.c), n : Std.int(c.n) });
+				for( c in ch ) if( NetSanitize.netCharge(Std.int(c.c)) ) st.charges.push({ c : Std.int(c.c), n : Std.int(c.n) });
 			}
 		case "main":
 			if( info.uni != null && v != null ) {
@@ -4024,8 +4328,9 @@ class GalaxyApp extends hxd.App {
 	function writeSave( info : SaveInfo, thumb : Bool ) : Bool {
 		if( mp != null ) {
 			if( !mp.isPlaying() ) return false;
-			mp.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(info)))));
-			return true;
+			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
+			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
+			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));
 		}
 		return SaveData.write(info, thumb ? captureThumb() : null);
 	}
@@ -4450,10 +4755,20 @@ class GalaxyApp extends hxd.App {
 			var d = Math.sqrt(dx * dx + dy * dy);
 			if( d > def.snow + SNOW_AREA_REACH || d >= bestD ) continue;
 			bestD = d;
-			best = { x : cam.x + dx, y : cam.y + dy, z : (a.box[2] + a.box[5]) * 0.5 + 3, r : def.snow * 1. };
+			best = snowAreaBuf;
+			best.x = cam.x + dx;
+			best.y = cam.y + dy;
+			best.z = (a.box[2] + a.box[5]) * 0.5 + 3;
+			best.r = def.snow * 1.;
 		}
 		return best;
 	}
+
+	/**
+	 * la zona que devuelve snowArea (cambio del port): el mismo objeto de una imagen a otra, rehecho en cada una (antes uno nuevo en
+	 * cada imagen con una anomalia cerca). Snow.area se vuelve a poner en cada imagen y nadie se lo guarda
+	 */
+	var snowAreaBuf = { x : 0., y : 0., z : 0., r : 0. };
 
 	override function update( dt : Float ) {
 		var tFrame = haxe.Timer.stamp();
@@ -4613,8 +4928,8 @@ class GalaxyApp extends hxd.App {
 				var lines = [];
 				if( showFps ) lines.push(Std.int(p.px) + ", " + Std.int(p.py) + ", " + Std.int(p.pz) + "   " + Std.int(engine.fps) + " fps");
 				// anadido del port: en creativo, debajo, la anomalia en la que se esta (GameView.anomaliesHere), si hay una
-				var here = showFps && p.creative ? p.anomaliesHere() : [];
-				if( here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
+				var here = showFps && p.creative ? p.anomaliesHere() : null;
+				if( here != null && here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
 				// con la cantina abierta, la ayuda de las teclas del juego no (casi todas estan desactivadas; la ventana tiene la suya)
 				if( Settings.showHelp && chest == null ) lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
 				hud.text = lines.join("\n");
@@ -4668,6 +4983,7 @@ class GalaxyApp extends hxd.App {
 			if( !explorer.paused && current == null && pad != null && pad.isPressed(pad.config.start) ) explorer.escape();
 			explorer.update(dt);
 			if( takeoffSave > 0 && (takeoffSave -= dt) <= 0 ) saveGame(false);
+			if( foreignStale && explorer != null ) refreshForeign();
 		}
 		if( invBar != null ) invBar.visible = state == Playing || state == Paused;
 		cross.visible = state == Playing && game != null && game.laserActive;
@@ -4893,7 +5209,8 @@ class GalaxyApp extends hxd.App {
 		// segundo en el menu (ERRORES #13). Cada vez que se vuelve al menu sale otro bioma
 		if( bgBuilding == null && bgWorlds.length < 1 && bgQueue.length > 0 ) {
 			var b = bgQueue.shift();
-			bgBuilding = new World(Std.random(100000), b, 1, s3d, atlas, true);
+			// un planeta de paso: con los eventos de hoy (el Sapin de Noel en diciembre)
+			bgBuilding = new World(Std.random(100000), b, 1, s3d, atlas, true, null, null, null, null, CalendarEvents.active());
 			bgBuilding.root.visible = false;
 		}
 		if( bgBuilding != null ) {
@@ -5105,7 +5422,11 @@ class GalaxyApp extends hxd.App {
 				shotFrames = frames + 6;
 		}
 		if( dev != null && shotStage == 2 && ((game != null && (state == Playing || state == Loading || (state == Paused && dev.inPause))) || (state == Exploring && explorer != null) || (state == Menu && dev.inMenu)) ) {
-			if( dev.tick(this, game) ) Sys.exit(0);
+			if( dev.tick(this, game) ) {
+				// fin del guion (quit o la ultima orden): la partida multijugador se cierra como al salir (quit), sin guardar
+				closeMulti();
+				Sys.exit(0);
+			}
 			return;
 		}
 		if( shotStage == 2 && frames > shotFrames && (state == Playing || state == Paused) ) {

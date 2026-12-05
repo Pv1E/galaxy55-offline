@@ -22,6 +22,14 @@ class Drop {
 	/** multijugador (anadido del port): id del suelto en el servidor (-1 = solo de este juego) y recogida pedida sin respuesta */
 	public var netId = -1;
 	public var pending = false;
+	/** multijugador: contenedor del equipo (NetLoot.container); lo que lleva lo sabe solo el servidor */
+	public var container = false;
+	/**
+	 * multijugador: el servidor no le ha dejado cogerlo entero (no cabe, otro fue antes, aun no se podia): lo que llevaba el jugador
+	 * entonces (Drops.invKey). No se vuelve a pedir hasta que eso cambie, se aleje o pase NET_RETRY (refusedTime)
+	 */
+	public var refused : String;
+	public var refusedTime = 0.;
 	public var obj : h3d.scene.Object;
 	public var mat : h3d.mat.Material;
 
@@ -43,6 +51,8 @@ class Drops {
 
 	/** Render (dummies): todos los bloques sueltos a 0.3 de su tamano */
 	static inline var SCALE = 0.3;
+	/** multijugador: un suelto rechazado se vuelve a pedir como mucho cada 3 s (unidades de 1/32 s) aunque nada cambie */
+	static inline var NET_RETRY = 96.;
 
 	var list = new Array<Drop>();
 	var world : World;
@@ -110,6 +120,14 @@ class Drops {
 			d.obj.remove();
 		}
 		list.remove(d);
+	}
+
+	/** multijugador: lo que lleva el jugador (casillas y cargas), para saber si ha cambiado desde que el servidor rechazo un suelto */
+	public static function invKey( i : Inv ) : String {
+		var b = new StringBuf();
+		for( s in i.inv.t ) if( s == null ) b.add("-,") else b.add(s.k + ":" + s.n + ",");
+		for( c in i.inv.charges ) b.add("c" + c.c + ":" + c.n + ",");
+		return b.toString();
 	}
 
 	inline function collide( x : Float, y : Float, z : Float ) return world.collidePoint(x, y, z);
@@ -232,7 +250,15 @@ class Drops {
 				i++;
 				continue;
 			}
-			if( dd < 1.5 && d.active && (net && d.block == DeathDrops.block() ? true : d.loot != null ? DeathDrops.canGet(g.inv, d.loot) : g.inv.canAddBlock(d.block)) ) {
+			// rechazado por el servidor: quieto donde esta (como un contenedor que no cabe en solo) hasta que cambie el inventario, el
+			// jugador se aleje o pase un rato. Antes se volvia a pedir en cada ida y vuelta (el anfitrion, en cada fotograma) y el
+			// limite de mensajes del servidor acababa echando al jugador (al anfitrion: el servidor se paraba para todos)
+			if( net && d.refused != null ) {
+				d.refusedTime += dt;
+				if( dd >= 1.5 || d.refusedTime >= NET_RETRY || invKey(g.inv) != d.refused ) d.refused = null;
+			}
+			// el contenedor del servidor: lo que lleva no se sabe aqui (lo dice el servidor al pedirlo)
+			if( dd < 1.5 && d.active && d.refused == null && (net && d.container ? true : d.loot != null ? DeathDrops.canGet(g.inv, d.loot) : g.inv.canAddBlock(d.block)) ) {
 				var s = 0.2 * dt / (dd * dd + 1e-6);
 				// el contenedor del equipo no pasa de largo al jugador (con un tmod alto salia despedido): si se queda con algo que
 				// no cabe, se queda a sus pies

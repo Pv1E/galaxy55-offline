@@ -8,6 +8,8 @@ typedef UniPlanet = {
 	@:optional var shipAt : { x : Int, y : Int };
 	/** version del generador del planeta (anadido del port, SaveInfo.genVersion); null = 0 */
 	@:optional var genVersion : Null<Int>;
+	/** eventos del calendario de su primera generacion (anadido del port, SaveInfo.events); null = ninguno */
+	@:optional var events : Array<String>;
 	/**
 	 * semilla, bioma y tamano con los que se genero (anadido del port, en su cabecera de SaveArchive): al volver se generan con
 	 * ellos y no con los del mapa, asi sus celdas guardadas no se mezclan si el universo cambiara. null en los de antes
@@ -103,6 +105,12 @@ typedef SaveInfo = {
 	 * vez, para que el terreno bajo edits no cambie. null = 0 (las partidas de antes, generadas como la version 0)
 	 */
 	@:optional var genVersion : Null<Int>;
+	/**
+	 * eventos del calendario con los que se genero el planeta actual la primera vez (anadido del port, CalendarEvents: ids, el
+	 * Sapin de Noel en diciembre): se genera siempre con ellos, como con genVersion. null = ninguno (las partidas de antes: sus
+	 * planetas no lo tenian, no les sale ahora debajo de lo construido). Se guardan aunque esta version no conozca alguno
+	 */
+	@:optional var events : Array<String>;
 	/** cambios en la nave (bloques puestos en las zonas de sintetizador, puertas abiertas): igual que edits pero en el volumen de la nave */
 	@:optional var shipEdits : Array<Int>;
 	/** modo creativo: bloques sin limite, rotura instantanea y jetpack infinito (no existe en el original) */
@@ -121,8 +129,15 @@ typedef SaveInfo = {
 	@:optional var contracts : Contracts.ContractsInfo;
 	/** contrato especial de la ESCorp (Contracts, anadido del port); null = sin empezar (y en las partidas antiguas) */
 	@:optional var special : Contracts.SpecialInfo;
-	/** mejoras de la ESCorp desbloqueadas (EscorpUpgrades, anadido del port): sus id; null = ninguna (y en las partidas de antes) */
+	/** mejoras de la ESCorp compradas (EscorpUpgrades, anadido del port): las de una vez y los interruptores, sus id; null =
+	    ninguna (y en las partidas de antes) */
 	@:optional var upgrades : Array<String>;
+	/** mejoras de la ESCorp por niveles y contadores (anadido del port): id -> nivel o reserva; null o sin el id = 0 */
+	@:optional var upgradeLevels : haxe.DynamicAccess<Int>;
+	/** interruptores de la ESCorp comprados y apagados (anadido del port): sus id; null o sin el id = encendido */
+	@:optional var upgradesOff : Array<String>;
+	/** planeta principal para el que se compro la sauvegarde d'equipement del planeta principal (EscorpUpgrades.KEEP_MAIN) */
+	@:optional var keepMainPlanet : Null<Int>;
 	/** nave editada en el hangar (zlib en base64); null = la de serie */
 	@:optional var shipData : String;
 	/** solo mientras se esta en el hangar (no se guarda) */
@@ -186,6 +201,31 @@ class SaveData {
 	 */
 	public static var serverEncode : SaveInfo -> SaveInfo = function( i ) return i;
 
+	/**
+	 * Multijugador (anadido del port): lo que la partida manda a su servidor (CSaveRecord), sin lo que el servidor no toma
+	 * (ServerWorlds.clientRecord: el terreno es suyo, como el inventario, los contenedores, la nave y la economia). Con los cambios
+	 * de los planetas, un planeta muy cambiado pasaba del limite de un mensaje y el guardado fallaba, o el servidor la tiraba sin
+	 * decir nada (y con ella la posicion y el tutorial). Una copia: la partida en juego no cambia
+	 */
+	public static function forServer( info : SaveInfo ) : SaveInfo {
+		var out : SaveInfo = Reflect.copy(info);
+		out.edits = [];
+		out.shipEdits = [];
+		out.chests = null;
+		out.deathDrops = null;
+		out.inv = null;
+		out.storage = null;
+		out.shipData = null;
+		out.market = null;
+		out.contracts = null;
+		out.editorKubes = null;
+		if( info.uni != null ) {
+			out.uni = Reflect.copy(info.uni);
+			out.uni.planets = [for( p in info.uni.planets ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion }];
+		}
+		return out;
+	}
+
 	/** por que fallo la ultima escritura (write, edit), para el aviso */
 	public static var lastError(default, null) : String;
 
@@ -207,7 +247,7 @@ class SaveData {
 		return {
 			version : VERSION, id : newId(), name : name, seed : seed, biome : biome, sizeChunks : sizeChunks,
 			created : now, saved : now, createdWith : GameVersion.VERSION, savedWith : GameVersion.VERSION, playSeconds : 0, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, inv : creative ? Inv.defaults() : Inv.empty(), edits : [], shipEdits : [], creative : creative, credits : Market.START_CREDITS,
-			genVersion : gen.Generator.VERSION,
+			genVersion : gen.Generator.VERSION, events : CalendarEvents.active(),
 		};
 	}
 
@@ -221,6 +261,18 @@ class SaveData {
 		if( genVersion(info.genVersion) < gen.Generator.MIN_VERSION ) return true;
 		if( info.uni != null && info.uni.planets != null )
 			for( p in info.uni.planets ) if( genVersion(p.genVersion) < gen.Generator.MIN_VERSION ) return true;
+		return false;
+	}
+
+	/**
+	 * Una partida de un generador mas reciente que este (anadido del port): un planeta suyo (el actual o uno ya visitado) es de una
+	 * version posterior a gen.Generator.VERSION (la guardo una version del juego mas nueva o de otra linea). Se genera con la de
+	 * ahora (WorldData.newGenerator) y el terreno bajo lo construido puede no cuadrar: se avisa al abrirla (GalaxyApp.playSave)
+	 */
+	public static function isNewerGeneration( info : SaveInfo ) : Bool {
+		if( genVersion(info.genVersion) > gen.Generator.VERSION ) return true;
+		if( info.uni != null && info.uni.planets != null )
+			for( p in info.uni.planets ) if( genVersion(p.genVersion) > gen.Generator.VERSION ) return true;
 		return false;
 	}
 
@@ -279,7 +331,7 @@ class SaveData {
 			seed : int(o.seed), planetId : int(o.planetId), pos : ints(o.pos),
 			start : { seed : int(o.start.seed), biome : Std.string(o.start.biome), size : int(o.start.size) },
 			planets : [for( p in arr(o.planets) ) {
-				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion),
+				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion), events : strs(p.events),
 				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? Std.string(p.biome) : null, size : p.size != null ? int(p.size) : null,
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
@@ -328,6 +380,12 @@ class SaveData {
 		return { slot : int(o.slot), done : o.done != null ? ints(o.done) : [], abandoned : o.abandoned != null ? ints(o.abandoned) : [], active : active };
 	}
 
+	/** multijugador: los contratos que manda el servidor (SPatch "contracts") leidos como los de una partida (numeros donde van
+	    numeros, sin contratos de bloques que no existen); null si no tienen esa forma (anadido del port) */
+	public static function parseContracts( o : Dynamic ) : Null<Contracts.ContractsInfo> {
+		return try readContracts(o) catch( e : Dynamic ) null;
+	}
+
 	/** contrato especial; null si no hay */
 	static function readSpecial( o : Dynamic ) : Contracts.SpecialInfo {
 		if( o == null ) return null;
@@ -336,6 +394,15 @@ class SaveData {
 
 	static function strs( o : Dynamic ) : Array<String> {
 		return o == null ? null : [for( v in arr(o) ) Std.string(v)];
+	}
+
+	/** niveles de las mejoras (SaveInfo.upgradeLevels): un objeto id -> entero */
+	static function readLevels( o : Dynamic ) : haxe.DynamicAccess<Int> {
+		if( o == null ) return null;
+		if( !Reflect.isObject(o) || Std.isOfType(o, Array) || Std.isOfType(o, String) ) throw "objeto esperado";
+		var out = new haxe.DynamicAccess<Int>();
+		for( f in Reflect.fields(o) ) out.set(f, int(Reflect.field(o, f)));
+		return out;
 	}
 
 	static function readSlots( o : Dynamic ) : Protocol.BlockInventory {
@@ -395,8 +462,12 @@ class SaveData {
 		for( i in 0...t.length ) {
 			var v = t[i];
 			if( v == null || v.n <= 0 ) continue;
-			if( i < s.t.length ) s.t[i] = v else s.t.push(v);
+			// mas casillas que las de serie (EscorpUpgrades.STORAGE_SLOTS): cada pila en la suya, con los huecos de antes
+			while( s.t.length <= i ) s.t.push(null);
+			s.t[i] = v;
 		}
+		// y todas las que tenia, aunque las ultimas esten vacias
+		while( s.t.length < t.length ) s.t.push(null);
 		s.charges = [for( c in readCharges(o.charges) ) if( c.n > 0 ) c];
 		return s;
 	}
@@ -439,9 +510,12 @@ class SaveData {
 			chests : field("chests", function() return readChests(o.chests)),
 			shipData : o.shipData != null ? Std.string(o.shipData) : null,
 			upgrades : field("upgrades", function() return strs(o.upgrades)),
+			upgradeLevels : field("upgradeLevels", function() return readLevels(o.upgradeLevels)),
+			upgradesOff : field("upgradesOff", function() return strs(o.upgradesOff)),
+			keepMainPlanet : o.keepMainPlanet != null ? field("keepMainPlanet", function() return int(o.keepMainPlanet)) : null,
 			shipEdits : field("shipEdits", function() return o.shipEdits != null ? ints(o.shipEdits) : []),
 			edits : field("edits", function() return o.edits != null ? ints(o.edits) : []),
-			genVersion : genVersion(o.genVersion),
+			genVersion : genVersion(o.genVersion), events : field("events", function() return strs(o.events)),
 			deathDrops : field("deathDrops", function() return readDrops(o.deathDrops)), dropOnDeath : o.dropOnDeath != false,
 			survival : o.creative == true && o.survival == true ? true : null,
 			tuto : tuto, shipAt : field("shipAt", function() return readSpot(o.shipAt)), comet : field("comet", function() return readComet(o.comet)),
@@ -630,6 +704,21 @@ class SaveData {
 	public static function delete( id : String ) {
 		for( p in [archivePath(id), archivePath(id) + ".tmp", archivePath(id) + ".bak", jsonPath(id), thumbPath(id)] )
 			try if( sys.FileSystem.exists(p) ) sys.FileSystem.deleteFile(p) catch( e : Dynamic ) {}
+		// y su servidor (se creo una partida multijugador con ella): sin la partida no se puede volver a el y se quedaba en la
+		// carpeta. Solo la carpeta de esa partida (un id sin separadores)
+		if( id != "" && !~/[\/\\:]/.match(id) ) try deleteTree(serverDir(id)) catch( e : Dynamic ) {}
+	}
+
+	/** la carpeta del servidor de una partida con la que se creo una partida multijugador (GalaxyApp.serverDir) */
+	public static function serverDir( id : String ) return dir() + "/" + id + ".serveur";
+
+	static function deleteTree( d : String ) {
+		if( !sys.FileSystem.exists(d) || !sys.FileSystem.isDirectory(d) ) return;
+		for( f in sys.FileSystem.readDirectory(d) ) {
+			var p = d + "/" + f;
+			if( sys.FileSystem.isDirectory(p) ) deleteTree(p) else sys.FileSystem.deleteFile(p);
+		}
+		sys.FileSystem.deleteDirectory(d);
 	}
 
 	/** la miniatura (sin leer la partida) */

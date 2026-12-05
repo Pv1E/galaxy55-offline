@@ -269,7 +269,7 @@ class DetailsGenerator extends BiomeGenerator {
 	}
 
 	/**
-	 * Version 2: cristales de hexalita buscados por 10 000 columnas en un planeta pequeno, normal y grande (128, 256 y 384); en uno
+	 * Version 4: cristales de hexalita buscados por 10 000 columnas en un planeta pequeno, normal y grande (128, 256 y 384); en uno
 	 * con grutas (bonusCaves), BONUS_CAVE_EXTRA mas
 	 */
 	static var BONUS_DENSITY = [55., 22., 12.];
@@ -281,7 +281,7 @@ class DetailsGenerator extends BiomeGenerator {
 	 * superficie; en Marte las grutas son tan pocas que en uno pequeno no sale ninguno en ellas, y en los otros cambian mucho de un
 	 * planeta a otro. Medidos contando los de la etapa de las grutas y los de la de los bonus, de 12 a 40 planetas por caso y sin
 	 * lo que cambia el numero de paquetes que sale (los de las estructuras no llegan a 1), y corregidos con 50 a 100 planetas de la
-	 * version 2 (Gray Haven, Marte); fuera de Marte, uno para los tres tamanos. Lo que sale despues: GenMain --bonus
+	 * version 4 (Gray Haven, Marte); fuera de Marte, uno para los tres tamanos. Lo que sale despues: GenMain --bonus
 	 */
 	static var BONUS_RECIPE : haxe.ds.Map<String, Array<Float>> = [
 		"BIAutumn" => [110., 110., 110.],
@@ -300,11 +300,11 @@ class DetailsGenerator extends BiomeGenerator {
 	var bonusCaves = false;
 
 	/**
-	 * cuantas veces la receta del original: 1 antes de la version 2; desde la 2, los cristales que tocan por la densidad de su
+	 * cuantas veces la receta del original: 1 antes de la version 4; desde la 4, los cristales que tocan por la densidad de su
 	 * tamano (BONUS_DENSITY, BONUS_CAVE_EXTRA) entre los que pone la receta en su bioma (BONUS_RECIPE)
 	 */
 	function bonusScale() : Float {
-		if( version < 2 ) return 1.;
+		if( version < 4 ) return 1.;
 		var i = Std.int(size / 128) - 1;
 		if( i < 0 ) i = 0;
 		if( i >= BONUS_DENSITY.length ) i = BONUS_DENSITY.length - 1;

@@ -260,7 +260,7 @@ class KubeCore {
 	public static function valid( k : NetKube ) : Bool {
 		if( k == null || k.id == null || k.name == null || k.box == null || k.faces == null ) return false;
 		if( k.id.length == 0 || k.id.length > ID_MAX || !~/^[a-z0-9_.\-]+$/.match(k.id) ) return false;
-		if( k.name.length > NAME_MAX ) return false;
+		if( SafeText.length(k.name) > NAME_MAX ) return false;
 		if( k.shape < 0 || k.shape >= SHAPES.length || k.render < 0 || k.render >= RENDERS.length ) return false;
 		if( k.box.length != 6 ) return false;
 		for( v in k.box ) if( v < 0 || v > SIZE ) return false;
@@ -268,15 +268,12 @@ class KubeCore {
 		return k.faces.length == FACES.length * FACE_BYTES;
 	}
 
-	/** el nombre, sin lo que no se puede ensenar (caracteres de control) y corto */
+	/**
+	 * el nombre, sin lo que no se puede ensenar (caracteres de control) y corto: por caracteres (SafeText), copiar unidad a
+	 * unidad lanzaba con cualquier emoji y cortar por unidades dejaba medio par
+	 */
 	public static function cleanName( s : String ) : String {
-		var out = new StringBuf();
-		for( i in 0...s.length ) {
-			var c = s.charCodeAt(i);
-			if( c >= 32 && c != 127 ) out.addChar(c);
-		}
-		var r = StringTools.trim(out.toString());
-		return r.length > NAME_MAX ? r.substr(0, NAME_MAX) : r;
+		return SafeText.clean(s, NAME_MAX);
 	}
 
 	/**

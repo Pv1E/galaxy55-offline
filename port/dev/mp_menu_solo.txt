@@ -1,0 +1,27 @@
+# multijugador (anadido del port): Menu principal desde una partida multijugador cierra la sesion (GalaxyApp.closeMulti) y una
+# partida en solo continuada despues se juega y se guarda en su archivo. Antes la sesion seguia viva: la partida en solo tenia
+# NetGame, se mandaba al servidor (CSaveRecord) y no se escribia. Debe salir "mp ninguno" dos veces y la fecha de guardado de
+# la partida mas reciente al final. Con el cerrojo de NetTest (servidor en 55091).
+# port/dev/devrun.ps1 -Script port/dev/mp_menu_solo.txt -Data <carpeta vacia>
+waitfor planet
+menu
+waitfor menu
+print saves
+mp host 55091
+waitfor mp 6000
+waitfor ready 6000
+wait 120
+print mp
+menu
+waitfor menu
+print mp
+button 0
+wait 20
+tap enter
+waitfor planet 6000
+wait 120
+print mp
+menu
+waitfor menu
+print saves
+quit

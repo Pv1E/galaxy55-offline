@@ -11,10 +11,16 @@ class MultiSession {
 	public var server(default, null) : GameServer;
 	public var client(default, null) : NetClient;
 	public var players = new Map<Int, NetPlayer>();
+	/** los ultimos CHAT_MAX mensajes del chat (antes crecian sin limite en una sesion larga); chatBase: los ya quitados del
+	    principio, para que la cuenta de los mostrados (GalaxyApp.chatShown) siga contando desde el primero */
 	public var chat = new Array<{ from : Int, name : String, chan : Int, msg : String }>();
+	public var chatBase(default, null) = 0;
+	static inline var CHAT_MAX = 200;
 	public var myId(default, null) = -1;
 	public var myName(default, null) = "";
 	public var role(default, null) : Role = Player;
+	/** mis derechos en el servidor (Grant: creativo, licencias sin limite), los de mi fila de la lista de jugadores */
+	public var grants(default, null) = 0;
 	public var creative(default, null) = false;
 	public var firstTime(default, null) = false;
 	public var serverName(default, null) = "";
@@ -22,6 +28,9 @@ class MultiSession {
 	/** por que se acabo (null mientras dura): clave de Lang "mp.refuse.*" o texto */
 	public var ended(default, null) : String;
 	public var endReason(default, null) : Null<RefuseReason>;
+	/** la cerro este juego (close: Cancelar, Menu principal, salir) antes de que se acabara sola; si no (servidor apagado, firma
+	    invalida, red cortada, anfitrion caido) GalaxyApp.endMulti avisa con "mp.closed" */
+	public var closedHere(default, null) = false;
 	/** avisos para la pantalla (claves de Lang y sus valores) */
 	public var notices = new Array<{ key : String, args : Array<String> }>();
 	/** kubes del editor del servidor (SKubeDef), por su numero */
@@ -36,32 +45,37 @@ class MultiSession {
 
 	function new() {}
 
+	/** throws el texto para el jugador si identite.g55 existe pero no se puede leer (no se toca: se puede volver a intentar) */
 	static function identity() : Identity {
 		SecureRandom.init(Settings.dir());
-		return Identity.load(Settings.dir()).id;
+		try return Identity.load(Settings.dir()).id catch( e : Identity.IdentityUnreadable ) {
+			Sys.stderr().writeString("identite.g55: " + e.message + "\n");
+			throw Lang.t("mp.identity.unreadable");
+		}
 	}
 
-	/** hospedar: servidor con sus archivos en dir; listenPort > 0 abre ese puerto en bindHost (0.0.0.0 = red local e Internet) */
-	/** hospedar con los archivos del servidor en dir (listenPort 0: sin red, solo este juego); save: la partida guardada de la que se
-	    crea (la del anfitrion en el servidor la primera vez) */
-	public static function host( dir : String, listenPort : Int, bindHost = "0.0.0.0", ?save : SaveData.SaveInfo ) : MultiSession {
+	/** hospedar con los archivos del servidor en dir (listenPort 0: sin red, solo este juego; > 0 abre ese puerto en bindHost,
+	    0.0.0.0 = red local e Internet); save: la partida guardada de la que se crea (la del anfitrion en el servidor la primera vez);
+	    adventure: es una partida de aventura, sin creativo ni licencias sin limite para nadie (GameServer.adventureWorld) */
+	public static function host( dir : String, listenPort : Int, bindHost = "0.0.0.0", ?save : SaveData.SaveInfo, adventure = false ) : MultiSession {
 		var m = new MultiSession();
 		var id = identity();
 		// pruebas: --mpseed=N, la galaxia de los jugadores nuevos (la de siempre, para repetir un caso)
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--mpseed=") ) ServerWorlds.fixedSeed = Std.parseInt(a.substr(9));
 		m.server = new GameServer(dir);
 		m.server.hostSave = save;
+		m.server.adventureWorld = adventure;
 		// los kubes del editor del anfitrion (su carpeta) son los del servidor
 		m.server.loadKubes(KubeData.dir());
 		if( listenPort > 0 ) m.server.listen(bindHost, listenPort);
-		m.client = new NetClient(id, Settings.myPseudo(), "", 0, m.server.fingerprint);
+		m.client = new NetClient(id, Settings.myPseudo(), "", 0, Handshake.pin(m.server.publicKey()));
 		m.client.connectLocal(m.server.connectLocal());
 		// el planeta que genera el juego del anfitrion lo toma su servidor (ServerWorlds.adoptTerrain): no se genera dos veces
 		WorldData.onGenerated = function( w ) if( m.server != null && Std.isOfType(w, World) ) m.server.worlds.adoptTerrain(w);
 		return m;
 	}
 
-	/** unirse a la partida de host:port; expectedFp: huella recordada (null la primera vez) */
+	/** unirse a la partida de host:port; expectedFp: clave recordada (Handshake.pinMatches; null la primera vez) */
 	public static function join( host : String, port : Int, password : String, expectedFp : Null<String>, tuto = -1 ) : MultiSession {
 		var m = new MultiSession();
 		m.client = new NetClient(identity(), Settings.myPseudo(), password, tuto, expectedFp);
@@ -72,6 +86,8 @@ class MultiSession {
 	public inline function isPlaying() return client != null && client.isPlaying();
 
 	public inline function isManager() return role == Manager || role == Owner;
+
+	public inline function has( g : Grant ) return grants & (g : Int) != 0;
 
 	/** diagnostico (--mpprof): lo que tarda mas de 30 ms en una vuelta (el servidor del anfitrion, cada mensaje recibido) */
 	public static var PROF = Sys.args().indexOf("--mpprof") >= 0;
@@ -119,19 +135,25 @@ class MultiSession {
 			switch( m ) {
 			case SPlayers(list):
 				players = new Map();
-				for( p in list ) players.set(p.id, p);
+				for( p in list ) {
+					players.set(p.id, p);
+					if( p.id == myId ) grants = p.grants;
+				}
 			case SUserJoin(p):
 				var known = players.exists(p.id);
 				players.set(p.id, p);
-				if( p.id == myId ) role = p.role;
-				if( !known ) chat.push({ from : -1, name : p.name, chan : CServer, msg : "join" });
+				if( p.id == myId ) {
+					role = p.role;
+					grants = p.grants;
+				}
+				if( !known ) addChat({ from : -1, name : p.name, chan : CServer, msg : "join" });
 			case SUserLeave(id):
 				var p = players.get(id);
 				players.remove(id);
-				if( p != null ) chat.push({ from : -1, name : p.name, chan : CServer, msg : "leave" });
+				if( p != null ) addChat({ from : -1, name : p.name, chan : CServer, msg : "leave" });
 			case STalk(from, name, chan, msg):
 				// from -1: la consola del servidor dedicado (GameServer.consoleSay), con el nombre en el idioma del jugador
-				chat.push({ from : from, name : from < 0 ? Lang.t("mp.chat.server") : name, chan : chan, msg : msg });
+				addChat({ from : from, name : from < 0 ? Lang.t("mp.chat.server") : name, chan : chan, msg : msg });
 			case SNotice(key, args):
 				notices.push({ key : key, args : args });
 			case SForeign(l):
@@ -155,11 +177,21 @@ class MultiSession {
 		endReason = r;
 	}
 
+	function addChat( c : { from : Int, name : String, chan : Int, msg : String } ) {
+		chat.push(c);
+		if( chat.length > CHAT_MAX ) {
+			var n = chat.length - CHAT_MAX;
+			chat.splice(0, n);
+			chatBase += n;
+		}
+	}
+
 	public function say( text : String, chan : ChatChan = CWorld, to = 0 ) {
 		client.send(CTalk(chan, to, text));
 	}
 
-	/** salir: el cliente se despide y, si hospedaba, el servidor avisa a todos y se para */
+	/** salir: el cliente se despide (CBye, con lo que quedaba por mandar: el ultimo CSaveRecord) y, si hospedaba, el servidor lo
+	    lee todo, avisa a todos (RServerStop) y se para guardando el mundo (GameServer.stop: worlds.close) */
 	public function close() {
 		Clock.offset = 0;
 		if( client != null ) client.close();
@@ -168,14 +200,17 @@ class MultiSession {
 			server.stop();
 			WorldData.onGenerated = null;
 		}
-		if( ended == null ) ended = "mp.closed";
+		if( ended == null ) {
+			ended = "mp.closed";
+			closedHere = true;
+		}
 	}
 
 	/** resumen para las pruebas (print mp) */
 	public function devInfo() : String {
-		var ps = [for( p in players ) p.name + "(" + p.role + ")"];
+		var ps = [for( p in players ) p.name + "(" + p.role + (p.grants != 0 ? "/" + p.grants : "") + ")"];
 		ps.sort(Reflect.compare);
 		var last = chat.length == 0 ? "-" : chat[chat.length - 1].name + ": " + chat[chat.length - 1].msg;
-		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role creativo=$creative servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
+		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role derechos=$grants creativo=$creative servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
 	}
 }
