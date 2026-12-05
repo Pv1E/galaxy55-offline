@@ -3,6 +3,7 @@
 -cp port/game
 -cp port/core
 -cp src/G55/com
+-cp src/G55/fla/client/src
 -cp libs/libs-haxe3
 -cp libs/libs-haxe2
 -cp stubs

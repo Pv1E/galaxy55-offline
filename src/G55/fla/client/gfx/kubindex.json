@@ -233,7 +233,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -246,7 +247,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -259,7 +261,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -272,7 +275,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -285,7 +289,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -298,7 +303,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -311,7 +317,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -324,7 +331,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ]
   },
   {
@@ -337,7 +345,8 @@
    "biomes": [
     "BIAutumn",
     "BIWinterPeaks",
-    "BIMars"
+    "BIMars",
+    "BIGrayHaven"
    ],
    "byBlocks": true
   },
@@ -385,7 +394,10 @@
     "BMarsWall",
     "BMarsStairs",
     "BAcidWall",
-    "BAcidStairs"
+    "BAcidStairs",
+    "BGrayHavenWall",
+    "BGrayHavenStairs",
+    "BGrayHavenWallSquare"
    ]
   },
   {
@@ -497,7 +509,8 @@
    "BIMoon",
    "BIAcidForest",
    "BIWinterPeaks",
-   "BIMars"
+   "BIMars",
+   "BIGrayHaven"
   ],
   "BMinIron": [
    "BIAutumn",
@@ -505,6 +518,7 @@
    "BIAcidForest",
    "BIWinterPeaks",
    "BIMars",
+   "BIGrayHaven",
    "a:tree"
   ],
   "BMinAluminium": [
@@ -513,6 +527,7 @@
    "BIAcidForest",
    "BIWinterPeaks",
    "BIMars",
+   "BIGrayHaven",
    "a:bigcrater",
    "a:tree"
   ],
@@ -1105,6 +1120,54 @@
   ],
   "BChristmasLeavesCover": [
    "a:christmastree"
+  ],
+  "BGrayHavenDirt": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenSoil": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenFloweringSoil": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenSand": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenRocks": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenTreeTrunk": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenLeaves": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenLeavesEasy": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenCactiStem": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenCactiFruit": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenLandCoral": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenPhosphomoss": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenBasicPlant": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenBasicPlantFlowering": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenTallPlant": [
+   "BIGrayHaven"
+  ],
+  "BGrayHavenTallPlantFlowering": [
+   "BIGrayHaven"
   ]
  }
 }

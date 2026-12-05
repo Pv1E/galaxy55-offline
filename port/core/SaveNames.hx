@@ -201,7 +201,7 @@ class SaveNames {
 	 * 301 (d7d448e), antes de BKubeMystery. Ningun campo de las partidas .json distingue las dos lineas (savedWith dice "0.8.1" en
 	 * las dos): por defecto se lee con la de este juego (lineage) y una orden de pruebas vuelve a migrar con la otra.
 	 */
-	public static var FORK : Array<String> = UPSTREAM.slice(0, 300).concat(["BKubeGrayHavenTreeTrunk", "BKubeGrayHavenSand"]).concat(UPSTREAM.slice(300));
+	public static var FORK : Array<String> = UPSTREAM.slice(0, 300).concat(["BGrayHavenTreeTrunk", "BGrayHavenSand"]).concat(UPSTREAM.slice(300));
 
 	/** "upstream" o "fork": la linea de este juego (la tabla de la que BlockKind empieza igual) */
 	public static function lineage() : String {

@@ -57,11 +57,11 @@ class Market {
 		var m = new Map();
 		inline function set( p : Int, l : String ) for( k in l.split(" ") ) m.set(k, p);
 		// suelo y roca: lo que sale al cavar
-		set(4, "BSoil BSoilCover BRock BMoonSoil BMoonSoilCover BMoonRock BMoonSand BAcidSoil BAcidRock BWinterSoil BWinterRock BMarsSoil BMarsSoil2 BMarsRock BMarsCraterRock BPlantSoil BPlantRock BMoonBrokenRock BMarsQuickSand");
+		set(4, "BSoil BSoilCover BRock BMoonSoil BMoonSoilCover BMoonRock BMoonSand BAcidSoil BAcidRock BWinterSoil BWinterRock BMarsSoil BMarsSoil2 BMarsRock BMarsCraterRock BPlantSoil BPlantRock BMoonBrokenRock BMarsQuickSand BGrayHavenRocks BGrayHavenDirt BGrayHavenSoil BGrayHavenFloweringSoil BGrayHavenSand");
 		set(8, "BHardRock BMarsHardRock BFrozenRock BLavaRock BIce BAcidWater BCoal");
 		// plantas
-		set(6, "BWood BGreenLeaves BPurpleLeaves BBrownLeaves BPinkLeaves BAcidLeaves BAcidLeaves2 BWinterLeaves BAutumnStraw BVines BCactus BCactusBase BAcidWood BWinterWood BMarsCactus BHighHerb1 BHighHerb2 BHighHerb3 BHighHerb4 BHighHerb5 BHighHerb6 BAcidHerb1 BAcidHerb2 BAcidHerbCeil BCavePlantCeil BMush BBigMushTrunk BBigMushHead BCoral1 BCoral2");
-		set(15, "BPinkFlower BCactusFlower BAcidWoodHole BAcidWoodBubble BAcidLeavesBubble BAcidLeaves2Bubble BAcidMush BAcidFruit BAcidTreeSap BLeavesCurtain BChampiLight BFreezerPlant BHealPlant BMoonLight BMoonLightDead BBlackIce");
+		set(6, "BWood BGreenLeaves BPurpleLeaves BBrownLeaves BPinkLeaves BAcidLeaves BAcidLeaves2 BWinterLeaves BAutumnStraw BVines BCactus BCactusBase BAcidWood BWinterWood BMarsCactus BHighHerb1 BHighHerb2 BHighHerb3 BHighHerb4 BHighHerb5 BHighHerb6 BAcidHerb1 BAcidHerb2 BAcidHerbCeil BCavePlantCeil BMush BBigMushTrunk BBigMushHead BCoral1 BCoral2 BGrayHavenTreeTrunk BGrayHavenLeaves BGrayHavenLeavesEasy BGrayHavenCactiStem BGrayHavenBasicPlant BGrayHavenTallPlant BGrayHavenLandCoral");
+		set(15, "BPinkFlower BCactusFlower BAcidWoodHole BAcidWoodBubble BAcidLeavesBubble BAcidLeaves2Bubble BAcidMush BAcidFruit BAcidTreeSap BLeavesCurtain BChampiLight BFreezerPlant BHealPlant BMoonLight BMoonLightDead BBlackIce BGrayHavenBasicPlantFlowering BGrayHavenTallPlantFlowering BGrayHavenCactiFruit BGrayHavenPhosphomoss");
 		// tintes en bruto y minerales
 		set(20, "BRaw BRawRed BRawPurple BRawWhite BRawOrange BRawGreen BCoalHot");
 		set(35, "BMinIron BMinAluminium BYellowCrystalDense BBlueCrystalDense");
@@ -74,11 +74,11 @@ class Market {
 		set(6, "BWoodWindow");
 		// la columna de roca sale 2 por 2 roshs (4): a 12 se revendia por mas de lo que cuestan
 		set(8, "BRockColumn");
-		set(12, "BRockWall BRockWallSquare BHardRockColumn BHardRockWall BHardRockWallSquare BMoonRockColumn BMoonLightColumn BVineColumn BMarsWall BWinterWall BWinterWallSquare BAcidWall BAcidWallSquare BLight BLamp");
+		set(12, "BRockWall BRockWallSquare BHardRockColumn BHardRockWall BHardRockWallSquare BMoonRockColumn BMoonLightColumn BVineColumn BMarsWall BWinterWall BWinterWallSquare BAcidWall BAcidWallSquare BGrayHavenWall BGrayHavenWallSquare BLight BLamp");
 		set(15, "BShiningWoodPlank");
 		// escaleras: 3 bloques dan 2, a no mas de la mitad de lo que cuestan esos 3 (planchas a 3, roca a 4, rouge'rosh a 8, blindaje a 100)
 		set(4, "BWoodStairs");
-		set(6, "BRockStairs BWinterStairs BAcidStairs BMarsStairs");
+		set(6, "BRockStairs BWinterStairs BAcidStairs BMarsStairs BGrayHavenStairs");
 		set(12, "BHardRockStairs");
 		set(150, "BShipHullStairs");
 		set(22, "BIronLight");
@@ -126,11 +126,12 @@ class Market {
 	static var NOT_SOLD = [
 		// suelo y roca
 		"BSoilCover", "BMoonSoilCover", "BMoonBrokenRock", "BPlantSoil", "BPlantRock",
-		"BMarsHardRock", "BFrozenRock", "BLavaRock", "BAcidWater", "BCoal",
+		"BMarsHardRock", "BFrozenRock", "BLavaRock", "BAcidWater", "BCoal", "BGrayHavenSoil", "BGrayHavenFloweringSoil",
 		// plantas
 		"BHighHerb1", "BHighHerb2", "BHighHerb3", "BHighHerb4", "BHighHerb5", "BHighHerb6", "BAcidHerb1", "BAcidHerb2", "BAcidHerbCeil",
 		"BCavePlantCeil", "BMush", "BBigMushTrunk", "BBigMushHead", "BCoral1", "BCoral2", "BVines",
 		"BPinkFlower", "BAcidMush", "BLeavesCurtain", "BFreezerPlant", "BHealPlant", "BBlackIce",
+		"BGrayHavenBasicPlant", "BGrayHavenBasicPlantFlowering", "BGrayHavenTallPlant", "BGrayHavenTallPlantFlowering", "BGrayHavenLandCoral",
 		// tintes en bruto y minerales
 		"BRawRed", "BRawPurple", "BRawWhite", "BRawOrange", "BRawGreen", "BCoalHot",
 		"BMinIron", "BMinAluminium", "BYellowCrystalDense", "BBlueCrystalDense", "BLava",
@@ -142,9 +143,10 @@ class Market {
 		// muros y zocalos: se fabrican con la roca (el contrato de muros de rouge'rosh, ademas, paga las cargas azules que
 		// cuesta picarla: comprados hechos, daba dinero)
 		"BRockWall", "BHardRockWall", "BMarsWall", "BWinterWall", "BAcidWall",
-		"BRockWallSquare", "BHardRockWallSquare", "BAcidWallSquare", "BWinterWallSquare",
+		"BRockWallSquare", "BHardRockWallSquare", "BAcidWallSquare", "BWinterWallSquare", "BGrayHavenWall", "BGrayHavenWallSquare",
 		// escaleras: como los muros, se fabrican con su material
 		"BWoodStairs", "BRockStairs", "BHardRockStairs", "BShipHullStairs", "BWinterStairs", "BAcidStairs", "BMarsStairs",
+		"BGrayHavenStairs",
 		// nave y aparatos
 		"BShipPlate", "BShipWire", "BShipTubes", "BShipGlass2", "BShipGlassBlack", "BShipLight", "BShipHull", "BShipGlass", "BShipDoor",
 		// las vitres de gema: la gema sale del Cofre de Kube, que el robot no vende

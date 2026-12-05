@@ -327,8 +327,8 @@ enum BlockKind {
 	BHardRockWallSquare;
 	BAcidWallSquare;
 	BWinterWallSquare;
-	BKubeGrayHavenTreeTrunk;
-	BKubeGrayHavenSand;
+	BGrayHavenTreeTrunk;
+	BGrayHavenSand;
 	// lo que ensena el sintetizador antes de fabricar una receta al azar (CraftRule.random): un kube con un "?" sobre las cuatro
 	// gemas. No se puede tener: ni en la paleta, ni en la tienda, ni en la base de datos (kubindex.json hidden)
 	BKubeMystery;
@@ -452,23 +452,27 @@ enum BlockKind {
 	BMarsStairsTurn1;
 	BMarsStairsTurn2;
 	BMarsStairsTurn3;
-	BKubeGrayHavenLeaves;
-	BKubeGrayHavenRocks;
-	BKubeGrayHavenDirt;
+	BGrayHavenLeaves;
+	BGrayHavenRocks;
+	BGrayHavenDirt;
 	BKubeDesertPhosphomoss;
-	BKubeGrayHavenBasicPlant;
-	BKubeGrayHavenBasicPlantFlowering;
-	BKubeGrayHavenLandCoral;
-	BKubeGrayHavenLeavesEasy;
-	BKubeGrayHavenCactiStem;
-	BKubeGrayHavenCactiFruit;
-	BKubeGrayHavenPhosphomoss;
-	BKubeGrayHavenTallPlant;
-	BKubeGrayHavenTallPlantFlowering;
-	BKubeGrayHavenSoil;
-	BKubeGrayHavenFloweringSoil;
-	BKubeGrayHavenRockTiles;
-	BKubeGrayHavenRockBrick;
+	BGrayHavenBasicPlant;
+	BGrayHavenBasicPlantFlowering;
+	BGrayHavenLandCoral;
+	BGrayHavenLeavesEasy;
+	BGrayHavenCactiStem;
+	BGrayHavenCactiFruit;
+	BGrayHavenPhosphomoss;
+	BGrayHavenTallPlant;
+	BGrayHavenTallPlantFlowering;
+	BGrayHavenSoil;
+	BGrayHavenFloweringSoil;
+	BGrayHavenWallSquare;
+	BGrayHavenWall;
+	BGrayHavenStairs;
+	BGrayHavenStairsTurn1;
+	BGrayHavenStairsTurn2;
+	BGrayHavenStairsTurn3;
 }
 
 enum BlockModel {

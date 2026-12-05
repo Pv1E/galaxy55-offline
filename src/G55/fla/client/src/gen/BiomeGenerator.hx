@@ -241,7 +241,7 @@ class BiomeGenerator extends Generator {
 				fillSoil(0);
 				ghTopsoil();
 				ghLakeBed();
-				addCaves(0.6, 1, BKubeGrayHavenRocks);
+				addCaves(0.6, 1, BGrayHavenRocks);
 				ghCaveRoof();
 				ghCaveEntrances();
 				ghCaveGlow();
@@ -249,7 +249,7 @@ class BiomeGenerator extends Generator {
 				saveCaveMask();
 				removeBlobs();
 				addMineralsRocks(1);
-				addSand(BKubeGrayHavenSand);
+				addSand(BGrayHavenSand);
 				ghForestMask();
 				ghSoilCover();
 			});
@@ -1821,7 +1821,7 @@ class BiomeGenerator extends Generator {
 
 	/** el fondo del agua: 2 bloques de arena y 3 de tierra por encima de la roca (fillSoil dejaba roca al aire bajo el agua) */
 	function ghLakeBed() {
-		var sand = alloc(BKubeGrayHavenSand);
+		var sand = alloc(BGrayHavenSand);
 		for( p in 0...size * size ) {
 			var h = hval(p);
 			if( h > waterLevel ) continue;
@@ -1877,7 +1877,7 @@ class BiomeGenerator extends Generator {
 	function ghDecor( blocked : haxe.io.Bytes ) {
 		ghBlocked = blocked;
 		// coverAll ya ha cubierto la tierra al aire: el suelo de arriba es el suelo de Gray Haven
-		ghCovered = alloc(BKubeGrayHavenSoil);
+		ghCovered = alloc(BGrayHavenSoil);
 		rnd = stream(biomeName + "/decor/trees");
 		ghTrees();
 		rnd = stream(biomeName + "/decor/cacti");
@@ -1918,7 +1918,7 @@ class BiomeGenerator extends Generator {
 
 	/** arboles cerca unos de otros en el bosque (mas en lo espeso, con huecos en el borde); en el llano y las mesetas, alguno suelto */
 	function ghTrees() {
-		var trunk = alloc(BKubeGrayHavenTreeTrunk), leaves = alloc(BKubeGrayHavenLeaves), easy = alloc(BKubeGrayHavenLeavesEasy);
+		var trunk = alloc(BGrayHavenTreeTrunk), leaves = alloc(BGrayHavenLeaves), easy = alloc(BGrayHavenLeavesEasy);
 		ghTaken = haxe.io.Bytes.alloc(size * size);
 		for( y in 0...size )
 			for( x in 0...size ) {
@@ -1979,7 +1979,7 @@ class BiomeGenerator extends Generator {
 
 	/** columnas de cactus de 3 a 5 de alto (tallos y un fruto que alumbra arriba): muchas en el bosque, pocas fuera */
 	function ghCacti() {
-		var stem = alloc(BKubeGrayHavenCactiStem), fruit = alloc(BKubeGrayHavenCactiFruit);
+		var stem = alloc(BGrayHavenCactiStem), fruit = alloc(BGrayHavenCactiFruit);
 		for( y in 0...size )
 			for( x in 0...size ) {
 				var p = x + y * size;
@@ -2001,7 +2001,7 @@ class BiomeGenerator extends Generator {
 
 	/** corales en los sitios abiertos (llano y mesetas): grupos de 1 a 4 bloques, alguno de dos de alto; casi ninguno en el bosque */
 	function ghCorals() {
-		var coral = alloc(BKubeGrayHavenLandCoral);
+		var coral = alloc(BGrayHavenLandCoral);
 		for( y in 0...size )
 			for( x in 0...size ) {
 				var p = x + y * size;
@@ -2023,8 +2023,8 @@ class BiomeGenerator extends Generator {
 	 * llano y las altas sobre todo en el bosque; de cada una, la variante con flor de vez en cuando
 	 */
 	function ghPlants() {
-		var plant = alloc(BKubeGrayHavenBasicPlant), plantF = alloc(BKubeGrayHavenBasicPlantFlowering);
-		var tall = alloc(BKubeGrayHavenTallPlant), tallF = alloc(BKubeGrayHavenTallPlantFlowering);
+		var plant = alloc(BGrayHavenBasicPlant), plantF = alloc(BGrayHavenBasicPlantFlowering);
+		var tall = alloc(BGrayHavenTallPlant), tallF = alloc(BGrayHavenTallPlantFlowering);
 		initPerlin(6);
 		for( y in 0...size )
 			for( x in 0...size ) {
@@ -2049,9 +2049,9 @@ class BiomeGenerator extends Generator {
 	 * primero desde arriba sin contar las plantas, los arboles, los cactus y los corales)
 	 */
 	function ghSoilCover() {
-		var flowers = alloc(BKubeGrayHavenFloweringSoil);
+		var flowers = alloc(BGrayHavenFloweringSoil);
 		var skip = [for( id in 0...blocks.length ) id == EMPTY || (btrans[id] && id != WATER)];
-		for( k in [BKubeGrayHavenLeaves, BKubeGrayHavenLeavesEasy, BKubeGrayHavenTreeTrunk, BKubeGrayHavenLandCoral, BKubeGrayHavenCactiStem, BKubeGrayHavenCactiFruit] ) {
+		for( k in [BGrayHavenLeaves, BGrayHavenLeavesEasy, BGrayHavenTreeTrunk, BGrayHavenLandCoral, BGrayHavenCactiStem, BGrayHavenCactiFruit] ) {
 			var id = alloc(k);
 			while( skip.length <= id ) skip.push(false);
 			skip[id] = true;
@@ -2134,7 +2134,7 @@ class BiomeGenerator extends Generator {
 					});
 				}
 				// unas phosphomousses sobre las paredes de la rampa: se ve de lejos que hay una gruta
-				var glow = alloc(BKubeGrayHavenPhosphomoss);
+				var glow = alloc(BGrayHavenPhosphomoss);
 				var left = 3;
 				for( t in 0...60 ) {
 					if( left == 0 ) break;
@@ -2164,7 +2164,7 @@ class BiomeGenerator extends Generator {
 	}
 
 	function ghCaveGlow() {
-		var purple = alloc(BKubeGrayHavenPhosphomoss);
+		var purple = alloc(BGrayHavenPhosphomoss);
 		for( i in 0...Math.ceil(size * size / 600) ) {
 			var ntry = 200;
 			while( ntry-- > 0 ) {

@@ -61,7 +61,8 @@ class Palette extends h2d.Object {
 		for( b in kubes ) all.push(b);
 		// las escaleras (anadidas al final de los bloques) van junto a lo de su material: la dalle en bois, los muros, la dalle blindee
 		for( p in [[BWoodStairs, BWoodPlate], [BRockStairs, BRockWall], [BHardRockStairs, BHardRockWall], [BShipHullStairs, BShipPlate],
-			[BWinterStairs, BWinterWall], [BAcidStairs, BAcidWall], [BMarsStairs, BMarsWall]] ) {
+			[BWinterStairs, BWinterWall], [BAcidStairs, BAcidWall], [BMarsStairs, BMarsWall],
+			[BGrayHavenStairs, BGrayHavenWall]] ) {
 			var b = Block.get(p[0]), after = Block.get(p[1]);
 			if( all.indexOf(after) < 0 || !all.remove(b) ) continue;
 			all.insert(all.indexOf(after) + 1, b);
