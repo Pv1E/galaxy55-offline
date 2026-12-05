@@ -136,8 +136,8 @@ class SaveTest {
 		}
 		check("la tabla de " + SaveNames.lineage() + " es el principio de BlockKind (" + mine.length + " de " + names.length + ")", prefix);
 		check("upstream: 300 = BKubeMystery", SaveNames.UPSTREAM[300] == "BKubeMystery");
-		check("fork: 300..302 = Grey Haven y BKubeMystery", SaveNames.FORK.slice(300, 303).join(",") == "BKubeGreyHavenTreeTrunk,BKubeGreyHavenSand,BKubeMystery");
-		check("fork = upstream con los dos de Grey Haven", SaveNames.FORK.length == SaveNames.UPSTREAM.length + 2);
+		check("fork: 300..302 = Gray Haven y BKubeMystery", SaveNames.FORK.slice(300, 303).join(",") == "BKubeGrayHavenTreeTrunk,BKubeGrayHavenSand,BKubeMystery");
+		check("fork = upstream con los dos de Gray Haven", SaveNames.FORK.length == SaveNames.UPSTREAM.length + 2);
 		var charges = Type.getEnumConstructs(ChargeKind);
 		check("cargas de antes = principio de ChargeKind", charges.slice(0, SaveNames.LEGACY_CHARGES.length).join(",") == SaveNames.LEGACY_CHARGES.join(","));
 		// cada bloque con su nombre y vuelta

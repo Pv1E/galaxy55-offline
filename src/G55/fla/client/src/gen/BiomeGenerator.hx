@@ -223,8 +223,8 @@ class BiomeGenerator extends Generator {
 				addDeadDetails();
 			});
 					
-		case BIGreyHaven:
-			// anadido del port: el planeta de los kubes de Grey Haven (agua 15 %, mesetas 15 %, bosque 50 %, llano 20 %)
+		case BIGrayHaven:
+			// anadido del port: el planeta de los kubes de Gray Haven (agua 15 %, mesetas 15 %, bosque 50 %, llano 20 %)
 			waterLevel = 32;
 			globalScale = 2;
 			Macro.generate({
@@ -241,7 +241,7 @@ class BiomeGenerator extends Generator {
 				fillSoil(0);
 				ghTopsoil();
 				ghLakeBed();
-				addCaves(0.6, 1, BKubeGreyHavenRocks);
+				addCaves(0.6, 1, BKubeGrayHavenRocks);
 				ghCaveRoof();
 				ghCaveEntrances();
 				ghCaveGlow();
@@ -249,7 +249,7 @@ class BiomeGenerator extends Generator {
 				saveCaveMask();
 				removeBlobs();
 				addMineralsRocks(1);
-				addSand(BKubeGreyHavenSand);
+				addSand(BKubeGrayHavenSand);
 				ghForestMask();
 				ghSoilCover();
 			});
@@ -1691,7 +1691,7 @@ class BiomeGenerator extends Generator {
 		});
 	}
 
-	// ---------------------------------------------------------------- Grey Haven (anadido del port)
+	// ---------------------------------------------------------------- Gray Haven (anadido del port)
 
 	/** primera altura de las mesetas (lo de debajo y por encima del agua son las tierras bajas) */
 	var ghFoot : Int;
@@ -1821,7 +1821,7 @@ class BiomeGenerator extends Generator {
 
 	/** el fondo del agua: 2 bloques de arena y 3 de tierra por encima de la roca (fillSoil dejaba roca al aire bajo el agua) */
 	function ghLakeBed() {
-		var sand = alloc(BKubeGreyHavenSand);
+		var sand = alloc(BKubeGrayHavenSand);
 		for( p in 0...size * size ) {
 			var h = hval(p);
 			if( h > waterLevel ) continue;
@@ -1876,8 +1876,8 @@ class BiomeGenerator extends Generator {
 	 */
 	function ghDecor( blocked : haxe.io.Bytes ) {
 		ghBlocked = blocked;
-		// coverAll ya ha cubierto la tierra al aire: el suelo de arriba es el suelo de Grey Haven
-		ghCovered = alloc(BKubeGreyHavenSoil);
+		// coverAll ya ha cubierto la tierra al aire: el suelo de arriba es el suelo de Gray Haven
+		ghCovered = alloc(BKubeGrayHavenSoil);
 		rnd = stream(biomeName + "/decor/trees");
 		ghTrees();
 		rnd = stream(biomeName + "/decor/cacti");
@@ -1889,7 +1889,7 @@ class BiomeGenerator extends Generator {
 		ghBlocked = null;
 	}
 
-	/** la tierra cubierta (suelo de Grey Haven) en stageDecor, que va despues de coverAll; -1 antes */
+	/** la tierra cubierta (suelo de Gray Haven) en stageDecor, que va despues de coverAll; -1 antes */
 	var ghCovered = -1;
 
 	/** una columna de suelo libre: tierra (o suelo) arriba, aire encima y fuera de las anomalias */
@@ -1918,7 +1918,7 @@ class BiomeGenerator extends Generator {
 
 	/** arboles cerca unos de otros en el bosque (mas en lo espeso, con huecos en el borde); en el llano y las mesetas, alguno suelto */
 	function ghTrees() {
-		var trunk = alloc(BKubeGreyHavenTreeTrunk), leaves = alloc(BKubeGreyHavenLeaves), easy = alloc(BKubeGreyHavenLeavesEasy);
+		var trunk = alloc(BKubeGrayHavenTreeTrunk), leaves = alloc(BKubeGrayHavenLeaves), easy = alloc(BKubeGrayHavenLeavesEasy);
 		ghTaken = haxe.io.Bytes.alloc(size * size);
 		for( y in 0...size )
 			for( x in 0...size ) {
@@ -1938,7 +1938,7 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * El arbol recto de Grey Haven, de hojas simples y sin huecos: alrededor del tronco, capas de 3 x 3 llenas que alternan con
+	 * El arbol recto de Gray Haven, de hojas simples y sin huecos: alrededor del tronco, capas de 3 x 3 llenas que alternan con
 	 * capas en cruz (con brazos de 2 en la mitad de abajo); arriba una cruz y la punta
 	 */
 	function ghCrossTree( x : Int, y : Int, h : Int, trunk : Int, easy : Int ) {
@@ -1964,7 +1964,7 @@ class BiomeGenerator extends Generator {
 		leaf(0, 0, top + 1);
 	}
 
-	/** el arbol redondo: tronco algo mas bajo y una copa en bola llena de hojas que caen (las de Grey Haven) */
+	/** el arbol redondo: tronco algo mas bajo y una copa en bola llena de hojas que caen (las de Gray Haven) */
 	function ghRoundTree( x : Int, y : Int, h : Int, trunk : Int, leaves : Int ) {
 		var height = 8 + rnd.random(3);
 		var top = h + height;
@@ -1979,7 +1979,7 @@ class BiomeGenerator extends Generator {
 
 	/** columnas de cactus de 3 a 5 de alto (tallos y un fruto que alumbra arriba): muchas en el bosque, pocas fuera */
 	function ghCacti() {
-		var stem = alloc(BKubeGreyHavenCactiStem), fruit = alloc(BKubeGreyHavenCactiFruit);
+		var stem = alloc(BKubeGrayHavenCactiStem), fruit = alloc(BKubeGrayHavenCactiFruit);
 		for( y in 0...size )
 			for( x in 0...size ) {
 				var p = x + y * size;
@@ -2001,7 +2001,7 @@ class BiomeGenerator extends Generator {
 
 	/** corales en los sitios abiertos (llano y mesetas): grupos de 1 a 4 bloques, alguno de dos de alto; casi ninguno en el bosque */
 	function ghCorals() {
-		var coral = alloc(BKubeGreyHavenLandCoral);
+		var coral = alloc(BKubeGrayHavenLandCoral);
 		for( y in 0...size )
 			for( x in 0...size ) {
 				var p = x + y * size;
@@ -2023,8 +2023,8 @@ class BiomeGenerator extends Generator {
 	 * llano y las altas sobre todo en el bosque; de cada una, la variante con flor de vez en cuando
 	 */
 	function ghPlants() {
-		var plant = alloc(BKubeGreyHavenBasicPlant), plantF = alloc(BKubeGreyHavenBasicPlantFlowering);
-		var tall = alloc(BKubeGreyHavenTallPlant), tallF = alloc(BKubeGreyHavenTallPlantFlowering);
+		var plant = alloc(BKubeGrayHavenBasicPlant), plantF = alloc(BKubeGrayHavenBasicPlantFlowering);
+		var tall = alloc(BKubeGrayHavenTallPlant), tallF = alloc(BKubeGrayHavenTallPlantFlowering);
 		initPerlin(6);
 		for( y in 0...size )
 			for( x in 0...size ) {
@@ -2044,14 +2044,14 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * SOIL es la tierra de Grey Haven: al aire se cubre de hierba (BFCover: el suelo de Grey Haven) en coverAll, como la tierra roja.
+	 * SOIL es la tierra de Gray Haven: al aire se cubre de hierba (BFCover: el suelo de Gray Haven) en coverAll, como la tierra roja.
 	 * Aqui solo el suelo con flores, bloque a bloque (de 2 a 8 % segun un ruido, sin manchas), en la tierra de la superficie (lo
 	 * primero desde arriba sin contar las plantas, los arboles, los cactus y los corales)
 	 */
 	function ghSoilCover() {
-		var flowers = alloc(BKubeGreyHavenFloweringSoil);
+		var flowers = alloc(BKubeGrayHavenFloweringSoil);
 		var skip = [for( id in 0...blocks.length ) id == EMPTY || (btrans[id] && id != WATER)];
-		for( k in [BKubeGreyHavenLeaves, BKubeGreyHavenLeavesEasy, BKubeGreyHavenTreeTrunk, BKubeGreyHavenLandCoral, BKubeGreyHavenCactiStem, BKubeGreyHavenCactiFruit] ) {
+		for( k in [BKubeGrayHavenLeaves, BKubeGrayHavenLeavesEasy, BKubeGrayHavenTreeTrunk, BKubeGrayHavenLandCoral, BKubeGrayHavenCactiStem, BKubeGrayHavenCactiFruit] ) {
 			var id = alloc(k);
 			while( skip.length <= id ) skip.push(false);
 			skip[id] = true;
@@ -2134,7 +2134,7 @@ class BiomeGenerator extends Generator {
 					});
 				}
 				// unas phosphomousses sobre las paredes de la rampa: se ve de lejos que hay una gruta
-				var glow = alloc(BKubeGreyHavenPhosphomoss);
+				var glow = alloc(BKubeGrayHavenPhosphomoss);
 				var left = 3;
 				for( t in 0...60 ) {
 					if( left == 0 ) break;
@@ -2164,7 +2164,7 @@ class BiomeGenerator extends Generator {
 	}
 
 	function ghCaveGlow() {
-		var purple = alloc(BKubeGreyHavenPhosphomoss);
+		var purple = alloc(BKubeGrayHavenPhosphomoss);
 		for( i in 0...Math.ceil(size * size / 600) ) {
 			var ntry = 200;
 			while( ntry-- > 0 ) {

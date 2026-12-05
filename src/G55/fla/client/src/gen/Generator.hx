@@ -438,7 +438,7 @@ class Generator {
 
 	/**
 	 * Anadido del port: lo que un bioma pone al final, despues de las estructuras (no las corta) y de que la lava y el agua hayan
-	 * corrido (coverAll, checkWater: solo corren por las celdas vacias): la vegetacion de Grey Haven
+	 * corrido (coverAll, checkWater: solo corren por las celdas vacias): la vegetacion de Gray Haven
 	 */
 	function stageDecor() {
 	}

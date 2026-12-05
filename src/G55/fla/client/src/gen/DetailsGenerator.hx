@@ -109,12 +109,12 @@ class DetailsGenerator extends BiomeGenerator {
 	}
 
 	/**
-	 * Grey Haven: la vegetacion al final, despues de todas las anomalias (fuera de las cajas de las de la superficie y 3 columnas
+	 * Gray Haven: la vegetacion al final, despues de todas las anomalias (fuera de las cajas de las de la superficie y 3 columnas
 	 * alrededor) y de la lava y el agua: antes se ponia primero, las anomalias salian cortadas por los arboles y la lava rodeaba las
 	 * plantas
 	 */
 	override function stageDecor() {
-		if( biomeName != "BIGreyHaven" ) return;
+		if( biomeName != "BIGrayHaven" ) return;
 		var mask = haxe.io.Bytes.alloc(size * size);
 		for( p in poses ) {
 			if( p.stage != "Surface" || p.box == null ) continue;
@@ -281,12 +281,12 @@ class DetailsGenerator extends BiomeGenerator {
 	 * superficie; en Marte las grutas son tan pocas que en uno pequeno no sale ninguno en ellas, y en los otros cambian mucho de un
 	 * planeta a otro. Medidos contando los de la etapa de las grutas y los de la de los bonus, de 12 a 40 planetas por caso y sin
 	 * lo que cambia el numero de paquetes que sale (los de las estructuras no llegan a 1), y corregidos con 50 a 100 planetas de la
-	 * version 2 (Grey Haven, Marte); fuera de Marte, uno para los tres tamanos. Lo que sale despues: GenMain --bonus
+	 * version 2 (Gray Haven, Marte); fuera de Marte, uno para los tres tamanos. Lo que sale despues: GenMain --bonus
 	 */
 	static var BONUS_RECIPE : haxe.ds.Map<String, Array<Float>> = [
 		"BIAutumn" => [110., 110., 110.],
 		"BIWinterPeaks" => [110., 110., 110.],
-		"BIGreyHaven" => [112., 112., 112.],
+		"BIGrayHaven" => [112., 112., 112.],
 		"BIMars" => [46., 62., 81.],
 		"BIMoon" => [43., 43., 43.],
 		"BIAcidForest" => [43., 43., 43.],

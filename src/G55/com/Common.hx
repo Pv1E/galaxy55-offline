@@ -327,8 +327,8 @@ enum BlockKind {
 	BHardRockWallSquare;
 	BAcidWallSquare;
 	BWinterWallSquare;
-	BKubeGreyHavenTreeTrunk;
-	BKubeGreyHavenSand;
+	BKubeGrayHavenTreeTrunk;
+	BKubeGrayHavenSand;
 	// lo que ensena el sintetizador antes de fabricar una receta al azar (CraftRule.random): un kube con un "?" sobre las cuatro
 	// gemas. No se puede tener: ni en la paleta, ni en la tienda, ni en la base de datos (kubindex.json hidden)
 	BKubeMystery;
@@ -413,21 +413,23 @@ enum BlockKind {
 	BKubePortraitWomanTurn3;
 	BChristmasLeaves;
 	BChristmasLeavesCover;
-	BKubeGreyHavenLeaves;
-	BKubeGreyHavenRocks;
-	BKubeGreyHavenDirt;
+	BKubeGrayHavenLeaves;
+	BKubeGrayHavenRocks;
+	BKubeGrayHavenDirt;
 	BKubeDesertPhosphomoss;
-	BKubeGreyHavenBasicPlant;
-	BKubeGreyHavenBasicPlantFlowering;
-	BKubeGreyHavenLandCoral;
-	BKubeGreyHavenLeavesEasy;
-	BKubeGreyHavenCactiStem;
-	BKubeGreyHavenCactiFruit;
-	BKubeGreyHavenPhosphomoss;
-	BKubeGreyHavenTallPlant;
-	BKubeGreyHavenTallPlantFlowering;
-	BKubeGreyHavenSoil;
-	BKubeGreyHavenFloweringSoil;
+	BKubeGrayHavenBasicPlant;
+	BKubeGrayHavenBasicPlantFlowering;
+	BKubeGrayHavenLandCoral;
+	BKubeGrayHavenLeavesEasy;
+	BKubeGrayHavenCactiStem;
+	BKubeGrayHavenCactiFruit;
+	BKubeGrayHavenPhosphomoss;
+	BKubeGrayHavenTallPlant;
+	BKubeGrayHavenTallPlantFlowering;
+	BKubeGrayHavenSoil;
+	BKubeGrayHavenFloweringSoil;
+	BKubeGrayHavenRockTiles;
+	BKubeGrayHavenRockBrick;
 }
 
 enum BlockModel {
@@ -509,7 +511,7 @@ enum BlockFlag {
 	// desde el primero, que tiene la pared detras en +y (0: pared en +y, 1: en -x, 2: en -y, 3: en +x). BFSize: la placa en la celda
 	BFOnWall( turn : Int );
 	// anadido del port: como BFCoverable, pero con el bloque que lo cubre al quedar al aire (la hierba): los kubes del editor no van
-	// seguidos en BlockKind (la tierra y el suelo de Grey Haven)
+	// seguidos en BlockKind (la tierra y el suelo de Gray Haven)
 	BFCover( b : BlockKind );
 }
 
@@ -544,8 +546,8 @@ enum BiomeKind {
 	BIDeadCity;
 	// añadidos del port: un bioma por tipo de cometa (Comets, CometGenerator); nunca salen al azar como planeta
 	BICometCinder;
-	// anadido del port: el planeta de los kubes de Grey Haven (se elige en creativo, no sale al azar)
-	BIGreyHaven;
+	// anadido del port: el planeta de los kubes de Gray Haven (se elige en creativo, no sale al azar)
+	BIGrayHaven;
 }
 
 typedef BiomeData = {

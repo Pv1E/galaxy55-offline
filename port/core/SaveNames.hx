@@ -197,11 +197,11 @@ class SaveNames {
 	];
 
 	/**
-	 * BlockKind de la linea del fork (Cornor923/galaxy55-offline): la de upstream con dos bloques de Grey Haven metidos en 300 y
+	 * BlockKind de la linea del fork (Cornor923/galaxy55-offline): la de upstream con dos bloques de Gray Haven metidos en 300 y
 	 * 301 (d7d448e), antes de BKubeMystery. Ningun campo de las partidas .json distingue las dos lineas (savedWith dice "0.8.1" en
 	 * las dos): por defecto se lee con la de este juego (lineage) y una orden de pruebas vuelve a migrar con la otra.
 	 */
-	public static var FORK : Array<String> = UPSTREAM.slice(0, 300).concat(["BKubeGreyHavenTreeTrunk", "BKubeGreyHavenSand"]).concat(UPSTREAM.slice(300));
+	public static var FORK : Array<String> = UPSTREAM.slice(0, 300).concat(["BKubeGrayHavenTreeTrunk", "BKubeGrayHavenSand"]).concat(UPSTREAM.slice(300));
 
 	/** "upstream" o "fork": la linea de este juego (la tabla de la que BlockKind empieza igual) */
 	public static function lineage() : String {
