@@ -102,17 +102,23 @@ class GameServer {
 	public var db(default, null) : ServerDb;
 	var keys : { pk : Bytes, sk : Bytes };
 	public var fingerprint(default, null) : String;
+	#if nodejs
+	var listener : NodeListener;
+	#else
 	var listener : sys.net.Socket;
 	var upnp : Upnp;
+	#end
 	var upnpNotice : ServerMsg;
 	/** escucha en la red (false: solo el juego del anfitrion, una partida guardada jugada sin red) */
 	public var listening(get, never) : Bool;
 	inline function get_listening() return listener != null;
+	#if !nodejs
 	var udps = new Array<sys.net.UdpSocket>();
-	var sessions = new Array<Session>();
-	var nextId = 1;
 	var udpBuf = Bytes.alloc(64);
 	var udpFrom = new sys.net.Address();
+	#end
+	var sessions = new Array<Session>();
+	var nextId = 1;
 	/** puerto TCP abierto (0 = solo conexiones en memoria) */
 	public var port(default, null) = 0;
 	public var stopped(default, null) = false;
@@ -176,11 +182,24 @@ class GameServer {
 	/** errores ya apuntados en el registro (el mismo en cada vuelta lo llenaria) */
 	var errorAt = -100.;
 	var errorsHidden = 0;
+	/**
+	 * el primer jugador que entra pasa a ser el propietario si aun no hay (gestionnaires.txt). El servidor de Eternaltwin no: esta
+	 * abierto a todos desde el principio, el propietario lo da GALAXY55_OWNER (NodeServer)
+	 */
+	public var firstPlayerOwns = true;
 
-	public function new( dir : String ) {
+	/**
+	 * dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node);
+	 * name: otro nombre del servidor que el guardado (GALAXY55_NAME en Node), antes de la primera linea del registro
+	 */
+	public function new( dir : String, ?store : ServerStore, ?name : String ) {
 		SecureRandom.init(dir);
 		files = new ServerFiles(dir);
-		db = new ServerDb(dir + "/monde.sqlite");
+		if( name != null && ServerFiles.cleanName(name) != files.options.name ) {
+			files.options.name = ServerFiles.cleanName(name);
+			files.saveOptions();
+		}
+		db = new ServerDb(dir + "/monde.sqlite", store);
 		files.names = db.displayOf;
 		keys = files.serverKeys();
 		fingerprint = Handshake.fingerprint(keys.pk);
@@ -217,6 +236,10 @@ class GameServer {
 	public function setPort( newPort : Int ) : String {
 		if( newPort <= 0 || newPort > 65535 ) return "invalid port " + newPort;
 		if( stopped ) return "server stopped";
+		#if nodejs
+		// el puerto del servidor de Eternaltwin es el de su despliegue
+		if( newPort != port ) return "the port of this server is set by GALAXY55_PORT";
+		#end
 		if( listener != null && newPort == port ) return null;
 		var l = try openListener(listenHost, newPort) catch( e : Dynamic ) return Std.string(e);
 		if( listener != null ) try listener.close() catch( e : Dynamic ) {}
@@ -233,6 +256,17 @@ class GameServer {
 		return null;
 	}
 
+	#if nodejs
+	/** un puerto ocupado se sabe despues (onListenError: el servidor dedicado de Node se para) */
+	public var onListenError : Dynamic -> Void;
+
+	function openListener( host : String, port : Int ) : NodeListener {
+		return NodeListener.open(host, port, function() files.log("port " + port + " open"), function( e : Dynamic ) {
+			files.log("cannot listen on " + host + ":" + port + " (" + (e != null && e.message != null ? e.message : Std.string(e)) + ")");
+			if( onListenError != null ) onListenError(e);
+		});
+	}
+	#else
 	static function openListener( host : String, port : Int ) : sys.net.Socket {
 		var l = new sys.net.Socket();
 		try {
@@ -245,17 +279,22 @@ class GameServer {
 		l.setBlocking(false);
 		return l;
 	}
+	#end
 
 	/** abrir el puerto en el router (UPnP), en un hilo: el resultado lo recoge pump */
 	function openUpnp() {
+		#if !nodejs
 		if( !files.options.upnp ) return;
 		upnp = new Upnp();
 		upnp.start(port, files.options.name);
+		#end
 	}
 
 	function closeUpnp() {
+		#if !nodejs
 		if( upnp != null ) upnp.close();
 		upnp = null;
+		#end
 	}
 
 	/**
@@ -263,6 +302,7 @@ class GameServer {
 	 * buscan los juegos (la respuesta lleva el puerto de verdad). Si el de siempre lo tiene otro servidor de este PC, solo el suyo.
 	 */
 	function openLan() {
+		#if !nodejs
 		if( !files.options.lanVisible || listener == null ) return;
 		for( p in (port == DEFAULT_PORT ? [port] : [port, DEFAULT_PORT]) ) {
 			try {
@@ -272,11 +312,14 @@ class GameServer {
 				udps.push(u);
 			} catch( e : Dynamic ) files.log("LAN discovery unavailable on port " + p + ": " + e);
 		}
+		#end
 	}
 
 	function closeLan() {
+		#if !nodejs
 		for( u in udps ) try u.close() catch( e : Dynamic ) {}
 		udps = [];
+		#end
 	}
 
 	/** conexion en memoria (el jugador del anfitrion): devuelve el extremo del cliente */
@@ -335,6 +378,7 @@ class GameServer {
 	}
 
 	function pumpUpnp() {
+		#if !nodejs
 		if( upnp != null ) {
 			var r = upnp.poll();
 			if( r != null ) {
@@ -342,6 +386,7 @@ class GameServer {
 				upnpNotice = r.ok ? SNotice("mp.upnp.ok", [(r.external != "" ? r.external : "?") + ":" + port]) : SNotice("mp.upnp.fail", [port + " → " + r.local]);
 			}
 		}
+		#end
 		// el resultado de UPnP, al propietario en cuanto esta (aviso, y la ayuda para abrirlo a mano si no se pudo)
 		if( upnpNotice != null ) for( o in sessions ) if( o.state == SPlay && o.role == Owner ) {
 			o.send(upnpNotice);
@@ -354,10 +399,15 @@ class GameServer {
 	function accept() {
 		if( listener == null ) return;
 		for( _ in 0...ACCEPTS_PER_PUMP ) {
+			#if nodejs
+			var t = listener.accept();
+			if( t == null ) break;
+			#else
 			var c : sys.net.Socket = null;
 			try c = listener.accept() catch( e : Dynamic ) c = null;
 			if( c == null ) break;
 			var t = new TcpTransport(c);
+			#end
 			// hasta entrar lee poco cada vez (sus tramas son de Channel.HELLO_FRAME como mucho)
 			t.readMax = 16 << 10;
 			var s = addSession(t);
@@ -568,6 +618,8 @@ class GameServer {
 		}
 		// el aviso de parada sale antes de cerrar: hasta 1 s mientras quede algo por mandar (antes se cerraba tras un solo intento
 		// sin esperar y, con un cliente lento, el aviso se perdia)
+		// (en Node lo manda el propio socket despues de cerrarlo: NodeTransport.close)
+		#if !nodejs
 		var t0 = haxe.Timer.stamp();
 		while( true ) {
 			var left = false;
@@ -578,6 +630,7 @@ class GameServer {
 			if( !left || haxe.Timer.stamp() - t0 > 1 ) break;
 			Sys.sleep(0.01);
 		}
+		#end
 		for( s in closing ) s.channel.close("server stopped");
 		closing = null;
 		if( listener != null ) try listener.close() catch( e : Dynamic ) {}
@@ -668,7 +721,7 @@ class GameServer {
 		s.uid = uid;
 		s.display = db.displayOf(uid);
 		var owner = false;
-		if( files.ownerUid == null ) {
+		if( files.ownerUid == null && firstPlayerOwns ) {
 			files.setOwner(uid);
 			owner = true;
 			files.log(s.display + " (" + uid + ") is the server owner (first player)");
@@ -686,7 +739,7 @@ class GameServer {
 		s.state = SPlay;
 		// ya dentro: sus mensajes pueden ser mayores (CSaveRecord) y se lee como siempre
 		s.channel.maxIn = Msg.CLIENT_FRAME;
-		var tcp = Std.downcast(s.channel.transport, TcpTransport);
+		var tcp = Std.downcast(s.channel.transport, SocketTransport);
 		if( tcp != null ) tcp.readMax = 1 << 22;
 		// "primera vez" = sin partida en este servidor: el cliente pregunta lo del tutorial y manda CNewGame
 		var row = db.getPlayer(uid);
@@ -1026,6 +1079,7 @@ class GameServer {
 
 	/** responde a las sondas "G55?" de los clientes que buscan partidas en la red local */
 	function pumpUdp() {
+		#if !nodejs
 		var now = haxe.Timer.stamp();
 		for( u in udps ) for( _ in 0...16 ) {
 			var n = -1;
@@ -1039,6 +1093,7 @@ class GameServer {
 			var b = Bytes.ofString("G55!" + info);
 			try u.sendTo(b, 0, b.length, udpFrom) catch( e : Dynamic ) {}
 		}
+		#end
 	}
 
 	/**
@@ -1047,6 +1102,7 @@ class GameServer {
 	 * total. La direccion de origen de UDP se puede falsear: sin esto, el servidor multiplicaba ~37 veces lo que otro mandara
 	 * hacia una victima
 	 */
+	#if !nodejs
 	function udpAllowed( now : Float ) : Bool {
 		var ip = try udpFrom.getHost().toString() catch( e : Dynamic ) "";
 		if( lanAddress(ip) ) return true;
@@ -1060,6 +1116,7 @@ class GameServer {
 		udpLast.set(ip, now);
 		return true;
 	}
+	#end
 
 	/** direccion IPv4 de la red local, de este PC o de enlace local */
 	static function lanAddress( ip : String ) : Bool {

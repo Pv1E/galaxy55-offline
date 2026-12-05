@@ -8,10 +8,11 @@ connus, voir `BUGS.fr.md` à la racine du dépôt) ; le jeu Flash d'origine, ave
 ## Jouer
 
 Compile-le (voir plus bas) et double-clique sur `jugar.bat`, ou télécharge le zip portable depuis la
-[release](../../../releases/tag/v0.9). Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
+[release](../../../releases/tag/v1.0) et lance `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
 Dans Nouvelle partie, tu choisis le nom et le mode : **Aventure** (comme dans l'original, inventaire vide) ou **Créatif** (notre ajout, avec biome et taille).
 Personnaliser fixe la graine (« Seed ») et le dépôt de l'équipement à la mort (ajout du port, activé sauf changement) ; Modifier, dans la liste des parties, le change ensuite.
 Les parties (un fichier `.g55` par partie, dans `saves`) et les réglages sont enregistrés dans `%APPDATA%\Galaxy55\` (modifiable avec la variable d'environnement `GALAXY55_DATA`), et les captures d'écran (F2) dans son dossier `screenshots`.
+Ton identité du multijoueur (`identite.g55`) et ta liste de serveurs (`multijoueur.json`) y vont aussi ; le serveur d'une partie hébergée garde ses données dans `saves/<partie>.serveur`.
 Le jeu y écrit aussi `gpu.txt`, avec la carte graphique et le pilote : joins-le si tu signales un bug d'affichage.
 Le format des sauvegardes peut changer d'une version à l'autre : ne compte pas sur le fait que les parties d'aujourd'hui fonctionnent toujours.
 
@@ -30,7 +31,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Creuser ou poser | clic gauche, E ou Maj (maintenir). Main vide : tu creuses ; avec un bloc, tu le poses si quelque chose le soutient |
 | Choisir une case | 1–0 ou molette de la souris (passe d'un bout de la barre à l'autre ; se désactive dans Options > Contrôles) ; Tab = laser de minage (main vide) |
 | Jeter la pile choisie | R ou Suppr |
-| Activer (ordinateur de bord, portes, bombe antique) | viser, appuyer et relâcher. En maintenant jusqu'à ce que le bloc casse, on le creuse : c'est ainsi qu'on ramasse une bombe antique sans la faire exploser (il faut la charge rose, comme pour la roche antique). L'ordinateur du synthétiseur marche aussi avec un bloc en main et au clic droit (changement du portage) |
+| Activer (ordinateur de bord, portes, bombe antique) | viser, appuyer et relâcher. En maintenant jusqu'à ce que le bloc casse, on le creuse : c'est ainsi qu'on ramasse une bombe antique sans la faire exploser (il faut une charge d'etherium, comme pour la roche antique). L'ordinateur du synthétiseur marche aussi avec un bloc en main et au clic droit (changement du portage) |
 | Conteneur ESCorp (coffre) | viser, appuyer et relâcher. Le jeu continue : glisser-déposer entre le conteneur et l'inventaire (clic droit la moitié ou un, Maj/Ctrl + clic la moitié/un, double clic rassemble ; ou flèches et Entrée, ou croix, A et X), glisser hors de la fenêtre fait regarder et s'éloigner le ferme (Échap et B aussi) |
 | Retourner au vaisseau | Maj+K (laisse ce que tu portes dans un conteneur, voir plus bas), ou entrer dans le rayon de lumière d'atterrissage |
 | Piloter le vaisseau (ajout du portage) | ordinateur de bord > Piloter le vaisseau : WASD ou stick gauche le déplacent au-dessus de la planète, la souris ou le stick droit tournent la caméra, E, Échap, B ou Start le laissent où il est (il freine, se redresse et atterrit tout seul) |
@@ -38,10 +39,38 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Capture d'écran | F2 : un PNG sans le casque ni le HUD, à la taille de la fenêtre, dans `%APPDATA%\Galaxy55\screenshots\` |
+| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage) |
 
 Il n'y a pas de touche pour courir, comme dans l'original. Manette : stick gauche pour se déplacer, stick droit pour regarder,
 A saute et jetpack, B marche lentement, RT creuse, LT pose, RB/LB ou croix droite/gauche changent de case, Y jette, Back casque,
 Start pause. Menus : flèches/Entrée/Échap, souris ou manette.
+
+## Multijoueur (ajout du portage)
+
+Menu principal > Multijoueur : les serveurs enregistrés et les parties du réseau local, avec leur état, leurs joueurs, le ping
+et s'ils ont ta version. Rejoindre demande le mot de passe s'il le faut et, la première fois, si tu veux faire le tutoriel :
+chaque joueur commence dans sa propre galaxie. Il n'y a pas de compte : ton identité est le fichier `identite.g55` du dossier
+des données ; copie-le pour jouer avec elle sur un autre PC et ne le donne à personne. Tout le monde, serveur compris, doit
+avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensemble.
+- **Créer une partie** héberge depuis le jeu une partie enregistrée (ou une nouvelle) : nom du serveur, port (55055 sauf
+  changement), mot de passe, « Visible sur le réseau local », « Ouvrir sur Internet (UPnP) » et dépôt de l'équipement à la mort.
+  La partie reste la même (la liste la marque « Multijoueur ») et se joue seule, sans réseau. Pour jouer par Internet, il faut
+  ouvrir le port (TCP et UDP) sur la box si l'UPnP n'y arrive pas : le jeu dit lequel. Une partie d'aventure partagée ne donne à
+  personne le mode créatif ni les licences illimitées, pas même à l'hôte.
+- **Serveur dédié** sans fenêtre : `Galaxy55_Serveur.exe` (Windows), `sh galaxy55-serveur.sh` (Linux et zip `-mac`) ou
+  `galaxy55-serveur.command` (à côté de l'app macOS), dans chaque téléchargement de la release, avec
+  ses données dans le dossier `serveur` ; ou `hl port\out\server.hl --data DOSSIER --port PORT`. Le premier joueur qui entre est
+  le propriétaire. Commandes de la console : `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` et `deop` (gestionnaires),
+  `creative`, `nocreative`, `licenses` et `nolicenses` (droits), `say`, `save` et `port`. Ses kubes de l'éditeur sont les `.kube`
+  de `serveur/kubes` (dans une partie hébergée, ceux de l'hôte).
+- Dossier du serveur : `serveur.json` (options), `gestionnaires.txt` (propriétaire et gestionnaires), `bannis.txt`, `droits.txt`
+  (mode créatif et licences illimitées de chaque joueur), `monde.sqlite` (les mondes et les parties des joueurs), `kubes.json`,
+  `serveur.log` et `chat.log`. `gestionnaires.txt` et `droits.txt` se modifient à la main : ils sont relus tout seuls.
+- En jeu : chat et liste des joueurs (voir Commandes) et Pause > Options multijoueur, où les gestionnaires nomment des
+  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe, le
+  réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Tes planètes s'ouvrent aux autres dans Licences
+  d'exploration > « Ouvrir à d'autres explorateurs » : explorateurs (ils construisent, cassent et fabriquent) ou visiteurs (ils
+  visitent seulement).
 
 ## Compiler
 
@@ -64,6 +93,9 @@ Il faut (Windows) :
        haxe port\render.hxml        test technique du rendu      (-> port\out\render.hl)
        haxe port\headless.hxml      générateur de planètes sans écran, HashLink
        haxe port\headless_flash.hxml  le même programme pour Flash (référence)
+       haxe port\server.hxml        serveur multijoueur dédié (-> port\out\server.hl)
+       haxe port\server_node.hxml   le même serveur pour Node.js et PostgreSQL, pour Eternaltwin (-> build\server.js ;
+                                    il faut haxelib install hxnodejs ; voir port\eternaltwin\README.md)
 
 `jugar.bat` cherche `hl` dans le `PATH` ; s'il est ailleurs, indique d'abord son chemin dans la variable `HL`.
 
@@ -80,50 +112,66 @@ changer le mode d'affichage échoue avec « Primitive or library is missing ». 
 un `hldx` qui correspond à ta version de HashLink évite le problème.
 Le jeu cherche les graphismes d'origine dans `res\` (paquet portable) ou, à défaut, dans `src\G55\fla\client\gfx\` ; la variable `GALAXY55_RES` impose un autre dossier.
 
-### Autres plateformes
+### Linux et macOS
 
-Procure-toi une version de HashLink pour ta plateforme, copie `galaxy55.hl` dans son dossier sous le nom `hlboot.dat`, place le
-dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sous Linux ; nous ne l'avons pas testé.
+La release contient un zip pour Linux (`galaxy55-offline-v1.0-linux.zip` : `sh jugar.sh` dans un terminal ; avec son dossier
+`hashlink`, HashLink 1.16 et SDL3, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent) et un pour macOS
+(`galaxy55-offline-v1.0-mac.zip` : `sh compilar.sh` compile une fois le jeu sur le Mac avec le HashLink de Homebrew et fabrique
+« Galaxy 55.app »). L'app macOS toute prête (`Galaxy55-1.0-macOS.zip`, puce Apple, non signée par Apple : la première fois, il
+faut l'autoriser dans Réglages Système > Confidentialité et sécurité) est fabriquée par le workflow `.github/workflows/mac.yml`
+pour chaque tag `v*`. Les zips sortent de `port/tools/package.ps1` ; le HashLink de Linux (`port/tools/build-hl-linux.sh`) et le
+code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
 
 ## Contenu du dossier
 
-- `game/` le jeu : menus (`GalaxyApp`, `Ui`), langues (`Lang`), réglages (`Settings`), sauvegardes (`SaveData`, `SaveArchive`, `SaveNames`), planète, lumière et
-  maillage (`World`), écoulement de l'eau (`WorldProcess`), modèles de blocs (`Models`), ciel et brouillard (`Sky`), neige (`Snow`),
-  joueur, creuser et poser (`GameView`), inventaire (`Inv`, `InvBar`, `Palette`), effets et objets tombés (`Fx`, `Drops`), le
-  vaisseau (`Ship`, `ShipData`), les comètes (`Comets`, `CometGenerator`), la base de données ESCorp (`Kubindex`, `KubData`,
-  `DatabasePanel` et les vues `Kub*`), conteneur et stockage (`Chest`, `ShipStorage`, `SlotGrid`), l'équipement laissé à la mort
-  (`DeathDrops`), les améliorations ESCorp (`EscorpUpgrades`), les kubes de l'éditeur dans le monde (`EditorKubes`) et les tableaux
-  (`Painting`).
+- `core/` ce que partagent le jeu et le serveur, sans Heaps : données de la planète et écoulement de l'eau (`WorldData`,
+  `WorldProcess`), sauvegardes (`SaveData`, `SaveArchive`, `SaveNames`), langues et réglages (`Lang`, `Settings`), noms des blocs
+  (`BlockNames`), modèles de blocs (`Models`), inventaire (`Inv`), données du vaisseau (`ShipData`), les comètes (`Comets`,
+  `CometGenerator`), licences, marché et contrats (`Licenses`, `Market`, `Contracts`), la base de données ESCorp (`Kubindex`,
+  `KubData`), le stockage (`StorageData`), l'équipement laissé à la mort (`DeathDrops`), les améliorations ESCorp
+  (`EscorpUpgrades`), les tableaux (`Painting`), les évènements du calendrier (`CalendarEvents`), la version du jeu
+  (`GameVersion`) et les règles du portage (`PortRules`).
+- `game/` le jeu : menus (`GalaxyApp`, `Ui`), planète, lumière et maillage (`World`), ciel et brouillard (`Sky`), neige (`Snow`),
+  joueur, creuser et poser (`GameView`), barre, écran d'inventaire et palette (`InvBar`, `InvScreen`, `Palette`), effets et objets
+  tombés (`Fx`, `Drops`), le vaisseau (`Ship`), la base de données ESCorp (`DatabasePanel` et les vues `Kub*`), conteneur et
+  stockage (`Chest`, `ShipStorage`, `SlotGrid`), l'éditeur de Kubes (`KubeEditor`) et ses kubes dans le monde (`EditorKubes`), et
+  le multijoueur côté jeu (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`).
+- `net/` réseau du multijoueur : messages (`Msg`, `NetReader`, `NetWriter`), chiffrement (`Nacl`, `Channel`, `Handshake`),
+  identité (`Identity`) et client (`NetClient`).
+- `server/` le serveur multijoueur (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
+  `ServerDb`, `Upnp`) ; `ServerMain` est le serveur dédié.
 - `explore/` la carte stellaire (`Explorer`, avec le robot marchand et les flèches GPS).
 - `shim/` couche de compatibilité `flash.*` pour que les générateurs d'origine compilent en HashLink.
-- `headless/` programmes de vérification : le générateur (empreinte Adler-32, eau et blocs), le vaisseau et les sauvegardes
-  (`SaveTest`, `SaveTool`). Avec la version 0 du générateur, les mondes étaient identiques à ceux de Flash ; depuis la
-  version 1 (v0.9), `gen_ref.txt` garde les planètes de référence de chaque version (chaque planète retient la version de sa
-  première visite).
+- `headless/` programmes de vérification : le générateur (empreinte Adler-32, eau et blocs), le vaisseau, les sauvegardes
+  (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`) et le chiffrement (`CryptoTest`). Avec la version 0 du
+  générateur, les mondes étaient identiques à ceux de Flash ; depuis la version 1 (v0.9), `gen_ref.txt` garde les planètes de
+  référence de chaque version (aujourd'hui de la 1 à la 3 ; chaque planète retient la version de sa première visite).
 
 ## Différences avec l'original
 
 - La neige du biome d'hiver est un ajout du port : l'original ne l'a pas.
 - Le mode créatif et sa palette sont un ajout du port. Une partie créative peut passer en survie et revenir, et la palette a
-  aussi les blocs sans prix qui donnent des charges (cristaux d'hexalite, plantes de citronox et d'etherium...).
+  aussi les blocs sans prix qui donnent des charges (cristaux d'hexalite, plantes de citronox et d'etherium...). En créatif, la
+  touche F dit aussi dans quelle anomalie tu te trouves.
 - Le menu de l'ordinateur de bord a son propre style, comme dans la version Flash (l'original était une page web).
   Commercer, Contrats ESCorp et Améliorations ESCorp sont dans son sous-menu « Contacter l'ESCorp » (ajout du port).
-- Les améliorations ESCorp sont un ajout du port, payées en hexalite (la charge verte, que le laser n'utilise pas) :
+- Les améliorations ESCorp sont un ajout du port, payées en hexalite :
   agrandissement du stockage (+2 cases de blocs par niveau, 200 x niveau, jusqu'à 20 cases sur deux lignes), réservoirs du
-  stockage (+24 charges jaunes, +12 bleues et +2 roses dans le stockage par niveau, 300 chacun, sans plafond), licence
+  stockage (+24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage par niveau, 300 chacun, sans plafond), licence
   d'exploration supplémentaire (une de plus par niveau, 500 x niveau, jusqu'à 10 en plus de la planète principale), sauvegarde
   d'équipement sur les comètes (250) et sur la planète principale (500 ; liée à la principale actuelle, perdue si elle change),
   activables et désactivables gratuitement, et bouées de sauvetage (50 l'unité : une mort ou un Maj+K qui laisserait
   l'équipement en consomme une et tu gardes tout). Les sauvegardes et les bouées n'apparaissent pas si la partie (ou le serveur
   multijoueur) ne laisse pas l'équipement au sol ; la licence, avec des licences illimitées. En multijoueur, le serveur rejoue
-  chaque achat.
+  chaque achat. Les cristaux verts n'avaient pas de nom dans l'original : celui d'hexalite est du portage.
 - La fenêtre du conteneur ESCorp montre aussi ton inventaire, se manie par glisser-déposer comme l'écran d'inventaire (I en
   aventure, ajout du port lui aussi), se ferme aussi avec Échap, B ou Fermer et se manie au clavier et à la manette (tant qu'elle est ouverte, les flèches déplacent sa sélection et pas le joueur). Son contenu est gardé dans
   la partie (dans l'original, sur le serveur) et tombe au sol quand on le casse.
 - La boutique du robot marchand (dans l'original, c'était un panneau web), son vaisseau sur la carte stellaire et la flèche
   GPS orange qui le désigne sont des ajouts du port. Dans le vaisseau-mère, son étal est au milieu du hangar et on parle au
   robot (clic dessus) pour commercer ou discuter. Ses prix sont propres au portage : ce qui est fabriqué ne se revend pas plus
-  cher que ses ingrédients et certaines choses sont seulement achetées.
+  cher que ses ingrédients et certaines choses sont seulement achetées. Il n'achète ni ne vend la roche antique, les fossiles, la
+  bombe antique, le coeur noir ni la lumière noire.
 - Les contrats ESCorp (ordinateur de bord > Contacter l'ESCorp > Contrats ESCorp) sont un ajout du port (dans l'original, ils venaient du serveur ; seule
   reste la liste des blocs triviaux des contrats de base). Ils se modifient dans `contracts.json`. Avec une partie des blocs,
   on donne ce qu'on a et le contrat reste en cours : il n'expire plus, prend une ligne du tableau et ne part qu'une fois
@@ -132,7 +180,7 @@ dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sou
 - La lave fait exploser la bombe antique (changement du port) : l'original la cassait et la lâchait, comme l'eau le fait toujours.
 - Les licences d'exploration ESCorp sont un ajout du port (dans l'original, le serveur les gérait) : en aventure on scanne
   4 planètes (1 principale et 3 d'exploration, jusqu'à 10 avec l'amélioration ESCorp) et le vaisseau ne se pilote qu'au-dessus
-  de la principale.
+  de la principale. Une licence se libère aussi depuis l'ordinateur de bord (Licences d'exploration > Libérer une licence).
 - Les cascades et l'eau posée par le joueur baissent à chaque pas, avec une surface inclinée : ajout du port. La mer remplit
   les trous jusqu'à son niveau et, quand l'eau qui entre atteint le volume d'une couche de la mer, le niveau baisse d'un bloc
   sur toute la planète, comme l'original.
@@ -159,7 +207,8 @@ dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sou
   coffres et synthétiseurs ne tournent pas). L'endroit est enregistré par planète ; sans le
   piloter, le vaisseau atterrit au même endroit que d'habitude.
 - Options ajoutées : ombre du bloc que tu vas poser, nom du bloc visé, cacher le cadre de sélection, désactiver les vagues de l'eau et
-  molette en boucle (dans l'original, elle s'arrêtait aux deux bouts de la barre).
+  molette en boucle (dans l'original, elle s'arrêtait aux deux bouts de la barre). L'aide des touches à l'écran est désactivée
+  par défaut (Options > Interface > Aide à l'écran).
 - Le turbo mineur fait creuser trois fois plus vite jusqu'à 15 blocs autour de lui (5 dans l'original) et se récupère quand
   on le casse (dans l'original, il était perdu).
 - La capture d'écran de F2 est enregistrée directement dans le dossier `screenshots` et un message indique où (l'original ouvrait la boîte de dialogue de Flash pour l'enregistrer).
@@ -174,13 +223,14 @@ dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sou
   en regardant vers le bas.
 - La base de données ESCorp (ordinateur de bord) est un ajout de ce portage : le Kubindex avec tous les kubes, les types de
   planète et de comète, les anomalies et les recettes, qui se remplissent en jouant. La marque des nouveautés est une icône de
-  Mush (`recent.png`, Motion Twin, CC BY-NC-SA 4.0).
+  Mush (`recent.png`, Motion Twin, CC BY-NC-SA 4.0). La source et la cascade de lave sont des anomalies à part de celles d'eau.
 - Les comètes sont un ajout de ce portage : des mondes de 96x96 qui passent un moment dans les systèmes (un tirage fixe par
   système et par tranche de 2 heures, pas le serveur). Elles n'utilisent pas de licence et le temps d'amarrage dépend de la
   vitesse du vaisseau.
 - Dans la zone du synthétiseur et dans le hangar, ce qu'on casse tombe toujours (changement du portage : dans l'original, ce qui
   ne tombe qu'avec de la chance était souvent perdu quand on le reprenait là). Un bloc tombé enterré sous des blocs posés
-  ressort par le côté ; dans l'original, il montait à travers eux et, dans le vaisseau, finissait sur le toit.
+  ressort par le côté ; dans l'original, il montait à travers eux et, dans le vaisseau, finissait sur le toit. La calendula en
+  boîte se récupère toujours et la calendula sauvage se lâche 1 fois sur 10 (dans l'original, 9 sur 10 et 1 sur 20).
 - Les 77 kubes de Kube (Motion Twin, 2010) sont un ajout de ce portage : des blocs pleins avec les textures de Kube (CC BY-NC-SA
   4.0, dans `NOTICE`), dans la palette créative et la base de données ESCorp (le robot marchand ne les vend ni ne les achète),
   avec un `.kube` par bloc dans `port/kubes`. L'anomalie invisible (des Coffres de Kube entourés de kubes invisibles), les
@@ -191,7 +241,7 @@ dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sou
 - Une partie avec des blocs que cette version ne connaît pas (enregistrée par une plus récente) demande confirmation avant
   de se charger ; si on accepte, elle est copiée dans `saves/backups` et ces blocs sont supprimés.
 - Le stockage du vaisseau (ordinateur de bord > Stockage) est un ajout du port : 4 cases de blocs, comme un conteneur, et les
-  charges sans cases (jaunes jusqu'à 24, bleues 12, roses 2, hexalite sans limite ; 10 charges roses au plus dans
+  charges sans cases (Citronox jusqu'à 24, etherium 12, roses 2), l'hexalite sans limite (et 10 charges roses au plus dans
   l'inventaire), davantage avec les améliorations ESCorp. Celui de l'original était sur le serveur et il est perdu.
 - À la mort ou avec Maj+K, ce que tu portes (blocs et charges, pas les crédits) reste dans un petit conteneur ESCorp là où tu
   étais, qui n'expire pas et est gardé dans la partie (dans l'original, le serveur le laissait, en butin qui expirait, et le
@@ -207,5 +257,24 @@ dossier `res/` à côté et lance `hl`. Un joueur l'a fait fonctionner ainsi sou
 - Le générateur de planètes (version 1, changement du port) suit les étapes de l'original, mais chaque étape, structure et
   cristal d'hexalite a son propre hasard et les structures sont placées par régions dans un ordre fixe : les planètes ne sont
   plus identiques à celles de la version Flash, et ajouter une structure ne change la planète que dans sa boîte. Les parties
-  gardent les blocs par leur nom, donc les nouveaux blocs d'une autre version ne les cassent pas.
+  gardent les blocs par leur nom, donc les nouveaux blocs d'une autre version ne les cassent pas. Dans la version 2, la lave et
+  les cascades générées cassent les herbes et les plantes qu'elles rencontrent, et dans la 3 les cascades coulent depuis leur
+  source ; chaque planète garde la version de sa première visite.
+- Le multijoueur est un ajout du portage : parties hébergées depuis le jeu ou sur un serveur dédié, une galaxie par joueur,
+  planètes ouvertes à des invités, chat, gestionnaires et droits, et un serveur qui décide de tout ce qui crée ou détruit des
+  objets. Voir « Multijoueur » plus haut. Les icônes de cadenas et d'appareil photo de la carte sont de Kube (Motion Twin,
+  CC BY-NC-SA 4.0, dans `NOTICE`).
+- Les évènements du calendrier sont un ajout du portage. Le premier, du 1er au 31 décembre : le sapin de Noël, une anomalie sur
+  environ 1 planète sur 5 découverte ces jours-là, avec les feuilles de Noël (nouveau bloc) et de la neige dessus tant que
+  l'évènement dure. Chaque planète garde les évènements de sa première visite.
+- Les plantes en boîte sont un ajout du portage : la dryade urticante en boîte, qui blesse, et 7 plantes sous verre, qui ne
+  soignent ni ne blessent. Les deux plantes en boîte soignent ou blessent aussi quand on touche un de leurs côtés (dans
+  l'original, la calendula en boîte seulement debout dessus).
+- La braise solidifiée est un ajout du portage : comme l'azote solidifié, mais au lieu de geler l'eau de sa sphère, elle
+  l'enlève et l'empêche d'entrer tant qu'elle reste.
+- La charge d'etherium casse la roche antique, les fossiles et la bombe antique, et la rose seulement le coeur noir (changement du
+  portage : dans l'original, la charge rose les cassait tous). Miner sans la charge qu'il faut affiche une notification
+  (l'original ne disait rien).
+- Miner le bloc dessous ne laisse plus flotter la base d'un cristal d'hexalite ni la plante cachée dans la terre glaciale
+  (changement du portage : bug de l'original).
 - Ce qui manque est dans `TODO.fr.md`, les bugs dans `BUGS.fr.md` et les idées pour plus tard dans `IDEAS.fr.md` (racine du dépôt).

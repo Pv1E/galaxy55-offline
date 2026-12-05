@@ -407,7 +407,7 @@ class Lang {
 		"upgrade.storage_slots" => ["Ampliación del almacén", "Storage expansion", "Agrandissement du stockage"],
 		"upgrade.storage_slots.desc" => ["+2 casillas de bloques en el almacén de la nave por nivel, hasta 20 (dos filas).", "+2 block slots in the ship storage per level, up to 20 (two rows).", "+2 cases de blocs dans le stockage du vaisseau par niveau, jusqu'à 20 (deux lignes)."],
 		"upgrade.storage_charges" => ["Depósitos del almacén", "Storage tanks", "Réservoirs du stockage"],
-		"upgrade.storage_charges.desc" => ["Por nivel, +24 cargas amarillas, +12 azules y +2 rosas en el almacén de la nave.", "Per level, +24 yellow, +12 blue and +2 pink charges in the ship storage.", "Par niveau, +24 charges jaunes, +12 bleues et +2 roses dans le stockage du vaisseau."],
+		"upgrade.storage_charges.desc" => ["Por nivel, +24 cargas de citronox, +12 de eterium y +2 rosas en el almacén de la nave.", "Per level, +24 Citronox, +12 Etherium and +2 pink charges in the ship storage.", "Par niveau, +24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage du vaisseau."],
 		"upgrade.licenses" => ["Licencia de exploración adicional", "Extra exploration license", "Licence d'exploration supplémentaire"],
 		"upgrade.licenses.desc" => ["Una licencia de exploración más por nivel, hasta 10 además de tu planeta principal.", "One more exploration license per level, up to 10 besides your main planet.", "Une licence d'exploration de plus par niveau, jusqu'à 10 en plus de ta planète principale."],
 		"upgrade.keep_comet" => ["Salvaguarda del equipo: cometas", "Equipment backup: comets", "Sauvegarde d'équipement : comètes"],

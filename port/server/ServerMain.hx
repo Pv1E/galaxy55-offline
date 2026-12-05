@@ -1,12 +1,14 @@
 import Msg;
 
 /**
- * Servidor del multijugador sin ventana (anadido del port): `hl server.hl [--data CARPETA] [--port PUERTO]` (galaxy55-serveur.bat).
+ * Servidor del multijugador sin ventana (anadido del port): `hl server.hl [--data CARPETA] [--port PUERTO]` (Galaxy55_Serveur.exe
+ * en Windows, galaxy55-serveur.sh en Linux y macOS).
  * La primera vez crea en la carpeta (por defecto "serveur", junto al servidor) serveur.json, su clave y la base de datos; cada
  * jugador nuevo empieza en una galaxia nueva y el primero que entra es el propietario. Escribe el registro en la consola y lee
  * ordenes: stop, list, kick PSEUDO, ban PSEUDO, unban PSEUDO, op PSEUDO, deop PSEUDO, say TEXTO, save, help.
  * Pruebas: `--gen SEMILLA BIOMA TAMANO` (suma de las celdas de un planeta, la de `print cellhash` del juego) y
  * `--newplayer SEMILLA` (partida nueva sin el juego).
+ * En Node (servidor de Eternaltwin, port/server_node.hxml: `node build/server.js`) todo lo guardado va a PostgreSQL: NodeServer.
  */
 class ServerMain {
 
@@ -31,6 +33,27 @@ class ServerMain {
 				+ ", licenses " + info.uni.licenses.length + ", contracts " + Contracts.active(info).length);
 			return;
 		}
+		#if nodejs
+		for( a in args ) if( a == "--help" || a == "-h" ) {
+			Sys.println("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync | --import-kubes FOLDER | --web-page FILE");
+			Sys.println("settings (environment or .env): GALAXY55_PORT (or PORT), GALAXY55_HOST, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
+			return;
+		}
+		NodeServer.loadEnvFile();
+		if( args.length >= 1 && args[0] == "--db-sync" ) {
+			NodeServer.dbSync();
+			return;
+		}
+		if( args.length >= 2 && args[0] == "--web-page" ) {
+			NodeServer.webPage(args[1]);
+			return;
+		}
+		if( args.length >= 2 && args[0] == "--import-kubes" ) {
+			NodeServer.importKubes(args[1]);
+			return;
+		}
+		NodeServer.start();
+		#else
 		var dir = "serveur", port : Null<Int> = null;
 		var i = 0;
 		while( i < args.length ) {
@@ -48,9 +71,20 @@ class ServerMain {
 			}
 			i++;
 		}
-		run(dir, port);
+		try run(dir, port) catch( e : Dynamic ) {
+			// Galaxy55_Serveur.exe abre su propia consola, que se cierra con el proceso: sin esta espera no se lee por que no arranco
+			// (puerto ocupado, otro servidor con la misma carpeta...)
+			Sys.println("server stopped: " + e);
+			if( Sys.systemName() == "Windows" ) {
+				Sys.println("Press Enter to close.");
+				try Sys.stdin().readLine() catch( eof : Dynamic ) {}
+			}
+			Sys.exit(1);
+		}
+		#end
 	}
 
+	#if !nodejs
 	static function run( dir : String, port : Null<Int> ) {
 		sys.FileSystem.createDirectory(dir);
 		var server = new GameServer(dir);
@@ -97,9 +131,10 @@ class ServerMain {
 		}
 		server.stop();
 	}
+	#end
 
 	/** una orden de la consola; false = parar */
-	static function command( server : GameServer, l : String ) : Bool {
+	public static function command( server : GameServer, l : String ) : Bool {
 		if( l == "" ) return true;
 		var sp = l.indexOf(" ");
 		var cmd = (sp < 0 ? l : l.substr(0, sp)).toLowerCase(), arg = sp < 0 ? "" : StringTools.trim(l.substr(sp + 1));

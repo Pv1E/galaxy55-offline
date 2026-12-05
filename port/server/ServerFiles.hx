@@ -27,6 +27,9 @@ typedef ServerOptions = {
  * - droits.txt: "<uid> creative licenses # pseudo", los derechos (Msg.Grant) dados en el juego, uno o los dos por linea; se
  *   edita a mano como gestionnaires.txt (el propietario los tiene todos sin estar en el);
  * - chat.log: todos los mensajes del chat, privados incluidos; serveur.log: conexiones, rechazos, ordenes.
+ * En el servidor de Eternaltwin (Node) no hay carpeta: los mismos archivos son filas de la tabla server_files de PostgreSQL
+ * (PgStore, por su nombre: "serveur.json", "gestionnaires.txt"...; se editan con UPDATE y se vuelven a leer igual), y los
+ * registros salen por la salida estandar (el chat con "[chat] " delante).
  */
 class ServerFiles {
 
@@ -48,7 +51,9 @@ class ServerFiles {
 
 	public function new( dir : String ) {
 		this.dir = dir;
+		#if !nodejs
 		sys.FileSystem.createDirectory(dir);
+		#end
 		options = loadOptions();
 		reloadLists(true);
 	}
@@ -78,7 +83,7 @@ class ServerFiles {
 				if( Std.isOfType(j.test, Bool) ) o.test = j.test;
 			} catch( e : Dynamic ) {
 				// estropeado a mano: se aparta para poder arreglarlo (serveur.json.bad) antes de escribir las de siempre
-				try sys.io.File.saveContent(path + ".bad", text) catch( _ : Dynamic ) {}
+				try #if nodejs writeAtomic(path + ".bad", text) #else sys.io.File.saveContent(path + ".bad", text) #end catch( _ : Dynamic ) {}
 				o = defaults();
 				log("serveur.json unreadable (" + e + "): using the default values (the file is kept as serveur.json.bad)");
 			}
@@ -222,7 +227,7 @@ class ServerFiles {
 			seen.remove(name);
 			return null;
 		}
-		var gone = s == "" && keepIfGone && stamps.get(name) != "" && !sys.FileSystem.exists(path);
+		var gone = s == "" && keepIfGone && stamps.get(name) != "" && !exists(path);
 		if( s == null || gone ) {
 			if( !warned.exists(name) ) log(name + (gone ? " has disappeared" : " cannot be read") + ": keeping what it said until it is back");
 			warned.set(name, true);
@@ -245,6 +250,10 @@ class ServerFiles {
 	 * se insiste unos 2 s (al arrancar; el bucle del servidor no espera)
 	 */
 	public static function readText( path : String, retry = false ) : Null<String> {
+		#if nodejs
+		var s = PgStore.current.file(haxe.io.Path.withoutDirectory(path));
+		return s == null ? "" : s;
+		#else
 		for( p in [path, path + ".tmp", path + ".bak"] ) {
 			if( !sys.FileSystem.exists(p) ) continue;
 			var n = 0;
@@ -255,6 +264,16 @@ class ServerFiles {
 			}
 		}
 		return "";
+		#end
+	}
+
+	/** el archivo existe (en Node: su fila en server_files) */
+	static function exists( path : String ) : Bool {
+		#if nodejs
+		return PgStore.current.file(haxe.io.Path.withoutDirectory(path)) != null;
+		#else
+		return sys.FileSystem.exists(path);
+		#end
 	}
 
 	/** las lineas con algo de un archivo de listas (lo que va tras # es un comentario) */
@@ -344,7 +363,9 @@ class ServerFiles {
 
 	public function log( s : String ) {
 		append("serveur.log", now() + " " + s);
+		#if !nodejs
 		if( echo ) Sys.println(s);
+		#end
 	}
 
 	/** escribir tambien el registro en la consola (servidor dedicado) */
@@ -353,11 +374,15 @@ class ServerFiles {
 	public function chat( s : String ) append("chat.log", now() + " " + s);
 
 	function append( file : String, line : String ) {
+		#if nodejs
+		Sys.println((file == "chat.log" ? "[chat] " : "") + line);
+		#else
 		try {
 			var o = sys.io.File.append(dir + "/" + file, false);
 			o.writeString(line + "\n");
 			o.close();
 		} catch( e : Dynamic ) {}
+		#end
 	}
 
 	/** por que fallo el ultimo writeAtomic */
@@ -370,6 +395,10 @@ class ServerFiles {
 	 * el de antes sigue en su sitio
 	 */
 	public static function writeAtomic( path : String, content : String ) : Bool {
+		#if nodejs
+		PgStore.current.setFile(haxe.io.Path.withoutDirectory(path), content);
+		return true;
+		#else
 		var tmp = path + ".tmp", bak = path + ".bak";
 		try {
 			sys.io.File.saveContent(tmp, content);
@@ -383,5 +412,6 @@ class ServerFiles {
 		}
 		try sys.FileSystem.deleteFile(bak) catch( e : Dynamic ) {}
 		return true;
+		#end
 	}
 }

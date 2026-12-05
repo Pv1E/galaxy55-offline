@@ -8,10 +8,11 @@ bugs, see `BUGS.md` in the repository root); the original Flash game, with its b
 ## Play
 
 Build it (see below) and double-click `jugar.bat`, or download the portable zip from the
-[release](../../../releases/tag/v0.9). The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
+[release](../../../releases/tag/v1.0) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
 In New game you choose name and mode: **Adventure** (as in the original, with an empty inventory) or **Creative** (our addition, with biome and size).
 Customize sets the seed and whether dying leaves your equipment on the ground (port addition, on unless changed); Edit, in the saves list, changes it later.
 Saved games (one `.g55` file per game, in `saves`) and settings go to `%APPDATA%\Galaxy55\` (change it with the `GALAXY55_DATA` environment variable), and screenshots (F2) to its `screenshots` folder.
+Your multiplayer identity (`identite.g55`) and your server list (`multijoueur.json`) go there too; the server of a hosted game keeps its data in `saves/<game>.serveur`.
 The game also writes `gpu.txt` there, with the graphics card and driver: attach it when reporting a drawing bug.
 The save format may change between versions: do not count on today's saves working forever.
 
@@ -30,7 +31,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Dig or place | left click, E or Shift (hold). With an empty hand you dig; with a block you place it if something supports it |
 | Choose slot | 1-0 or mouse wheel (goes from one end of the bar to the other; turned off in Options > Controls); Tab = digger (empty hand) |
 | Drop the selected stack | R or Del |
-| Activate (on-board computer, doors, ancient bomb) | aim, press and release. Holding on until the block breaks digs it out instead: that is how an ancient bomb is picked up without setting it off (it needs a pink charge, like ancient rock). The synthesizer computer also works with a block in hand and with right click (port change) |
+| Activate (on-board computer, doors, ancient bomb) | aim, press and release. Holding on until the block breaks digs it out instead: that is how an ancient bomb is picked up without setting it off (it needs an Etherium charge, like ancient rock). The synthesizer computer also works with a block in hand and with right click (port change) |
 | ESCorp canteen (chest) | aim, press and release. The game goes on: drag and drop between the canteen and the inventory (right click half or one, Shift/Ctrl + click half/one, double click gathers; or arrows and Enter, or d-pad, A and X), dragging outside the window looks around and walking away closes it (so do Esc and B) |
 | Return to the ship | Shift+K (leaves what you carry in a container, see below), or step into the landing light beam |
 | Pilot the ship (port addition) | on-board computer > Pilot the ship: WASD or left stick move it over the planet, mouse or right stick turn the camera, E, Esc, B or Start leave it where it is (it slows down, straightens up and lands by itself) |
@@ -38,9 +39,35 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Pause | Esc |
 | Quick save | F5 |
 | Screenshot | F2: a PNG without the helmet or the HUD, at the window size, in `%APPDATA%\Galaxy55\screenshots\` |
+| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private); hold Tab for the player list (a tap still selects the digger) |
 
 There is no run button, as in the original. Gamepad: left stick moves, right stick looks, A jumps and jetpack, B walks slowly,
 RT digs, LT places, RB/LB or d-pad right/left change slot, Y drops, Back helmet, Start pause. Menus: arrows/Enter/Esc, mouse or gamepad.
+
+## Multiplayer (port addition)
+
+Main menu > Multiplayer: saved servers and local network games, with their status, players, ping and whether they have your
+version. Joining asks for the password when needed and, the first time, whether you want the tutorial: each player starts in
+their own galaxy. There is no account: your identity is the `identite.g55` file of the data folder; copy it to play with it on
+another PC and never give it to anyone. Everyone, the server included, needs the same game version; players on Windows, Linux
+and macOS play together.
+- **Create a game** hosts a saved game (or a new one) from the game: server name, port (55055 unless changed), password,
+  "Visible on the local network", "Open to the Internet (UPnP)" and death drop. The game stays the same (the list marks it
+  "Multiplayer") and can be played alone, without network. For Internet play the port (TCP and UDP) must be forwarded on the
+  router if UPnP fails: the game tells which one. A shared adventure game gives nobody creative mode or unlimited licenses, not
+  even the host.
+- **Dedicated server** without a window: `Galaxy55_Serveur.exe` (Windows), `sh galaxy55-serveur.sh` (Linux and the `-mac` zip) or
+  `galaxy55-serveur.command` (next to the macOS app), in every download of the release, with its data in the `serveur` folder; or `hl port\out\server.hl --data FOLDER --port PORT`. The first player to join
+  is the owner. Console commands: `help`, `stop`, `list`, `kick`, `ban`, `unban`, `op` and `deop` (managers), `creative`,
+  `nocreative`, `licenses` and `nolicenses` (rights), `say`, `save` and `port`. Its editor kubes are the `.kube` files of
+  `serveur/kubes` (in a hosted game, the host's).
+- Server folder: `serveur.json` (options), `gestionnaires.txt` (owner and managers), `bannis.txt`, `droits.txt` (each player's
+  creative mode and unlimited licenses), `monde.sqlite` (the worlds and the players' games), `kubes.json`, `serveur.log` and
+  `chat.log`. `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read again by themselves.
+- In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
+  give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
+  port too). Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
+  craft) or visitors (they only visit).
 
 ## Build
 
@@ -62,6 +89,9 @@ You need (Windows):
        haxe port\render.hxml        render technical test  (-> port\out\render.hl)
        haxe port\headless.hxml      screenless planet generator, HashLink
        haxe port\headless_flash.hxml  the same program for Flash (reference)
+       haxe port\server.hxml        dedicated multiplayer server (-> port\out\server.hl)
+       haxe port\server_node.hxml   the same server for Node.js and PostgreSQL, for Eternaltwin (-> build\server.js;
+                                    needs haxelib install hxnodejs; see port\eternaltwin\README.md)
 
 `jugar.bat` looks for `hl` in the `PATH`; if it is elsewhere, set the `HL` variable to its path first.
 
@@ -78,46 +108,67 @@ body in `try { ... } catch( e : Dynamic ) { winSetFullscreen(win, mode != Window
 HashLink version avoids the problem.
 The game looks for the original graphics in `res\` (portable package) or, if missing, in `src\G55\fla\client\gfx\`; the `GALAXY55_RES` variable forces another folder.
 
-### Other platforms
+### Linux and macOS
 
-Get a HashLink build for your platform, copy `galaxy55.hl` into its folder as `hlboot.dat`, put the `res/` folder next to it and run `hl`.
-A player got it running on Linux this way; we have not tested it.
+The release has a zip for Linux (`galaxy55-offline-v1.0-linux.zip`: `sh jugar.sh` in a terminal; with its `hashlink` folder,
+HashLink 1.16 and SDL3, nothing has to be installed on 64-bit Linux with glibc 2.35 or newer) and one for macOS
+(`galaxy55-offline-v1.0-mac.zip`: `sh compilar.sh` compiles the game once on the Mac with Homebrew's HashLink and makes
+"Galaxy 55.app"). The ready-made macOS app (`Galaxy55-1.0-macOS.zip`, Apple Silicon, not signed by Apple: the first time, allow it
+in System Settings > Privacy & Security) is built by the `.github/workflows/mac.yml` workflow for each `v*` tag. The zips come
+from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh`) and the macOS C code
+(`port/tools/build-hlc-sources.sh`) are made on Linux.
 
 ## What is here
 
-- `game/` the game: menus (`GalaxyApp`, `Ui`), languages (`Lang`), settings (`Settings`), saves (`SaveData`, `SaveArchive`, `SaveNames`), planet, light and meshing (`World`),
-  block models (`Models`), sky and fog (`Sky`), snow (`Snow`), player, digging and placing (`GameView`), inventory (`Inv`, `InvBar`, `Palette`),
-  effects and drops (`Fx`, `Drops`), the ship (`Ship`, `ShipData`), comets (`Comets`, `CometGenerator`), the ESCorp
-  database (`Kubindex`, `KubData`, `DatabasePanel` and the `Kub*` views), canteen and storage (`Chest`, `ShipStorage`, `SlotGrid`),
-  the equipment left on death (`DeathDrops`), ESCorp upgrades (`EscorpUpgrades`), kube editor kubes in the world (`EditorKubes`) and
-  paintings (`Painting`).
-- `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows). Flowing water is in `game/WorldProcess.hx`.
+- `core/` what the game and the server share, without Heaps: planet data and flowing water (`WorldData`, `WorldProcess`), saves
+  (`SaveData`, `SaveArchive`, `SaveNames`), languages and settings (`Lang`, `Settings`), block names (`BlockNames`), block models
+  (`Models`), inventory (`Inv`), ship data (`ShipData`), comets (`Comets`, `CometGenerator`), licenses, market and contracts
+  (`Licenses`, `Market`, `Contracts`), the ESCorp database (`Kubindex`, `KubData`), the storage (`StorageData`), the equipment
+  left on death (`DeathDrops`), ESCorp upgrades (`EscorpUpgrades`), paintings (`Painting`), calendar events (`CalendarEvents`),
+  the game version (`GameVersion`) and the port's rules (`PortRules`).
+- `game/` the game: menus (`GalaxyApp`, `Ui`), planet, light and meshing (`World`), sky and fog (`Sky`), snow (`Snow`), player,
+  digging and placing (`GameView`), item bar, inventory screen and palette (`InvBar`, `InvScreen`, `Palette`), effects and drops
+  (`Fx`, `Drops`), the ship (`Ship`), the ESCorp database (`DatabasePanel` and the `Kub*` views), canteen and storage (`Chest`,
+  `ShipStorage`, `SlotGrid`), the kube editor (`KubeEditor`) and its kubes in the world (`EditorKubes`), and multiplayer in the
+  game (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`).
+- `net/` multiplayer networking: messages (`Msg`, `NetReader`, `NetWriter`), encryption (`Nacl`, `Channel`, `Handshake`),
+  identity (`Identity`) and client (`NetClient`).
+- `server/` the multiplayer server (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
+  `ServerDb`, `Upnp`); `ServerMain` is the dedicated server.
+- `node/` the same server in Node.js for Eternaltwin (`NodeServer`): PostgreSQL instead of SQLite and of the server folder
+  (`PgStore`), TCP (`NodeTransport`, `NodeListener`) and `NodeCompat`, which gives JavaScript the integers of HashLink (fields
+  that start at 0, `Math.ceil`/`floor`/`round` without -0): the planets come out the same. `eternaltwin/` is what gets deployed.
+- `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
-- `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship and the saves (`SaveTest`,
-  `SaveTool`). With version 0 of the generator, worlds were identical to the Flash ones; since version 1 (v0.9),
-  `gen_ref.txt` holds the reference planets of each version (each planet remembers the version it was first visited with).
+- `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship, the saves (`SaveTest`,
+  `SaveTool`), multiplayer networking (`NetTest`) and encryption (`CryptoTest`). With version 0 of the generator, worlds were
+  identical to the Flash ones; since version 1 (v0.9), `gen_ref.txt` holds the reference planets of each version (today 1 to 3;
+  each planet remembers the version it was first visited with).
 
 ## Differences from the original
 
 - Snow in the winter biome is an addition of this port: the original does not have it.
 - Creative mode and its palette are an addition of this port. A creative game can switch to survival and back, and the palette
-  also has the blocks without a price that give charges (hexalite crystals, citronox and etherium plants...).
+  also has the blocks without a price that give charges (hexalite crystals, citronox and etherium plants...). In creative, the
+  F key also says which anomaly you are in.
 - The on-board computer menu has its own look, as in the Flash version (the original was a web page).
   Trade, ESCorp contracts and ESCorp upgrades are in its "Contact ESCorp" sub-menu (port addition).
-- The ESCorp upgrades are an addition of this port, paid with hexalite (the green charge, which the laser does not use): storage
-  expansion (+2 block slots per level, 200 x level, up to 20 slots in two rows), storage tanks (+24 yellow, +12 blue and +2 pink
+- The ESCorp upgrades are an addition of this port, paid with hexalite: storage
+  expansion (+2 block slots per level, 200 x level, up to 20 slots in two rows), storage tanks (+24 Citronox, +12 Etherium and +2 pink
   charges in the storage per level, 300 each, no cap), extra exploration license (one more per level, 500 x level, up to 10
   besides the main planet), equipment backup for comets (250) and for the main planet (500; tied to the current main planet and
   lost when it changes), both switchable for free, and life buoys (50 each: a death or Shift+K that would leave the equipment
   uses one and you keep everything). The backups and buoys are hidden when the game (or the multiplayer server) does not drop
-  the equipment; the license upgrade, when licenses are unlimited. In multiplayer the server replays every purchase.
+  the equipment; the license upgrade, when licenses are unlimited. In multiplayer the server replays every purchase. The green
+  crystals had no name in the original: hexalite is the port's.
 - The ESCorp canteen window also shows your inventory, works with drag and drop like the inventory screen (I in adventure,
   also a port addition), also closes with Esc, B or Close, and works with the keyboard and the gamepad (while it is open the arrow keys move its cursor, not the player). Its contents are kept in the save (the original
   kept them on the server) and fall to the ground when it is broken.
 - The merchant robot's shop (the original was a web panel), its ship on the star map and the orange GPS arrow pointing to it
   are additions of this port. In the mothership, its stall is in the middle of the hangar and you talk to the robot (click on
   it) to trade or chat. Its prices are the port's own: crafted goods do not resell for more than their ingredients cost and
-  some things are only bought.
+  some things are only bought. It neither buys nor sells ancient rock, the fossils, the ancient bomb, the black heart or the
+  black light.
 - ESCorp contracts (on-board computer > Contact ESCorp > ESCorp contracts) are an addition of this port (in the original they came from the server;
   only the list of trivial blocks for the base contracts survives). They are edited in `contracts.json`. With only part of
   the blocks you give what you have and the contract stays in progress: it no longer expires, takes one line of the board
@@ -126,6 +177,7 @@ A player got it running on Linux this way; we have not tested it.
 - Lava makes the ancient bomb explode (port change): the original broke and dropped it, as water still does.
 - ESCorp exploration licenses are an addition of this port (in the original the server handled them): in adventure you can
   scan 4 planets (1 main and 3 exploration, up to 10 with the ESCorp upgrade) and the ship can only be piloted over the main one.
+  A license can also be released from the on-board computer (Exploration licenses > Release a license).
 - Cascades and player-placed water get lower at each step, with a sloped surface: an addition of this port. The sea fills
   holes up to its level and, when the water that flows in adds up to the volume of one layer of the sea, the level goes down
   one block on the whole planet, like the original.
@@ -146,7 +198,8 @@ A player got it running on Linux this way; we have not tested it.
   shows where it will stay (it fades out at full speed and comes back when going slowly, stopping or landing). It speeds up and slows down smoothly, turns to face where it goes and banks in turns; when you
   leave it, it returns to its usual heading before landing (its blocks, chests and synthesizers do not rotate). The spot is saved per planet; if you never pilot it, the ship lands where it always did.
 - Added options: a shadow of the block you are about to place, the name of the targeted block, hiding the selection frame, turning off the water waves
-  and a mouse wheel that wraps around (in the original it stopped at both ends of the bar).
+  and a mouse wheel that wraps around (in the original it stopped at both ends of the bar). The on-screen keys help is off by
+  default (Options > Interface > On-screen help).
 - The mining turbo makes you dig three times faster up to 15 blocks around it (5 in the original) and you get it back when
   you break it (the original lost it).
 - The F2 screenshot is saved straight to the `screenshots` folder and a message says where (the original opened Flash's save dialog).
@@ -160,12 +213,13 @@ A player got it running on Linux this way; we have not tested it.
   takes life while your eyes are in it and, from inside, looking down aims at nothing.
 - The ESCorp database (on-board computer) is an addition of this port: the Kubindex with every kube, the planet and comet
   types, the anomalies and the recipes, filled in as you play. The mark for new entries is an icon from Mush (`recent.png`,
-  Motion Twin, CC BY-NC-SA 4.0).
+  Motion Twin, CC BY-NC-SA 4.0). The lava source and the lava cascade are anomalies apart from the water ones.
 - Comets are an addition of this port: 96x96 worlds that visit systems for a while (a fixed draw per system and 2-hour slot,
   not the server). They use no license and the docking time depends on the ship's speed.
 - In the synthesizer area and in the hangar, whatever is broken always drops (port change: in the original, what only drops
   by chance was often lost when taken back from there). A drop buried under placed blocks comes out by the side; in the
-  original it rose through them and, in the ship, ended on the roof.
+  original it rose through them and, in the ship, ended on the roof. The boxed calendula is always recovered and the wild
+  calendula drops itself 1 time in 10 (in the original, 9 in 10 and 1 in 20).
 - The 77 kubes of Kube (Motion Twin, 2010) are an addition of this port: full blocks with Kube's textures (CC BY-NC-SA 4.0,
   in `NOTICE`), in the creative palette and the ESCorp database (the merchant robot neither sells nor buys them), with one
   `.kube` per block in `port/kubes`. The invisible anomaly (Kube Chests wrapped in invisible kubes), the gems the Kube Chest
@@ -176,7 +230,7 @@ A player got it running on Linux this way; we have not tested it.
 - A save with blocks this version does not know (saved by a newer one) asks before loading; if accepted, it is copied to
   `saves/backups` and those blocks are deleted.
 - The ship storage (on-board computer > Storage) is an addition of this port: 4 block slots, like a canteen, and charges
-  without slots (yellow up to 24, blue 12, pink 2, hexalite without limit; 10 pink charges at most in the inventory), more with
+  without slots (Citronox up to 24, Etherium 12, pink 2), hexalite without limit (and 10 pink charges at most in the inventory), more with
   the ESCorp upgrades. The original's was on the server and is lost.
 - When you die or press Shift+K, what you carry (blocks and charges, not credits) stays in a small ESCorp canteen where you
   were, which never expires and is kept in the save (in the original the server left it, as loot that expired, and the local
@@ -190,5 +244,22 @@ A player got it running on Linux this way; we have not tested it.
 - The planet generator (version 1, a change of this port) follows the original's steps, but each step, structure and hexalite
   crystal has its own randomness and structures are placed by region in a fixed order: planets are no longer identical to the
   Flash version's, and adding a structure only changes the planet inside its box. Saves store blocks by name, so new blocks from
-  another version don't break them.
+  another version don't break them. In version 2 generated lava and cascades break the herbs and plants they meet, and in
+  version 3 cascades run from their source; each planet keeps the version it was first visited with.
+- Multiplayer is an addition of this port: games hosted from the game or on a dedicated server, one galaxy per player, planets
+  open to guests, chat, managers and rights, and a server that decides everything that creates or destroys items. See
+  "Multiplayer" above. The padlock and camera icons of the map are Kube's (Motion Twin, CC BY-NC-SA 4.0, in `NOTICE`).
+- Calendar events are an addition of this port. The first one, from December 1st to 31st: the Christmas tree, an anomaly on
+  about 1 in 5 planets discovered on those days, with Christmas leaves (a new block) and snow over it while the event runs.
+  Each planet keeps the events of its first visit.
+- Boxed plants are an addition of this port: the boxed stinging dryad, which hurts, and 7 plants in glass, which neither heal
+  nor hurt. Both boxed plants also heal or hurt when you touch one of their sides (in the original, the boxed calendula only
+  when standing on it).
+- The solid ember is an addition of this port: like solid nitrogen, but instead of freezing the water of its sphere it removes
+  it and keeps it out while it stays.
+- The Etherium charge breaks ancient rock, the fossils and the ancient bomb, and the pink one only the black heart (a change of this
+  port: in the original the pink charge broke them all). Mining without the charge you need shows a notice (the original said
+  nothing).
+- Mining the block under it no longer leaves the base of a hexalite crystal or the plant hidden in frozen earth floating (a
+  change of this port: a bug of the original).
 - What is missing is in `TODO.md`, bugs in `BUGS.md` and ideas for later in `IDEAS.en.md` (repository root).

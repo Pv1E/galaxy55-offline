@@ -28,7 +28,8 @@ class SecureRandom {
 		var pool = new haxe.io.BytesBuffer();
 		// lo ya mezclado (otra carpeta: el juego y luego su servidor) sigue en la mezcla
 		if( key != null ) pool.add(key);
-		var seedFile = dir == null ? null : dir + "/alea.bin";
+		// en Node (servidor de Eternaltwin) sin archivo: el azar del sistema esta siempre (crypto.randomBytes)
+		var seedFile = #if nodejs null #else dir == null ? null : dir + "/alea.bin" #end;
 		var hadSeed = false;
 		if( seedFile != null && sys.FileSystem.exists(seedFile) ) {
 			try {
@@ -150,6 +151,9 @@ class SecureRandom {
 
 	/** azar del sistema (64 bytes): siempre en Linux y macOS (/dev/urandom); en Windows solo si force (lanza PowerShell, ~0,5 s) */
 	static function osEntropy( force : Bool ) : Null<Bytes> {
+		#if nodejs
+		return js.node.Crypto.randomBytes(SEED).hxToBytes();
+		#else
 		if( Sys.systemName() != "Windows" ) {
 			try {
 				var f = sys.io.File.read("/dev/urandom", true);
@@ -172,5 +176,6 @@ class SecureRandom {
 				: StringTools.startsWith(s, "g") && ~/^[0-9a-f]{128}$/.match(v) ? Bytes.ofHex(v) : null;
 			return b != null && b.length == SEED ? b : null;
 		} catch( e : Dynamic ) return null;
+		#end
 	}
 }

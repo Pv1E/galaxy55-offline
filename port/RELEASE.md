@@ -1,3 +1,204 @@
+## Galaxy 55 (offline) v1.0 — novedades
+
+Aquí está la versión 1.0 del port **no oficial** de Galaxy 55 (Motion Twin, 2012). Sigue sin Flash ni navegador y, por primera vez, se puede jugar con otros.
+
+**Windows:** descomprime entero `galaxy55-offline-v1.0.zip` y abre `Galaxy55.exe`. Si no abre (equipos sin OpenGL 3.2, máquinas virtuales), usa `Galaxy55_DX.exe`, la versión DirectX. No hay que instalar nada. Tus partidas están en `%APPDATA%\Galaxy55\`.
+**Linux:** `galaxy55-offline-v1.0-linux.zip`, y `sh jugar.sh` en una terminal dentro de la carpeta. No hay que instalar nada en un Linux de 64 bits reciente (glibc 2.35 o más nuevo: Ubuntu 22.04, Debian 12, Fedora 36, Mint 21...); ver su `LEEME.txt`.
+**macOS:** `Galaxy55-1.0-macOS.zip` trae `Galaxy 55.app` (Mac con procesador Apple). La app no está firmada por Apple: la primera vez, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa "Abrir igualmente". En un Mac Intel, toma `galaxy55-offline-v1.0-mac.zip` y compila el juego una vez con `compilar.sh` (ver su `LEEME.txt`).
+**Servidor dedicado:** viene en cada descarga: `Galaxy55_Serveur.exe` en Windows, `sh galaxy55-serveur.sh` en Linux y en los Mac Intel, `galaxy55-serveur.command` junto a la app de macOS. Funciona en una consola (`help`, `stop`), guarda sus datos en la carpeta `serveur` y usa el puerto 55055 (TCP y UDP).
+
+Los jugadores de Windows, Linux y macOS juegan juntos, siempre que todos tengan la v1.0.
+
+### Las grandes novedades
+
+#### Multijugador
+El menú principal tiene un botón "Multijugador": tus servidores guardados y las partidas de tu red local. "Crear una partida" abre a los demás una de tus partidas, con contraseña si quieres; el UPnP intenta abrir el puerto en el router y, si no puede, el juego te dice cuál abrir. La partida sigue siendo tuya y puedes seguir jugándola solo.
+Cada jugador tiene su galaxia y elige quién entra en sus planetas, como explorador (construye, rompe y fabrica) o como visitante. T para el chat, Tab mantenido para la lista de jugadores. Los gestores tienen Pausa > Opciones multijugador: expulsar, prohibir, dar el modo creativo o las licencias sin límite.
+Tu identidad es el archivo `identite.g55` de tu carpeta de datos: guárdalo bien y no se lo des a nadie.
+
+#### Mejoras de la ESCorp
+Ordenador de a bordo > Contactar con la ESCorp > Mejoras ESCorp. Se pagan con hexalita:
+- **Ampliación del almacén:** 2 casillas más por nivel en el almacén de la nave, hasta 20.
+- **Depósitos del almacén:** más cargas en el almacén de la nave.
+- **Licencia de exploración adicional:** una licencia más por nivel, hasta 10.
+- **Salvaguarda del equipo: cometas:** conservas tu inventario si mueres en un cometa.
+- **Salvaguarda del equipo: planeta principal:** lo mismo en tu planeta principal.
+- **Salvavidas:** cada salvavidas te deja conservar el inventario una vez al morir.
+
+Las dos salvaguardas se encienden y se apagan gratis. Los cristales verdes ya tienen un nombre de verdad: cristales de hexalita.
+
+#### Un árbol de Navidad en diciembre
+Del 1 al 31 de diciembre salen árboles de Navidad en los planetas. Tienen bloques que no se consiguen de otra manera: Hojas de Navidad, que alumbran, y Kubes de Navidad.
+
+#### Bloques nuevos: plantas en caja y Brasa solidificada
+Dos bloques nuevos:
+- **Dryadia urticante enjaulada** (hierro y dryadia urticante): pica como la planta.
+- **Brasa solidificada:** aparta el agua de su alrededor. Bajo el mar, hace una burbuja seca.
+
+Y 7 plantas en urna, solo de decoración: no hacen nada.
+
+#### Editor de kubes: línea y selección
+Dos herramientas nuevas: Línea (L) y Selección (R), para copiar, cortar, pegar y mover un trozo del dibujo.
+
+### También en la v1.0
+- **Liberar una licencia** desde el ordenador de a bordo (Licencias de exploración), sin volver al planeta.
+- **Manantiales y cascadas de lava** con su ficha en la Base de datos ESCorp: una fuente de lava ya no se toma por un manantial de agua.
+- **Falta una carga:** el láser avisa cuando picas sin la carga que hace falta.
+- **Roca exótica, fósiles y bomba exótica** piden ahora una carga de eterium. El robot comerciante ya no los compra ni los vende.
+- **Caléndulas:** la enjaulada se recupera siempre al romperla y la salvaje sale el doble de veces.
+- **Morir a bordo de la nave** ya no deja el equipo en un contenedor.
+- **Cargas rosas:** 10 como mucho en el inventario y 2 en el almacén (antes 20 y 5). Si tienes más, te las quedas.
+- **En creativo,** la tecla F dice en qué anomalía estás.
+- **Generador de planetas:** la lava y las cascadas rompen las hierbas en vez de pararse al lado, y las cascadas de las grutas salen de su fuente. Solo en los planetas nuevos.
+- **Más fluido:** el juego ya no dibuja lo que queda fuera de la pantalla (de 71 a 138 imágenes por segundo en un planeta grande, en nuestro PC de pruebas).
+- **Tutorial:** en la zona del sintetizador solo se puede poner lo que piden sus recetas.
+- **Ayuda de teclas** quitada por defecto (Opciones > Interfaz > Ayuda en pantalla).
+
+#### Arreglos
+- El agua vista a través de otra agua ya no cambia con el ángulo.
+- Con el trackpad de un Mac, la Base de datos ESCorp ya no vuelve sola arriba.
+- La base de un cristal de hexalita ya no se queda flotando al picar el bloque de debajo (fallo del original).
+- Menos parones después de usar el sintetizador.
+- Una nave que nunca has pilotado ya no cambia de sitio si cambia el terreno.
+
+Todo está en el [CHANGELOG](../CHANGELOG.md), y los errores conocidos en `ERRORES.md`. Gracias a todos los que habéis avisado de errores o propuesto ideas. Si el sintetizador te iba lento (Intel HD 4600), dinos si ha mejorado: no hemos podido reproducirlo.
+
+---
+
+## Galaxy 55 (offline) v1.0 — what's new
+
+Here is version 1.0 of the **unofficial** port of Galaxy 55 (Motion Twin, 2012). Still no Flash and no browser and, for the first time, you can play with others.
+
+**Windows:** unzip the whole `galaxy55-offline-v1.0.zip` and run `Galaxy55.exe`. If it doesn't open (PCs without OpenGL 3.2, virtual machines), use `Galaxy55_DX.exe`, the DirectX build. Nothing to install. Your saves are in `%APPDATA%\Galaxy55\`.
+**Linux:** `galaxy55-offline-v1.0-linux.zip`, then `sh jugar.sh` in a terminal inside the folder. Nothing to install on a recent 64-bit Linux (glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Mint 21...); see its `LEEME.txt`.
+**macOS:** `Galaxy55-1.0-macOS.zip` holds `Galaxy 55.app` (Apple Silicon Macs). The app isn't signed by Apple: the first time, go to System Settings > Privacy & Security and click "Open Anyway". On an Intel Mac, take `galaxy55-offline-v1.0-mac.zip` and build the game once with `compilar.sh` (see its `LEEME.txt`).
+**Dedicated server:** it comes with every download: `Galaxy55_Serveur.exe` on Windows, `sh galaxy55-serveur.sh` on Linux and Intel Macs, `galaxy55-serveur.command` next to the macOS app. It runs in a console (`help`, `stop`), keeps its data in the `serveur` folder and uses port 55055 (TCP and UDP).
+
+Players on Windows, Linux and macOS play together, as long as everyone has v1.0.
+
+### The big new features
+
+#### Multiplayer
+The main menu has a "Multiplayer" button: your saved servers and the games on your local network. "Create a game" opens one of your saved games to others, with a password if you want; UPnP tries to open the port on your router, otherwise the game tells you which one to forward. The game stays yours and you can still play it alone.
+Each player has their own galaxy and chooses who comes to their planets, as an explorer (builds, breaks and crafts) or as a visitor. T for the chat, hold Tab for the player list. Managers get Pause > Multiplayer options: kick, ban, give creative mode or unlimited licenses.
+Your identity is the `identite.g55` file in your data folder: keep it safe and never give it to anyone.
+
+#### ESCorp upgrades
+On-board computer > Contact ESCorp > ESCorp upgrades. They are paid with hexalite:
+- **Storage expansion:** 2 more slots per level in the ship storage, up to 20.
+- **Storage tanks:** more charges in the ship storage.
+- **Extra exploration license:** one more license per level, up to 10.
+- **Equipment backup: comets:** you keep your inventory if you die on a comet.
+- **Equipment backup: main planet:** the same on your main planet.
+- **Life buoys:** each buoy lets you keep your inventory once when you die.
+
+Both backups can be switched on and off for free. The green crystals finally have a proper name: hexalite crystals.
+
+#### A Christmas tree in December
+From December 1st to 31st, Christmas trees show up on planets. They hold blocks you can't get any other way: Christmas Leaves, which give light, and Christmas Kubes.
+
+#### New blocks: boxed plants and Solid Ember
+Two new blocks:
+- **Boxed Stinging Dryad** (iron and stinging dryad): it stings like the plant.
+- **Solid Ember:** it pushes the water away around it. Under the sea, it makes a dry bubble.
+
+And 7 plants in glass, just for decoration: they do nothing.
+
+#### Kube editor: line and selection
+Two new tools: Line (L) and Select (R), to copy, cut, paste and move part of a drawing.
+
+### Also in v1.0
+- **Release a license** from the on-board computer (Exploration licenses), without flying back to the planet.
+- **Lava springs and lava falls** have their card in the ESCorp database: a lava source is no longer taken for a water spring.
+- **Missing charge:** the laser tells you when you mine without the charge you need.
+- **Ancient Rock, fossils and Ancient Bomb** now take an Etherium charge. The merchant robot no longer buys or sells them.
+- **Calendulas:** the boxed one always comes back when you break it, and the wild one drops twice as often.
+- **Dying aboard the ship** no longer leaves your equipment in a container.
+- **Pink charges:** 10 at most in the inventory and 2 in the storage (20 and 5 before). If you have more, you keep them.
+- **In creative,** the F key tells which anomaly you are in.
+- **Planet generator:** lava and cascades break herbs instead of stopping next to them, and cave cascades start from their source. Only on new planets.
+- **Smoother:** the game no longer draws what is off screen (71 to 138 frames per second on a large planet, on our test PC).
+- **Tutorial:** only what its recipes need can go on the synthesizer area.
+- **Keys help** off by default (Options > Interface > On-screen help).
+
+#### Bug fixes
+- Water seen through other water no longer changes with the view angle.
+- With a Mac trackpad, the ESCorp database no longer jumps back to the top.
+- The base of a hexalite crystal no longer floats when you mine the block under it (a bug of the original).
+- Fewer slowdowns after using the synthesizer.
+- A ship you have never piloted no longer moves when the terrain changes.
+
+Everything is in the [CHANGELOG](../CHANGELOG.en.md), and the known bugs in `BUGS.md`. Thanks to everyone who reported bugs or suggested ideas. If the synthesizer was slow for you (Intel HD 4600), tell us if it's better: we couldn't reproduce it.
+
+---
+
+## Galaxy 55 (offline) v1.0 — les nouveautés
+
+Voici la version 1.0 du portage **non officiel** de Galaxy 55 (Motion Twin, 2012). Toujours sans Flash ni navigateur et, pour la première fois, on peut jouer à plusieurs.
+
+**Windows :** décompresse tout `galaxy55-offline-v1.0.zip` et lance `Galaxy55.exe`. S'il ne s'ouvre pas (PC sans OpenGL 3.2, machines virtuelles), prends `Galaxy55_DX.exe`, la version DirectX. Rien à installer. Tes parties sont dans `%APPDATA%\Galaxy55\`.
+**Linux :** `galaxy55-offline-v1.0-linux.zip`, puis `sh jugar.sh` dans un terminal ouvert dans le dossier. Rien à installer sur un Linux 64 bits récent (glibc 2.35 ou plus : Ubuntu 22.04, Debian 12, Fedora 36, Mint 21...) ; voir son `LEEME.txt`.
+**macOS :** `Galaxy55-1.0-macOS.zip` contient `Galaxy 55.app` (Mac à puce Apple). L'app n'est pas signée par Apple : la première fois, va dans Réglages Système > Confidentialité et sécurité et clique sur « Ouvrir quand même ». Sur un Mac Intel, prends `galaxy55-offline-v1.0-mac.zip` et compile le jeu une fois avec `compilar.sh` (voir son `LEEME.txt`).
+**Serveur dédié :** il est dans chaque téléchargement : `Galaxy55_Serveur.exe` sous Windows, `sh galaxy55-serveur.sh` sous Linux et sur Mac Intel, `galaxy55-serveur.command` à côté de l'app macOS. Il tourne dans une console (`help`, `stop`), garde ses données dans le dossier `serveur` et utilise le port 55055 (TCP et UDP).
+
+Les joueurs Windows, Linux et macOS jouent ensemble, du moment que tout le monde a la v1.0.
+
+### Les grandes nouveautés
+
+#### Multijoueur
+Le menu principal a un bouton « Multijoueur » : tes serveurs enregistrés et les parties de ton réseau local. « Créer une partie » ouvre une de tes parties aux autres, avec un mot de passe si tu veux ; l'UPnP essaie d'ouvrir le port sur ta box, sinon le jeu te dit lequel ouvrir. La partie reste la tienne et tu peux toujours y jouer seul.
+Chaque joueur a sa galaxie et choisit qui vient sur ses planètes, en explorateur (il construit, casse et fabrique) ou en visiteur. T pour le chat, Tab maintenu pour la liste des joueurs. Les gestionnaires ont Pause > Options multijoueur : expulser, bannir, donner le mode créatif ou les licences illimitées.
+Ton identité, c'est le fichier `identite.g55` de ton dossier de données : garde-le bien et ne le donne à personne.
+
+#### Améliorations ESCorp
+Ordinateur de bord > Contacter l'ESCorp > Améliorations ESCorp. Elles se paient en hexalite :
+- **Agrandissement du stockage :** 2 cases de plus par niveau dans le stockage du vaisseau, jusqu'à 20.
+- **Réservoirs du stockage :** plus de charges dans le stockage du vaisseau.
+- **Licence d'exploration supplémentaire :** une licence de plus par niveau, jusqu'à 10.
+- **Sauvegarde d'équipement : comètes :** tu gardes ton inventaire si tu meurs sur une comète.
+- **Sauvegarde d'équipement : planète principale :** pareil sur ta planète principale.
+- **Bouées de sauvetage :** chaque bouée te fait garder ton inventaire une fois à la mort.
+
+Les deux sauvegardes s'activent et se désactivent gratuitement. Les cristaux verts ont enfin un vrai nom : cristaux d'hexalite.
+
+#### Un sapin de Noël en décembre
+Du 1er au 31 décembre, des sapins de Noël apparaissent sur les planètes. On y trouve des blocs qu'on ne peut pas avoir autrement : les Feuilles de Noël, qui éclairent, et les Kubes de Noël.
+
+#### Nouveaux blocs : plantes en boîte et Braise solidifiée
+Deux nouveaux blocs :
+- **Dryade urticante en boîte** (fer et dryade urticante) : elle pique comme la plante.
+- **Braise solidifiée :** elle repousse l'eau autour d'elle. Sous la mer, elle fait une bulle sèche.
+
+Et 7 plantes sous verre, juste pour décorer : elles n'ont aucun effet.
+
+#### Éditeur de Kubes : ligne et sélection
+Deux nouveaux outils : Ligne (L) et Sélection (R), pour copier, couper, coller et déplacer une partie du dessin.
+
+### Aussi dans la v1.0
+- **Libérer une licence** depuis l'ordinateur de bord (Licences d'exploration), sans retourner sur la planète.
+- **Sources et cascades de lave** ont leur fiche dans la base de données ESCorp : une source de lave n'est plus prise pour une source d'eau.
+- **Charge manquante :** le laser te prévient quand tu mines sans la charge qu'il faut.
+- **Roche antique, fossiles et Bombe antique** demandent maintenant une charge d'etherium. Le robot marchand ne les achète ni ne les vend plus.
+- **Calendulas :** celle en boîte se récupère toujours quand on la casse, et la sauvage tombe deux fois plus souvent.
+- **Mourir à bord du vaisseau** ne laisse plus ton équipement dans un conteneur.
+- **Charges roses :** 10 au maximum dans l'inventaire et 2 dans le stockage (avant 20 et 5). Si tu en as plus, tu les gardes.
+- **En créatif,** la touche F indique dans quelle anomalie tu es.
+- **Générateur de planètes :** la lave et les cascades cassent les herbes au lieu de s'arrêter à côté, et les cascades des grottes partent de leur source. Seulement sur les nouvelles planètes.
+- **Plus fluide :** le jeu ne dessine plus ce qui est hors de l'écran (de 71 à 138 images par seconde sur une grande planète, sur notre PC de test).
+- **Tutoriel :** sur la zone du synthétiseur, on ne peut poser que ce que demandent ses recettes.
+- **Aide des touches** désactivée par défaut (Options > Interface > Aide à l'écran).
+
+#### Corrections
+- L'eau vue à travers une autre eau ne change plus selon l'angle.
+- Avec le trackpad d'un Mac, la base de données ESCorp ne remonte plus toute seule en haut.
+- La base d'un cristal d'hexalite ne flotte plus quand on mine le bloc dessous (bug de l'original).
+- Moins de ralentissements après avoir utilisé le synthétiseur.
+- Un vaisseau que tu n'as jamais piloté ne change plus de place si le terrain change.
+
+Tout est dans le [CHANGELOG](../CHANGELOG.fr.md), et les bugs connus dans `BUGS.fr.md`. Merci à tous ceux qui ont signalé des bugs ou proposé des idées. Si le synthétiseur ramait chez toi (Intel HD 4600), dis-nous si c'est mieux : on n'a pas pu le reproduire.
+
+---
+
 ## Galaxy 55 (offline) v0.9 — novedades
 
 La versión 0.9 del port nativo **no oficial** de Galaxy 55 (Motion Twin, 2012) ya está aquí. Sin Flash, sin navegador y sin servidor.
@@ -404,4 +605,4 @@ Celles de la v0.7 continuent : les planètes sans l'anomalie invisible ne change
 ---
 
 ### Licencia / License / Licence
-Código y datos de Galaxy 55 © Motion Twin, **CC BY-NC-SA 4.0**. Este port es una obra derivada bajo la misma licencia: uso no comercial y con crédito. Ver `LICENSE` y `NOTICE`. El icono de "nuevo" de la base de datos es de Mush, las texturas de los kubes de Kube son de Kube y los cuadros son de CroqueMotel (Motion Twin, CC BY-NC-SA 4.0).
+Código y datos de Galaxy 55 © Motion Twin, **CC BY-NC-SA 4.0**. Este port es una obra derivada bajo la misma licencia: uso no comercial y con crédito. Ver `LICENSE` y `NOTICE`. El icono de "nuevo" de la base de datos es de Mush; las texturas de los kubes de Kube, los iconos del mapa del multijugador y el salvavidas de las mejoras de la ESCorp son de Kube, y los cuadros son de CroqueMotel (Motion Twin, CC BY-NC-SA 4.0).
