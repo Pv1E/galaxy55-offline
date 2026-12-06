@@ -434,7 +434,34 @@ class DataGen {
 		{ id : BGrayHavenStairs, type : BTReduced, texture : [37,42], texUp : [38,42], texDown : [38,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(0)], matter : BRock, name : "Escalier de Gray Haven", basePrice : 100 },
 		{ id : BGrayHavenStairsTurn1, type : BTReduced, texture : [37,42], texUp : [38,42], texDown : [38,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(1)], matter : BRock, name : "-", basePrice : null },
 		{ id : BGrayHavenStairsTurn2, type : BTReduced, texture : [37,42], texUp : [38,42], texDown : [38,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(2)], matter : BRock, name : "-", basePrice : null },
-		{ id : BGrayHavenStairsTurn3, type : BTReduced, texture : [37,42], texUp : [38,42], texDown : [38,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(3)], matter : BRock, name : "-", basePrice : null }
+		{ id : BGrayHavenStairsTurn3, type : BTReduced, texture : [37,42], texUp : [38,42], texDown : [38,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(3)], matter : BRock, name : "-", basePrice : null },
+		{ id : BHollowsRock, type : BTFull, texture : [0,47], texUp : [1,47], texDown : [1,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.2, weight : null, flags : [], matter : BRock, name : "Roche des Tréfonds", basePrice : 100 },
+		{ id : BHollowsRoc, type : BTFull, texture : [2,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [], matter : BRock, name : "Roc des Tréfonds", basePrice : 100 },
+		{ id : BHollowsRockEtherium, type : BTFull, texture : [3,47], texUp : [1,47], texDown : [1,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.5, weight : null, flags : [BFDrop(BBlueCharge,3),BFLight(6.0,3.0)], matter : BRock, name : "Roche à étherium", basePrice : 100 },
+		{ id : BHollowsWall, type : BTFull, texture : [4,47], texUp : [5,47], texDown : [5,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BRock, name : "Mur des Tréfonds", basePrice : 100 },
+		{ id : BHollowsWallSquare, type : BTFull, texture : [6,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BRock, name : "Carrelage des Tréfonds", basePrice : 100 },
+		{ id : BHollowsStairs, type : BTReduced, texture : [4,47], texUp : [5,47], texDown : [5,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(0)], matter : BRock, name : "Escalier des Tréfonds", basePrice : 100 },
+		{ id : BHollowsStairsTurn1, type : BTReduced, texture : [4,47], texUp : [5,47], texDown : [5,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(1)], matter : BRock, name : "-", basePrice : null },
+		{ id : BHollowsStairsTurn2, type : BTReduced, texture : [4,47], texUp : [5,47], texDown : [5,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(2)], matter : BRock, name : "-", basePrice : null },
+		{ id : BHollowsStairsTurn3, type : BTReduced, texture : [4,47], texUp : [5,47], texDown : [5,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BFStair(3)], matter : BRock, name : "-", basePrice : null },
+		{ id : BHollowsPillar, type : BTFull, texture : [7,47], texUp : [8,47], texDown : [8,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [], matter : BRock, name : "Pilier des Tréfonds", basePrice : 100 },
+		{ id : BHollowsPillarGlow, type : BTFull, texture : [9,47], texUp : [10,47], texDown : [10,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BFLight(15.0,1.5),BFNoShade], matter : BRock, name : "Pilier luminescent", basePrice : 100 },
+		{ id : BHollowsDirt, type : BTFull, texture : [11,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.7, weight : null, flags : [BFCover(BHollowsMoss)], matter : BSoil, name : "Terre des Tréfonds", basePrice : 100 },
+		{ id : BHollowsMoss, type : BTFull, texture : [12,47], texUp : [13,47], texDown : [11,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.7, weight : null, flags : [], matter : BSoil, name : "Terre moussue des Tréfonds", basePrice : 100 },
+		{ id : BHollowsTrunk, type : BTFull, texture : [14,47], texUp : [15,47], texDown : [15,47], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.0, weight : null, flags : [], matter : BWood, name : "Bois-racine", basePrice : 100 },
+		{ id : BHollowsLeaves, type : BTTransp, texture : [16,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BGreenLeaves, name : "Feuillage du Racinier", basePrice : 100 },
+		{ id : BHollowsRoots, type : BTModel2Side, texture : [17,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Up),BFMagnet(UpDown)], matter : BVines, name : "Racines pendantes", basePrice : 100 },
+		{ id : BHollowsRootsGlow, type : BTModel2Side, texture : [18,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Up),BFMagnet(UpDown),BFLight(6.0,2.0),BFNoShade,BFDrop(BYellowCharge,5)], matter : BVines, name : "Racines lumineuses", basePrice : 100 },
+		{ id : BHollowsStalactite, type : BTModel2Side, texture : [19,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Up),BFMagnet(None),BFDamage(3.0)], matter : BRock, name : "Stalactite", basePrice : 100 },
+		{ id : BHollowsStalactite2, type : BTModel2Side, texture : [20,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Up),BFMagnet(None),BFDamage(3.0)], matter : BRock, name : "Stalactite en rideau", basePrice : 100 },
+		{ id : BHollowsStalagmite, type : BTModel2Side, texture : [21,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Down),BFMagnet(None),BFDamage(3.0)], matter : BRock, name : "Stalagmite", basePrice : 100 },
+		{ id : BHollowsStalagmite2, type : BTModel2Side, texture : [22,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Down),BFMagnet(None),BFDamage(3.0)], matter : BRock, name : "Stalagmite en bosses", basePrice : 100 },
+		{ id : BHollowsBells, type : BTModel2Side, texture : [23,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.2, weight : null, flags : [BFModel(MCross),BFNoCollide,BFAnchor(Up),BFMagnet(None),BFLight(5.0,2.0),BFNoShade,BFDropChance(33)], matter : BHighHerb1, name : "Clochettes pâles", basePrice : 100 },
+		{ id : BHollowsFern, type : BTModel2Side, texture : [24,47], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.2, weight : null, flags : [BFModel(MCrossSquare),BFNoCollide,BFAnchor(Down),BFMagnet(None),BFDropChance(50)], matter : BHighHerb1, name : "Fougère cendrée", basePrice : 100 },
+		{ id : BGlassBoxHollowsStalactite, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHollowsStalactite)], matter : BGlass, name : "Stalactite sous verre", basePrice : 100 },
+		{ id : BGlassBoxHollowsStalagmite, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHollowsStalagmite)], matter : BGlass, name : "Stalagmite sous verre", basePrice : 100 },
+		{ id : BGlassBoxHollowsBells, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHollowsBells),BFLight(5.0,2.0)], matter : BGlass, name : "Clochettes pâles sous verre", basePrice : 100 },
+		{ id : BGlassBoxHollowsFern, type : BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BFInBox(BHollowsFern)], matter : BGlass, name : "Fougère cendrée sous verre", basePrice : 100 }
 	];
 
 	public static var BIOMES : Array<BiomeData> = [
@@ -447,7 +474,8 @@ class DataGen {
 		{ id : BIMars, sunPower : 12.0, sunFalloff : 1.25, fog : [0xffa018,0xb53629,0x760606], fogPower : 1.4, water : BIce, soils : [BMarsRock,BMarsSoil], exploreColors : [0xca6c2e,0x995d3c], proba : 80, startThrough : [] },
 		{ id : BIDeadCity, sunPower : 14.0, sunFalloff : 1.5, fog : [0x0,0x5C5047,0x303030], fogPower : 0.8, water : BDarkWater, soils : [BDeadRock,BDeadSoil], exploreColors : [], proba : 0, startThrough : [] },
 		{ id : BICometCinder, sunPower : 8.0, sunFalloff : null, fog : [0x0,0x4A3328,0x0E0907], fogPower : 1.0, water : BWater, soils : [BMarsCraterRock,BCoal], exploreColors : [0x8A6A58,0x3A3440], proba : 0, startThrough : [] },
-		{ id : BIGrayHaven, sunPower : 10.0, sunFalloff : 0.8, fog : [0x9378E2,0xB792EC,0xDCC6F7], fogPower : 0.8, water : BDarkWater, soils : [BGrayHavenRocks,BGrayHavenDirt], exploreColors : [0xA99BE0,0x6E6A9A], proba : 0, startThrough : [BGrayHavenLeaves,BGrayHavenLeavesEasy] }
+		{ id : BIGrayHaven, sunPower : 10.0, sunFalloff : 0.8, fog : [0x9378E2,0xB792EC,0xDCC6F7], fogPower : 0.8, water : BDarkWater, soils : [BGrayHavenRocks,BGrayHavenDirt], exploreColors : [0xA99BE0,0x6E6A9A], proba : 0, startThrough : [BGrayHavenLeaves,BGrayHavenLeavesEasy] },
+		{ id : BIHollows, sunPower : 6.0, sunFalloff : 1.0, fog : [0x120C09,0x3E2A1E,0x5C4030], fogPower : 1.0, water : BWater, soils : [BHollowsRock,BHollowsDirt], exploreColors : [0x8A5E3C,0x5A4636], proba : 0, startThrough : [BHollowsLeaves] }
 	];
 
 	public static var CHARGES : Array<ChargeData> = [
@@ -552,7 +580,16 @@ class DataGen {
 		{ id : 106, schema : [CSSingle(BGlass),CSSingle(BCavePlantCeil)], out : BGlassBoxCavePlantCeil, count : null },
 		{ id : 83, schema : [CSLine(BGrayHavenRocks,2),CSLine(BGrayHavenRocks,2)], out : BGrayHavenWall, count : 2 },
 		{ id : 84, schema : [CSBase(BGrayHavenRocks,2),CSBase(BGrayHavenRocks,2)], out : BGrayHavenWallSquare, count : 2 },
-		{ id : 85, schema : [CSLine(BGrayHavenRocks,2),CSSingle(BGrayHavenRocks)], out : BGrayHavenStairs, count : 2 }
+		{ id : 85, schema : [CSLine(BGrayHavenRocks,2),CSSingle(BGrayHavenRocks)], out : BGrayHavenStairs, count : 2 },
+		{ id : 86, schema : [CSLine(BHollowsRock,2),CSLine(BHollowsRock,2)], out : BHollowsWall, count : 2 },
+		{ id : 87, schema : [CSBase(BHollowsRock,2),CSBase(BHollowsRock,2)], out : BHollowsWallSquare, count : 2 },
+		{ id : 88, schema : [CSLine(BHollowsRock,2),CSSingle(BHollowsRock)], out : BHollowsStairs, count : 2 },
+		{ id : 89, schema : [CSSingle(BHollowsTrunk)], out : BWoodPlank, count : 4 },
+		{ id : 107, schema : [CSSingle(BGlass),CSSingle(BHollowsStalactite)], out : BGlassBoxHollowsStalactite, count : null },
+		{ id : 108, schema : [CSSingle(BGlass),CSSingle(BHollowsStalagmite)], out : BGlassBoxHollowsStalagmite, count : null },
+		{ id : 109, schema : [CSSingle(BGlass),CSSingle(BHollowsBells)], out : BGlassBoxHollowsBells, count : null },
+		{ id : 110, schema : [CSSingle(BGlass),CSSingle(BHollowsFern)], out : BGlassBoxHollowsFern, count : null },
+		{ id : 111, schema : [CSSingle(BHollowsPillarGlow)], out : BLight, count : 2 }
 	];
 
 }

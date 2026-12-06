@@ -31,6 +31,8 @@ import Common;
 	  hl port/out/gen.hl --fuzz N [--limit S]           todos los biomas (hangar y cometas incluidos) y tamanos con N semillas al
 	                                                    azar: cada planeta acaba en S segundos (60)
 	  hl port/out/gen.hl --registry                     tipos de las estructuras (Structures) frente a las anomalias de kubindex.json
+	  hl port/out/gen.hl --mer [CASOS]                  el agua del mar que toca el aire por debajo o de lado (correria): 0 en
+	                                                    cada planeta (los Treefonds: las grutas nunca abiertas bajo el mar)
 	  hl port/out/gen.hl --liquidos [CASOS]             lava y cascadas paradas junto a algo que romperian al pasar (hierbas...):
 	                                                    cuantas por planeta y bloque (sale con codigo 1 si hay alguna)
 	CASOS: --seeds A-B (o una sola), --biomes B1,B2 (todos menos BITest y BIShed; las cometas miden COMET_SIZE con cualquier
@@ -818,6 +820,47 @@ class GenMain {
 		out(bad == 0 ? 'LIQUIDOS OK (${cases.length} casos)' : 'LIQUIDOS PARADOS ($total en $bad de ${cases.length} casos)');
 		Sys.exit(bad == 0 ? 0 : 1);
 	}
+
+	/**
+	 * --mer [CASOS] (anadido del port, por los Treefonds): el agua del mar (el liquido del bioma) que toca el aire por debajo o
+	 * de lado, es decir que correria en cuanto el juego la despierte (una gruta abierta bajo el mar o al lado). Cuantas celdas
+	 * por planeta y la mas alta. Por defecto 1-20 de tamano 2 de todos los biomas. Sale con codigo 1 si hay alguna
+	 */
+	static function sea( args : Array<String> ) {
+		var cases = parseCases(args, "1-20", "2");
+		var bad = 0;
+		for( c in cases ) {
+			var g = try generate(c) catch( e : Dynamic ) {
+				out("ERROR " + caseName(c) + ": " + Std.string(e));
+				bad++;
+				continue;
+			}
+			var w = worldBytes(g), size = g.size;
+			var water = 2;
+			inline function at( x : Int, y : Int, z : Int ) : Int {
+				x = x < 0 ? x + size : (x >= size ? x - size : x);
+				y = y < 0 ? y + size : (y >= size ? y - size : y);
+				return w.get(((x + y * size) << Const.ZBITS) | z) & 127;
+			}
+			var n = 0, first = null, top = -1;
+			for( y in 0...size )
+				for( x in 0...size )
+					for( z in 2...Const.ZSIZE - 1 ) {
+						if( at(x, y, z) != water ) continue;
+						if( at(x, y, z - 1) == 0 || at(x - 1, y, z) == 0 || at(x + 1, y, z) == 0 || at(x, y - 1, z) == 0 || at(x, y + 1, z) == 0 ) {
+							n++;
+							if( z > top ) {
+								top = z;
+								first = x + " " + y + " " + z;
+							}
+						}
+					}
+			if( n > 0 ) bad++;
+			out((n == 0 ? "OK    " : "FUITE ") + caseName(c) + (n == 0 ? "" : ": " + n + " (la plus haute : " + first + ")"));
+		}
+		out(bad == 0 ? 'MER OK (${cases.length} casos)' : 'MER QUI COULE dans $bad de ${cases.length} casos');
+		Sys.exit(bad == 0 ? 0 : 1);
+	}
 	#end
 
 	#if (sys || nodejs)
@@ -892,6 +935,7 @@ class GenMain {
 			case "--fuzz": fuzz(args);
 			case "--registry": registry();
 			case "--liquidos": liquids(args);
+			case "--mer": sea(args);
 			default:
 				// un solo caso: --events E1,E2 en cualquier sitio despues de los tres primeros
 				var at = args.indexOf("--events");

@@ -1,0 +1,56 @@
+# Les Treefonds (BIHollows), planeta caverna: una partida creativa nueva en ese bioma (el ultimo de la fila, 8 flechas a la
+# derecha desde Aleatorio), y capturas de lo que se encuentra cerca de la nave: un pilar luminoso, raices luminosas, una
+# estalactita, la copa de un Racinier en la superficie. Capturas port/out/trefonds_*.png (F2: sin casco, en screenshots).
+# uso: devrun.ps1 -Script port/dev/trefonds.txt -Extra "--lang=fr" -Timeout 400
+wait 3
+setlang fr
+newgame 7 der der der der der der der der
+waitfor planet 6000
+wait 40
+print biome
+print ship
+print anomalies
+shot trefonds_llegada
+f2
+wait 5
+find BHollowsPillarGlow 128
+print found
+tp fx+4 fy+4 fz
+wait 30
+print pos
+lookat fx fy fz+1
+wait 10
+shot trefonds_pilar
+f2
+wait 5
+find BHollowsRootsGlow 128
+print found
+tp fx+3 fy+3 fz-4
+wait 30
+print pos
+lookat fx fy fz
+wait 10
+shot trefonds_raices
+f2
+wait 5
+find BHollowsStalactite 128
+print found
+tp fx+3 fy+2 fz-3
+wait 30
+print pos
+lookat fx fy fz
+wait 10
+shot trefonds_estalactita
+f2
+wait 5
+find BHollowsLeaves 128
+print found
+tp fx+7 fy+7 top
+wait 30
+print pos
+lookat fx fy fz
+wait 10
+shot trefonds_copa
+f2
+wait 5
+quit

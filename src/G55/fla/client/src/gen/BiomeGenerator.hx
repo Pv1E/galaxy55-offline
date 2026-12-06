@@ -254,6 +254,37 @@ class BiomeGenerator extends Generator {
 				ghSoilCover();
 			});
 
+		case BIHollows:
+			// anadido del port: los Treefonds, planeta caverna. Superficie suave (mar poco profundo, llanos, monticulos de tierra,
+			// colinas bajas), grandes salas unidas por galerias, con 6 bloques de roca como poco bajo el suelo y bajo el fondo del
+			// mar, pocas entradas lejos del agua y pilares. Lo que vive en las grutas (Racinieres, concreciones, plantas, tierra en
+			// el suelo) va al final, en stageDecor (hoDecor)
+			waterLevel = 32;
+			globalScale = 2;
+			Macro.generate({
+				var t = 0.;
+				t += addHeight(1, 1);
+				t += addHeight(2, 0.5);
+				t += addHeight(3, 0.333);
+				t += addHeight(6, 0.15);
+				addMulHeight(t, 0.5 / t);
+				hoHeights();
+				smoothHeight();
+				smoothHeight();
+				fillSoil(0.15);
+				hoMounds();
+				hoChambers();
+				addCaves(0.5, 1, BHollowsRoc);
+				hoRoof();
+				hoEntrances();
+				hoPillars();
+				addCaveMinerals(1.5, 5, 50);
+				addCaveCrystals(0.3, BBlueCrystalLight, BBlueCrystalDense, BHollowsRoc, CAVE);
+				hoEtheriumRock();
+				saveCaveMask();
+				removeBlobs();
+			});
+
 		default:
 			waterLevel = 64;
 			globalScale = 5;
@@ -2186,6 +2217,475 @@ class BiomeGenerator extends Generator {
 				break;
 			}
 		}
+	}
+
+	// ---------------------------------------------------------------- los Treefonds (BIHollows), anadido del port
+
+	/** salas de las cavernas (hoChambers), para unirlas con galerias */
+	var hoRooms : Array<{ x : Int, y : Int, z : Int }>;
+	/** columnas en las que hoDecor no pone nada (las cajas de las anomalias de las grutas) */
+	var hoBlocked : haxe.io.Bytes;
+
+	/**
+	 * Alturas por cuantiles del ruido, como Gray Haven: el 17 % mas bajo bajo el agua (10 de fondo como mucho, para que las salas
+	 * pasen por debajo con su techo de roca), llanos ondulados y unas colinas bajas (24 sobre el mar como mucho)
+	 */
+	function hoHeights() {
+		var n = size * size;
+		var v = ghSorted([for( p in 0...n ) realHeight(p)]);
+		inline function q( f : Float ) return v[Std.int(f * (n - 1))];
+		var levels = [
+			{ v : v[0] - 0.001, h : -10 }, { v : q(0.09), h : -4 }, { v : q(0.17), h : 1 }, { v : q(0.55), h : 4 },
+			{ v : q(0.85), h : 9 }, { v : q(0.97), h : 18 }, { v : v[n - 1] + 0.001, h : 24 },
+		];
+		for( i in 1...levels.length )
+			if( levels[i].v <= levels[i - 1].v ) levels[i].v = levels[i - 1].v + 1e-6;
+		fillHeight(levels);
+	}
+
+	/** monticulos de tierra redondos (radio 4 a 8, de 2 a 4 de alto), uno cada 900 columnas, en tierra firme lejos del agua */
+	function hoMounds() {
+		for( i in 0...Math.ceil(size * size / 900) ) {
+			var ntry = 50;
+			while( ntry-- > 0 ) {
+				var x = rnd.random(size), y = rnd.random(size);
+				if( height(x, y) < waterLevel + 3 ) continue;
+				var r = 4 + rnd.random(5), top = 2 + rnd.random(3);
+				var wet = false;
+				for( dy in -r - 2...r + 3 )
+					for( dx in -r - 2...r + 3 )
+						if( height(x + dx, y + dy) <= waterLevel + 1 ) wet = true;
+				if( wet ) continue;
+				for( dy in -r...r + 1 )
+					for( dx in -r...r + 1 ) {
+						var d = Math.sqrt(dx * dx + dy * dy) / r;
+						if( d > 1 ) continue;
+						var up = Math.round(top * (1 - d * d));
+						if( up <= 0 ) continue;
+						var h = height(x + dx, y + dy);
+						for( z in h...h + up ) set(x + dx, y + dy, z, SOIL);
+						setHeight(x + dx, y + dy, h + up);
+					}
+				break;
+			}
+		}
+	}
+
+	/**
+	 * Las salas: una cada 2200 columnas, elipsoides de 18 a 36 de ancho y 8 a 16 de alto entre z 4 y 24, el suelo mas llano que la
+	 * boveda y el borde deformado por un perlin; cada sala unida a las dos mas cercanas por una galeria de 4 a 5 de ancho. Lo que
+	 * suba demasiado cerca de la superficie lo tapa hoRoof
+	 */
+	function hoChambers() {
+		hoRooms = [];
+		initPerlin(3);
+		for( i in 0...Math.ceil(size * size / 2200) ) {
+			var x = rnd.random(size), y = rnd.random(size);
+			var rx = 9 + rnd.random(10), ry = 9 + rnd.random(10), rz = 4 + rnd.random(5);
+			var z = 8 + rnd.random(9);
+			hoRooms.push({ x : x, y : y, z : z });
+			for( dz in -rz...rz + 1 ) {
+				var zz = z + dz;
+				if( zz < 3 ) continue;
+				var fz = dz < 0 ? dz / (rz * 0.6) : dz / rz;
+				for( dy in -ry...ry + 1 )
+					for( dx in -rx...rx + 1 ) {
+						var fx = dx / rx, fy = dy / ry;
+						var d = fx * fx + fy * fy + fz * fz;
+						if( d > 1.3 || d > 1 + 0.3 * perlin3D(x + dx, y + dy, zz) ) continue;
+						var c = get(x + dx, y + dy, zz);
+						if( c == ROCK || c == SOIL ) set(x + dx, y + dy, zz, CAVE);
+					}
+			}
+		}
+		for( a in hoRooms ) {
+			var near = [for( b in hoRooms ) if( b != a && hoDist(a, b) < 70 * 70 ) b];
+			near.sort(function(p, q) return hoDist(a, p) - hoDist(a, q));
+			for( k in 0...(near.length < 2 ? near.length : 2) )
+				hoTunnel(a, near[k]);
+		}
+	}
+
+	function hoDist( a : { x : Int, y : Int, z : Int }, b : { x : Int, y : Int, z : Int } ) {
+		var dx = realDist(b.x - a.x), dy = realDist(b.y - a.y), dz = b.z - a.z;
+		return dx * dx + dy * dy + dz * dz;
+	}
+
+	/** una galeria de a hasta b, que ondula un poco */
+	function hoTunnel( a : { x : Int, y : Int, z : Int }, b : { x : Int, y : Int, z : Int } ) {
+		var dx = realDist(b.x - a.x), dy = realDist(b.y - a.y), dz = b.z - a.z;
+		var n = Std.int(Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))));
+		if( n == 0 ) return;
+		var len = Math.sqrt(dx * dx + dy * dy);
+		var px = len > 0 ? -dy / len : 0., py = len > 0 ? dx / len : 0.;
+		var ph = rnd.rand() * Math.PI * 2, w = 1 + rnd.random(3);
+		var r = 2 + rnd.rand() * 0.6;
+		for( k in 0...n + 1 ) {
+			var t = k / n;
+			var o = Math.sin(t * Math.PI * w + ph) * 3;
+			var x = Math.round(a.x + dx * t + px * o), y = Math.round(a.y + dy * t + py * o), z = Math.round(a.z + dz * t);
+			elipse(r, r, 1.8, function(ex, ey, ez) {
+				var c = get(x + ex, y + ey, z + ez);
+				if( c == ROCK || c == SOIL ) set(x + ex, y + ey, z + ez, CAVE);
+			});
+		}
+	}
+
+	/**
+	 * Nada hueco a menos de 6 bloques de lo mas bajo del suelo o del fondo del mar en 5 x 5 columnas: lo que sube tanto se vuelve a
+	 * llenar (tierra cerca de la superficie, roca debajo). El mar no puede entrar en las grutas al generar ni al cargar el planeta.
+	 * Lo que las galerias de addCaves abrieron por encima del suelo vuelve a ser agua (hasta el nivel del mar) o aire
+	 */
+	function hoRoof() {
+		var n = size * size;
+		var low = haxe.io.Bytes.alloc(n);
+		for( y in 0...size )
+			for( x in 0...size ) {
+				var m = 255;
+				for( dy in -2...3 )
+					for( dx in -2...3 ) {
+						var v = height(x + dx, y + dy);
+						if( v < m ) m = v;
+					}
+				low.set(x + y * size, m);
+			}
+		for( p in 0...n ) {
+			var h = hval(p);
+			var a = p << HBITS;
+			var limit = low.get(p) - 6;
+			if( limit < 1 ) limit = 1;
+			for( z in limit...h )
+				if( fget(a + z) == CAVE ) fset(a + z, z >= h - 4 ? SOIL : ROCK);
+			for( z in h...HEIGHT )
+				if( fget(a + z) == CAVE ) fset(a + z, z <= waterLevel ? WATER : EMPTY);
+		}
+	}
+
+	/**
+	 * Entradas, una cada 5000 columnas (3, 13 y 29 en un planeta pequeno, normal y grande): en tierra firme y llana, sin agua a
+	 * menos de 12 columnas, sobre una sala de 7 a 26 bloques por debajo. Un monticulo de tierra redondo y una rampa de 5 de ancho
+	 * que sale por su lado y baja hasta la sala
+	 */
+	function hoEntrances() {
+		for( i in 0...Math.ceil(size * size / 5000) ) {
+			var ntry = 600;
+			while( ntry-- > 0 ) {
+				var x = rnd.random(size), y = rnd.random(size);
+				var h = height(x, y);
+				if( h < waterLevel + 3 || !hoFlat(x, y, h) ) continue;
+				var cz = -1;
+				var z = h - 7;
+				while( z > h - 27 && z > 2 ) {
+					if( get(x, y, z) == CAVE ) {
+						cz = z;
+						break;
+					}
+					z--;
+				}
+				if( cz < 0 ) continue;
+				var a = rnd.rand() * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+				var mk = h - cz;
+				var mx = Math.round(x + dx * mk * 1.4), my = Math.round(y + dy * mk * 1.4), mh = height(mx, my);
+				if( mh < waterLevel + 3 || !hoFlat(mx, my, mh) ) continue;
+				var wet = false;
+				for( wy in -12...13 )
+					for( wx in -12...13 )
+						if( height(mx + wx, my + wy) <= waterLevel || height(x + wx, y + wy) <= waterLevel ) wet = true;
+				if( wet ) continue;
+				// le monticule autour de la bouche
+				var r = 6 + rnd.random(2);
+				for( ry in -r...r + 1 )
+					for( rx in -r...r + 1 ) {
+						var d = Math.sqrt(rx * rx + ry * ry) / r;
+						if( d > 1 ) continue;
+						var up = Math.round(3.6 * (1 - d * d));
+						if( up <= 0 ) continue;
+						var hh = height(mx + rx, my + ry);
+						for( zz in hh...hh + up ) set(mx + rx, my + ry, zz, SOIL);
+						setHeight(mx + rx, my + ry, hh + up);
+					}
+				// la rampe : de la salle jusqu'a traverser le monticule
+				for( k in 0...mk + 6 ) {
+					var px = Math.round(x + dx * k * 1.4), py = Math.round(y + dy * k * 1.4), pz = cz + k;
+					elipse(2.5, 2.5, 1.7, function(ex, ey, ez) {
+						var c = get(px + ex, py + ey, pz + ez);
+						if( c == ROCK || c == SOIL ) set(px + ex, py + ey, pz + ez, CAVE);
+					});
+				}
+				break;
+			}
+		}
+	}
+
+	/** las 8 columnas de alrededor a 1 de altura como mucho */
+	function hoFlat( x : Int, y : Int, h : Int ) {
+		for( dy in -1...2 )
+			for( dx in -1...2 ) {
+				var d = height(x + dx, y + dy) - h;
+				if( d > 1 || d < -1 ) return false;
+			}
+		return true;
+	}
+
+	/**
+	 * Pilares de las salas, entre suelo y techo (de 4 a 24 de alto, en una sala ancha: gruta a 4 bloques en las cuatro
+	 * direcciones a media altura), a 7 columnas uno de otro como poco: de 1 x 1 hasta 7 de alto, 2 x 2 hasta 14, 3 x 3 por encima.
+	 * Uno de cada ocho es luminoso entero y la mitad lleva una banda luminosa hacia el 40 % de su altura (las grutas son muy oscuras :
+	 * sol 6) ; zocalo y capitel de Roc alrededor
+	 */
+	function hoPillars() {
+		var pil = alloc(BHollowsPillar), glow = alloc(BHollowsPillarGlow), roc = alloc(BHollowsRoc);
+		var placed = [];
+		for( i in 0...Math.ceil(size * size / 110) ) {
+			var x = rnd.random(size), y = rnd.random(size);
+			var h = height(x, y);
+			if( h < 10 ) continue;
+			var z = 3 + rnd.random(h - 9);
+			if( get(x, y, z) != CAVE ) continue;
+			while( z > 1 && get(x, y, z - 1) == CAVE ) z--;
+			var z0 = z, z1 = z;
+			while( z1 < HEIGHT - 2 && get(x, y, z1 + 1) == CAVE ) z1++;
+			var gap = z1 - z0 + 1;
+			if( gap < 4 || gap > 24 ) continue;
+			var zm = z0 + (gap >> 1);
+			if( get(x + 4, y, zm) != CAVE || get(x - 4, y, zm) != CAVE || get(x, y + 4, zm) != CAVE || get(x, y - 4, zm) != CAVE ) continue;
+			var far = true;
+			for( p in placed ) {
+				var dx = realDist(p.x - x), dy = realDist(p.y - y);
+				if( dx * dx + dy * dy < 49 ) far = false;
+			}
+			if( !far ) continue;
+			var w = gap <= 7 ? 1 : gap <= 14 ? 2 : 3;
+			var kind = rnd.random(8);
+			var band0 = z0 + Std.int(gap * 0.4), band1 = band0 + (gap > 10 ? 1 : 0);
+			for( dy in 0...w )
+				for( dx in 0...w ) {
+					var px = x + dx, py = y + dy;
+					if( get(px, py, zm) != CAVE ) continue;
+					var lo = zm, hi = zm;
+					while( lo > 1 && get(px, py, lo - 1) == CAVE ) lo--;
+					while( hi < HEIGHT - 2 && get(px, py, hi + 1) == CAVE ) hi++;
+					for( zz in lo...hi + 1 )
+						set(px, py, zz, kind == 0 || (kind <= 4 && zz >= band0 && zz <= band1) ? glow : pil);
+				}
+			for( dy in -1...w + 1 )
+				for( dx in -1...w + 1 ) {
+					if( dx >= 0 && dx < w && dy >= 0 && dy < w ) continue;
+					if( get(x + dx, y + dy, z0) == CAVE && get(x + dx, y + dy, z0 - 1) != CAVE ) set(x + dx, y + dy, z0, roc);
+					if( get(x + dx, y + dy, z1) == CAVE && get(x + dx, y + dy, z1 + 1) != CAVE ) set(x + dx, y + dy, z1, roc);
+				}
+			placed.push({ x : x, y : y });
+		}
+	}
+
+	/** roca a etherium en las paredes de las grutas: unas 15 cada 10 000 columnas, sueltas o de dos en dos */
+	function hoEtheriumRock() {
+		var eth = alloc(BHollowsRockEtherium);
+		for( i in 0...Math.ceil(size * size * 15 / 10000) ) {
+			var ntry = 200;
+			while( ntry-- > 0 ) {
+				var x = rnd.random(size), y = rnd.random(size);
+				var h = height(x, y);
+				if( h < 10 ) continue;
+				var z = 2 + rnd.random(h - 9);
+				if( get(x, y, z) != ROCK || !around(x, y, z, CAVE) ) continue;
+				set(x, y, z, eth);
+				if( rnd.random(3) == 0 )
+					for( d in [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] ) {
+						var nx = x + d[0], ny = y + d[1], nz = z + d[2];
+						if( get(nx, ny, nz) == ROCK && around(nx, ny, nz, CAVE) ) {
+							set(nx, ny, nz, eth);
+							break;
+						}
+					}
+				break;
+			}
+		}
+	}
+
+	/** el aire de una gruta: vacio y por debajo de la superficie de su columna */
+	inline function hoCave( x : Int, y : Int, z : Int ) {
+		return z > 1 && z < height(x, y) - 1 && get(x, y, z) == EMPTY;
+	}
+
+	inline function hoFree( x : Int, y : Int ) {
+		return hoBlocked == null || hoBlocked.get(real(x) + real(y) * size) == 0;
+	}
+
+	/**
+	 * Lo que vive en las grutas, al final (DetailsGenerator.stageDecor, despues de las anomalias, del agua y de lo que cubre: la
+	 * tierra del suelo de las salas se queda sin musgo), fuera de las cajas de las anomalias de las grutas: tierra en el suelo,
+	 * Racinieres, campanillas, concreciones y helechos
+	 */
+	function hoDecor( blocked : haxe.io.Bytes ) {
+		hoBlocked = blocked;
+		hoFloorDirt();
+		hoTrees();
+		hoBells();
+		hoConcretions();
+		hoFerns();
+		hoBlocked = null;
+	}
+
+	/** placas de tierra en el suelo de las grutas (un 40 %), de 1 a 2 de grueso */
+	function hoFloorDirt() {
+		var dirt = alloc(BHollowsDirt);
+		initPerlin(4);
+		for( y in 0...size )
+			for( x in 0...size ) {
+				if( !hoFree(x, y) || perlin2D(x, y) < 0.08 ) continue;
+				var h = height(x, y);
+				var base = (x + y * size) << HBITS;
+				for( z in 3...h - 2 ) {
+					if( fget(base + z) != EMPTY || fget(base + z - 1) != ROCK ) continue;
+					fset(base + z - 1, dirt);
+					if( fget(base + z - 2) == ROCK && rnd.random(2) == 0 ) fset(base + z - 2, dirt);
+				}
+			}
+	}
+
+	/**
+	 * Racinieres, uno cada 1500 columnas a 12 columnas uno de otro, donde el techo de una gruta esta de 5 a 24 bloques por
+	 * debajo de la superficie y la gruta tiene 6 de alto como poco: el tronco va del techo hasta la superficie (atravesando el
+	 * agua si la hay) y sale 2 bloques, con un pico de hojas; las raices cuelgan del techo alrededor (radio 2 a 4), de 2 a 7 de
+	 * largo y siempre a 3 bloques del suelo como poco, una de cada seis con la punta luminosa
+	 */
+	function hoTrees() {
+		var trunk = alloc(BHollowsTrunk), leaves = alloc(BHollowsLeaves), roots = alloc(BHollowsRoots), glow = alloc(BHollowsRootsGlow);
+		var placed = [];
+		for( i in 0...Math.ceil(size * size / 1500) ) {
+			var ntry = 100;
+			while( ntry-- > 0 ) {
+				var x = rnd.random(size), y = rnd.random(size);
+				if( !hoFree(x, y) ) continue;
+				var h = height(x, y);
+				var zc = -1, z = h - 1;
+				while( z > 2 && isSolidAt(x, y, z) ) z--;
+				if( !hoCave(x, y, z) ) continue;
+				zc = z;
+				var thick = h - 1 - zc;
+				if( thick < 5 || thick > 24 ) continue;
+				var gap = 0;
+				while( gap < 30 && get(x, y, zc - gap) == EMPTY ) gap++;
+				if( gap < 6 ) continue;
+				var far = true;
+				for( p in placed ) {
+					var dx = realDist(p.x - x), dy = realDist(p.y - y);
+					if( dx * dx + dy * dy < 144 ) far = false;
+				}
+				if( !far ) continue;
+				placed.push({ x : x, y : y });
+				// tronco : du noeud sous le plafond jusqu'a la surface, a travers l'eau, et 2 au-dessus
+				var top = h <= waterLevel ? waterLevel + 1 : h;
+				for( zz in zc...top + 2 ) set(x, y, zz, trunk);
+				var tt = top + 1;
+				var sides = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+				for( s in 0...2 ) {
+					var d = sides[rnd.random(4)];
+					if( get(x + d[0], y + d[1], tt) == EMPTY ) set(x + d[0], y + d[1], tt, leaves);
+				}
+				for( d in sides )
+					if( get(x + d[0], y + d[1], tt + 1) == EMPTY ) set(x + d[0], y + d[1], tt + 1, leaves);
+				for( k in 1...(rnd.random(5) < 3 ? 4 : 3) )
+					if( get(x, y, tt + k) == EMPTY ) set(x, y, tt + k, leaves);
+				// racines
+				var r = 2 + rnd.random(3);
+				for( dy in -r...r + 1 )
+					for( dx in -r...r + 1 ) {
+						var d = Math.sqrt(dx * dx + dy * dy);
+						if( d > r + 0.5 ) continue;
+						if( rnd.rand() > 0.8 - d / (r + 1) * 0.55 ) continue;
+						var rx = x + dx, ry = y + dy;
+						// la case d'air juste sous le plafond de cette colonne, pres du noeud
+						var zt = -1;
+						for( zz in zc - 3...zc + 4 )
+							if( get(rx, ry, zz) == EMPTY && isSolidAt(rx, ry, zz + 1) ) zt = zz;
+						if( zt < 0 || (dx == 0 && dy == 0 && zt != zc - 1 && zt != zc) ) continue;
+						if( dx == 0 && dy == 0 ) zt = zc - 1;
+						var floor = 0;
+						while( floor < 30 && get(rx, ry, zt - floor) == EMPTY ) floor++;
+						var len = 2 + rnd.random(6);
+						if( len > floor - 3 ) len = floor - 3;
+						var lit = rnd.random(6) == 0;
+						for( k in 0...len )
+							if( get(rx, ry, zt - k) == EMPTY ) set(rx, ry, zt - k, lit && k == len - 1 ? glow : roots);
+					}
+				break;
+			}
+		}
+	}
+
+	/** campanillas palidas, en ramilletes de 2 a 5 contra el techo de una gruta, uno cada 4000 columnas */
+	function hoBells() {
+		var bell = alloc(BHollowsBells);
+		for( i in 0...Math.ceil(size * size / 4000) ) {
+			var ntry = 100;
+			while( ntry-- > 0 ) {
+				var x = rnd.random(size), y = rnd.random(size);
+				if( !hoFree(x, y) ) continue;
+				var h = height(x, y);
+				if( h < 10 ) continue;
+				var z = 3 + rnd.random(h - 9);
+				if( !hoCave(x, y, z) ) continue;
+				while( hoCave(x, y, z + 1) ) z++;
+				if( !isSolidAt(x, y, z + 1) ) continue;
+				var n = 2 + rnd.random(4);
+				for( k in 0...20 ) {
+					if( n == 0 ) break;
+					var bx = x + rnd.random(5) - 2, by = y + rnd.random(5) - 2;
+					for( zz in z - 2...z + 3 )
+						if( hoCave(bx, by, zz) && isSolidAt(bx, by, zz + 1) ) {
+							set(bx, by, zz, bell);
+							n--;
+							break;
+						}
+				}
+				break;
+			}
+		}
+	}
+
+	/**
+	 * Concreciones: estalactitas en un 6 % de las celdas pegadas al techo de roca con 3 de aire debajo, estalagmitas en un 4 %
+	 * del suelo; una u otra variante al azar; nunca contra un pilar, un tronco o una raiz
+	 */
+	function hoConcretions() {
+		var tite = [alloc(BHollowsStalactite), alloc(BHollowsStalactite2)], mite = [alloc(BHollowsStalagmite), alloc(BHollowsStalagmite2)];
+		var roc = alloc(BHollowsRoc), dirt = alloc(BHollowsDirt);
+		var avoid = [for( k in [BHollowsPillar, BHollowsPillarGlow, BHollowsTrunk, BHollowsRoots, BHollowsRootsGlow] ) alloc(k)];
+		inline function natural( b : Int ) return b == ROCK || b == roc || b == dirt;
+		inline function near( x : Int, y : Int, z : Int ) {
+			var bad = false;
+			for( d in [[1, 0], [-1, 0], [0, 1], [0, -1]] )
+				if( avoid.indexOf(get(x + d[0], y + d[1], z)) >= 0 ) bad = true;
+			return bad;
+		}
+		for( y in 0...size )
+			for( x in 0...size ) {
+				if( !hoFree(x, y) ) continue;
+				var h = height(x, y);
+				for( z in 3...h - 2 ) {
+					if( get(x, y, z) != EMPTY ) continue;
+					var up = get(x, y, z + 1), down = get(x, y, z - 1);
+					if( natural(up) && get(x, y, z - 1) == EMPTY && get(x, y, z - 2) == EMPTY && get(x, y, z - 3) == EMPTY ) {
+						if( rnd.random(100) < 6 && !near(x, y, z) ) set(x, y, z, tite[rnd.random(2)]);
+					} else if( natural(down) && get(x, y, z + 1) == EMPTY ) {
+						if( rnd.random(100) < 4 && !near(x, y, z) ) set(x, y, z, mite[rnd.random(2)]);
+					}
+				}
+			}
+	}
+
+	/** helechos cenicientos sobre la tierra del suelo de las grutas (un 15 %) */
+	function hoFerns() {
+		var fern = alloc(BHollowsFern), dirt = alloc(BHollowsDirt);
+		for( y in 0...size )
+			for( x in 0...size ) {
+				if( !hoFree(x, y) ) continue;
+				var h = height(x, y);
+				for( z in 3...h - 2 )
+					if( get(x, y, z) == EMPTY && get(x, y, z - 1) == dirt && rnd.random(100) < 15 ) set(x, y, z, fern);
+			}
 	}
 
 }

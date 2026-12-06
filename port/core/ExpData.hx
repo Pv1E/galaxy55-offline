@@ -64,14 +64,13 @@ class ExpOffline {
 	static var SYS(get, never) : String; static inline function get_SYS() return Lang.t("exp.system");
 	static var SEC(get, never) : String; static inline function get_SEC() return Lang.t("exp.sector");
 	static var NAMES = ["Aldebar", "Brume", "Cyrene", "Dorian", "Eskel", "Fenris", "Galata", "Hespera", "Ikaros", "Jovan", "Kestrel", "Lumen"];
-	static var BIOMES = ["BIAutumn", "BIWinterPeaks", "BIMars", "BIMoon", "BIAcidForest"];
-	static var BWEIGHTS = [100, 100, 80, 80, 50];
 	/**
-	 * Planetas de Gray Haven (anadido del port), por mil: un planeta de cada ~11, un poco menos que el bosque acido. Tienen su propio
-	 * azar (hash de la semilla del planeta, como Comets.kindOf): el tirado de BWEIGHTS no cambia, solo pasan a ser de Gray Haven
-	 * los planetas que caen
+	 * Los tipos de planeta del espacio y su parte, por mil (cambio del port: antes 100, 100, 80, 80, 50 y Gray Haven aparte, con su
+	 * propio azar). Otono y Cumbres 21,5 %, Marte y Luna 15 %, Bosque acido 10 %, Gray Haven y los Treefonds 8,5 %: en una partida
+	 * ya empezada, los planetas aun sin visitar pueden cambiar de tipo en el mapa (los visitados se quedan con el suyo)
 	 */
-	static inline var GRAY_HAVEN = 90;
+	static var BIOMES = ["BIAutumn", "BIWinterPeaks", "BIMars", "BIMoon", "BIAcidForest", "BIGrayHaven", "BIHollows"];
+	static var BWEIGHTS = [215, 215, 150, 150, 100, 85, 85];
 	/** sistemas del sector; los que sustituyen a uno desaparecido (Licenses) siguen con los ids SYSTEMS, SYSTEMS + 1... */
 	public static inline var SYSTEMS = 10;
 	static var ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
@@ -123,7 +122,7 @@ class ExpOffline {
 				name : s.name + " " + (i + 1),
 				status : PUnexplored,
 				gas : false,
-				biome : (gen.Rng.hash(seed + i, "BIGrayHaven") & 0x7FFFFFFF) % 1000 < GRAY_HAVEN ? "BIGrayHaven" : BIOMES[bi],
+				biome : BIOMES[bi],
 			});
 		}
 		return s;

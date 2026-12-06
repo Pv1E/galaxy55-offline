@@ -132,6 +132,16 @@ class BlockNames {
 		"BGrayHavenTallPlantFlowering" => "Gray Haven Tall Flowering Plant", "BGrayHavenSoil" => "Gray Haven Soil",
 		"BGrayHavenFloweringSoil" => "Gray Haven Flowering Soil",
 		"BGrayHavenWallSquare" => "Gray Haven Tiles", "BGrayHavenWall" => "Gray Haven Wall", "BGrayHavenStairs" => "Gray Haven Stairs",
+		// los Treefonds (BIHollows)
+		"BHollowsRock" => "Hollows Rock", "BHollowsRoc" => "Hollows Boulder", "BHollowsRockEtherium" => "Etherium-bearing Rock",
+		"BHollowsWall" => "Hollows Wall", "BHollowsWallSquare" => "Hollows Tiles", "BHollowsStairs" => "Hollows Stairs",
+		"BHollowsPillar" => "Hollows Pillar", "BHollowsPillarGlow" => "Glowing Pillar", "BHollowsDirt" => "Hollows Dirt",
+		"BHollowsMoss" => "Mossy Hollows Dirt", "BHollowsTrunk" => "Rootwood", "BHollowsLeaves" => "Rootwood Leaves",
+		"BHollowsRoots" => "Hanging Roots", "BHollowsRootsGlow" => "Glowing Roots", "BHollowsStalactite" => "Stalactite",
+		"BHollowsStalactite2" => "Curtain Stalactite", "BHollowsStalagmite" => "Stalagmite", "BHollowsStalagmite2" => "Bumpy Stalagmite",
+		"BHollowsBells" => "Pale Bells", "BHollowsFern" => "Ash Fern",
+		"BGlassBoxHollowsStalactite" => "Stalactite in Glass", "BGlassBoxHollowsStalagmite" => "Stalagmite in Glass",
+		"BGlassBoxHollowsBells" => "Pale Bells in Glass", "BGlassBoxHollowsFern" => "Ash Fern in Glass",
 	];
 
 	/** espanol: lo que falta en NamesGen.ES (bloques anadidos despues) y alguna correccion */
@@ -212,6 +222,16 @@ class BlockNames {
 		"BGrayHavenTallPlantFlowering" => "Planta alta en flor de Gray Haven", "BGrayHavenSoil" => "Suelo de Gray Haven",
 		"BGrayHavenFloweringSoil" => "Suelo florido de Gray Haven",
 		"BGrayHavenWallSquare" => "Zócalo de Gray Haven", "BGrayHavenWall" => "Muro de Gray Haven", "BGrayHavenStairs" => "Escalera de Gray Haven",
+		// los Treefonds (BIHollows)
+		"BHollowsRock" => "Roca de las Simas", "BHollowsRoc" => "Peñasco de las Simas", "BHollowsRockEtherium" => "Roca con eterio",
+		"BHollowsWall" => "Muro de las Simas", "BHollowsWallSquare" => "Zócalo de las Simas", "BHollowsStairs" => "Escalera de las Simas",
+		"BHollowsPillar" => "Pilar de las Simas", "BHollowsPillarGlow" => "Pilar luminoso", "BHollowsDirt" => "Tierra de las Simas",
+		"BHollowsMoss" => "Tierra musgosa de las Simas", "BHollowsTrunk" => "Madera raíz", "BHollowsLeaves" => "Follaje de raíz",
+		"BHollowsRoots" => "Raíces colgantes", "BHollowsRootsGlow" => "Raíces luminosas", "BHollowsStalactite" => "Estalactita",
+		"BHollowsStalactite2" => "Estalactita en cortina", "BHollowsStalagmite" => "Estalagmita", "BHollowsStalagmite2" => "Estalagmita en bultos",
+		"BHollowsBells" => "Campanillas pálidas", "BHollowsFern" => "Helecho ceniciento",
+		"BGlassBoxHollowsStalactite" => "Estalactita en urna", "BGlassBoxHollowsStalagmite" => "Estalagmita en urna",
+		"BGlassBoxHollowsBells" => "Campanillas pálidas en urna", "BGlassBoxHollowsFern" => "Helecho ceniciento en urna",
 	];
 
 	/** frances: los bloques anadidos despues y algun cambio (BChest: en DataGen "Cantine de l'EScorp") */

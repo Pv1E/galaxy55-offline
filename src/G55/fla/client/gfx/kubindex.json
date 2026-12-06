@@ -234,7 +234,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -248,7 +249,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -276,7 +278,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -290,7 +293,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -304,7 +308,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -318,7 +323,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -332,7 +338,8 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ]
   },
   {
@@ -346,9 +353,54 @@
     "BIAutumn",
     "BIWinterPeaks",
     "BIMars",
-    "BIGrayHaven"
+    "BIGrayHaven",
+    "BIHollows"
    ],
    "byBlocks": true
+  },
+  {
+   "id": "pillarhall",
+   "names": [
+    "Sala de pilares",
+    "Pillar hall",
+    "Salle des piliers"
+   ],
+   "biomes": [
+    "BIHollows"
+   ]
+  },
+  {
+   "id": "giantroot",
+   "names": [
+    "Raíz gigante",
+    "Giant rootwood",
+    "Racinier géant"
+   ],
+   "biomes": [
+    "BIHollows"
+   ]
+  },
+  {
+   "id": "etheriumrift",
+   "names": [
+    "Grieta de eterio",
+    "Etherium rift",
+    "Faille d'étherium"
+   ],
+   "biomes": [
+    "BIHollows"
+   ]
+  },
+  {
+   "id": "spikeforest",
+   "names": [
+    "Bosque de estalactitas",
+    "Stalactite forest",
+    "Forêt de stalactites"
+   ],
+   "biomes": [
+    "BIHollows"
+   ]
   },
   {
    "id": "christmastree",
@@ -397,7 +449,10 @@
     "BAcidStairs",
     "BGrayHavenWall",
     "BGrayHavenStairs",
-    "BGrayHavenWallSquare"
+    "BGrayHavenWallSquare",
+    "BHollowsWall",
+    "BHollowsStairs",
+    "BHollowsWallSquare"
    ]
   },
   {
@@ -432,7 +487,11 @@
     "BGlassBoxAcidHerb1",
     "BGlassBoxAcidHerbCeil",
     "BGlassBoxHealPlant",
-    "BGlassBoxCavePlantCeil"
+    "BGlassBoxCavePlantCeil",
+    "BGlassBoxHollowsStalactite",
+    "BGlassBoxHollowsStalagmite",
+    "BGlassBoxHollowsBells",
+    "BGlassBoxHollowsFern"
    ]
   },
   {
@@ -496,13 +555,17 @@
   "BBlueCrystalLight": [
    "BIAutumn",
    "BIMoon",
-   "BIWinterPeaks"
+   "BIWinterPeaks",
+   "BIHollows",
+   "a:etheriumrift"
   ],
   "BBlueCrystalDense": [
    "BIAutumn",
    "BIMoon",
    "BIWinterPeaks",
-   "BICometCinder"
+   "BICometCinder",
+   "BIHollows",
+   "a:etheriumrift"
   ],
   "BHardRock": [
    "BIAutumn",
@@ -510,7 +573,8 @@
    "BIAcidForest",
    "BIWinterPeaks",
    "BIMars",
-   "BIGrayHaven"
+   "BIGrayHaven",
+   "BIHollows"
   ],
   "BMinIron": [
    "BIAutumn",
@@ -519,6 +583,7 @@
    "BIWinterPeaks",
    "BIMars",
    "BIGrayHaven",
+   "BIHollows",
    "a:tree"
   ],
   "BMinAluminium": [
@@ -528,6 +593,7 @@
    "BIWinterPeaks",
    "BIMars",
    "BIGrayHaven",
+   "BIHollows",
    "a:bigcrater",
    "a:tree"
   ],
@@ -1168,6 +1234,69 @@
   ],
   "BGrayHavenTallPlantFlowering": [
    "BIGrayHaven"
+  ],
+  "BHollowsRock": [
+   "BIHollows"
+  ],
+  "BHollowsRoc": [
+   "BIHollows",
+   "a:pillarhall"
+  ],
+  "BHollowsRockEtherium": [
+   "BIHollows",
+   "a:etheriumrift"
+  ],
+  "BHollowsPillar": [
+   "BIHollows",
+   "a:pillarhall"
+  ],
+  "BHollowsPillarGlow": [
+   "BIHollows",
+   "a:pillarhall"
+  ],
+  "BHollowsDirt": [
+   "BIHollows"
+  ],
+  "BHollowsMoss": [
+   "BIHollows"
+  ],
+  "BHollowsTrunk": [
+   "BIHollows",
+   "a:giantroot"
+  ],
+  "BHollowsLeaves": [
+   "BIHollows",
+   "a:giantroot"
+  ],
+  "BHollowsRoots": [
+   "BIHollows",
+   "a:giantroot"
+  ],
+  "BHollowsRootsGlow": [
+   "BIHollows",
+   "a:giantroot"
+  ],
+  "BHollowsStalactite": [
+   "BIHollows",
+   "a:spikeforest"
+  ],
+  "BHollowsStalactite2": [
+   "BIHollows",
+   "a:spikeforest"
+  ],
+  "BHollowsStalagmite": [
+   "BIHollows",
+   "a:spikeforest"
+  ],
+  "BHollowsStalagmite2": [
+   "BIHollows",
+   "a:spikeforest"
+  ],
+  "BHollowsBells": [
+   "BIHollows"
+  ],
+  "BHollowsFern": [
+   "BIHollows"
   ]
  }
 }

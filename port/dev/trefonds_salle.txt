@@ -1,0 +1,30 @@
+# Les Treefonds : une salle des piliers (anomalie pillarhall) et un pilar luminoso, vistos desde dentro. Ver trefonds.txt
+# uso: devrun.ps1 -Script port/dev/trefonds_salle.txt -Extra "--lang=fr" -Timeout 400
+wait 3
+setlang fr
+newgame 4 der der der der der der der der
+waitfor planet 6000
+wait 40
+print biome
+print anomalies
+find anomaly pillarhall
+print found
+tp fx-9 fy-9 fz+1
+wait 40
+print pos
+lookat fx+2 fy+2 fz+5
+wait 10
+shot trefonds_salle
+f2
+wait 5
+find BHollowsPillarGlow 256
+print found
+tp fx+5 fy+4 fz
+wait 40
+print pos
+lookat fx fy fz+2
+wait 10
+shot trefonds_pilar
+f2
+wait 5
+quit

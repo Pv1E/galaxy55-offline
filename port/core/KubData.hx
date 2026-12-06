@@ -74,7 +74,7 @@ class KubData {
 	var recipeKeys = new Map<Int, Float>();
 
 	/** planetas en el orden de la pestana Espacio, que tambien ordena las fichas */
-	public static var PLANETS = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest", "BIGrayHaven"];
+	public static var PLANETS = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest", "BIGrayHaven", "BIHollows"];
 	/** grupos del orden de las fichas (planetas, cometas, anomalias, fabricado, especial, kubes) y sitio dentro de cada uno */
 	static inline var GROUP = 1000000.;
 	static inline var SUB = 10000.;
