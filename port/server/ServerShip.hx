@@ -33,7 +33,7 @@ class ServerShip {
 		// como Ship.makeWorld: una puerta abierta vuelve cerrada; las claves negativas son del mar
 		var e = info.shipEdits;
 		var edits = e == null ? null : [for( i in 0...e.length ) i & 1 == 1 && e[i - 1] >= 0 ? ShipData.shipId(Block.all[e[i] & 0xFFFF]) | (e[i] & ~0xFFFF) : e[i]];
-		var biome = info.biome != null ? info.biome : "BIAutumn";
+		var biome = info.biome != null ? info.biome : SaveNames.DEFAULT_BIOME;
 		world = new WorldData(info.seed, biome, 1, edits, data);
 		while( !world.genStep(haxe.Timer.stamp(), 1e9) ) {}
 		crafts = data.crafts;
