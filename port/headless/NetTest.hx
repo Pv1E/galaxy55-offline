@@ -1509,6 +1509,53 @@ class NetTest {
 			&& shipPatch != null && NetSanitize.netShipData(shipPatch) == shipPatch);
 		g.client.send(CSaveShip(6, haxe.zip.Compress.run(haxe.io.Bytes.alloc(Hangar.SX * Hangar.SY * Hangar.SZ * 2 + 3), 9), back));
 		check("hangar: una nave que no vale no pasa", until(() -> g.has(m -> m.match(SInventory(6, _)))) && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
+		// cambio del port: hacen falta las 2x2 losas de ensamblaje; con una sola (las otras 3 cambiadas por casco) la nave no vale
+		// para el servidor aunque el inventario cuadre (3 cascos gastados, 3 losas devueltas)
+		var slab = Block.get(BCrafter);
+		var slabs = [for( k => id in cells ) if( id == slab.index ) k];
+		var oneSlab = [for( k => id in cells ) k => id];
+		for( k in slabs.slice(1) ) oneSlab.set(k, hull.index);
+		check("hangar: una sola losa de ensamblaje no vale (need_craft)", slabs.length == 4
+			&& Hangar.serverCheck(hangarBytes(oneSlab), NetZip.inflate) == "invalid (need_craft)");
+		// mas losas: valen si se tocan con las demas por un lado y tienen 2 bloques vacios encima (la nave de serie: casco en x0+2,
+		// y0+1 con aire encima; en x0+1, y0-1 con la pared encima; x0+2, y0-1 solo toca el cuadrado por una esquina)
+		var x0 = 255, y0 = 255, z0 = slabs[0] & 0xFF;
+		for( k in slabs ) {
+			if( k >> 16 < x0 ) x0 = k >> 16;
+			if( (k >> 8) & 0xFF < y0 ) y0 = (k >> 8) & 0xFF;
+		}
+		function withSlab( x : Int, y : Int ) {
+			var k = (x << 16) | (y << 8) | z0;
+			if( cells.get(k) != hull.index ) return "no es casco";
+			var m = [for( k => id in cells ) k => id];
+			m.set(k, slab.index);
+			return Hangar.serverCheck(hangarBytes(m), NetZip.inflate);
+		}
+		check("hangar: una 5a losa pegada al cuadrado con aire encima vale", withSlab(x0 + 2, y0 + 1) == null);
+		check("hangar: una 5a losa sin 2 bloques vacios encima no vale (access_craft)", withSlab(x0 + 1, y0 - 1) == "invalid (access_craft)");
+		check("hangar: una losa aislada no vale (craft_isolated)", withSlab(x0 + 2, y0 - 1) == "invalid (craft_isolated)");
+		// una nave guardada antes de la regla sigue volando igual: la velocidad (tiempo en las cometas) no depende de las losas
+		check("hangar: una nave de antes con una sola losa conserva su velocidad", Hangar.speedOf(hangarBytes(oneSlab)) > 0
+			&& Hangar.speedOf(hangarBytes(oneSlab)) == Hangar.speedOf(hangarBytes(cells)));
+		var h0 = count(lastInv(g), hull.index);
+		server.worlds.items.devGive(gs, hull, 3);
+		until(() -> count(lastInv(g), hull.index) == h0 + 3);
+		var inv3 = lastInv(g);
+		var swapped : NetInv = { t : [for( s in inv3.t ) s == null ? null : { k : s.k, n : s.n }], charges : inv3.charges };
+		var spend = 3;
+		for( i in 0...swapped.t.length ) {
+			var s = swapped.t[i];
+			if( s == null || s.k != hull.index || spend == 0 ) continue;
+			var n = s.n < spend ? s.n : spend;
+			spend -= n;
+			if( s.n == n ) swapped.t[i] = null else s.n -= n;
+		}
+		var slabDrop = slab.getDrop();
+		for( i in 0...swapped.t.length ) if( swapped.t[i] == null ) { swapped.t[i] = { k : slabDrop.b.index, n : slabDrop.count * 3 }; break; }
+		g.client.send(CSaveShip(7, hangarBytes(oneSlab), swapped));
+		check("hangar: el servidor no guarda una nave con una sola losa", until(() -> g.has(m -> m.match(SInventory(7, _))))
+			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), hull.index) == h0 + 3
+			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("invalid (need_craft)") >= 0);
 		server.stop();
 	}
 
