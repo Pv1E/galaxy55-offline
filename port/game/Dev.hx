@@ -90,7 +90,8 @@ import EscorpUpgrades;
  *                           categoria, flechas; kub forget|visit|see Bloque|got Bloque|break Bloque|load RUTA olvidan todo,
  *                           exploran el planeta, identifican, recuperan o rompen un bloque como al jugar, o leen otro kubindex.json;
  *                           kub anomaly ID cruza una anomalia, kub goanomaly N lleva junto a la N del planeta, kub all lo da todo
- *                           por recuperado; print kub|kubdata|kuborder (orden de las fichas y las recetas)
+ *                           por recuperado; kub desc Bloque fr|en|es TEXTO pone (sin TEXTO quita) una descripcion de prueba en
+ *                           memoria; print kub|kubdata|kuborder (orden de las fichas y las recetas)|kubdesc Bloque
  *   escorp [upgrades]       ordenador de a bordo > Contactar con la ESCorp (anadido del port) y, con upgrades, su pantalla de
  *                           Mejoras ESCorp (close lo cierra todo; print menu); escorp button pulsa Contactar con la ESCorp en el
  *                           ordenador abierto; escorp hexalite N deja N de hexalita; print upgrades
@@ -1622,6 +1623,12 @@ class Dev {
 					case "got": Kubindex.gain(info, bk(a[2]));
 					case "break": Kubindex.broke(info, bk(a[2]));
 					case "load": KubData.reload(a[2]);
+					case "desc":
+						// kub desc Bloque idioma texto: descripcion de prueba de la ficha (solo en memoria; \n = salto de linea); sin
+						// texto, la quita
+						var words = l.split(" ").filter(function(s) return s != "");
+						var d = KubData.get();
+						d.setDescription(d.entryOrCharge(bk(a[2])), a[3], words.slice(4).join(" ").split("\\n").join("\n"));
 					default:
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
@@ -2044,6 +2051,11 @@ class Dev {
 					}
 				Sys.println("roll receta " + r.id + " x" + n + ": " + [for( k in r.random ) Std.string(k) + "=" + (got.exists(Std.string(k)) ? got.get(Std.string(k)) : 0)].join(" "));
 			}
+		case "kubdesc":
+			// kubdesc Bloque: la descripcion de su ficha que sale en el idioma del juego (con el que se busca si falta) y la de cada idioma
+			var d = KubData.get(), e = d.entryOrCharge(bk(a[2]));
+			Sys.println("kubdesc " + a[2] + " (" + Lang.code() + "): " + (d.description(e) == null ? "ninguna" : "'" + d.description(e) + "'")
+				+ " | " + [for( l in Lang.CODES ) l + "=" + (d.descriptionIn(e, l) == null ? "-" : "" + d.descriptionIn(e, l).length)].join(" "));
 		case "kuborder":
 			// orden de la base de datos: las fichas, las de la categoria Fabricados y los resultados de las recetas
 			var d = KubData.get();
