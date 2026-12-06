@@ -612,6 +612,17 @@ class WorldData {
 		if( !generated.exists(p) ) generated.set(p, globalAt(p));
 	}
 
+	/**
+	 * Anadido del port: el generador puso b en la celda (lo que tiene si no ha cambiado nunca; si no, lo que tenia antes de su primer
+	 * cambio, generated). Fuera del volumen del planeta y en la nave, nada es del generador
+	 */
+	public function generatedHas( x : Int, y : Int, z : Int, b : Block ) : Bool {
+		if( isShip || z < 0 || z >= HEIGHT ) return false;
+		var p = cellKey(x, y, z);
+		var g = generated.get(p);
+		return (g != null ? g : globalAt(p)) == b.index;
+	}
+
 	/** la celda p ha vuelto a lo que puso el generador (sin nivel de agua): ya no es un cambio. Nunca el agua del mar (generated) */
 	function prune( p : Int ) {
 		var g = generated.get(p);

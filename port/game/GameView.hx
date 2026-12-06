@@ -1958,6 +1958,8 @@ class GameView {
 		var matter = b.matter;
 		var req = b.requiredPower != null ? b.requiredPower : matter.requiredPower;
 		if( req == null ) req = 1;
+		// cambio del port: un operador en creativo rompe la roca madre puesta por un jugador, como cualquier bloque en creativo
+		if( req <= 0 && PortRules.operatorBreaks(world, s.x, s.y, s.z, b, creative && (net == null || net.manager)) ) req = 1;
 		// en creativo los bloques que se activan (ordenador, puertas, cofres) no se rompen de golpe: hay que mantener el laser
 		var instant = creative && req > 0 && b.activable == null && b.toggle == null;
 		var power = inCraft ? 4.0 : 1.0;
