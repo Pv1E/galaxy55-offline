@@ -33,6 +33,12 @@ import Common;
 	  hl port/out/gen.hl --registry                     tipos de las estructuras (Structures) frente a las anomalias de kubindex.json
 	  hl port/out/gen.hl --mer [CASOS]                  el agua del mar que toca el aire por debajo o de lado (correria): 0 en
 	                                                    cada planeta (los Treefonds: las grutas nunca abiertas bajo el mar)
+	  hl port/out/gen.hl --chiffrage [CASOS] [--parte I/N] [--salida F]
+	                                                    lo que da cada planeta (hexalita, cargas brutas y del sintetizador,
+	                                                    minerales, agua, lava, grutas, anomalias...): una linea JSON por planeta
+	                                                    (sin --biomes, los planetas; --cometas 1: y las cometas, aparte);
+	                                                    --chiffrage-informe las junta en un informe (Chiffrage.hx). Se lanza con
+	                                                    port/dev/chiffrage.ps1, que escribe el informe en .json y en .html
 	  hl port/out/gen.hl --chutes [CASOS]               en las grutas (bajo la superficie), los bordes de los que se cae: suelo
 	                                                    junto a un hueco abierto cuyo fondo esta 6 o mas (y 12 o mas) mas
 	                                                    abajo, por 10 000 columnas (los Treefonds: galerias en pendiente suave)
@@ -981,6 +987,8 @@ class GenMain {
 			case "--liquidos": liquids(args);
 			case "--mer": sea(args);
 			case "--chutes": falls(args);
+			case "--chiffrage": Chiffrage.medirCasos(args);
+			case "--chiffrage-informe": Chiffrage.informe(args);
 			default:
 				// un solo caso: --events E1,E2 en cualquier sitio despues de los tres primeros
 				var at = args.indexOf("--events");

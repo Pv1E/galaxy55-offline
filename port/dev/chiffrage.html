@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chiffrage des planètes</title>
+<!--
+	Chiffrage de los planetas (anadido del port): modelo del informe HTML. port/dev/chiffrage.ps1 escribe junto a cada informe
+	chiffrages/X.json un X.html: este fichero con los datos dentro (en lugar del comentario DONNEES de abajo), que se abre con doble
+	clic, sin servidor ni otros ficheros. Abierto tal cual, pide un .json. Dentro: lo esencial del planeta seguido, una tabla corta
+	por tema (planetas en filas, barras en las casillas), y en anexos el detalle (fuentes de cargas, todos los bloques, anomalias,
+	los planetas uno por uno, como se mide).
+-->
+<style>
+:root {
+	color-scheme: light;
+	--page: #f6f6f4;
+	--surface: #ffffff;
+	--ink: #191919;
+	--ink-2: #666666;
+	--grid: #ececec;
+	--ring: rgba(11, 11, 11, 0.10);
+	--hl: rgba(37, 125, 224, 0.08);
+	--accent: #257de0;
+	--muted: #c4c4c4;
+	--heat: 37, 125, 224;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--page: #0b0b0b;
+		--surface: #191919;
+		--ink: #efefef;
+		--ink-2: #9c9c9c;
+		--grid: #2a2a2a;
+		--ring: rgba(255, 255, 255, 0.10);
+		--hl: rgba(51, 140, 237, 0.14);
+		--accent: #338ced;
+		--muted: #4d4d4d;
+		--heat: 51, 140, 237;
+	}
+}
+:root[data-theme="dark"] {
+	--heat: 51, 140, 237;
+	color-scheme: dark;
+	--page: #0b0b0b;
+	--surface: #191919;
+	--ink: #efefef;
+	--ink-2: #9c9c9c;
+	--grid: #2a2a2a;
+	--ring: rgba(255, 255, 255, 0.10);
+	--hl: rgba(51, 140, 237, 0.14);
+	--accent: #338ced;
+	--muted: #4d4d4d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1560px; margin: 0 auto; padding: 24px 20px 80px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; font-weight: 700; }
+h2 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.lead { color: var(--ink-2); margin: 0; max-width: 78ch; }
+.lead b { color: var(--ink); font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 18px 0 4px; }
+.controls label { color: var(--ink-2); font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; }
+select, button { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 7px; padding: 5px 10px; }
+button { cursor: pointer; }
+.tabs { display: inline-flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 2px; }
+.tabs button { border: 0; border-radius: 6px; padding: 4px 12px; background: transparent; color: var(--ink-2); }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.filebtn { position: relative; overflow: hidden; display: inline-block; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+section { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 20px; margin-top: 18px; }
+section > p.note { color: var(--ink-2); margin: 0 0 12px; font-size: 14px; max-width: 80ch; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; margin-top: 12px; }
+.tile { border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .lab { color: var(--ink-2); font-size: 13.5px; }
+.tile .val { font-size: 26px; font-weight: 650; line-height: 1.25; margin-top: 2px; }
+.tile .verdict { font-size: 13.5px; font-weight: 600; margin-top: 2px; }
+.tile .ctx, .tile .delta { color: var(--ink-2); font-size: 12.5px; }
+.tablewrap { overflow-x: auto; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--ink); }
+th.sorted { color: var(--ink); }
+.tile .split { font-size: 12.5px; color: var(--ink); margin-top: 1px; }
+table.overview th { white-space: normal; min-width: 64px; }
+table.overview td { white-space: nowrap; }
+table.overview td.heat { font-variant-numeric: tabular-nums; font-weight: 600; }
+table.overview th.group { text-align: center; color: var(--ink); border-bottom: 2px solid var(--grid); }
+table.overview th.group.synth, table.overview th.group.hexa { background: var(--hl); }
+table.overview .gstart { border-left: 2px solid var(--grid); }
+.legend { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; margin-top: 10px; }
+.legend i { display: inline-block; width: 22px; height: 12px; border-radius: 3px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 13px; font-weight: 600; color: var(--ink-2); vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; }
+td:first-child { font-weight: 500; white-space: nowrap; }
+tr.focus td { background: var(--hl); }
+tr.focus td:first-child { font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+tr.apart td { color: var(--ink-2); border-top: 2px solid var(--grid); }
+.n { font-variant-numeric: tabular-nums; font-weight: 600; }
+td .bar { height: 4px; border-radius: 2px; background: var(--muted); margin: 5px 0 0 auto; }
+tr.focus td .bar { background: var(--accent); }
+td .sub { display: block; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; }
+.zero { color: var(--ink-2); font-weight: 400; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--ring); border-radius: 4px; font-size: 11px; font-weight: 400; color: var(--ink-2); vertical-align: 1px; }
+.tile.gold { background: rgba(242, 166, 0, 0.20); border-color: rgba(242, 166, 0, 0.55); }
+.tile.silver { background: rgba(150, 156, 168, 0.20); border-color: rgba(150, 156, 168, 0.60); }
+.tile.bronze { background: rgba(196, 120, 52, 0.18); border-color: rgba(196, 120, 52, 0.55); }
+.tile.last { background: rgba(236, 70, 71, 0.13); border-color: rgba(236, 70, 71, 0.50); }
+.medals { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-2); font-size: 12.5px; margin-top: 10px; }
+.medals span { display: inline-flex; align-items: center; gap: 6px; }
+.medals i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid; }
+details { margin-top: 18px; background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 20px; }
+details > summary { cursor: pointer; font-weight: 650; font-size: 16px; }
+details > summary .count { color: var(--ink-2); font-weight: 400; font-size: 14px; }
+details[open] > summary { margin-bottom: 10px; }
+details table td:first-child { white-space: normal; min-width: 180px; }
+details table td .help { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+details td.fc, details th.fc { background: var(--hl); }
+th.sortable { cursor: pointer; }
+.doc dt { font-weight: 600; margin-top: 10px; }
+.doc dd { margin: 2px 0 0; color: var(--ink-2); max-width: 85ch; }
+.empty { text-align: center; padding: 60px 20px; color: var(--ink-2); }
+footer { color: var(--ink-2); font-size: 13px; margin-top: 24px; }
+@media print {
+	body { background: #fff; }
+	.controls { display: none; }
+	section, details { break-inside: avoid; border-color: #ddd; }
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>/*DONNEES*/</script>
+<script>
+"use strict";
+var R = typeof RAPPORT !== "undefined" ? RAPPORT : null;
+var REF = typeof COMPARE !== "undefined" ? COMPARE : null;
+var SIZES = { 1: "petite", 2: "moyenne", 3: "grande" };
+var SIZE_TABS = [[1, "Petite (128 × 128)"], [2, "Moyenne (256 × 256)"], [3, "Grande (384 × 384)"]];
+var state = { size: 2, focus: "BIHollows", range: false };
+try { Object.assign(state, JSON.parse(localStorage.getItem("chiffrage.v2") || "{}")); } catch (e) {}
+function save() { try { localStorage.setItem("chiffrage.v2", JSON.stringify(state)); } catch (e) {} }
+
+// las tablas principales: una por tema, los planetas en filas (sub: lo que va debajo del numero; cols puede ser una funcion)
+var THEMES = [
+	{ id: "hexa", title: "Hexalite", note: "Charges d'hexalite par planète (petit cristal 1, moyen 5, gros 25), selon l'endroit du cristal : à la surface, ou en grotte (sous le sol de sa colonne). Sous le nombre : les cristaux.",
+		cols: [{ m: "hexa.charges.surface", t: "À la surface", sub: ["hexa.cristaux.surface", "cristaux", ""] },
+			{ m: "hexa.charges.grotte", t: "En grotte", sub: ["hexa.cristaux.grotte", "cristaux", ""] },
+			{ m: "hexa.charges", t: "Total", sub: ["hexa.cristaux", "cristaux", ""] }] },
+	{ id: "total", title: "Charges au total", note: "Toutes les charges d'une planète, en cassant et au synthétiseur réunis (moyenne par planète). Le détail suit.",
+		cols: [{ m: "charges.jaune", t: "Charges de citronox", sub: ["charges.jaune.synth", "au synthétiseur"] },
+			{ m: "charges.bleue", t: "Charges d'étherium", sub: ["charges.bleue.synth", "au synthétiseur"] },
+			{ m: "charges.rose", t: "Charges roses" }] },
+	{ id: "brut", title: "Charges en cassant (brut)", note: "Les charges qu'on récupère directement en cassant les blocs, selon leur chance de drop (moyenne par planète). Les blocs qui les donnent sont en annexe « Charges : d'où elles viennent ».",
+		cols: [{ m: "charges.jaune.brut", t: "Charges de citronox" }, { m: "charges.bleue.brut", t: "Charges d'étherium" }, { m: "charges.rose.brut", t: "Charges roses" }] },
+	{ id: "synth", title: "Charges au synthétiseur", note: function () {
+			var r = (R.rendimientos || []).filter(function (x) { return x.synth > 0; }).map(function (x) { return x.nombre + " → " + fmt(x.synth) + " charges"; });
+			return "Les charges qu'on obtient en ramassant des blocs puis en les transformant au synthétiseur (recette d'un seul bloc)" + (r.length ? " : " + r.join(", ") : "") +
+				". Moyenne par planète ; sous le nombre, les blocs à ramasser.";
+		},
+		cols: [{ m: "charges.jaune.synth", t: "Charges de citronox", blocks: "jaune" }, { m: "charges.bleue.synth", t: "Charges d'étherium", blocks: "bleue" },
+			{ m: "charges.rose.synth", t: "Charges roses", blocks: "rose" }] },
+	{ id: "minerais", title: "Minerais", note: "Nombre de blocs par planète. Les autres roches utiles (basalte, glace noire, cœur noir, roche antique…) sont en annexe « Autres minerais et roches ».",
+		cols: [{ m: "b.BHardRock", t: "Rouge'rosh" }, { m: "b.BMinAluminium", t: "Bauxite" }, { m: "b.BMinIron", t: "Pyrite" }] },
+	{ id: "champi", title: "Champiteintes", note: "Champiteintes que fait pousser le biome, en blocs par planète. Celles que sème l'anomalie Prairie n'y sont pas : elles sont comptées à part, dernière colonne.",
+		cols: function () {
+			return R.metricas.filter(function (m) { return m.id.indexOf("champi.") === 0 && m.id !== "champi.prairie"; }).map(function (m) { return { m: m.id, t: m.nombre }; })
+				.concat([{ m: "champi", t: "Total" }, { m: "champi.prairie", t: "Semées par les prairies (non comptées)" }]);
+		} },
+	{ id: "eau", title: "Eau et lave", note: "En blocs. Mer : l'eau reliée à la surface de la mer. Eau hors mer : les lacs et poches d'eau qui ne touchent pas la mer (sur Sables arides, la « mer » est de la glace : rien n'est compté). Cascades et lave : les sources seulement (en jeu, elles coulent ensuite).",
+		cols: [{ m: "eau.mer", t: "Mer" }, { m: "eau.isolee", t: "Eau hors mer (lacs, poches)" }, { m: "eau.cascades.sources", t: "Sources de cascade" },
+			{ m: "lave.sources", t: "Sources de lave" }] },
+	{ id: "relief", title: "Relief et grottes", note: "Grottes : l'air sous le sol, en blocs. Colonnes creusées : la part des colonnes qui ont de l'air sous le sol.",
+		cols: [{ m: "grottes.volume", t: "Grottes" }, { m: "grottes.colonnes", t: "Colonnes creusées", unit: " %" },
+			{ m: "mer.colonnes", t: "Sous la mer", unit: " %" }, { m: "hauteur.moy", t: "Hauteur du sol" }] },
+	{ id: "anom", title: "Anomalies", note: "Nombre d'anomalies posées par planète (hexalite à part) et de gisements d'hexalite (cristaux isolés, paquets, gros cristaux de grotte). Combien de planètes ont chaque type d'anomalie (capsule écrasée, cratère, cascade…) : voir l'annexe « Anomalies une par une », en bas de page.",
+		cols: [{ m: "anomalies", t: "Anomalies" }, { m: "hexa.gisements", t: "Gisements d'hexalite" }] }
+];
+// vista de conjunto: lo principal de cada planeta en una sola tabla, cada casilla tenida segun su valor frente a los otros planetas
+var OVERVIEW = [["hexa.charges.surface", "Surface", "Hexalite"], ["hexa.charges.grotte", "Grotte", "Hexalite"],
+	["charges.jaune.brut", "Charges de citronox", "En cassant"], ["charges.bleue.brut", "Charges d'étherium", "En cassant"], ["charges.rose.brut", "Charges roses", "En cassant"],
+	["charges.jaune.synth", "Charges de citronox", "Au synthétiseur"], ["charges.bleue.synth", "Charges d'étherium", "Au synthétiseur"],
+	["charges.rose.synth", "Charges roses", "Au synthétiseur"],
+	["b.BHardRock", "Rouge'rosh", "Minerais"], ["b.BMinAluminium", "Bauxite", "Minerais"], ["b.BMinIron", "Pyrite", "Minerais"],
+	["champi", "Champiteintes", ""],
+	["eau.mer", "Mer", "Eau, lave, grottes"], ["lave.sources", "Sources de lave", "Eau, lave, grottes"], ["grottes.volume", "Grottes", "Eau, lave, grottes"],
+	["anomalies", "Anomalies", ""]];
+// cometas: su propia tabla (se miden aparte, a su tamano); las columnas que no son 0 en ninguna no salen
+var COMET_COLS = [{ m: "lave.sources", t: "Sources de lave" }, { m: "b.BLavaRock", t: "Basalte" }, { m: "b.BCoal", t: "Débris calcinés" },
+	{ m: "b.BCoalHot", t: "Débris incandescents" }, { m: "b.BBlueCrystalDense", t: "Étherium bleu" }, { m: "b.BMarsBlueRock", t: "Météorite d'étherium" },
+	{ m: "charges.bleue.brut", t: "Charges d'étherium en cassant" }, { m: "charges.bleue.synth", t: "Charges d'étherium au synthétiseur" },
+	{ m: "charges.jaune.brut", t: "Charges de citronox en cassant" }, { m: "charges.jaune.synth", t: "Charges de citronox au synthétiseur" },
+	{ m: "charges.rose", t: "Charges roses" }, { m: "hexa.charges", t: "Hexalite" }];
+// en bref: el total (y debajo, su reparto: superficie y gruta, en cassant y en el sintetizador)
+var BRIEF = [{ m: "hexa.charges", t: "Hexalite (charges)", split: [["hexa.charges.surface", "surface"], ["hexa.charges.grotte", "grotte"]] },
+	{ m: "charges.jaune", t: "Charges de citronox", split: [["charges.jaune.brut", "en cassant"], ["charges.jaune.synth", "au synthé"]] },
+	{ m: "charges.bleue", t: "Charges d'étherium", split: [["charges.bleue.brut", "en cassant"], ["charges.bleue.synth", "au synthé"]] },
+	{ m: "charges.rose", t: "Charges roses" }, { m: "b.BHardRock", t: "Rouge'rosh" }, { m: "b.BMinAluminium", t: "Bauxite" }, { m: "b.BMinIron", t: "Pyrite" },
+	{ m: "champi", t: "Champiteintes" }, { m: "eau.mer", t: "Mer (blocs d'eau)" }, { m: "lave.sources", t: "Sources de lave" },
+	{ m: "grottes.volume", t: "Grottes (blocs d'air)" }, { m: "anomalies", t: "Anomalies" }];
+var PLANET_COLS = ["hexa.charges", "charges.jaune", "charges.bleue", "charges.rose", "b.BHardRock", "b.BMinAluminium", "b.BMinIron", "champi",
+	"eau.mer", "lave.sources", "grottes.volume", "anomalies"];
+var PLANET_LABELS = { "hexa.charges": "Hexalite", "charges.jaune": "Charges de citronox", "charges.bleue": "Charges d'étherium", "charges.rose": "Charges roses",
+	"champi": "Champiteintes", "lave.sources": "Sources de lave" };
+
+// ---------------------------------------------------------------- utilidades
+function el(tag, attrs) {
+	var n = document.createElement(tag);
+	if (attrs) for (var k in attrs) {
+		if (attrs[k] == null) continue;
+		if (k === "text") n.textContent = attrs[k];
+		else if (k === "cls") n.className = attrs[k];
+		else if (k.indexOf("on") === 0) n.addEventListener(k.substr(2), attrs[k]);
+		else n.setAttribute(k, attrs[k]);
+	}
+	for (var i = 2; i < arguments.length; i++) {
+		var c = arguments[i];
+		if (c == null) continue;
+		(Array.isArray(c) ? c : [c]).forEach(function (x) {
+			if (x == null) return;
+			if (Array.isArray(x)) x.forEach(function (y) { n.appendChild(y); });
+			else n.appendChild(typeof x === "string" ? document.createTextNode(x) : x);
+		});
+	}
+	return n;
+}
+var nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+var nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+var nf2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+var nfs = new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 2 });
+function fmt(v) {
+	if (v == null || isNaN(v)) return "—";
+	if (v === 0) return "0";
+	var a = Math.abs(v);
+	return a >= 100 ? nf0.format(v) : a >= 10 ? nf1.format(v) : a >= 1 ? nf2.format(v) : nfs.format(v);
+}
+function isComet(b) { return b.indexOf("BIComet") === 0; }
+function prepare(X) {
+	if (!X || X._idx) return X;
+	X._idx = {};
+	X._biomes = [];
+	X._sizes = {};
+	X._defs = {};
+	X.casos.forEach(function (c) {
+		X._idx[c.bioma + "|" + c.tamano] = c;
+		if (X._biomes.indexOf(c.bioma) < 0) X._biomes.push(c.bioma);
+		(X._sizes[c.bioma] = X._sizes[c.bioma] || []).push(c.tamano);
+	});
+	X._biomes.sort(function (a, b) { return (isComet(a) ? 1 : 0) - (isComet(b) ? 1 : 0); });
+	X.metricas.forEach(function (m) { X._defs[m.id] = m; });
+	return X;
+}
+function caseOf(X, b) {
+	if (!X || !X._idx) return null;
+	var c = X._idx[b + "|" + state.size];
+	if (!c && X._sizes[b] && X._sizes[b].length === 1 && isComet(b)) c = X._idx[b + "|" + X._sizes[b][0]];
+	return c || null;
+}
+// [media, min, max, p10, mediana, p90, semilla del min, semilla del max, presencia]; null si ese planeta no esta en el informe
+function stat(X, b, id) {
+	var c = caseOf(X, b);
+	if (!c) return null;
+	return c.stats[id] || [0, 0, 0, 0, 0, 0, null, null, 0];
+}
+function name(b) { return (R.biomas[b] && R.biomas[b].nombre) || b; }
+function planetList() { return R._biomes.filter(function (b) { return !isComet(b) && caseOf(R, b); }); }
+function cometList() { return R._biomes.filter(function (b) { return isComet(b) && caseOf(R, b); }); }
+// un caso tomado tal cual de otro informe (chiffrage.ps1 -Base): no se ha medido en este
+function reused(b) { var c = caseOf(R, b); return !!(c && c.repris); }
+function nameCell(b) { return el("td", null, name(b), reused(b) ? el("span", { cls: "tag", title: "Repris du rapport de base, pas remesuré", text: "repris" }) : null); }
+function dateFr(s) {
+	var d = s ? new Date(s) : null;
+	return d && !isNaN(d) ? d.toLocaleString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "?";
+}
+function delta(cur, ref) {
+	if (ref == null) return null;
+	var d = cur - ref;
+	if (Math.abs(d) < 1e-9) return "inchangé";
+	var pct = ref !== 0 ? Math.round(d / Math.abs(ref) * 100) : null;
+	return (d > 0 ? "▲ +" : "▼ ") + fmt(d) + (pct != null ? " (" + (pct > 0 ? "+" : "") + pct + " %)" : "");
+}
+function presentIn(b, s) {
+	var c = caseOf(R, b), n = c ? c.planetas : 0;
+	return { k: s[9] != null ? s[9] : Math.round(s[8] * n), n: n };
+}
+function tipText(b, label, s) {
+	var p = presentIn(b, s);
+	return name(b) + " · " + label + "\nmoyenne " + fmt(s[0]) + ", médiane " + fmt(s[4]) + "\nde " + fmt(s[1]) + (s[6] != null ? " (graine " + s[6] + ")" : "") +
+		" à " + fmt(s[2]) + (s[7] != null ? " (graine " + s[7] + ")" : "") + "\n8 planètes sur 10 entre " + fmt(s[3]) + " et " + fmt(s[5]) +
+		"\nprésent sur " + nf0.format(p.k) + " planète" + (p.k > 1 ? "s" : "") + " sur " + nf0.format(p.n);
+}
+
+// orden de las filas de una tabla (key): por una columna, clic en su titulo (de mas a menos, otro clic al reves); el de la columna
+// de los nombres vuelve al orden de siempre
+function sorted(key, biomes) {
+	var srt = (state.sorts || {})[key];
+	if (!srt) return biomes;
+	function v(b) { var x = stat(R, b, srt.col); return x ? x[0] : 0; }
+	return biomes.slice().sort(function (a, b) { return (v(a) - v(b)) * srt.dir; });
+}
+function sortHead(key, col, label, attrs) {
+	var srt = (state.sorts || {})[key], on = !!(srt && col != null && srt.col === col);
+	var a = attrs || {};
+	a.cls = (a.cls ? a.cls + " " : "") + "sortable" + (on ? " sorted" : "");
+	a.title = col == null ? "Ordre habituel" : "Trier par cette colonne";
+	a.onclick = function () {
+		state.sorts = state.sorts || {};
+		if (col == null) delete state.sorts[key];
+		else state.sorts[key] = { col: col, dir: on && srt.dir < 0 ? 1 : -1 };
+		render();
+	};
+	return el("th", a, label + (on ? (srt.dir < 0 ? " ↓" : " ↑") : ""));
+}
+
+// ---------------------------------------------------------------- partes de la pagina
+function header() {
+	var m = R.meta || {}, frag = [];
+	frag.push(el("h1", { text: "Chiffrage des planètes" }));
+	frag.push(el("p", { cls: "lead" }, "Ce que donne chaque type de planète, en moyenne sur ", el("b", { text: nf0.format(R.planetas + (R.planetasReprises || 0)) + " planètes" }),
+		" (" + (m.semillas ? "graines " + m.semillas : "") + (m.tamanos ? ", tailles " + m.tamanos : "") + "). Rapport du ", el("b", { text: dateFr(m.fecha) }),
+		", commit ", el("b", { text: m.commit || "?" }), (m.sucio ? " avec des changements non commités" : "") + (m.rama ? " (" + m.rama + ")" : ""),
+		", générateur v" + R.version + (m.etiqueta ? ", « " + m.etiqueta + " »" : "") + "."));
+	if (R.base) {
+		var mine = [];
+		R.casos.forEach(function (c) { if (!c.repris && mine.indexOf(c.bioma) < 0) mine.push(c.bioma); });
+		frag.push(el("p", { cls: "lead", style: "margin-top:6px" }, "Mesuré dans ce rapport : ", el("b", { text: mine.map(name).join(", ") }),
+			" (" + nf0.format(R.planetas) + " planètes). Le reste (" + nf0.format(R.planetasReprises || 0) + " planètes, marqué « repris ») vient tel quel du rapport du ",
+			el("b", { text: dateFr(R.base.fecha) }), (R.base.fichero ? " (" + R.base.fichero + ")" : "") + ", sans recalcul."));
+	}
+	if (REF) {
+		var r = REF.meta || {};
+		frag.push(el("p", { cls: "lead", style: "margin-top:6px" }, "Écarts affichés par rapport au chiffrage du ", el("b", { text: dateFr(r.fecha) }),
+			" (commit " + (r.commit || "?") + (r.etiqueta ? ", « " + r.etiqueta + " »" : "") + ")" +
+			(r.semillas !== m.semillas || r.tamanos !== m.tamanos ? " — attention : pas les mêmes graines ou tailles." : ".") + " ",
+			el("button", { type: "button", text: "Ne plus comparer", onclick: function () { REF = null; render(); } })));
+	}
+	var tabs = el("span", { cls: "tabs" }, SIZE_TABS.map(function (t) {
+		return el("button", { type: "button", "aria-pressed": String(state.size === t[0]), text: t[1], onclick: function () { state.size = t[0]; render(); } });
+	}));
+	var sel = el("select", { onchange: function (e) { state.focus = e.target.value; render(); } }, R._biomes.filter(function (b) { return !isComet(b); }).map(function (b) {
+		var o = el("option", { value: b, text: name(b) });
+		if (b === state.focus) o.selected = true;
+		return o;
+	}));
+	var cb = el("input", { type: "checkbox", onchange: function (e) { state.range = e.target.checked; render(); } });
+	cb.checked = state.range;
+	var file = el("span", { cls: "filebtn" }, el("button", { type: "button", tabindex: "-1", text: "Comparer avec un autre rapport (.json)…" }),
+		el("input", { type: "file", accept: ".json,application/json", title: "Comparer avec un autre rapport", onchange: function (e) { readJson(e.target.files[0], function (x) { REF = prepare(x); render(); }); } }));
+	frag.push(el("div", { cls: "controls" }, el("label", null, "Taille", tabs), el("label", null, "Planète suivie", sel),
+		el("label", null, cb, "Afficher le min et le max"), file));
+	return frag;
+}
+
+function overview() {
+	var biomes = planetList();
+	var cols = OVERVIEW.filter(function (c) { return biomes.some(function (b) { var s = stat(R, b, c[0]); return s && s[2] > 0; }); });
+	var max = cols.map(function (c) { return Math.max.apply(null, biomes.map(function (b) { var s = stat(R, b, c[0]); return s ? s[0] : 0; })); });
+	// dos filas de titulos: el grupo (las columnas seguidas del mismo) y la columna; una columna sin grupo ocupa las dos
+	var top = el("tr", null, sortHead("overview", null, "Planète", { rowspan: 2 })), sub = el("tr");
+	cols.forEach(function (c, i) {
+		if (!c[2]) { top.appendChild(sortHead("overview", c[0], c[1], { rowspan: 2, cls: "gstart" })); return; }
+		if (i > 0 && cols[i - 1][2] === c[2]) return;
+		var n = 1;
+		while (i + n < cols.length && cols[i + n][2] === c[2]) n++;
+		top.appendChild(el("th", { colspan: n, cls: "group gstart" + (c[2].indexOf("synth") >= 0 ? " synth" : c[2] === "Hexalite" ? " hexa" : ""), text: c[2] }));
+	});
+	cols.forEach(function (c, i) { if (c[2]) sub.appendChild(sortHead("overview", c[0], c[1], { cls: i === 0 || cols[i - 1][2] !== c[2] ? "gstart" : null })); });
+	var head = [top, sub];
+	var body = el("tbody", null, sorted("overview", biomes).map(function (b) {
+		return el("tr", { cls: b === state.focus ? "focus" : null }, nameCell(b), cols.map(function (c, i) {
+			var s = stat(R, b, c[0]), v = s ? s[0] : 0, r = REF ? stat(REF, b, c[0]) : null;
+			// un solo tono, mas oscuro cuanto mas tiene frente al planeta que mas tiene
+			var a = max[i] > 0 && v > 0 ? 0.06 + 0.5 * Math.min(1, v / max[i]) : 0;
+			var start = !c[2] || i === 0 || cols[i - 1][2] !== c[2];
+			var td = el("td", { cls: "heat" + (v === 0 ? " zero" : "") + (start ? " gstart" : ""), style: a ? "background: rgba(var(--heat), " + a.toFixed(2) + ")" : null,
+				title: s ? tipText(b, (c[2] ? c[2] + " · " : "") + c[1], s) : null },
+				s ? fmt(v) : "—");
+			if (r && s) { var d = delta(v, r[0]); if (d !== "inchangé") td.appendChild(el("span", { cls: "sub", style: "font-weight:400", text: d })); }
+			return td;
+		}));
+	}));
+	return el("section", null, el("h2", { text: "Vue d'ensemble, planète " + SIZES[state.size] }),
+		el("p", { cls: "note", text: "Moyenne par planète. Dans chaque colonne, plus la case est foncée, plus la planète en a par rapport aux autres. Hexalite : en charges, à la surface et en grotte. En cassant : les charges que les blocs lâchent directement ; au synthétiseur : celles que donnent les blocs ramassés puis transformés. Cliquer un titre de colonne pour trier. Les détails suivent par thème." }),
+		el("div", { cls: "tablewrap" }, el("table", { cls: "overview" }, el("thead", null, head), body)),
+		el("div", { cls: "legend" }, "peu", [0.1, 0.25, 0.4, 0.56].map(function (a) { return el("i", { style: "background: rgba(var(--heat), " + a + ")" }); }), "beaucoup (le plus de la colonne)"));
+}
+
+function brief() {
+	var b = state.focus, others = R._biomes.filter(function (x) { return x !== b && !isComet(x) && caseOf(R, x); });
+	var sec = el("section", null, el("h2", { text: "En bref : " + name(b) + ", planète " + SIZES[state.size] }),
+		el("p", { cls: "note", text: others.length ? "Moyenne par planète, rang parmi les " + (others.length + 1) + " types de planète (1er = celui qui en a le plus), et la fourchette des autres types." :
+			"Moyenne par planète." + (REF ? " « avant » : le rapport comparé." : "") }));
+	var grid = el("div", { cls: "tiles" });
+	BRIEF.forEach(function (k) {
+		var s = stat(R, b, k.m);
+		if (!s) return;
+		var vals = others.map(function (x) { return stat(R, x, k.m)[0]; });
+		var lo = vals.length ? Math.min.apply(null, vals) : 0, hi = vals.length ? Math.max.apply(null, vals) : 0;
+		var rank = 1 + vals.filter(function (v) { return v > s[0]; }).length, n = others.length + 1;
+		var verdict = s[0] === 0 && hi === 0 ? "aucun type n'en a" : s[0] === 0 ? "aucune" : rank === 1 ? "le plus (1er sur " + n + ")" :
+			rank === n ? "le moins (" + n + "e sur " + n + ")" : rank + "e sur " + n;
+		var r = REF ? stat(REF, b, k.m) : null;
+		var last = vals.length > 0 && vals.every(function (v) { return v >= s[0]; }) && vals.some(function (v) { return v > s[0]; });
+		var medal = !vals.length || (s[0] === 0 && hi === 0) ? "" : last && n > 3 ? " last" : rank === 1 ? " gold" : rank === 2 ? " silver" : rank === 3 ? " bronze" : last ? " last" : "";
+		// un informe de un solo tipo de planeta: sin rango ni los otros
+		var split = k.split && s[0] > 0 ? k.split.map(function (x) { var y = stat(R, b, x[0]); return x[1] + " " + fmt(y ? y[0] : 0); }).join(" · ") : null;
+		grid.appendChild(el("div", { cls: "tile" + medal, title: tipText(b, k.t, s) }, el("div", { cls: "lab", text: k.t }), el("div", { cls: "val", text: fmt(s[0]) }),
+			split ? el("div", { cls: "split", text: split }) : null,
+			vals.length ? el("div", { cls: "verdict", text: verdict }) : null, vals.length ? el("div", { cls: "ctx", text: "autres : " + fmt(lo) + " à " + fmt(hi) }) : null,
+			r ? el("div", { cls: "delta", text: "avant : " + fmt(r[0]) + " · " + delta(s[0], r[0]) }) : null));
+	});
+	sec.appendChild(grid);
+	if (others.length) sec.appendChild(el("div", { cls: "medals" }, [["gold", "1er"], ["silver", "2e"], ["bronze", "3e"], ["last", "dernier"]].map(function (m) {
+		return el("span", null, el("i", { cls: "tile " + m[0], style: "padding:0" }), m[1]);
+	})));
+	return sec;
+}
+
+function cell(b, col, max) {
+	var s = stat(R, b, col.m);
+	if (!s) return el("td", { cls: "zero", text: "—" });
+	var td = el("td", { title: tipText(b, col.t, s) });
+	td.appendChild(el("span", { cls: s[0] === 0 ? "n zero" : "n", text: fmt(s[0]) + (col.unit && s[0] !== 0 ? col.unit : "") }));
+	td.appendChild(el("div", { cls: "bar", style: "width:" + (max > 0 ? Math.max(0, s[0] / max * 100) : 0).toFixed(1) + "%" }));
+	if (col.sub && s[0] > 0) {
+		var sub = stat(R, b, col.sub[0]);
+		if (sub && sub[0] > 0) td.appendChild(el("span", { cls: "sub", text: (col.sub[2] != null ? col.sub[2] : "dont ") + fmt(sub[0]) + " " + col.sub[1] }));
+	}
+	if (col.blocks && s[0] > 0)
+		(R.rendimientos || []).forEach(function (x) {
+			if (x.synth <= 0 || x.carga !== col.blocks) return;
+			var nb = stat(R, b, "b." + x.bloque);
+			if (nb && nb[0] > 0) td.appendChild(el("span", { cls: "sub", text: fmt(nb[0]) + " blocs de " + x.nombre.toLowerCase() }));
+		});
+	if (state.range && s[2] > 0) td.appendChild(el("span", { cls: "sub", text: fmt(s[1]) + " à " + fmt(s[2]) }));
+	var r = REF ? stat(REF, b, col.m) : null;
+	if (r) td.appendChild(el("span", { cls: "sub", text: delta(s[0], r[0]) }));
+	return td;
+}
+
+function theme(t, list, firstCol) {
+	var biomes = list || planetList();
+	if (!biomes.length) return null;
+	var cols = (typeof t.cols === "function" ? t.cols() : t.cols).filter(function (c) { return biomes.some(function (b) { var s = stat(R, b, c.m); return s && s[2] > 0; }); });
+	if (!cols.length) return null;
+	var max = cols.map(function (c) { return Math.max.apply(null, biomes.map(function (b) { var s = stat(R, b, c.m); return s ? s[0] : 0; })); });
+	var key = t.id || t.title;
+	var head = el("tr", null, sortHead(key, null, firstCol || "Planète"), cols.map(function (c) { return sortHead(key, c.m, c.t); }));
+	var body = el("tbody", null, sorted(key, biomes).map(function (b) {
+		return el("tr", { cls: b === state.focus ? "focus" : null }, nameCell(b), cols.map(function (c, i) { return cell(b, c, max[i]); }));
+	}));
+	return el("section", null, el("h2", { text: t.title }), el("p", { cls: "note", text: typeof t.note === "function" ? t.note() : t.note }), el("div", { cls: "tablewrap" }, el("table", null, el("thead", null, head), body)));
+}
+
+// bloques que solo se ensenan en algunos tipos de planeta (en los demas solo salen en alguna anomalia)
+var ONLY_IN = { "BYellowPlant": ["BIAcidForest"], "BBluePlant": ["BIAcidForest"] };
+function hidden(id, b) {
+	var k = id.substr(id.indexOf(".") + 1), only = ONLY_IN[k];
+	return (id.indexOf("b.") === 0 || id.indexOf("src.") === 0) && only != null && only.indexOf(b) < 0;
+}
+// anexo: medidas en filas, planetas en columnas (las que son 0 en todos los planetas no salen)
+function annexTable(ids, list, count) {
+	var biomes = list || planetList();
+	if (!biomes.length) return null;
+	ids = ids.filter(function (id) { return biomes.some(function (b) { var s = stat(R, b, id); return s && s[2] > 0 && !hidden(id, b); }); });
+	if (!ids.length) return null;
+	var head = el("tr", null, el("th", { text: "" }), biomes.map(function (b) { return el("th", { cls: b === state.focus ? "fc" : null, text: name(b) }); }));
+	var body = el("tbody", null, ids.map(function (id) {
+		var def = R._defs[id] || {};
+		return el("tr", null, el("td", null, def.nombre || id, def.ayuda ? el("span", { cls: "help", text: def.ayuda }) : null), biomes.map(function (b) {
+			var s = stat(R, b, id), r = REF ? stat(REF, b, id) : null;
+			if (s && hidden(id, b)) s = null;
+			var td = el("td", { cls: b === state.focus ? "fc" : null, title: s ? tipText(b, def.nombre || id, s) : null });
+			// count: en cuantos planetas (las anomalias), si no la media por planeta
+			var v = s ? (count ? presentIn(b, s).k : s[0]) : 0;
+			td.appendChild(el("span", { cls: v !== 0 ? "n" : "n zero", text: s ? (v === 0 ? "·" : count ? nf0.format(v) : fmt(v)) : "·" }));
+			if (r && count && s) { var rk = r[9] != null ? r[9] : null; if (rk != null && rk !== v) td.appendChild(el("span", { cls: "sub", text: (v > rk ? "▲ +" : "▼ ") + (v - rk) })); r = null; }
+			if (state.range && s && s[2] > 0) td.appendChild(el("span", { cls: "sub", text: fmt(s[1]) + " à " + fmt(s[2]) }));
+			if (r && s) { var d = delta(s[0], r[0]); if (d !== "inchangé") td.appendChild(el("span", { cls: "sub", text: d })); }
+			return td;
+		}));
+	}));
+	return { n: ids.length, node: el("div", { cls: "tablewrap" }, el("table", null, el("thead", null, head), body)) };
+}
+function annex(key, title, intro, ids, list, count) {
+	var t = annexTable(ids, list, count);
+	if (!t) return null;
+	var d = el("details", null, el("summary", null, title + " ", el("span", { cls: "count", text: "(" + t.n + ")" })),
+		intro ? el("p", { cls: "lead", style: "font-size:14px;margin-bottom:8px", text: intro }) : null, t.node);
+	keepOpen(d, key);
+	return d;
+}
+// las anexos abiertas siguen abiertas al cambiar de tamano o de planeta
+function keepOpen(d, key) {
+	state.open = state.open || {};
+	if (state.open[key]) d.open = true;
+	d.addEventListener("toggle", function () { state.open[key] = d.open; save(); });
+}
+function idsOf(pred) { return R.metricas.filter(pred).map(function (m) { return m.id; }); }
+
+function planetsAnnex() {
+	var P = R.porPlaneta, c = caseOf(R, state.focus);
+	if (!P || !c) return null;
+	var ci = {};
+	P.columnas.forEach(function (k, i) { ci[k] = i; });
+	var rows = P.filas.filter(function (f) { return f[1] === state.focus && f[2] === c.tamano; });
+	var cols = PLANET_COLS.filter(function (k) { return ci[k] != null && rows.some(function (f) { return f[ci[k]] !== 0; }); });
+	var sort = state.sort && (state.sort.col === "semilla" || cols.indexOf(state.sort.col) >= 0) ? state.sort : { col: "semilla", dir: 1 };
+	rows.sort(function (a, b) { return (a[ci[sort.col]] - b[ci[sort.col]]) * sort.dir; });
+	function th(k, label) {
+		return el("th", { cls: "sortable", title: "Trier", onclick: function () {
+			state.sort = { col: k, dir: sort.col === k ? -sort.dir : (k === "semilla" ? 1 : -1) };
+			render();
+		} }, label + (sort.col === k ? (sort.dir > 0 ? " ↑" : " ↓") : ""));
+	}
+	var head = el("tr", null, th("semilla", "Graine"), cols.map(function (k) { return th(k, PLANET_LABELS[k] || ((R._defs[k] || {}).nombre || k).replace(/^… /, "")); }));
+	var body = el("tbody", null, rows.map(function (f) {
+		return el("tr", null, el("td", { text: String(f[0]) }), cols.map(function (k) { return el("td", { cls: "n", text: fmt(f[ci[k]]) }); }));
+	}));
+	var d = el("details", null, el("summary", null, "Planètes une par une : " + name(state.focus) + ", " + SIZES[state.size] + " ",
+		el("span", { cls: "count", text: "(" + rows.length + ")" })),
+		el("p", { cls: "lead", style: "font-size:14px;margin-bottom:8px" }, "Cliquer un titre pour trier. Une planète se régénère avec ",
+			el("code", { text: "hl port/out/gen.hl GRAINE " + state.focus + " " + c.tamano }), "."),
+		el("div", { cls: "tablewrap" }, el("table", null, el("thead", null, head), body)));
+	keepOpen(d, "planets");
+	return d;
+}
+
+function comets() {
+	var list = cometList();
+	if (!list.length) return null;
+	var c0 = caseOf(R, list[0]), cols = c0 && c0.stats["colonnes"] ? Math.round(Math.sqrt(c0.stats["colonnes"][0])) : null;
+	var t = { id: "comets", title: "Comètes", note: "Mesurées à part, à leur taille unique" + (cols ? " (" + cols + " × " + cols + ")" : "") + ", sur " +
+		nf0.format(c0.planetas) + " comètes par type. Sources de lave : posées à la génération (en jeu, elles coulent). Basalte, débris, étherium : nombre de blocs. Tous leurs blocs sont en annexe « Comètes : tous les blocs ».",
+		cols: COMET_COLS };
+	return theme(t, list, "Comète");
+}
+
+function docAnnex() {
+	var items = [
+		["Planètes mesurées", "Chaque type de planète (sans le hangar ni la Cité morte), à chaque taille, pour chaque graine demandée ; les comètes à part, à leur taille unique. On génère la planète comme le jeu puis on lit le monde fini : la génération n'est pas modifiée."],
+		["Mesurer seulement ce qui change", "Après une modification d'un type de planète, chiffrage.ps1 -Biomes <ce type> -Base <rapport de référence> ne mesure que lui et reprend le reste tel quel du rapport de référence (marqué « repris »), avec les écarts affichés."],
+		["Charges en cassant", "Les blocs qui lâchent une charge quand on les casse (racines lumineuses, plantes à citronox, roche à étherium, cristal rose…), multipliés par leur chance de drop."],
+		["Charges au synthétiseur", "Les blocs qu'on ramasse et qu'une recette d'un seul type de bloc transforme en charges (citronox ×25, étherium bleu ×15), par bloc ramassé."],
+		["Hexalite", "Petit cristal 1 charge, moyen 5, gros 25. « En grotte » : sous le sol de sa colonne ; sinon à la surface. Les herbes d'hexalite sont du décor."],
+		["Mer, eau hors mer", "Mer : l'eau du biome reliée à la surface de la mer, jusqu'au niveau de la mer. Eau hors mer : la même eau, en lacs ou poches qui ne touchent pas la mer. Sur Sables arides, l'« eau » du biome est de la glace : rien n'est compté."],
+		["Cascades et lave", "Seulement les sources, posées à la génération : l'eau ou la lave qui en coule n'est pas comptée."],
+		["Champiteintes", "Celles que fait pousser le biome (violettes dans les grottes de Rocaille sombre, vertes sur les arbres de Forêt acide, blanches sur Sommets enneigés, orange sur Sables arides, et les mortes). Celles que sème l'anomalie Prairie (au hasard, comme « fruits ») sont comptées à part et pas dans le total."],
+		["Grottes", "Les blocs d'air sous le sol (hauteur du terrain de chaque colonne)."],
+		["Moyenne, min, max", "Les nombres sont des moyennes par planète : 0,05 veut dire une planète sur vingt (sauf les anomalies une par une, comptées en planètes). « · » : aucune sur toutes les planètes mesurées de ce type et de cette taille. Survoler une case : médiane, plus petite et plus grande valeur avec leur graine, l'intervalle où se trouvent 8 planètes sur 10, et sur combien de planètes il y en a."],
+		["Plantes à citronox et à étherium", "Affichées seulement sur Forêt acide, où elles poussent. Ailleurs, les quelques-unes posées par des anomalies restent comptées dans les totaux de charges, mais pas montrées dans le détail."]
+	];
+	var d = el("details", null, el("summary", { text: "Comment c'est mesuré" }),
+		el("dl", { cls: "doc" }, items.map(function (i) { return [el("dt", { text: i[0] }), el("dd", { text: i[1] })]; })));
+	keepOpen(d, "doc");
+	return d;
+}
+
+function render() {
+	save();
+	var app = document.getElementById("app"), y = window.scrollY;
+	app.textContent = "";
+	if (!R) {
+		app.appendChild(el("div", { cls: "empty" }, el("h1", { text: "Chiffrage des planètes" }),
+			el("p", null, "Ce fichier est le modèle des rapports. Ouvrir plutôt un rapport .html écrit par ", el("code", { text: "port/dev/chiffrage.ps1" }),
+				" dans ", el("code", { text: "port/dev/chiffrages/" }), ", ou choisir un rapport .json :"),
+			el("span", { cls: "filebtn" }, el("button", { type: "button", tabindex: "-1", text: "Ouvrir un rapport (.json)…" }),
+				el("input", { type: "file", accept: ".json,application/json", title: "Ouvrir un rapport", onchange: function (e) { readJson(e.target.files[0], function (x) { R = prepare(x); render(); }); } }))));
+		return;
+	}
+	var planets = R._biomes.filter(function (b) { return !isComet(b); });
+	if (planets.indexOf(state.focus) < 0) state.focus = planets.indexOf("BIHollows") >= 0 ? "BIHollows" : planets[0];
+	if (!R._biomes.some(function (b) { return !isComet(b) && R._idx[b + "|" + state.size]; })) state.size = R.casos[0].tamano;
+	app.appendChild(el("header", null, header()));
+	if (planetList().length > 1) app.appendChild(overview());
+	if (caseOf(R, state.focus)) app.appendChild(brief());
+	THEMES.forEach(function (t) { var s = theme(t); if (s) app.appendChild(s); });
+	var cs = comets();
+	if (cs) app.appendChild(cs);
+	[annex("src", "Charges : d'où elles viennent", "Charges par planète apportées par chaque bloc (en cassant ou au synthétiseur).", idsOf(function (m) { return m.grupo === "Sources de charges"; })),
+		annex("ores", "Autres minerais et roches", "Nombre de blocs par planète.", idsOf(function (m) { return m.grupo === "Minerais et roches" && ["b.BHardRock", "b.BMinAluminium", "b.BMinIron"].indexOf(m.id) < 0; })),
+		annex("anom", "Anomalies une par une", "Nombre de planètes où l'anomalie est posée, sur les " + nf0.format((planetList().length ? caseOf(R, planetList()[0]).planetas : 0)) +
+			" mesurées par type à cette taille (« · » : sur aucune). Survoler une case pour la moyenne et la graine.", idsOf(function (m) { return m.id.indexOf("a.") === 0; }), null, true),
+		annex("hexa", "Hexalite en détail", null, idsOf(function (m) { return m.grupo === "Hexalite"; })),
+		annex("cost", "Blocs qui demandent une charge pour être cassés", null, idsOf(function (m) { return m.grupo === "Coût en charges"; })),
+		annex("blocks", "Tous les blocs", "Nombre de blocs par planète, tous types confondus.", idsOf(function (m) { return m.id.indexOf("b.") === 0; })),
+		annex("cblocks", "Comètes : tous les blocs", "Nombre de blocs par comète.", idsOf(function (m) { return m.id.indexOf("b.") === 0 || m.id.indexOf("src.") === 0; }), cometList()),
+		planetsAnnex(), docAnnex()
+	].forEach(function (n) { if (n) app.appendChild(n); });
+	app.appendChild(el("footer", { text: "Écrit par port/dev/chiffrage.ps1" + (R.meta && R.meta.fichero ? " — données : port/dev/chiffrages/" + R.meta.fichero : "") + "." }));
+	window.scrollTo(0, y);
+}
+function readJson(f, cb) {
+	if (!f) return;
+	var rd = new FileReader();
+	rd.onload = function () { try { cb(JSON.parse(rd.result)); } catch (e) { alert("Ce fichier n'est pas un rapport de chiffrage lisible."); } };
+	rd.readAsText(f);
+}
+prepare(R);
+prepare(REF);
+render();
+</script>
+</body>
+</html>
