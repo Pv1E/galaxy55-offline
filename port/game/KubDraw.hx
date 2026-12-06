@@ -72,15 +72,15 @@ class KubDraw {
 		var x = 0.;
 		var layered = r.schema.length > 1;
 		for( i in 0...r.schema.length ) {
-			var s = r.schema[i];
-			var b = null, n = 1, shape = "";
-			switch( s ) {
-				case CSSingle(k): b = k;
-				case CSBase(k, size): b = k; n = size * size; shape = KubText.get("rc.square").split("%n%").join("" + size);
-				case CSLine(k, len): b = k; n = len; shape = KubText.get("rc.line").split("%n%").join("" + len);
+			// el bloque por Data.craftLayer: los kubes del editor comparten BlockKind
+			var l = Data.craftLayerShape(r, i);
+			var shape = switch( l.shape ) {
+				case 1: KubText.get("rc.line").split("%n%").join("" + l.size);
+				case 2: KubText.get("rc.square").split("%n%").join("" + l.size);
+				default: "";
 			}
 			if( layered ) Theme.text(parent, KubText.get("rc.layer").split("%n%").join("" + (i + 1)), 1.05, Theme.DIM, x + 2, 0);
-			item(parent, Block.get(b), n, shape, info, atlas, x, 16, onPick, box);
+			item(parent, Data.craftLayer(r, i), l.n, shape, info, atlas, x, 16, onPick, box);
 			x += ITEM_W;
 		}
 		var g = new h2d.Graphics(parent);
@@ -96,14 +96,14 @@ class KubDraw {
 		if( r.random != null ) {
 			Theme.text(parent, KubText.get("rc.random"), 1.05, Theme.DIM, x + 2, 0);
 			for( o in Data.craftOutputs(r) ) {
-				choice(parent, Block.get(o.k), info, atlas, x, 16, onPick, box);
+				choice(parent, o.b, info, atlas, x, 16, onPick, box);
 				x += CHOICE_W;
 			}
 			return x;
 		}
 		// sus resultados uno tras otro (el ojo de Grozarb da dos: lumine y planchas)
 		for( o in Data.craftOutputs(r) ) {
-			item(parent, Block.get(o.k), o.n, "", info, atlas, x, 16, onPick, box);
+			item(parent, o.b, o.n, "", info, atlas, x, 16, onPick, box);
 			x += ITEM_W;
 		}
 		return x;

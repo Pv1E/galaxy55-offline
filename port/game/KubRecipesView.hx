@@ -16,8 +16,10 @@ class KubRecipesView extends KubView {
 	override function refresh() {
 		removeChildren();
 		var info = panel.info;
-		var known = KubData.get().sortRecipes([for( r in Data.CRAFT ) if( Kubindex.recipeKnown(info, r) ) r]);
-		Theme.text(this, KubText.get("rc.count").split("%n%").join("" + known.length).split("%t%").join("" + Data.CRAFT.length), 1.6, Theme.TEXT, 0, 0);
+		// con las de los kubes del editor de la partida (Data.EDITOR_CRAFT), al final
+		var all = Data.allCraft();
+		var known = KubData.get().sortRecipes([for( r in all ) if( Kubindex.recipeKnown(info, r) ) r]);
+		Theme.text(this, KubText.get("rc.count").split("%n%").join("" + known.length).split("%t%").join("" + all.length), 1.6, Theme.TEXT, 0, 0);
 		list = new KubScroll(this, DatabasePanel.CW, DatabasePanel.CH - 34);
 		list.y = 34;
 		// cada linea se hace cuando entra en la zona (hacer las 60 al abrir la pestana la paraba ~100 ms)

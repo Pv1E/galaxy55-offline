@@ -93,7 +93,8 @@ class Kubindex {
 	/** creativo: todo se sabe */
 	public static inline function full( info : SaveInfo ) return info.creative == true;
 
-	static inline function key( e : Block ) return Type.enumConstructor(e.k);
+	/** un kube del editor (todos son BKubeEditor) por su archivo: "editor:<archivo>#0" (SaveNames) */
+	static function key( e : Block ) return e.k == BKubeEditor ? SaveNames.nameOf(e) : Type.enumConstructor(e.k);
 
 	// ---------------------------------------------------------------- consultas
 
@@ -256,11 +257,11 @@ class Kubindex {
 	}
 
 	/** se ha fabricado la receta r y han salido outs (Data.craftRoll): en una al azar se apunta lo que ha salido */
-	public static function crafted( info : SaveInfo, r : CraftRule, ?outs : Array<{ k : BlockKind, n : Int }> ) {
+	public static function crafted( info : SaveInfo, r : CraftRule, ?outs : Array<{ b : Block, n : Int }> ) {
 		if( full(info) || r == null ) return;
 		if( r.random != null && outs != null )
 			for( o in outs ) {
-				var e = KubData.get().entryOf(Block.get(o.k));
+				var e = KubData.get().entryOf(o.b);
 				if( e == null ) continue;
 				var s = stat(info, e);
 				s.r = (s.r == null ? 0 : s.r) + o.n;

@@ -18,6 +18,10 @@ typedef NetKube = {
 	/** su archivo en el servidor (minusculas, letras, cifras, - _ .): solo para reconocerlo */
 	var id : String;
 	var name : String;
+	/** su nombre en cada idioma, en el orden de Lang.CODES ("" = el nombre principal, name) */
+	var names : Array<String>;
+	/** la receta del sintetizador si se fabrica (null: no se fabrica) */
+	var recipe : KubeRecipe;
 	var shape : Int;
 	/** cubo: 0 opaco, 1 calado, 2 translucido */
 	var render : Int;
@@ -29,6 +33,23 @@ typedef NetKube = {
 	var noCollide : Bool;
 	/** 8 caras x 32 x 32 pixeles ARGB (FACE_BYTES cada una), en el orden de FACES */
 	var faces : haxe.io.Bytes;
+}
+
+/**
+ * Capa de la receta de un kube del editor (anadido del port), como las de las recetas del juego (CraftSchema): forma
+ * (KubeCore.SINGLE, LINE, SQUARE), su lado (1 para un bloque solo) y el bloque, por el constructor de su BlockKind ("BRock") o
+ * por el archivo de otro kube del editor ("kube:<archivo>", KubeCore.KUBE_REF).
+ */
+typedef KubeLayer = {
+	var shape : Int;
+	var size : Int;
+	var ref : String;
+}
+
+/** Receta de un kube del editor: sus capas en el sintetizador, de abajo arriba, y cuantos da. La pasa a CraftRule KubeRecipes. */
+typedef KubeRecipe = {
+	var count : Int;
+	var layers : Array<KubeLayer>;
 }
 
 /**
@@ -56,6 +77,22 @@ class KubeCore {
 	public static inline var FACE_BYTES = SIZE * SIZE * 4;
 	/** nombre del png de cada cara dentro del .kube */
 	public static var FACES = ["side", "up", "down", "front", "back", "left", "right", "open"];
+	/** idiomas de los nombres (los de Lang.CODES, en su orden: kube.json los guarda por su codigo) */
+	public static var LANGS = ["es", "en", "fr"];
+
+	// receta: formas de las capas (las de CraftSchema), sus lados y sus limites
+	public static inline var SINGLE = 0;
+	public static inline var LINE = 1;
+	public static inline var SQUARE = 2;
+	public static var LAYER_SHAPES = ["single", "line", "square"];
+	/** lados que se pueden elegir: una linea de 2 a 4, un cuadrado de 2 a 3 */
+	public static var LINE_SIZES = [2, 3, 4];
+	public static var SQUARE_SIZES = [2, 3];
+	public static inline var LAYERS_MAX = 4;
+	public static inline var COUNT_MAX = 16;
+	/** prefijo de un ingrediente que es otro kube del editor (KubeLayer.ref) */
+	public static inline var KUBE_REF = "kube:";
+	public static inline var REF_MAX = ID_MAX + 5;
 
 	/** las formas del juego: las de los bloques de DataGen y los modelos de Models.hx que el original tenia sin usar */
 	public static var SHAPES : Array<KubeShape> = [
@@ -86,6 +123,8 @@ class KubeCore {
 	// ---------------------------------------------------------------- bloques de cada kube
 
 	static var slots : Array<Array<Block>> = [];
+	/** los nombres de cada kube en los idiomas de LANGS (con el principal en los vacios), por el indice de su primer bloque */
+	static var langNames = new Map<Int, { blocks : Array<Block>, names : Array<String> }>();
 
 	/** los PER bloques del kube numero i: se crean al final de Block.all la primera vez y son siempre los mismos */
 	public static function blocksFor( i : Int ) : Array<Block> {
@@ -252,6 +291,117 @@ class KubeCore {
 	/** los bloques de un kube que llega del servidor (o que el servidor ha leido de un .kube) */
 	public static function setupNet( blocks : Array<Block>, k : NetKube, tile : Int -> Int ) {
 		setup(blocks, k.name, SHAPES[k.shape], k.render, k.box, k.light > 0 ? [k.light, k.reach] : null, k.noCollide, tile);
+		setNames(blocks, k.name, k.names);
+	}
+
+	// ---------------------------------------------------------------- nombres en cada idioma
+
+	/** el nombre del kube en el idioma lang (indice de LANGS): el suyo, o el principal si no tiene */
+	public static function localName( main : String, names : Array<String>, lang : Int ) : String {
+		var n = names == null || lang < 0 || lang >= names.length ? null : names[lang];
+		return n == null || StringTools.trim(n) == "" ? main : n;
+	}
+
+	/**
+	 * Los bloques del kube toman su nombre en el idioma del juego (Block.getName da el de un kube del editor, que no esta en
+	 * Names.NAMES) y lo cambian con el (Lang.setCode: relabel). names null: el principal en todos.
+	 */
+	public static function setNames( blocks : Array<Block>, main : String, names : Array<String> ) {
+		var l = [for( i in 0...LANGS.length ) localName(main, names, i)];
+		langNames.set(blocks[0].index, { blocks : blocks, names : l });
+		label(blocks, l);
+	}
+
+	/** un kube que ya no esta: sus bloques se quedan con el nombre que les dio reset */
+	public static function forgetNames( blocks : Array<Block> ) langNames.remove(blocks[0].index);
+
+	/** cambio de idioma (Lang.setCode): cada kube toma su nombre en el nuevo */
+	public static function relabel() {
+		for( e in langNames ) label(e.blocks, e.names);
+	}
+
+	static function label( blocks : Array<Block>, names : Array<String> ) {
+		var n = names[Lang.cur < names.length ? Lang.cur : 0];
+		for( b in blocks ) @:privateAccess b.name = n;
+	}
+
+	/** nombres para kube.json: { "fr" : ..., ... } solo con los que tiene (null si ninguno) */
+	public static function namesToJson( names : Array<String> ) : Dynamic {
+		if( names == null ) return null;
+		var o = {}, any = false;
+		for( i in 0...LANGS.length )
+			if( i < names.length && names[i] != null && StringTools.trim(names[i]) != "" ) {
+				Reflect.setField(o, LANGS[i], names[i]);
+				any = true;
+			}
+		return any ? o : null;
+	}
+
+	/** los nombres de kube.json en el orden de LANGS ("" los que no tiene), limpios y cortos (max caracteres) */
+	public static function namesFromJson( o : Dynamic, max : Int ) : Array<String> {
+		return [for( c in LANGS ) {
+			var v : Dynamic = o == null ? null : Reflect.field(o, c);
+			v == null ? "" : SafeText.clean(Std.string(v), max);
+		}];
+	}
+
+	// ---------------------------------------------------------------- receta
+
+	/** la capa pide un kube del editor: su archivo (null si pide un bloque del juego) */
+	public static function refKube( ref : String ) : String {
+		return ref != null && StringTools.startsWith(ref, KUBE_REF) ? ref.substr(KUBE_REF.length) : null;
+	}
+
+	/** bloques que pide la capa */
+	public static function layerCount( l : KubeLayer ) : Int return l.shape == SQUARE ? l.size * l.size : l.shape == LINE ? l.size : 1;
+
+	/** lados que puede tener una capa de esa forma */
+	public static function layerSizes( shape : Int ) : Array<Int> return shape == SQUARE ? SQUARE_SIZES : shape == LINE ? LINE_SIZES : [1];
+
+	/** la receta esta bien hecha (formas, lados, cuantos y como se nombra cada bloque); que existan sus bloques lo mira KubeRecipes */
+	public static function validRecipe( r : KubeRecipe ) : Bool {
+		if( r == null || r.layers == null || r.layers.length < 1 || r.layers.length > LAYERS_MAX ) return false;
+		if( !(r.count >= 1 && r.count <= COUNT_MAX) ) return false;
+		for( l in r.layers ) {
+			if( l == null || l.ref == null || l.ref.length == 0 || l.ref.length > REF_MAX ) return false;
+			if( l.shape < SINGLE || l.shape > SQUARE || layerSizes(l.shape).indexOf(l.size) < 0 ) return false;
+			var k = refKube(l.ref);
+			if( k != null ? !~/^[a-z0-9_.\-]{1,40}$/.match(k) : !~/^B[A-Za-z0-9]+$/.match(l.ref) ) return false;
+		}
+		return true;
+	}
+
+	public static function copyRecipe( r : KubeRecipe ) : KubeRecipe {
+		return r == null ? null : { count : r.count, layers : [for( l in r.layers ) { shape : l.shape, size : l.size, ref : l.ref }] };
+	}
+
+	/** receta para kube.json: { count, layers : [{ shape : "line", size : 2, block : "BRock" } o { ..., kube : "<archivo>" }] } */
+	public static function recipeToJson( r : KubeRecipe ) : Dynamic {
+		if( r == null ) return null;
+		return { count : r.count, layers : [for( l in r.layers ) {
+			var o : Dynamic = { shape : LAYER_SHAPES[l.shape], size : l.size };
+			var k = refKube(l.ref);
+			if( k != null ) o.kube = k else o.block = l.ref;
+			o;
+		}] };
+	}
+
+	/** la receta de kube.json; null si no tiene o no esta bien hecha */
+	public static function recipeFromJson( o : Dynamic ) : KubeRecipe {
+		try {
+			if( o == null || o.layers == null ) return null;
+			var count : Null<Int> = o.count == null ? 1 : Std.parseInt(Std.string(o.count));
+			var r : KubeRecipe = { count : count == null ? 0 : count, layers : [] };
+			for( l in (o.layers : Array<Dynamic>) ) {
+				var shape = LAYER_SHAPES.indexOf(Std.string(l.shape));
+				var size : Null<Int> = shape == SINGLE ? 1 : Std.parseInt(Std.string(l.size));
+				var ref = l.kube != null ? KUBE_REF + Std.string(l.kube).toLowerCase() : Std.string(l.block);
+				r.layers.push({ shape : shape, size : size == null ? 0 : size, ref : ref });
+			}
+			return validRecipe(r) ? r : null;
+		} catch( e : Dynamic ) {
+			return null;
+		}
 	}
 
 	// ---------------------------------------------------------------- formato del servidor
@@ -265,6 +415,9 @@ class KubeCore {
 		if( k.box.length != 6 ) return false;
 		for( v in k.box ) if( v < 0 || v > SIZE ) return false;
 		if( !(k.light >= 0 && k.light <= 15) || !(k.reach >= 0 && k.reach <= 15) ) return false;
+		if( k.names == null || k.names.length != LANGS.length ) return false;
+		for( n in k.names ) if( n == null || SafeText.length(n) > NAME_MAX ) return false;
+		if( k.recipe != null && !validRecipe(k.recipe) ) return false;
 		return k.faces.length == FACES.length * FACE_BYTES;
 	}
 
@@ -317,7 +470,9 @@ class KubeCore {
 			for( f in SHAPES[shape].faces )
 				if( !got[f] && got[SIDE] ) faces.blit(f * FACE_BYTES, faces, SIDE * FACE_BYTES, FACE_BYTES);
 			var name = cleanName(j.name != null ? "" + j.name : id);
-			var k : NetKube = { id : id, name : name, shape : shape, render : r == "cutout" ? 1 : r == "blend" ? 2 : 0, box : box,
+			// la receta solo si se fabrica (craftable): si no, se guarda en el .kube pero no vale en el juego
+			var recipe = j.craftable == true ? recipeFromJson(j.recipe) : null;
+			var k : NetKube = { id : id, name : name, names : namesFromJson(j.names, NAME_MAX), recipe : recipe, shape : shape, render : r == "cutout" ? 1 : r == "blend" ? 2 : 0, box : box,
 				light : l != null && l.length >= 1 ? Math.max(0, Math.min(15, Std.parseFloat("" + l[0]))) : 0.,
 				reach : l != null && l.length > 1 ? Math.max(0, Math.min(15, Std.parseFloat("" + l[1]))) : 0.,
 				noCollide : j.noCollide == true, faces : faces };

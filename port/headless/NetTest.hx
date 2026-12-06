@@ -3,6 +3,7 @@ import Msg;
 import NetClient.NetEvent;
 import Transport;
 import EscorpUpgrades;
+import Common;
 
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
@@ -2407,8 +2408,16 @@ class NetTest {
 		sys.FileSystem.createDirectory(kd);
 		var names = ["acier", "amethyste", "beton"];
 		for( n in names ) sys.io.File.copy("port/kubes/" + n + ".kube", kd + "/" + n + ".kube");
+		// beton: nombres en cada idioma y una receta (2 rocas en linea, una amethyste encima) que da 3; acier: receta sin craftable
+		patchKube(kd + "/beton.kube", function(j) {
+			j.names = { fr : "Béton armé", en : "Concrete", es : "" };
+			j.craftable = true;
+			j.recipe = { count : 3, layers : ([{ shape : "line", size : 2, block : "BRock" }, { shape : "single", kube : "amethyste" }] : Array<Dynamic>) };
+		});
+		patchKube(kd + "/acier.kube", function(j) j.recipe = { count : 1, layers : [{ shape : "single", block : "BRock" }] });
 		server = new GameServer(dir);
 		server.loadKubes(kd);
+		kubeRecipeTest(server);
 		server.listen("127.0.0.1", 55090);
 		clients = [];
 		var k = add(new TestClient("Kim", secret(90)));
@@ -2425,6 +2434,31 @@ class NetTest {
 		k.client.send(CEcon(2, EDeliver, "", 0));
 		until(() -> k.has(m -> m.match(SInventory(2, _))));
 		check("kubes: el creativo los tiene en la paleta del servidor", count(lastInv(k), b.index) > 0);
+		// el sintetizador del servidor fabrica la receta de beton: 2 rocas en linea y el kube amethyste encima, puestos en la zona
+		var ks = @:privateAccess server.sessionById(k.id);
+		var ship = server.worlds.shipOf(ks);
+		var c = ship.crafts[0];
+		var rock = Block.get(BRock), am = KubeCore.blocksFor(1)[0], bt = KubeCore.blocksFor(2)[0];
+		server.worlds.items.devGive(ks, rock, 2);
+		server.worlds.items.devGive(ks, am, 1);
+		until(() -> count(lastInv(k), rock.index) >= 2 && count(lastInv(k), am.index) >= 1);
+		function slotOf( gi : Int ) : Int {
+			var inv = lastInv(k);
+			for( i in 0...inv.t.length ) if( inv.t[i] != null && inv.t[i].k == gi ) return i + 1;
+			return -1;
+		}
+		var seq = 60;
+		for( p in [{ x : c.x, y : c.y, z : c.z, b : rock }, { x : c.x + 1, y : c.y, z : c.z, b : rock }, { x : c.x + 1, y : c.y, z : c.z + 1, b : am }] ) {
+			var here = ship.world.block(p.x, p.y, p.z), q = seq++;
+			k.client.send(CShipSet(q, p.x, p.y, p.z, here == null ? 0 : here.index, p.b.index, slotOf(p.b.index)));
+			until(() -> k.has(m -> switch( m ) { case SSetResult(sq, _, _): sq == q; default: false; }));
+			until(() -> lastInv(k) != null);
+		}
+		var r = c.engine.checkAll();
+		k.client.send(CShipCraft(c.out.x, c.out.y, c.out.z));
+		function made() return Lambda.count(loots(k), l -> l.gi == bt.index);
+		check("kubes: el servidor fabrica la receta de un kube del editor (con otro kube de ingrediente)", r != null && r.id == KubeRecipes.ID_BASE + 2
+			&& until(() -> made() == 3), (r == null ? "sin receta" : "receta " + r.id) + ", " + made() + " sueltos de beton");
 		server.stop();
 		// se quita el primero: los demas guardan su numero (kubes.json)
 		sys.FileSystem.deleteFile(kd + "/acier.kube");
@@ -2442,8 +2476,8 @@ class NetTest {
 			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && sys.FileSystem.exists(dir + "/kubes.json"),
 			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
 		server.stop();
-		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false,
-			faces : haxe.io.Bytes.alloc(100) }));
+		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", names : ["", "", ""], recipe : null, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32],
+			light : 0, reach : 0, noCollide : false, faces : haxe.io.Bytes.alloc(100) }));
 		check("kubes: uno malformado (caras de otro tamano) se rechaza", rejects(() -> Msg.decodeServer(bad)));
 	}
 
@@ -2467,8 +2501,8 @@ class NetTest {
 		check("textos: NetWriter.string cambia un sustituto suelto por U+FFFD", got == "ab\u{FFFD}|\u{FFFD}x|y\u{FFFD}z|ok" + emoji, got);
 		var kn = rep("K", 23) + emoji + "zz", kName = rep("K", 23) + emoji;
 		check("textos: nombre de kube cortado por caracteres", KubeCore.cleanName(kn) == kName && KubeCore.cleanName(rep("K", 24) + emoji) == rep("K", 24));
-		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0,
-			noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
+		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, names : ["", "", ""], recipe : null, shape : 0, render : 0,
+			box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
 		check("textos: SKubeDef con un emoji en el limite vale", switch( kd ) { case SKubeDef(_, k): k.name == kName && KubeCore.valid(k); default: false; });
 
 		deleteDir(dir);
@@ -2713,7 +2747,8 @@ class NetTest {
 			SAddLoot({ id : 1, x : 1.5, y : 2.5, z : 3.5, vx : 0.25, vy : -0.25, vz : 0, gi : 5, n : 2, delay : 0, container : true }),
 			SDeleteLoot(1), SLootCount(1, 2), SLootRest(1, 1.5, 2.5, 3.5), SChest(1, 2, 3, 4, [null, { k : 5, n : 1 }], "Bob"), SHit(20), SBomb(1.5, 2.5, 3.5),
 			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true), SShipMove(12, 34),
-			SKubeDef(3, { id : "acier", name : "Acier", shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
+			SKubeDef(3, { id : "acier", name : "Acier", names : ["Acero", "Steel", ""], recipe : { count : 2, layers : [{ shape : 1, size : 2, ref : "BRock" },
+				{ shape : 0, size : 1, ref : "kube:beton" }] }, shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
@@ -2772,6 +2807,78 @@ class NetTest {
 			try Msg.decodeServer(r) catch( e : NetReader.NetError ) {} catch( e : Dynamic ) crashes++;
 		}
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
+	}
+
+	/** cambia el kube.json de un .kube (patch recibe el json leido) */
+	static function patchKube( path : String, patch : Dynamic -> Void ) {
+		var entries = new List<haxe.zip.Entry>();
+		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes(path))) ) {
+			var data = haxe.zip.Reader.unzip(e);
+			if( e.fileName.split("/").pop().toLowerCase() == "kube.json" ) {
+				var j : Dynamic = haxe.Json.parse(data.toString());
+				patch(j);
+				data = Bytes.ofString(haxe.Json.stringify(j));
+			}
+			entries.add({ fileName : e.fileName, fileSize : data.length, fileTime : e.fileTime, compressed : false, dataSize : data.length, data : data,
+				crc32 : haxe.crypto.Crc32.make(data) });
+		}
+		var zo = new haxe.io.BytesOutput();
+		new haxe.zip.Writer(zo).write(entries);
+		sys.io.File.saveBytes(path, zo.getBytes());
+	}
+
+	/**
+	 * Recetas de los kubes del editor en el servidor (KubeRecipes): la de beton (craftable) vale con su numero, la de acier (sin
+	 * craftable) no; los nombres van en cada idioma; el sintetizador (CraftEngine) la reconoce con el kube amethyste y no con otro
+	 * kube del editor en su sitio (todos son BKubeEditor); sin amethyste, la receta deja de valer.
+	 */
+	static function kubeRecipeTest( server : GameServer ) {
+		var list = server.kubes.list;
+		var beton = list[2], acier = list[0];
+		check("kubes: nombres por idioma y receta leidos del .kube", beton != null && beton.names.join("|") == "|Concrete|Béton armé" && beton.recipe != null
+			&& beton.recipe.count == 3 && acier.recipe == null, beton == null ? "-" : beton.names.join("|") + " " + beton.recipe);
+		var rules = Data.EDITOR_CRAFT;
+		var r = rules.length == 1 ? rules[0] : null;
+		check("kubes: la receta de beton esta en el sintetizador del servidor", r != null && r.id == KubeRecipes.ID_BASE + 2 && Data.craftOut(r) == KubeCore.blocksFor(2)[0]
+			&& Data.craftLayer(r, 1) == KubeCore.blocksFor(1)[0] && Data.craftLayer(r, 0) == Block.get(BRock), Std.string(rules));
+		var e = new CraftEngine();
+		e.add(Block.get(BRock), 0, 0, 0);
+		e.add(Block.get(BRock), 1, 0, 0);
+		e.add(KubeCore.blocksFor(1)[0], 0, 0, 1);
+		var hit = e.checkAll();
+		e.remove(0, 0, 1);
+		e.add(KubeCore.blocksFor(0)[0], 0, 0, 1);
+		var wrong = e.checkAll();
+		check("kubes: el sintetizador reconoce la receta con su kube y no con otro", hit == r && wrong == null, hit + " / " + wrong);
+		var lang = Lang.cur;
+		Lang.setCode("en");
+		var en = KubeCore.blocksFor(2)[0].getName();
+		Lang.setCode("es");
+		var es = KubeCore.blocksFor(2)[0].getName();
+		Lang.setCode(Lang.CODES[lang]);
+		check("kubes: el nombre sigue al idioma (vacio: el principal)", en == "Concrete" && es == "Béton", en + " / " + es);
+		KubeRecipes.apply([{ i : 2, id : "beton", recipe : beton.recipe }]);
+		check("kubes: sin su kube ingrediente la receta no vale", Data.EDITOR_CRAFT.length == 0);
+		// la disposicion del editor (KubeRecipes.layout) es la que reconoce el motor; las imposibles no pasan a recetas
+		var combos = [[[0, 1]], [[1, 2], [1, 2]], [[2, 2], [0, 1]], [[2, 3], [2, 2]], [[0, 1], [2, 3]], [[1, 3], [0, 1], [1, 3]], [[2, 2], [1, 2], [0, 1]],
+			[[0, 1], [1, 2]], [[2, 2], [2, 3], [2, 2]], [[1, 4], [2, 2]], [[2, 3], [1, 3], [2, 3], [0, 1]]];
+		var ok = 0, impossible = [];
+		for( c in combos ) {
+			var kr : KubeCore.KubeRecipe = { count : 1, layers : [for( l in c ) { shape : l[0], size : l[1], ref : l[0] == 1 ? "BRock" : "BWood" }] };
+			var lay = KubeRecipes.layout(kr);
+			KubeRecipes.apply([{ i : 2, id : "beton", recipe : kr }]);
+			var rule = Data.EDITOR_CRAFT[0];
+			if( lay.bad >= 0 ) {
+				if( rule == null ) impossible.push(combos.indexOf(c));
+				continue;
+			}
+			var eng = new CraftEngine();
+			for( p in lay.cells ) eng.add(Block.get(kr.layers[p.z].ref == "BRock" ? BRock : BWood), p.x, p.y, p.z);
+			if( rule != null && eng.check(rule) ) ok++;
+		}
+		check("kubes: el sintetizador reconoce la disposicion del editor; las imposibles no son recetas", ok == 7 && impossible.join(",") == "3,7,8,9",
+			ok + " reconocidas, imposibles " + impossible.join(","));
+		KubeRecipes.apply([for( i in 0...list.length ) if( list[i] != null ) { i : i, id : list[i].id, recipe : list[i].recipe }]);
 	}
 
 	static function rejects( f : Void -> Dynamic ) : Bool {
