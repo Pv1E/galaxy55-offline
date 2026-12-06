@@ -1301,11 +1301,13 @@
   ],
   "BHollowsRoc": [
    "BIHollows",
-   "a:pillarhall"
+   "a:pillarhall",
+   "a:caveveins"
   ],
   "BHollowsRockEtherium": [
    "BIHollows",
-   "a:etheriumrift"
+   "a:etheriumrift",
+   "a:caveveins"
   ],
   "BHollowsPillar": [
    "BIHollows",
