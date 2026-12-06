@@ -31,7 +31,10 @@
     "Strange pillars",
     "Piliers étranges"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "robot",
@@ -49,7 +52,10 @@
     "Large crater",
     "Grand cratère"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "pyramid",
@@ -58,7 +64,10 @@
     "Pyramid",
     "Pyramide"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "ruins",
@@ -67,7 +76,10 @@
     "Ruins",
     "Ruines"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "bigmush",
@@ -76,7 +88,10 @@
     "Giant mushroom",
     "Champignon géant"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "largepit",
@@ -85,7 +100,10 @@
     "Deep shaft",
     "Gouffre"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "ice",
@@ -94,7 +112,10 @@
     "Ice field",
     "Banquise"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "grove",
@@ -103,7 +124,10 @@
     "Grove",
     "Bosquet"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "artifact",
@@ -112,7 +136,10 @@
     "Artifact",
     "Artefact"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "pit",
@@ -121,7 +148,10 @@
     "Pit",
     "Puits"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "fence",
@@ -130,7 +160,10 @@
     "Enclosure",
     "Enclos"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "volcano",
@@ -139,7 +172,10 @@
     "Volcano",
     "Volcan"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "crater",
@@ -148,7 +184,10 @@
     "Meteor crater",
     "Cratère de météorite"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "meadow",
@@ -157,7 +196,10 @@
     "Meadow",
     "Prairie"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "cascade",
@@ -166,7 +208,10 @@
     "Waterfall",
     "Cascade"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "lavafall",
@@ -175,7 +220,10 @@
     "Lava fall",
     "Cascade de lave"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "tree",
@@ -184,7 +232,10 @@
     "Lone tree",
     "Arbre isolé"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "burned",
@@ -193,7 +244,10 @@
     "Burnt ground",
     "Terre brûlée"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "heal",
@@ -202,7 +256,10 @@
     "Calendula patch",
     "Massif de calendula"
    ],
-   "biomes": null
+   "biomes": null,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "bonus",
@@ -212,7 +269,10 @@
     "Cristaux d'hexalite"
    ],
    "biomes": null,
-   "byBlocks": true
+   "byBlocks": true,
+   "notIn": [
+    "BIHollows"
+   ]
   },
   {
    "id": "invisible",
@@ -410,7 +470,10 @@
     "Sapin de Noël"
    ],
    "biomes": null,
-   "event": "christmas"
+   "event": "christmas",
+   "notIn": [
+    "BIHollows"
+   ]
   }
  ],
  "special": [
@@ -555,9 +618,7 @@
   "BBlueCrystalLight": [
    "BIAutumn",
    "BIMoon",
-   "BIWinterPeaks",
-   "BIHollows",
-   "a:etheriumrift"
+   "BIWinterPeaks"
   ],
   "BBlueCrystalDense": [
    "BIAutumn",

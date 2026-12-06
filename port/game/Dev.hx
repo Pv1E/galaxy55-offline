@@ -2046,6 +2046,9 @@ class Dev {
 					}
 				Sys.println("roll receta " + r.id + " x" + n + ": " + [for( k in r.random ) Std.string(k) + "=" + (got.exists(Std.string(k)) ? got.get(Std.string(k)) : 0)].join(" "));
 			}
+		case "kubanom":
+			// kubanom BIOMA: las anomalias que el Kubindex lista para ese tipo de planeta (KubData.anomaliesIn)
+			Sys.println("anomalias " + a[2] + ": " + [for( an in KubData.get().anomaliesIn(app.curInfo(), a[2]) ) an.id].join(" "));
 		case "kuborder":
 			// orden de la base de datos: las fichas, las de la categoria Fabricados y los resultados de las recetas
 			var d = KubData.get();

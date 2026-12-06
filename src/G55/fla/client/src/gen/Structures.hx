@@ -72,9 +72,10 @@ class Structures {
 
 	/**
 	 * anadido del port: biomas sin nada fuera de las grutas (ni relieves, ni superficie, ni aire, ni eventos del calendario): los
-	 * Treefonds, planeta caverna
+	 * Treefonds, planeta caverna. Salvo SURFACE_IN_CAVES_ONLY, muy raras: la capsula estrellada, el robot y la Invisible
 	 */
 	static var CAVES_ONLY = ["BIHollows"];
+	static var SURFACE_IN_CAVES_ONLY = ["capsule", "robot", "invisible"];
 
 	public static var ALL : Array<StructureDef> = [
 		// relieves (p de addHeightDetails)
@@ -165,7 +166,7 @@ class Structures {
 	public static function fits( e : StructureDef, biome : String, version : Int ) : Bool {
 		if( (e.since != null && version < e.since) || (e.until != null && version >= e.until) ) return false;
 		if( !isPlanet(biome) || (e.biomes != null && e.biomes.indexOf(biome) < 0) ) return false;
-		if( e.stage != Cave && CAVES_ONLY.indexOf(biome) >= 0 ) return false;
+		if( e.stage != Cave && CAVES_ONLY.indexOf(biome) >= 0 && SURFACE_IN_CAVES_ONLY.indexOf(e.id) < 0 ) return false;
 		return e.notIn == null || e.notIn.indexOf(biome) < 0;
 	}
 

@@ -1727,24 +1727,42 @@ class DetailsGenerator extends BiomeGenerator {
 	}
 
 	/**
-	 * Salle des piliers : une salle ronde de 30 de large et 12 de haut, une grille de piliers de 2 x 2 tous les 7 blocs, un sur deux
-	 * lumineux en entier, les autres avec une bande lumineuse ; de la terre par plaques au sol
+	 * Salle des piliers : une salle ronde de 32 de large et 12 de haut au sol plat (ses creux sont combles de roche ; pas de salle
+	 * au-dessus d'un vide de plus de 10), une grille de piliers de 2 x 2 tous les 6 blocs, chacun avec son socle tout entier dans
+	 * la salle (13 piliers), un sur deux lumineux en entier, les autres avec une bande lumineuse ; ils vont du sol au plafond
 	 */
 	function hoPillarHall( x : Int, y : Int, z : Int ) {
-		var R = 15, H = 12;
+		var R = 16, H = 12;
 		if( !hoRoomFits(x, y, R, z, z + H) ) return false;
+		for( dy in -R...R + 1 )
+			for( dx in -R...R + 1 ) {
+				if( dx * dx + dy * dy > R * R ) continue;
+				var d = 0;
+				while( d < 11 && get(x + dx, y + dy, z - 1 - d) == CAVE ) d++;
+				if( d >= 11 ) return false;
+			}
 		var pil = alloc(BHollowsPillar), glow = alloc(BHollowsPillarGlow), roc = alloc(BHollowsRoc);
 		for( dy in -R...R + 1 )
 			for( dx in -R...R + 1 ) {
-				if( (dx * dx + dy * dy) > R * R ) continue;
+				if( dx * dx + dy * dy > R * R ) continue;
 				var top = H - Std.int((dx * dx + dy * dy) / (R * R) * 4);
 				for( dz in 0...top )
 					if( get(x + dx, y + dy, z + dz) != BEDROCK ) set(x + dx, y + dy, z + dz, CAVE);
+				var zz = z - 1;
+				while( get(x + dx, y + dy, zz) == CAVE ) {
+					set(x + dx, y + dy, zz, ROCK);
+					zz--;
+				}
 			}
 		for( gy in -2...3 )
 			for( gx in -2...3 ) {
-				var px = x + gx * 7, py = y + gy * 7;
-				if( gx * gx + gy * gy > 5 ) continue;
+				var ox = gx * 6, oy = gy * 6;
+				var inside = true;
+				for( dy in -1...3 )
+					for( dx in -1...3 )
+						if( (ox + dx) * (ox + dx) + (oy + dy) * (oy + dy) > (R - 1) * (R - 1) ) inside = false;
+				if( !inside ) continue;
+				var px = x + ox, py = y + oy;
 				var lit = (gx + gy) & 1 == 0;
 				for( dy in 0...2 )
 					for( dx in 0...2 ) {
@@ -1807,7 +1825,8 @@ class DetailsGenerator extends BiomeGenerator {
 
 	/**
 	 * Faille d'etherium : une crevasse etroite (3 de large, 13 de long, 9 de profondeur) ouverte dans le sol d'une grotte et
-	 * creusee dans la roche pleine, ses parois en roche a etherium et en fragments d'etherium bleu, un etherium pur au fond
+	 * creusee dans la roche pleine, ses parois en roche a etherium des Treefonds (jamais les fragments des autres planetes), un
+	 * etherium pur au fond
 	 */
 	function hoEtheriumRift( x : Int, y : Int, z : Int ) {
 		if( !hoRoomFits(x, y, 7, z - 9, z) ) return false;
@@ -1821,7 +1840,7 @@ class DetailsGenerator extends BiomeGenerator {
 			if( get(p[0], p[1], z - 4 + dz) == ROCK ) rock++;
 		});
 		if( rock * 4 < all * 3 ) return false;
-		var eth = alloc(BHollowsRockEtherium), frag = alloc(BBlueCrystalLight), pure = alloc(BBlueCrystalDense);
+		var eth = alloc(BHollowsRockEtherium), pure = alloc(BBlueCrystalDense);
 		elipse(6.5, 1.5, 4.5, function(da, db, dz) {
 			var p = at(da, db);
 			var c = get(p[0], p[1], z - 4 + dz);
@@ -1831,7 +1850,7 @@ class DetailsGenerator extends BiomeGenerator {
 			var p = at(da, db), zz = z - 4 + dz;
 			if( get(p[0], p[1], zz) != ROCK || !around(p[0], p[1], zz, CAVE) ) return;
 			var r = rnd.random(100);
-			if( r < 45 ) set(p[0], p[1], zz, eth) else if( r < 60 ) set(p[0], p[1], zz, frag);
+			if( r < 60 ) set(p[0], p[1], zz, eth);
 		});
 		var z0 = z - 1;
 		while( z0 > 2 && get(x, y, z0 - 1) == CAVE ) z0--;

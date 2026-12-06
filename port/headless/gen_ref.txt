@@ -101,12 +101,12 @@
 777 BICometCinder 1 4 81C8742F -
 # Los Treefonds (BIHollows; anadido del port, version 4): planeta caverna, sin estructuras de superficie. Sus anomalias propias
 # (salle des piliers, racinier geant, faille d'etherium, foret de stalactites: Structures) en 2, 4 y 13.
-1234 BIHollows 2 4 6A0F79BE caveveins,cavegarden,cavelava,cavecharges
-5 BIHollows 1 4 21ADDD4E -
-808 BIHollows 3 4 468DD935 cavelava,cavegarden,cavelava,cavecascade,cavegarden
-2 BIHollows 2 4 4837CAF9 caveveins,giantroot,cavecascade
-4 BIHollows 2 4 12935D5D pillarhall,cavelava
-13 BIHollows 2 4 9D364B60 etheriumrift,cavegarden,spikeforest
+1234 BIHollows 2 4 86D1F906 caveveins,cavegarden,cavelava,cavecharges
+5 BIHollows 1 4 6BCE56DB -
+808 BIHollows 3 4 FC517B6A cavelava,cavegarden,cavelava,cavecascade,cavegarden
+2 BIHollows 2 4 7E9D0896 caveveins,giantroot,cavecascade
+4 BIHollows 2 4 0C336D7B pillarhall,cavecascade
+13 BIHollows 2 4 BFECB312 etheriumrift,cavegarden,spikeforest
 # Eventos del calendario (CalendarEvents; anadido del port): un campo mas al final, events=E1,E2, con los eventos de la primera
 # generacion del planeta (SaveInfo.events, planets.events del servidor: siempre los mismos para cada planeta). Las lineas sin el
 # son sin eventos. christmas: el Sapin de Noel (Structures "christmastree", ~1 planeta de cada 5). Sin sapin el planeta sale

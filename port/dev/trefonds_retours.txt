@@ -1,0 +1,53 @@
+# Les Treefonds, despues de las pruebas del jugador: la salle des piliers (suelo plano, pilares enteros), dos entradas (puerta de
+# Roc en un monticulo, vistas desde fuera) y un pilar de gruta, en la semilla 4 (planeta pequeno: gen.hl 4 BIHollows 1 da las entradas); luego, en
+# supervivencia, romper la raiz que sostiene una raiz luminosa suelta sus cargas
+# uso: devrun.ps1 -Script port/dev/trefonds_retours.txt -Extra "--lang=fr" -Timeout 500
+wait 3
+setlang fr
+newgame 4 der der der der der der der der
+waitfor planet 6000
+wait 40
+print anomalies
+find anomaly pillarhall
+print found
+tp fx-9 fy-9 fz+1
+wait 40
+lookat fx+2 fy+2 fz+4
+wait 10
+f2
+wait 5
+tp fx+4 fy-12 fz+1
+wait 40
+lookat fx+4 fy fz+2
+wait 10
+f2
+wait 5
+tp 103 127 top
+wait 40
+lookat 94 126 61
+print pos
+f2
+wait 5
+tp 62 58 top
+wait 40
+lookat 60 69 65
+print pos
+f2
+wait 5
+find BHollowsPillarGlow 256
+print found
+tp fx+5 fy+4 fz
+wait 40
+lookat fx fy fz+2
+wait 10
+f2
+wait 5
+mode survival
+find BHollowsRootsGlow 256
+print found
+tp fx+6 fy fz
+wait 30
+breakp fx fy fz+1
+wait 30
+print drops
+quit

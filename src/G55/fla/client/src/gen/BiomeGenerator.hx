@@ -256,10 +256,11 @@ class BiomeGenerator extends Generator {
 
 		case BIHollows:
 			// anadido del port: los Treefonds, planeta caverna. Superficie suave (mar poco profundo, llanos, monticulos de tierra,
-			// colinas bajas), grandes salas unidas por galerias, con 6 bloques de roca como poco bajo el suelo y bajo el fondo del
-			// mar, pocas entradas lejos del agua y pilares. Lo que vive en las grutas (Racinieres, concreciones, plantas, tierra en
-			// el suelo) va al final, en stageDecor (hoDecor)
-			waterLevel = 32;
+			// colinas bajas) alta (el mar a 57: sitio para dos pisos de salas debajo), grandes salas unidas por galerias en pendiente
+			// suave, con 6 bloques de roca como poco bajo el suelo y bajo el fondo del mar, entradas lejos del agua. Sin las galerias
+			// del original (addCaves): con el mar a 57 bajaban en pozos de un piso a otro. Lo que vive en las grutas (pilares,
+			// Racinieres, concreciones, plantas, tierra en el suelo) va al final, en stageDecor (hoDecor): nada lo corta
+			waterLevel = 57;
 			globalScale = 2;
 			Macro.generate({
 				var t = 0.;
@@ -274,12 +275,10 @@ class BiomeGenerator extends Generator {
 				fillSoil(0.15);
 				hoMounds();
 				hoChambers();
-				addCaves(0.5, 1, BHollowsRoc);
 				hoRoof();
 				hoEntrances();
-				hoPillars();
-				addCaveMinerals(1.5, 5, 50);
-				addCaveCrystals(0.3, BBlueCrystalLight, BBlueCrystalDense, BHollowsRoc, CAVE);
+				addCaveMinerals(1.5, 5, 75);
+				addCaveCrystals(0.3, BHollowsRockEtherium, BBlueCrystalDense, BHollowsRoc, CAVE);
 				hoEtheriumRock();
 				saveCaveMask();
 				removeBlobs();
@@ -2223,6 +2222,8 @@ class BiomeGenerator extends Generator {
 
 	/** salas de las cavernas (hoChambers), para unirlas con galerias */
 	var hoRooms : Array<{ x : Int, y : Int, z : Int }>;
+	/** las entradas puestas (hoEntrances: x, y y suelo del monticulo, direccion de salida de la rampa en grados), para GenMain */
+	public var hoEntranceList : Array<Array<Int>> = [];
 	/** columnas en las que hoDecor no pone nada (las cajas de las anomalias de las grutas) */
 	var hoBlocked : haxe.io.Bytes;
 
@@ -2243,9 +2244,12 @@ class BiomeGenerator extends Generator {
 		fillHeight(levels);
 	}
 
-	/** monticulos de tierra redondos (radio 4 a 8, de 2 a 4 de alto), uno cada 900 columnas, en tierra firme lejos del agua */
+	/**
+	 * Monticulos de tierra redondos (radio 4 a 8, de 2 a 4 de alto), uno cada 2500 columnas, en tierra firme lejos del agua: pocos,
+	 * para que un monticulo haga pensar en una entrada (hoEntrances)
+	 */
 	function hoMounds() {
-		for( i in 0...Math.ceil(size * size / 900) ) {
+		for( i in 0...Math.ceil(size * size / 2500) ) {
 			var ntry = 50;
 			while( ntry-- > 0 ) {
 				var x = rnd.random(size), y = rnd.random(size);
@@ -2272,18 +2276,23 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * Las salas: una cada 2200 columnas, elipsoides de 18 a 36 de ancho y 8 a 16 de alto entre z 4 y 24, el suelo mas llano que la
-	 * boveda y el borde deformado por un perlin; cada sala unida a las dos mas cercanas por una galeria de 4 a 5 de ancho. Lo que
-	 * suba demasiado cerca de la superficie lo tapa hoRoof
+	 * Las salas, en dos pisos que no se tocan: una cada 1400 columnas, la mitad abajo (elipsoides de 20 a 42 de ancho y 10 a 16
+	 * de alto, centro entre z 8 y 16) y la otra arriba (18 a 36 de ancho, 8 a 16 de alto, centro entre z 35 y 43), el suelo mas
+	 * llano que la boveda y el borde deformado por un perlin. Cada sala unida a las dos mas cercanas a las que se llega en
+	 * pendiente suave (4 de alto por cada 10 de largo como mucho) por una galeria de 4 a 5 de ancho, de suelo a suelo: entre los
+	 * dos pisos, galerias largas que suben poco a poco, nunca un pozo. Lo que suba demasiado cerca de la superficie lo tapa hoRoof
 	 */
 	function hoChambers() {
 		hoRooms = [];
 		initPerlin(3);
-		for( i in 0...Math.ceil(size * size / 2200) ) {
+		for( i in 0...Math.ceil(size * size / 1400) ) {
 			var x = rnd.random(size), y = rnd.random(size);
-			var rx = 9 + rnd.random(10), ry = 9 + rnd.random(10), rz = 4 + rnd.random(5);
-			var z = 8 + rnd.random(9);
-			hoRooms.push({ x : x, y : y, z : z });
+			var deep = rnd.random(2) == 0;
+			var rx = deep ? 10 + rnd.random(12) : 9 + rnd.random(10), ry = deep ? 10 + rnd.random(12) : 9 + rnd.random(10);
+			var rz = deep ? 5 + rnd.random(4) : 4 + rnd.random(5);
+			var z = deep ? 8 + rnd.random(9) : 35 + rnd.random(9);
+			// la galeria entra a ras del suelo de la sala (su centro, 1 por encima del suelo)
+			hoRooms.push({ x : x, y : y, z : z - Std.int(rz * 0.6) + 1 });
 			for( dz in -rz...rz + 1 ) {
 				var zz = z + dz;
 				if( zz < 3 ) continue;
@@ -2299,11 +2308,17 @@ class BiomeGenerator extends Generator {
 			}
 		}
 		for( a in hoRooms ) {
-			var near = [for( b in hoRooms ) if( b != a && hoDist(a, b) < 70 * 70 ) b];
+			var near = [for( b in hoRooms ) if( b != a && hoDist(a, b) < 90 * 90 && hoGentle(a, b) ) b];
 			near.sort(function(p, q) return hoDist(a, p) - hoDist(a, q));
 			for( k in 0...(near.length < 2 ? near.length : 2) )
 				hoTunnel(a, near[k]);
 		}
+	}
+
+	/** de a a b se sube o se baja 4 bloques por cada 10 de largo como mucho */
+	function hoGentle( a : { x : Int, y : Int, z : Int }, b : { x : Int, y : Int, z : Int } ) {
+		var dx = realDist(b.x - a.x), dy = realDist(b.y - a.y), dz = b.z - a.z;
+		return dz * dz * 100 <= (dx * dx + dy * dy) * 16;
 	}
 
 	function hoDist( a : { x : Int, y : Int, z : Int }, b : { x : Int, y : Int, z : Int } ) {
@@ -2362,12 +2377,14 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * Entradas, una cada 5000 columnas (3, 13 y 29 en un planeta pequeno, normal y grande): en tierra firme y llana, sin agua a
-	 * menos de 12 columnas, sobre una sala de 7 a 26 bloques por debajo. Un monticulo de tierra redondo y una rampa de 5 de ancho
-	 * que sale por su lado y baja hasta la sala
+	 * Entradas, una cada 2500 columnas buscadas (7, 27 y 59 en un planeta pequeno, normal y grande): en tierra firme y llana, sin
+	 * agua a menos de 12 columnas, sobre una gruta de 7 a 34 bloques por debajo. Un monticulo de tierra redondo (5 de alto en
+	 * medio) con una puerta de 5 de ancho y 3 de alto a ras de suelo en un lado, enmarcada de Roc (se ve de lejos); detras, una
+	 * rampa que baja hasta la gruta
 	 */
 	function hoEntrances() {
-		for( i in 0...Math.ceil(size * size / 5000) ) {
+		var roc = alloc(BHollowsRoc);
+		for( i in 0...Math.ceil(size * size / 2500) ) {
 			var ntry = 600;
 			while( ntry-- > 0 ) {
 				var x = rnd.random(size), y = rnd.random(size);
@@ -2375,7 +2392,7 @@ class BiomeGenerator extends Generator {
 				if( h < waterLevel + 3 || !hoFlat(x, y, h) ) continue;
 				var cz = -1;
 				var z = h - 7;
-				while( z > h - 27 && z > 2 ) {
+				while( z > h - 35 && z > 2 ) {
 					if( get(x, y, z) == CAVE ) {
 						cz = z;
 						break;
@@ -2386,7 +2403,7 @@ class BiomeGenerator extends Generator {
 				var a = rnd.rand() * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
 				var mk = h - cz;
 				var mx = Math.round(x + dx * mk * 1.4), my = Math.round(y + dy * mk * 1.4), mh = height(mx, my);
-				if( mh < waterLevel + 3 || !hoFlat(mx, my, mh) ) continue;
+				if( mh < waterLevel + 3 || !hoFlat(mx, my, mh) || mh > h + 3 || mh < h - 3 ) continue;
 				var wet = false;
 				for( wy in -12...13 )
 					for( wx in -12...13 )
@@ -2398,20 +2415,31 @@ class BiomeGenerator extends Generator {
 					for( rx in -r...r + 1 ) {
 						var d = Math.sqrt(rx * rx + ry * ry) / r;
 						if( d > 1 ) continue;
-						var up = Math.round(3.6 * (1 - d * d));
+						var up = Math.round(5.5 * (1 - d * d));
 						if( up <= 0 ) continue;
 						var hh = height(mx + rx, my + ry);
 						for( zz in hh...hh + up ) set(mx + rx, my + ry, zz, SOIL);
 						setHeight(mx + rx, my + ry, hh + up);
 					}
-				// la rampe : de la salle jusqu'a traverser le monticule
-				for( k in 0...mk + 6 ) {
-					var px = Math.round(x + dx * k * 1.4), py = Math.round(y + dy * k * 1.4), pz = cz + k;
+				// la rampe : de la salle jusqu'au sol sous le monticule, puis a plat (une porte a ras de suelo) jusqu'a en sortir
+				for( k in 0...mk + Std.int((r + 3) / 1.4) + 1 ) {
+					var px = Math.round(x + dx * k * 1.4), py = Math.round(y + dy * k * 1.4);
+					var pz = k <= mk ? cz + Math.round(k * (mh - cz) / mk) : mh + 1;
 					elipse(2.5, 2.5, 1.7, function(ex, ey, ez) {
 						var c = get(px + ex, py + ey, pz + ez);
 						if( c == ROCK || c == SOIL ) set(px + ex, py + ey, pz + ez, CAVE);
 					});
 				}
+				// le cadre de la bouche : la terre du monticule et du sol qui borde la rampe devient du Roc
+				for( ry in -r - 1...r + 2 )
+					for( rx in -r - 1...r + 2 )
+						for( zz in mh - 2...mh + 7 ) {
+							var px = mx + rx, py = my + ry;
+							if( get(px, py, zz) != SOIL ) continue;
+							if( get(px + 1, py, zz) == CAVE || get(px - 1, py, zz) == CAVE || get(px, py + 1, zz) == CAVE || get(px, py - 1, zz) == CAVE
+								|| get(px, py, zz - 1) == CAVE ) set(px, py, zz, roc);
+						}
+				hoEntranceList.push([real(mx), real(my), mh, Math.round(a * 180 / Math.PI)]);
 				break;
 			}
 		}
@@ -2428,54 +2456,72 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * Pilares de las salas, entre suelo y techo (de 4 a 24 de alto, en una sala ancha: gruta a 4 bloques en las cuatro
-	 * direcciones a media altura), a 7 columnas uno de otro como poco: de 1 x 1 hasta 7 de alto, 2 x 2 hasta 14, 3 x 3 por encima.
-	 * Uno de cada ocho es luminoso entero y la mitad lleva una banda luminosa hacia el 40 % de su altura (las grutas son muy oscuras :
-	 * sol 6) ; zocalo y capitel de Roc alrededor
+	 * Pilares de las grutas, al final (hoDecor: nada los corta despues), entre suelo y techo de roca (de 5 a 30 de alto, en una
+	 * sala ancha: gruta a 4 bloques en las cuatro direcciones a media altura), a 7 columnas uno de otro como poco: de 1 x 1 hasta
+	 * 8 de alto, 2 x 2 hasta 16, 3 x 3 por encima. Cada columna del pilar va de su suelo a su techo (3 bloques mas abajo o mas
+	 * arriba que el centro como mucho): siempre toca los dos. Uno de cada ocho es luminoso entero y la mitad lleva una banda
+	 * luminosa hacia el 40 % de su altura (las grutas son muy oscuras: sol 6); zocalo y capitel de Roc alrededor
 	 */
 	function hoPillars() {
 		var pil = alloc(BHollowsPillar), glow = alloc(BHollowsPillarGlow), roc = alloc(BHollowsRoc);
 		var placed = [];
-		for( i in 0...Math.ceil(size * size / 110) ) {
+		for( i in 0...Math.ceil(size * size / 50) ) {
 			var x = rnd.random(size), y = rnd.random(size);
 			var h = height(x, y);
 			if( h < 10 ) continue;
 			var z = 3 + rnd.random(h - 9);
-			if( get(x, y, z) != CAVE ) continue;
-			while( z > 1 && get(x, y, z - 1) == CAVE ) z--;
+			if( !hoCave(x, y, z) ) continue;
+			while( hoCave(x, y, z - 1) ) z--;
 			var z0 = z, z1 = z;
-			while( z1 < HEIGHT - 2 && get(x, y, z1 + 1) == CAVE ) z1++;
+			while( hoCave(x, y, z1 + 1) ) z1++;
+			if( !hoRockAt(x, y, z0 - 1) || !hoRockAt(x, y, z1 + 1) ) continue;
 			var gap = z1 - z0 + 1;
-			if( gap < 4 || gap > 24 ) continue;
+			if( gap < 5 || gap > 30 ) continue;
 			var zm = z0 + (gap >> 1);
-			if( get(x + 4, y, zm) != CAVE || get(x - 4, y, zm) != CAVE || get(x, y + 4, zm) != CAVE || get(x, y - 4, zm) != CAVE ) continue;
+			if( !hoCave(x + 4, y, zm) || !hoCave(x - 4, y, zm) || !hoCave(x, y + 4, zm) || !hoCave(x, y - 4, zm) ) continue;
 			var far = true;
 			for( p in placed ) {
 				var dx = realDist(p.x - x), dy = realDist(p.y - y);
 				if( dx * dx + dy * dy < 49 ) far = false;
 			}
 			if( !far ) continue;
-			var w = gap <= 7 ? 1 : gap <= 14 ? 2 : 3;
-			var kind = rnd.random(8);
-			var band0 = z0 + Std.int(gap * 0.4), band1 = band0 + (gap > 10 ? 1 : 0);
+			var w = gap <= 8 ? 1 : gap <= 16 ? 2 : 3;
+			var cols = [], ok = true;
+			for( dy in -1...w + 1 )
+				for( dx in -1...w + 1 )
+					if( !hoFree(x + dx, y + dy) ) ok = false;
 			for( dy in 0...w )
 				for( dx in 0...w ) {
 					var px = x + dx, py = y + dy;
-					if( get(px, py, zm) != CAVE ) continue;
+					if( !hoCave(px, py, zm) ) {
+						ok = false;
+						continue;
+					}
 					var lo = zm, hi = zm;
-					while( lo > 1 && get(px, py, lo - 1) == CAVE ) lo--;
-					while( hi < HEIGHT - 2 && get(px, py, hi + 1) == CAVE ) hi++;
-					for( zz in lo...hi + 1 )
-						set(px, py, zz, kind == 0 || (kind <= 4 && zz >= band0 && zz <= band1) ? glow : pil);
+					while( lo > z0 - 4 && hoCave(px, py, lo - 1) ) lo--;
+					while( hi < z1 + 4 && hoCave(px, py, hi + 1) ) hi++;
+					if( !hoRockAt(px, py, lo - 1) || !hoRockAt(px, py, hi + 1) ) ok = false;
+					cols.push([px, py, lo, hi]);
 				}
+			if( !ok ) continue;
+			var kind = rnd.random(8);
+			var band0 = z0 + Std.int(gap * 0.4), band1 = band0 + (gap > 10 ? 1 : 0);
+			for( c in cols )
+				for( zz in c[2]...c[3] + 1 )
+					set(c[0], c[1], zz, kind == 0 || (kind <= 4 && zz >= band0 && zz <= band1) ? glow : pil);
 			for( dy in -1...w + 1 )
 				for( dx in -1...w + 1 ) {
 					if( dx >= 0 && dx < w && dy >= 0 && dy < w ) continue;
-					if( get(x + dx, y + dy, z0) == CAVE && get(x + dx, y + dy, z0 - 1) != CAVE ) set(x + dx, y + dy, z0, roc);
-					if( get(x + dx, y + dy, z1) == CAVE && get(x + dx, y + dy, z1 + 1) != CAVE ) set(x + dx, y + dy, z1, roc);
+					if( hoCave(x + dx, y + dy, z0) && hoRockAt(x + dx, y + dy, z0 - 1) ) set(x + dx, y + dy, z0, roc);
+					if( hoCave(x + dx, y + dy, z1) && hoRockAt(x + dx, y + dy, z1 + 1) ) set(x + dx, y + dy, z1, roc);
 				}
 			placed.push({ x : x, y : y });
 		}
+	}
+
+	/** un bloque lleno en el que un pilar puede apoyarse (ni aire, ni agua, ni planta, ni cristal) */
+	inline function hoRockAt( x : Int, y : Int, z : Int ) {
+		return z > 0 && isSolidAt(x, y, z) && get(x, y, z) != WATER;
 	}
 
 	/** roca a etherium en las paredes de las grutas: unas 15 cada 10 000 columnas, sueltas o de dos en dos */
@@ -2514,11 +2560,12 @@ class BiomeGenerator extends Generator {
 
 	/**
 	 * Lo que vive en las grutas, al final (DetailsGenerator.stageDecor, despues de las anomalias, del agua y de lo que cubre: la
-	 * tierra del suelo de las salas se queda sin musgo), fuera de las cajas de las anomalias de las grutas: tierra en el suelo,
-	 * Racinieres, campanillas, concreciones y helechos
+	 * tierra del suelo de las salas se queda sin musgo), fuera de las cajas de las anomalias de las grutas: pilares, tierra en el
+	 * suelo, Racinieres, campanillas, concreciones y helechos
 	 */
 	function hoDecor( blocked : haxe.io.Bytes ) {
 		hoBlocked = blocked;
+		hoPillars();
 		hoFloorDirt();
 		hoTrees();
 		hoBells();
@@ -2545,7 +2592,7 @@ class BiomeGenerator extends Generator {
 	}
 
 	/**
-	 * Racinieres, uno cada 1500 columnas a 12 columnas uno de otro, donde el techo de una gruta esta de 5 a 24 bloques por
+	 * Racinieres, uno cada 1500 columnas a 12 columnas uno de otro, donde el techo de una gruta esta de 5 a 30 bloques por
 	 * debajo de la superficie y la gruta tiene 6 de alto como poco: el tronco va del techo hasta la superficie (atravesando el
 	 * agua si la hay) y sale 2 bloques, con un pico de hojas; las raices cuelgan del techo alrededor (radio 2 a 4), de 2 a 7 de
 	 * largo y siempre a 3 bloques del suelo como poco, una de cada seis con la punta luminosa
@@ -2564,7 +2611,7 @@ class BiomeGenerator extends Generator {
 				if( !hoCave(x, y, z) ) continue;
 				zc = z;
 				var thick = h - 1 - zc;
-				if( thick < 5 || thick > 24 ) continue;
+				if( thick < 5 || thick > 30 ) continue;
 				var gap = 0;
 				while( gap < 30 && get(x, y, zc - gap) == EMPTY ) gap++;
 				if( gap < 6 ) continue;
@@ -2615,10 +2662,10 @@ class BiomeGenerator extends Generator {
 		}
 	}
 
-	/** campanillas palidas, en ramilletes de 2 a 5 contra el techo de una gruta, uno cada 4000 columnas */
+	/** campanillas palidas, en ramilletes de 2 a 5 contra el techo de una gruta, uno cada 2667 columnas (1,5 cada 4000) */
 	function hoBells() {
 		var bell = alloc(BHollowsBells);
-		for( i in 0...Math.ceil(size * size / 4000) ) {
+		for( i in 0...Math.ceil(size * size * 1.5 / 4000) ) {
 			var ntry = 100;
 			while( ntry-- > 0 ) {
 				var x = rnd.random(size), y = rnd.random(size);

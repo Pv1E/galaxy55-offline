@@ -135,7 +135,7 @@ class BlockNames {
 		// los Treefonds (BIHollows)
 		"BHollowsRock" => "Hollows Rock", "BHollowsRoc" => "Hollows Boulder", "BHollowsRockEtherium" => "Etherium-bearing Rock",
 		"BHollowsWall" => "Hollows Wall", "BHollowsWallSquare" => "Hollows Tiles", "BHollowsStairs" => "Hollows Stairs",
-		"BHollowsPillar" => "Hollows Pillar", "BHollowsPillarGlow" => "Glowing Pillar", "BHollowsDirt" => "Hollows Dirt",
+		"BHollowsPillar" => "Pillar", "BHollowsPillarGlow" => "Glowing Pillar", "BHollowsDirt" => "Hollows Dirt",
 		"BHollowsMoss" => "Mossy Hollows Dirt", "BHollowsTrunk" => "Rootwood", "BHollowsLeaves" => "Rootwood Leaves",
 		"BHollowsRoots" => "Hanging Roots", "BHollowsRootsGlow" => "Glowing Roots", "BHollowsStalactite" => "Stalactite",
 		"BHollowsStalactite2" => "Curtain Stalactite", "BHollowsStalagmite" => "Stalagmite", "BHollowsStalagmite2" => "Bumpy Stalagmite",
@@ -225,7 +225,7 @@ class BlockNames {
 		// los Treefonds (BIHollows)
 		"BHollowsRock" => "Roca de las Simas", "BHollowsRoc" => "Peñasco de las Simas", "BHollowsRockEtherium" => "Roca con eterio",
 		"BHollowsWall" => "Muro de las Simas", "BHollowsWallSquare" => "Zócalo de las Simas", "BHollowsStairs" => "Escalera de las Simas",
-		"BHollowsPillar" => "Pilar de las Simas", "BHollowsPillarGlow" => "Pilar luminoso", "BHollowsDirt" => "Tierra de las Simas",
+		"BHollowsPillar" => "Pilar", "BHollowsPillarGlow" => "Pilar luminoso", "BHollowsDirt" => "Tierra de las Simas",
 		"BHollowsMoss" => "Tierra musgosa de las Simas", "BHollowsTrunk" => "Madera raíz", "BHollowsLeaves" => "Follaje de raíz",
 		"BHollowsRoots" => "Raíces colgantes", "BHollowsRootsGlow" => "Raíces luminosas", "BHollowsStalactite" => "Estalactita",
 		"BHollowsStalactite2" => "Estalactita en cortina", "BHollowsStalagmite" => "Estalagmita", "BHollowsStalagmite2" => "Estalagmita en bultos",

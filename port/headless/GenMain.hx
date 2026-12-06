@@ -33,6 +33,9 @@ import Common;
 	  hl port/out/gen.hl --registry                     tipos de las estructuras (Structures) frente a las anomalias de kubindex.json
 	  hl port/out/gen.hl --mer [CASOS]                  el agua del mar que toca el aire por debajo o de lado (correria): 0 en
 	                                                    cada planeta (los Treefonds: las grutas nunca abiertas bajo el mar)
+	  hl port/out/gen.hl --chutes [CASOS]               en las grutas (bajo la superficie), los bordes de los que se cae: suelo
+	                                                    junto a un hueco abierto cuyo fondo esta 6 o mas (y 12 o mas) mas
+	                                                    abajo, por 10 000 columnas (los Treefonds: galerias en pendiente suave)
 	  hl port/out/gen.hl --liquidos [CASOS]             lava y cascadas paradas junto a algo que romperian al pasar (hierbas...):
 	                                                    cuantas por planeta y bloque (sale con codigo 1 si hay alguna)
 	CASOS: --seeds A-B (o una sola), --biomes B1,B2 (todos menos BITest y BIShed; las cometas miden COMET_SIZE con cualquier
@@ -159,6 +162,7 @@ class GenMain {
 				if( !quiet ) {
 					out('seed=$seed biome=$biomeName size=${gen.size} bytes=$len adler=$adler');
 					out('water=' + haxe.Json.stringify(gen.getWaterInfos()));
+					if( biomeName == "BIHollows" ) out('entradas=' + gen.hoEntranceList.length + " " + [for( e in gen.hoEntranceList ) e.join(",")].join(" "));
 					out('blocks=' + [for( k in 0...256 ) if( counts[k] > 0 ) blockName(gen, k) + ":" + counts[k]].join(" "));
 					out('time_ms=' + Std.int(dt * 1000));
 					out('ref=' + ref);
@@ -826,6 +830,46 @@ class GenMain {
 	 * de lado, es decir que correria en cuanto el juego la despierte (una gruta abierta bajo el mar o al lado). Cuantas celdas
 	 * por planeta y la mas alta. Por defecto 1-20 de tamano 2 de todos los biomas. Sale con codigo 1 si hay alguna
 	 */
+	static function falls( args : Array<String> ) @:privateAccess {
+		var cases = parseCases(args, "1-20", "2");
+		var t6 = 0., t12 = 0., cols = 0.;
+		for( c in cases ) {
+			var g = generate(c);
+			var w = worldBytes(g), size = g.size;
+			inline function at( x : Int, y : Int, z : Int ) : Int {
+				x = x < 0 ? x + size : (x >= size ? x - size : x);
+				y = y < 0 ? y + size : (y >= size ? y - size : y);
+				return w.get(((x + y * size) << Const.ZBITS) | z) & 127;
+			}
+			inline function solid( x : Int, y : Int, z : Int ) {
+				var b = at(x, y, z);
+				return b != 0 && !g.btrans[b];
+			}
+			var n6 = 0, n12 = 0;
+			for( y in 0...size )
+				for( x in 0...size ) {
+					var h = g.height(x, y);
+					for( z in 2...h - 1 ) {
+						if( at(x, y, z) != 0 || !solid(x, y, z - 1) ) continue;
+						for( d in [[1, 0], [-1, 0], [0, 1], [0, -1]] ) {
+							var nx = x + d[0], ny = y + d[1];
+							if( z >= g.height(nx, ny) - 1 || at(nx, ny, z) != 0 || at(nx, ny, z + 1) != 0 ) continue;
+							var k = 0;
+							while( k < 40 && z - 1 - k > 0 && at(nx, ny, z - 1 - k) == 0 ) k++;
+							if( k >= 6 ) n6++;
+							if( k >= 12 ) n12++;
+						}
+					}
+				}
+			var per = 10000. / (size * size);
+			t6 += n6;
+			t12 += n12;
+			cols += size * size;
+			out(caseName(c) + ": bordes de 6+ " + Math.round(n6 * per) + ", de 12+ " + Math.round(n12 * per) + " por 10 000 columnas");
+		}
+		out('CHUTES media: bordes de 6+ ${Math.round(t6 * 10000 / cols)}, de 12+ ${Math.round(t12 * 10000 / cols)} por 10 000 columnas (${cases.length} casos)');
+	}
+
 	static function sea( args : Array<String> ) {
 		var cases = parseCases(args, "1-20", "2");
 		var bad = 0;
@@ -936,6 +980,7 @@ class GenMain {
 			case "--registry": registry();
 			case "--liquidos": liquids(args);
 			case "--mer": sea(args);
+			case "--chutes": falls(args);
 			default:
 				// un solo caso: --events E1,E2 en cualquier sitio despues de los tres primeros
 				var at = args.indexOf("--events");
