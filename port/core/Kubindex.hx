@@ -275,8 +275,7 @@ class Kubindex {
 
 	/** se juega en un planeta o una cometa: queda explorado (y su tipo descubierto) */
 	public static function visit( info : SaveInfo ) {
-		// la Ciudad muerta (nunca sale en el mapa) no esta en la base de datos
-		if( full(info) || info.hangar == true || info.mothership == true || !KubData.get().biomeIndexed(info.biome) ) return;
+		if( full(info) || info.hangar == true || info.mothership == true ) return;
 		var k = ensure(info);
 		var isNew = explored(info, info.biome) == 0;
 		if( info.comet != null ) {

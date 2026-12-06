@@ -10,7 +10,7 @@ import Kubindex.KubState;
  */
 class KubPlanetsView extends KubView {
 
-	/** los tipos de planeta que salen en el mapa (ExpData); la Ciudad muerta (nunca sale) no esta en la base de datos */
+	/** los tipos de planeta que salen en el mapa (ExpData) */
 	static var PLANETS = KubData.PLANETS;
 	static inline var LIST_W = 330;
 	static inline var ROW_H = 56;

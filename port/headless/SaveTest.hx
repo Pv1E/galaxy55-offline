@@ -133,14 +133,20 @@ class SaveTest {
 
 	static function tables() {
 		var names = Type.getEnumConstructs(BlockKind);
-		var mine = SaveNames.legacyTable(SaveNames.lineage());
+		var table = SaveNames.legacyTable(SaveNames.lineage());
+		// los bloques quitados de BlockKind siguen en la tabla, en su sitio: las partidas .json los llevan con ese numero
+		var mine = [for( n in table ) if( names.indexOf(n) >= 0 ) n];
+		var removed = [for( n in table ) if( names.indexOf(n) < 0 ) n];
 		var prefix = names.length >= mine.length;
 		if( prefix ) for( i in 0...mine.length ) if( names[i] != mine[i] ) {
 			prefix = false;
 			check("tabla " + SaveNames.lineage() + " = BlockKind", false, i + ": " + mine[i] + " / " + names[i]);
 			break;
 		}
-		check("la tabla de " + SaveNames.lineage() + " es el principio de BlockKind (" + mine.length + " de " + names.length + ")", prefix);
+		check("la tabla de " + SaveNames.lineage() + " sin los " + removed.length + " quitados es el principio de BlockKind (" + mine.length + " de "
+			+ names.length + ")", prefix);
+		var lost = [for( n in removed ) if( !SaveNames.isUnknown(SaveNames.resolve(n)) || SaveNames.nameOf(SaveNames.resolve(n)) != n ) n];
+		check("los quitados se leen como bloques de remplazo con su nombre", lost.length == 0, lost.join(","));
 		check("upstream: 300 = BKubeMystery", SaveNames.UPSTREAM[300] == "BKubeMystery");
 		check("fork: 300..302 = Grey Haven y BKubeMystery", SaveNames.FORK.slice(300, 303).join(",") == "BKubeGreyHavenTreeTrunk,BKubeGreyHavenSand,BKubeMystery");
 		check("fork = upstream con los dos de Grey Haven", SaveNames.FORK.length == SaveNames.UPSTREAM.length + 2);

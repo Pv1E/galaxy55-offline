@@ -39,8 +39,7 @@ enum abstract KubCat(Int) to Int {
  * - "anomalies": las anomalias del terreno con su nombre y sus biomas;
  * - "places": por bloque (constructor de BlockKind), sus sitios: un bioma de planeta ("BIMoon"), un tipo de cometa
  *   ("BICometCinder", ver Comets.KINDS) o una anomalia ("a:volcano");
- * - "hidden": bloques con nombre que no son fichas (pruebas, los de la Ciudad muerta);
- * - "hiddenBiomes": biomas que no estan en la base de datos (la Ciudad muerta: nunca sale en el mapa);
+ * - "hidden": bloques con nombre que no son fichas (pruebas);
  * - "special": bloques que son especiales aunque salgan en una anomalia (el motor espacial de la capsula estrellada).
  * Las fichas son los bloques con nombre (BlockNames.entry) que se pueden apuntar. Categorias: planeta, cometa y fabricado si
  * sale en un terreno, en una cometa o en una receta; anomalia solo si no sale en ninguno de ellos (la phosphomousse de las
@@ -64,7 +63,6 @@ class KubData {
 	public var charges(default, null) : Array<Block> = [];
 	public var anomalies(default, null) : Array<KubAnomaly> = [];
 	var places = new Map<Int, KubPlace>();
-	var hiddenBiomes = new Map<String, Bool>();
 	var special = new Map<Int, Bool>();
 	var isEntry = new Map<Int, Bool>();
 	var makes = new Map<Int, Array<CraftRule>>();
@@ -89,7 +87,6 @@ class KubData {
 		};
 		var hidden = new Map<String, Bool>();
 		if( o.hidden != null ) for( h in (o.hidden : Array<Dynamic>) ) hidden.set(Std.string(h), true);
-		if( o.hiddenBiomes != null ) for( h in (o.hiddenBiomes : Array<Dynamic>) ) hiddenBiomes.set(Std.string(h), true);
 		if( o.anomalies != null )
 			for( a in (o.anomalies : Array<Dynamic>) )
 				anomalies.push({
@@ -319,9 +316,6 @@ class KubData {
 			case CCharge: e.charge != null;
 		}
 	}
-
-	/** el bioma esta en la base de datos */
-	public function biomeIndexed( biome : String ) return !hiddenBiomes.exists(biome);
 
 	/** fichas del terreno de un bioma (o tipo de cometa), en el orden de terrainRank */
 	public function ofBiome( biome : String ) : Array<Block> {

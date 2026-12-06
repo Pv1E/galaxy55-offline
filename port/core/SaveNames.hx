@@ -133,7 +133,8 @@ class SaveNames {
 
 	/**
 	 * BlockKind de upstream (Pv1E/galaxy55-offline) tal como estaba al dejar de guardar numeros: las partidas .json de esa linea
-	 * llevan estos indices. No se cambia nunca.
+	 * llevan estos indices. No se cambia nunca, tampoco al quitar un bloque de BlockKind: su nombre sigue aqui en su sitio y al
+	 * leerlo pasa a bloque de remplazo (resolve), sin correr los numeros de los demas.
 	 */
 	public static var UPSTREAM : Array<String> = [
 		"BEmpty", "BBedrock", "BWater", "BSoil", "BSoilCover", "BRock", "BWood", "BGreenLeaves", "BYellowCrystalLight",
@@ -203,15 +204,14 @@ class SaveNames {
 	 */
 	public static var FORK : Array<String> = UPSTREAM.slice(0, 300).concat(["BKubeGreyHavenTreeTrunk", "BKubeGreyHavenSand"]).concat(UPSTREAM.slice(300));
 
-	/** "upstream" o "fork": la linea de este juego (la tabla de la que BlockKind empieza igual) */
+	/**
+	 * "upstream" o "fork": la linea de este juego. La del fork tiene los dos bloques de Grey Haven antes de BKubeMystery
+	 * (FORK[300..302]); no se compara el principio entero de BlockKind, que ya no tiene los bloques quitados de las tablas
+	 */
 	public static function lineage() : String {
 		var names = Type.getEnumConstructs(BlockKind);
-		inline function prefix( t : Array<String> ) {
-			var ok = names.length >= t.length;
-			if( ok ) for( i in 0...t.length ) if( names[i] != t[i] ) { ok = false; break; }
-			return ok;
-		}
-		return prefix(FORK) ? "fork" : "upstream";
+		var gh = names.indexOf(FORK[300]);
+		return gh >= 0 && gh < names.indexOf(FORK[302]) ? "fork" : "upstream";
 	}
 
 	/** la tabla de una linea ("upstream" o "fork") */

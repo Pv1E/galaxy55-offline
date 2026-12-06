@@ -3,16 +3,8 @@
  "hidden": [
   "BTest",
   "BTreeHerbs",
-  "BDeadRock",
-  "BDeadSoil",
-  "BDeadSwamp",
-  "BDeadTree",
-  "BDarkLeaves",
   "BKubeMystery",
   "BShopBarrier"
- ],
- "hiddenBiomes": [
-  "BIDeadCity"
  ],
  "anomalies": [
   {

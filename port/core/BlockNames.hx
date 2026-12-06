@@ -67,7 +67,6 @@ class BlockNames {
 		"BBonusSmall" => "Small Hexalite Crystal", "BBonusMedium" => "Hexalite Crystal", "BBonusLarge" => "Large Hexalite Crystal", "BBonusCharge" => "Hexalite",
 		"BIron" => "Iron", "BIronFence" => "Wire Mesh", "BIronLight" => "Miner's Lantern", "BShipGlassBlack" => "Tinted Toughened Glass",
 		"BShiningWoodPlank" => "Starry Plank", "BHealBox" => "Boxed Calendula", "BCircuit" => "Circuit Block",
-		"BDeadRock" => "Dead Rock", "BDeadSoil" => "Dead Soil", "BDeadSwamp" => "Dead Swamp", "BDeadTree" => "Dead Tree", "BDarkLeaves" => "Dark Leaves",
 		"BMotherHull" => "Mothership Hull", "BMotherPanel" => "Mothership Panel", "BMotherDark" => "Dark Mothership Hull",
 		"BMotherField" => "Hangar Force Field", "BMotherYellow" => "Yellow Plating", "BMotherBlack" => "Black Plating",
 		// kubes de Kube (Motion Twin, 2010): los que se llamarian igual que un bloque de Galaxy 55 (Water, Lava, Cactus, Rock, Pink
@@ -131,8 +130,6 @@ class BlockNames {
 		"BWinterHerb2" => "Hierba escarchada corta", "BWinterHerb3" => "Hierba escarchada rasa", "BMarsHerb1" => "Hierba de arena rasa",
 		"BMarsHerb2" => "Hierba de arena corta", "BMarsHerb3" => "Hierba de arena",
 		"BBonusSmall" => "Cristal de hexalita pequeño", "BBonusMedium" => "Cristal de hexalita", "BBonusLarge" => "Cristal de hexalita grande", "BBonusCharge" => "Hexalita",
-		"BDeadRock" => "Roca muerta", "BDeadSoil" => "Tierra muerta", "BDeadSwamp" => "Pantano muerto", "BDeadTree" => "Árbol muerto",
-		"BDarkLeaves" => "Hojas oscuras",
 		"BMotherHull" => "Blindaje de la nodriza", "BMotherPanel" => "Panel de la nodriza", "BMotherDark" => "Blindaje oscuro de la nodriza",
 		"BMotherField" => "Campo de fuerza del hangar", "BMotherYellow" => "Blindaje amarillo", "BMotherBlack" => "Blindaje negro",
 		// kubes de Kube (Motion Twin, 2010): Agua, Lava, Cactus y Hojas oscuras cambian de nombre, si no compartirian ficha en el
@@ -197,8 +194,6 @@ class BlockNames {
 		"BWinterHerb2" => "Herbe givrée courte", "BWinterHerb3" => "Herbe givrée rase", "BMarsHerb1" => "Herbe des sables rase",
 		"BMarsHerb2" => "Herbe des sables courte", "BMarsHerb3" => "Herbe des sables",
 		"BBonusSmall" => "Petit cristal d'hexalite", "BBonusMedium" => "Cristal d'hexalite", "BBonusLarge" => "Gros cristal d'hexalite", "BBonusCharge" => "Hexalite",
-		"BDeadRock" => "Roche morte", "BDeadSoil" => "Terre morte", "BDeadSwamp" => "Marais mort", "BDeadTree" => "Arbre mort",
-		"BDarkLeaves" => "Feuillage sombre",
 		"BChest" => "Conteneur ESCorp",
 	];
 

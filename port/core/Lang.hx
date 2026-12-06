@@ -326,7 +326,6 @@ class Lang {
 		"biome.BIMars" => ["Marte", "Mars", "Sables arides"],
 		"biome.BIWinterPeaks" => ["Cumbres nevadas", "Winter peaks", "Sommets enneigés"],
 		"biome.BIAcidForest" => ["Bosque ácido", "Acid forest", "Forêt acide"],
-		"biome.BIDeadCity" => ["Ciudad muerta", "Dead city", "Cité morte"],
 		// cometas (Comets, añadido del port): un bioma por tipo
 		"biome.BICometCinder" => ["Cometa calcinado", "Cinder comet", "Comète calcinée"],
 		"biome.random" => ["Aleatorio", "Random", "Aléatoire"],
