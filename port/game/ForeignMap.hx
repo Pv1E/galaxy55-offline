@@ -10,7 +10,7 @@ import ExpData;
 class ForeignMap {
 
 	public static inline var BASE = ExpOffline.FOREIGN;
-	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool }>();
+	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool, sector : Int }>();
 	static var STATUSES = Type.getEnumConstructs(ExpPlanetStatus).length;
 
 	public static inline function isForeign( systemId : Int ) return systemId >= BASE;
@@ -59,7 +59,7 @@ class ForeignMap {
 					var id = sid * 10 + i;
 					copy.planets.push({ id : id, seed : p.seed, size : p.size, distance : p.distance, name : p.name, status : status,
 						gas : p.gas, biome : p.biome });
-					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner, mine : status == PActive });
+					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner, mine : status == PActive, sector : fd.sector.seed });
 				}
 				d.systems.push(copy);
 			}
@@ -75,7 +75,7 @@ class ForeignMap {
 				var t = targets.get(p.id);
 				if( t == null ) continue;
 				s.name = Lang.t("mp.system.of").split("%n%").join(t.owner);
-				p.name = ExpOffline.systemName(Std.int(t.pid / 10)) + " " + (t.pid % 10 + 1);
+				p.name = new StarNames(t.sector).planet(Std.int(t.pid / 10), t.pid % 10);
 			}
 		}
 	}

@@ -63,20 +63,17 @@ typedef ExpInfos = {
 class ExpOffline {
 	static var SYS(get, never) : String; static inline function get_SYS() return Lang.t("exp.system");
 	static var SEC(get, never) : String; static inline function get_SEC() return Lang.t("exp.sector");
-	static var NAMES = ["Aldebar", "Brume", "Cyrene", "Dorian", "Eskel", "Fenris", "Galata", "Hespera", "Ikaros", "Jovan", "Kestrel", "Lumen"];
 	static var BIOMES = ["BIAutumn", "BIWinterPeaks", "BIMars", "BIMoon", "BIAcidForest"];
 	static var BWEIGHTS = [100, 100, 80, 80, 50];
 	/** sistemas del sector; los que sustituyen a uno desaparecido (Licenses) siguen con los ids SYSTEMS, SYSTEMS + 1... */
 	public static inline var SYSTEMS = 10;
-	static var ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
 	/** multijugador: los sistemas de las galaxias de otros jugadores en el mapa tienen ids desde aqui (ForeignMap) */
 	public static inline var FOREIGN = 1000;
 
-	/** nombre de un sistema; a partir de la segunda vuelta de NAMES (sistemas que sustituyen a otros) lleva un numero */
-	public static function systemName( id : Int ) : String {
-		var round = Std.int(id / NAMES.length);
-		return SYS + " " + NAMES[id % NAMES.length] + (round > 0 ? " " + ROMAN[(round - 1) % ROMAN.length] : "");
+	/** nombre del sistema id en el idioma actual (StarNames: sale de la semilla del sector) */
+	public static function systemName( names : StarNames, id : Int ) : String {
+		return SYS + " " + names.star(id);
 	}
 	/** nombre del bioma en el idioma actual; tambien los que no salen al azar (la Ciudad muerta puede ser el planeta de salida) */
 	public static function biomeName( biome : String ) : String {
@@ -89,12 +86,12 @@ class ExpOffline {
 		return i < 0 ? 0 : i;
 	}
 
-	static function generateSystem( id : Int, seed : Int ) : ExpSystem {
+	static function generateSystem( id : Int, seed : Int, names : StarNames ) : ExpSystem {
 		var rseed = new mt.Rand(seed);
 		var s : ExpSystem = {
 			id : id,
 			seed : seed,
-			name : systemName(id),
+			name : systemName(names, id),
 			planets : [],
 			x : 20 + id * 3,
 			y : 25,
@@ -114,7 +111,7 @@ class ExpOffline {
 				seed : seed + i,
 				size : [1, 2, 2, 3][rseed.random(4)], // pequena 128, normal 256, grande 384
 				distance : i,
-				name : s.name + " " + (i + 1),
+				name : names.planet(id, i),
 				status : PUnexplored,
 				gas : false,
 				biome : BIOMES[bi],
@@ -126,11 +123,12 @@ class ExpOffline {
 	/** nombres del sector, los sistemas y los planetas en el idioma actual (al cambiar de idioma con el mapa abierto); los de otros
 	    jugadores (ids desde FOREIGN) los pone ForeignMap.relabel: antes salian como los del jugador ("Sistema Eskel...") */
 	public static function relabel( d : ExpInfos ) {
-		d.sector.name = SEC + " " + d.sector.seed;
+		var names = new StarNames(d.sector.seed);
+		d.sector.name = SEC + " " + names.sector();
 		for( s in d.systems ) {
 			if( s.id >= FOREIGN ) continue;
-			s.name = systemName(s.id);
-			for( i in 0...s.planets.length ) s.planets[i].name = s.name + " " + (i + 1);
+			s.name = systemName(names, s.id);
+			for( i in 0...s.planets.length ) s.planets[i].name = names.planet(s.id, i);
 		}
 	}
 
@@ -141,14 +139,15 @@ class ExpOffline {
 	 */
 	public static function make( seed : Int, ?start : { seed : Int, biome : String, size : Int }, ?visited : Array<Int>, ?pos : Array<Int>, ?abandoned : Array<Int>, ?gone : Array<Int> ) : ExpInfos {
 		seed = 1 + Std.int(Math.abs(seed)) % 999998;
+		var names = new StarNames(seed);
 		var d : ExpInfos = {
-			sector : { id : 0, seed : seed, width : 50, height : 50, name : SEC + " " + seed },
+			sector : { id : 0, seed : seed, width : 50, height : 50, name : SEC + " " + names.sector() },
 			systems : [],
 			shipPos : PInSector(30, 30),
 			energy : 100,
 			freeLicense : true,
 		};
-		for( i in 0...SYSTEMS ) d.systems.push(generateSystem(i, seed + i));
+		for( i in 0...SYSTEMS ) d.systems.push(generateSystem(i, seed + i, names));
 		var rseed = new mt.Rand(seed);
 		rseed.initSeed(seed);
 		for( s in d.systems ) {
@@ -165,7 +164,7 @@ class ExpOffline {
 		if( gone != null )
 			for( i in 0...gone.length ) {
 				var old = system(d, gone[i]);
-				if( replaceSystem(d, gone[i], SYSTEMS + i) != null ) removed.push(old);
+				if( replaceSystem(d, gone[i], SYSTEMS + i, names) != null ) removed.push(old);
 			}
 		for( s in d.systems )
 			for( p in s.planets ) {
@@ -208,7 +207,7 @@ class ExpOffline {
 	 * planetas nuevos, a entre 3 y 5 casillas, en un sitio del sector a 3 o mas de los demas sistemas (si no hay ninguno, en
 	 * el mismo). Devuelve el nuevo, o null si oldId no estaba.
 	 */
-	public static function replaceSystem( d : ExpInfos, oldId : Int, newId : Int ) : ExpSystem {
+	public static function replaceSystem( d : ExpInfos, oldId : Int, newId : Int, ?names : StarNames ) : ExpSystem {
 		var old = system(d, oldId);
 		if( old == null ) return null;
 		d.systems.remove(old);
@@ -220,7 +219,7 @@ class ExpOffline {
 				if( !Lambda.exists(d.systems, function(o) return (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < 9) ) free.push({ x : x, y : y });
 			}
 		var at = free.length > 0 ? free[new mt.Rand(d.sector.seed + newId * 97).random(free.length)] : { x : old.x, y : old.y };
-		var s = generateSystem(newId, d.sector.seed + newId);
+		var s = generateSystem(newId, d.sector.seed + newId, names != null ? names : new StarNames(d.sector.seed));
 		s.x = at.x;
 		s.y = at.y;
 		d.systems.push(s);
