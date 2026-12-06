@@ -114,10 +114,15 @@ class PlanetInstance {
 	public function new( row : ServerDb.PlanetRow, edits : Array<Int>, onBreak : Int -> Int -> Int -> Block -> Void, onLavaBomb : Int -> Int -> Int -> Block -> Void ) {
 		this.row = row;
 		key = row.gkey;
-		world = new ServerWorld(row.seed, row.biome, row.size, edits, null, row.gen);
+		// con los eventos del calendario de su primera generacion (planets.events), nunca los de hoy
+		world = new ServerWorld(row.seed, row.biome, row.size, edits, null, row.gen, CalendarEvents.decode(row.events));
 		process = new WorldProcess(world, function( x, y, z, b ) {
 			world.setBlock(x, y, z, null);
 			onBreak(x, y, z, b);
+			// como GameView.breakBlock en solo: lo que dependia del bloque roto (la liana de varias celdas colgada de la hoja, las
+			// cortinas de hojas, las ventanas apiladas, el liquido de al lado que ahora fluye). Sin esto solo caia el primero.
+			// Cada llamada quita un bloque antes de seguir: la cadena se acaba
+			process.onSet(x, y, z, b, null);
 		});
 		process.lavaBombFn = onLavaBomb;
 		t0 = haxe.Timer.stamp();
@@ -143,10 +148,23 @@ class PlanetInstance {
 	/**
 	 * Genera el mundo en otro hilo (cambio del port: en el mismo, cada paso del generador, unos 55 ms, paraba el juego del
 	 * anfitrion y el bucle del servidor dedicado). Cada generador tiene su propio tampon: puede ir a la vez que el del juego.
-	 * Se llama en cada vuelta: true cuando esta listo (lo ultimo, finishGen, se hace en este hilo).
+	 * Se llama en cada vuelta: true cuando esta listo (lo ultimo, finishGen, se hace en este hilo). En Node (servidor de Eternaltwin)
+	 * no hay hilos: budgetMs de generador en cada vuelta, en el bucle del servidor.
 	 */
-	public function generateAsync() : Bool {
+	public function generateAsync( budgetMs = 15. ) : Bool {
 		if( isReady ) return true;
+		#if !target.threaded
+		if( genError != null ) return false;
+		genStarted = true;
+		try {
+			if( !world.genStep(haxe.Timer.stamp(), budgetMs) ) return false;
+		} catch( e : Dynamic ) {
+			genError = Std.string(e);
+			return false;
+		}
+		finishGen();
+		return true;
+		#else
 		if( genDone ) {
 			if( genError != null ) return false;
 			finishGen();
@@ -165,6 +183,7 @@ class PlanetInstance {
 			});
 		}
 		return false;
+		#end
 	}
 
 	/** descargado o servidor parado: el hilo deja de generar (si no, seguia con el cerrojo del generador y frenaba los demas) */

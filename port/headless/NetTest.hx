@@ -2,12 +2,19 @@ import haxe.io.Bytes;
 import Msg;
 import NetClient.NetEvent;
 import Transport;
+import EscorpUpgrades;
 
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
  * inflados que el lector rechaza sin reventar) y un servidor de verdad con varios clientes por TCP (127.0.0.1) y en memoria:
- * propietario, pseudos repetidos, chat (y su registro), ordenes de los gestionnaires, contrasena, version distinta, huella
- * cambiada, misma identidad dos veces, trama alterada, gestionnaires.txt editado a mano y descubrimiento en la red local.
+ * propietario, pseudos repetidos, chat (y su registro), ordenes de los gestionnaires, derechos aparte del papel (creativo,
+ * licencias sin limite), contrasena, version distinta, clave del servidor cambiada (entera o huella corta de antes), misma
+ * identidad dos veces, identite.g55 rota o ilegible (identityTest), trama alterada,
+ * gestionnaires.txt y droits.txt editados a mano y descubrimiento en la red local; partida solo compartida (sharedWorldTest);
+ * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes, tabla de nombres de
+ * la base (dbNamesTest) y endurance.
+ * mundo, objetos, progresion, nave, hangar, cometas, mejoras de la ESCorp (upgradesTest), tutorial, kubes, robustez del servidor
+ * (robustnessTest) y endurance.
  * Sale con 1 si algo falla. hl port/out/net_test.hl [carpeta de datos temporal]
  */
 class NetTest {
@@ -43,6 +50,7 @@ class NetTest {
 
 	static function main() {
 		messages();
+		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
 		// siempre el mismo terreno (si no, cada partida nueva tiene su semilla al azar y lo que se rompe cambia)
 		ServerWorlds.fixedSeed = 4242;
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
@@ -51,9 +59,16 @@ class NetTest {
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
 		hangarTest(Sys.args().length > 0 ? Sys.args()[0] + "_hangar" : "port/out/net_test_hangar");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
+		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
+		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
+		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
+		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
+		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
+		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
+		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -104,8 +119,24 @@ class NetTest {
 		check("alice nombra gestionnaire a bob", until(() -> sys.io.File.getContent(dir + "/gestionnaires.txt").indexOf("# Bob") >= 0));
 		bob.client.send(CAdmin(AKick, alice.id, ""));
 		check("nadie expulsa al propietario", until(() -> bob.notice("mp.admin.owner")));
+		// el creativo es un derecho aparte del papel (Grant, droits.txt): lo da un gestionnaire que lo tiene, nunca al propietario
 		bob.client.send(CSetMode(true));
-		check("un gestionnaire pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
+		until(() -> false, 0.3);
+		check("un gestionnaire sin el derecho no pasa a creativo", !bob.has(m -> m.match(SMode(true))));
+		check("un gestionnaire sin el derecho no lo da", newNotice(bob, "mp.admin.nogrant", () -> bob.client.send(CAdmin(ACreative, carol.id, "1"))));
+		alice.client.send(CAdmin(ACreative, bob.id, "1"));
+		check("el propietario da el creativo a bob", until(() -> seenGrants(bob) == (GCreative : Int))
+			&& sys.io.File.getContent(dir + "/droits.txt").indexOf(" creative # Bob") >= 0);
+		bob.client.send(CSetMode(true));
+		check("un gestionnaire con el derecho pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
+		bob.client.send(CAdmin(ACreative, carol.id, "1"));
+		check("bob da el creativo a carol (jugadora)", until(() -> seenGrants(carol) == (GCreative : Int)));
+		carol.client.send(CSetMode(true));
+		check("una jugadora con el derecho pasa a creativo", until(() -> carol.has(m -> m.match(SMode(true)))));
+		check("bob no da las licencias sin limite (no las tiene)", newNotice(bob, "mp.admin.nogrant", () -> bob.client.send(CAdmin(ALicenses, carol.id, "1"))));
+		check("nadie toca los derechos del propietario", newNotice(bob, "mp.admin.owner", () -> bob.client.send(CAdmin(ACreative, alice.id, "0"))));
+		alice.client.send(CAdmin(ACreative, bob.id, "0"));
+		check("sin el derecho bob vuelve a supervivencia", until(() -> bob.has(m -> m.match(SMode(false))) && seenGrants(bob) == 0));
 
 		alice.client.send(CAdmin(AKick, carol.id, ""));
 		check("carol expulsada", until(() -> carol.kicked == RKicked));
@@ -127,10 +158,25 @@ class NetTest {
 		dan2.tcp(55099);
 		check("con contrasena entra", until(() -> dan2.welcome != null), dan2.lastEvent());
 
-		var fp = server.fingerprint;
+		// lo que se recuerda es la clave entera (Handshake.pin); la huella corta que guardaban las versiones de antes sigue valiendo
+		var fp = Handshake.pin(server.publicKey());
 		var eve = add(new TestClient("Eve", secret(5), "secreto", "0000000000000000"));
 		eve.tcp(55099);
 		check("huella cambiada: se corta", until(() -> eve.keyChanged == fp), eve.lastEvent());
+		var eve2 = add(new TestClient("Eve", secret(5), "secreto", server.fingerprint));
+		eve2.tcp(55099);
+		check("huella corta de antes: entra y da la clave entera", until(() -> eve2.welcome != null) && eve2.client.fingerprint == fp, eve2.lastEvent());
+		var eve3 = add(new TestClient("Eve", secret(5), "secreto", fp.substr(0, 63) + (fp.charAt(63) == "0" ? "1" : "0")));
+		eve3.tcp(55099);
+		check("clave entera distinta: se corta", until(() -> eve3.keyChanged == fp), eve3.lastEvent());
+		var gus = add(new TestClient("Gus", secret(6), "secreto", fp));
+		gus.tcp(55099);
+		check("clave entera recordada: entra", until(() -> gus.welcome != null), gus.lastEvent());
+		check("pinMatches: clave entera o huella corta, nada mas", fp.length == 64 && Handshake.pinMatches(fp, server.publicKey())
+			&& Handshake.pinMatches(server.fingerprint, server.publicKey()) && !Handshake.pinMatches("", server.publicKey())
+			&& !Handshake.pinMatches(fp.substr(0, 32), server.publicKey()));
+		eve2.client.close();
+		gus.client.close();
 
 		var dan3 = add(new TestClient("Dan", secret(4), "secreto"));
 		dan3.tcp(55099);
@@ -164,6 +210,12 @@ class NetTest {
 		sys.io.File.saveContent(dir + "/gestionnaires.txt", g + danUid + " # Dan, a mano\n");
 		var t0 = haxe.Timer.stamp();
 		check("gestionnaires.txt editado a mano: dan es gestionnaire", until(() -> { dan3.has(m -> switch( m ) { case SUserJoin(p): p.name == "Dan" && p.role == (Manager : Int); default: false; }) || alice.has(m -> switch( m ) { case SUserJoin(p): p.name == "Dan" && p.role == (Manager : Int); default: false; }); }));
+		sys.io.File.saveContent(dir + "/droits.txt", danUid + " licenses # Dan, a mano\n");
+		check("droits.txt editado a mano: dan tiene las licencias sin limite", until(() -> seenGrants(dan3) == (GLicenses : Int)));
+		check("consola: creative le da tambien el creativo", server.consoleAdmin("creative", "Dan") == "done" && until(() -> seenGrants(dan3) == Grant.ALL));
+		check("consola: nolicenses le quita las licencias", server.consoleAdmin("nolicenses", "dan") == "done" && until(() -> seenGrants(dan3) == (GCreative : Int))
+			&& StringTools.trim(sys.io.File.getContent(dir + "/droits.txt").split("
+").filter(l -> l.indexOf(danUid) == 0)[0]) == danUid + " creative # Dan");
 
 		var u = new sys.net.UdpSocket();
 		u.setBlocking(false);
@@ -203,6 +255,20 @@ class NetTest {
 		} else Sys.println("(sin sonda en " + GameServer.DEFAULT_PORT + ": otro programa lo usa en este PC)");
 		check("puerto: no se cambia a uno invalido", server.setPort(70000) != null && server.port == newPort);
 
+		// cancelar mientras se conecta (Cancelar, tiempo agotado: NetClient.finish): el socket que el hilo de conexion abre despues
+		// se cierra. Antes se quedaba abierto y el servidor tenia una sesion fantasma hasta su TIMEOUT (30 s)
+		until(() -> false, 0.3);
+		var sessions0 = @:privateAccess server.sessions.length;
+		for( i in 0...3 ) {
+			var gone = new NetClient(Identity.fromSecret(secret(20 + i)), "Gus", "secreto", 0, null);
+			gone.connectTcp("127.0.0.1", newPort);
+			gone.close();
+			check("cancelar al conectar: EClosed", gone.isDone() && gone.events.length == 1 && gone.events[0].match(EClosed(_)));
+		}
+		until(() -> false, 1.5);
+		check("cancelar al conectar: sin sesion fantasma en el servidor", @:privateAccess server.sessions.length <= sessions0,
+			(@:privateAccess server.sessions.length) + " sesiones, " + sessions0 + " antes");
+
 		server.stop();
 		check("al parar el servidor los jugadores lo saben", until(() -> alice.kicked == RServerStop || alice.closed));
 		Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
@@ -232,11 +298,16 @@ class NetTest {
 			rec != null;
 		});
 		check("mundo: partida nueva en el espacio", rec != null && rec.uni.space == true && rec.credits == Market.START_CREDITS);
+		// lo que el cliente comprueba de un servidor (NetSanitize) deja igual lo que manda uno de verdad
+		var recInfo = rec == null ? null : SaveData.parse(rec, "multijoueur");
+		var recInv = recInfo == null ? "" : haxe.Json.stringify(recInfo.inv);
+		check("mundo: la partida del servidor pasa tal cual por el cliente (NetSanitize)", recInfo != null && NetSanitize.sanitizeRecord(recInfo)
+			&& haxe.Json.stringify(recInfo.inv) == recInv);
 		var pid = TutoSetup.PLANET;
 		w.client.send(CLand("", pid));
 		var pd = null;
 		until(() -> {
-			for( m in w.msgs ) switch( m ) { case SPlanetData(k, seed, biome, size, gv, _, edits, owner, _): pd = { k : k, seed : seed, biome : biome, size : size, gv : gv, owner : owner }; default: }
+			for( m in w.msgs ) switch( m ) { case SPlanetData(k, seed, biome, size, gv, ev, _, edits, owner, _): pd = { k : k, seed : seed, biome : biome, size : size, gv : gv, events : ev, owner : owner }; default: }
 			pd != null;
 		});
 		var exp = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(rec.uni.seed, rec.uni.start), pid).p;
@@ -246,22 +317,29 @@ class NetTest {
 			for( i in @:privateAccess server.worlds.instances ) inst = i;
 			inst != null && inst.ready();
 		}, 30));
-		var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv);
+		check("mundo: SPlanetData lleva los eventos del calendario del planeta (los de su fila)", pd.events == server.db.getPlanet(pd.k).events, pd.events);
+		var events = CalendarEvents.decode(pd.events);
+		var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
 		while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
 		check("mundo: mismo terreno en el cliente y el servidor", local.cellHash() == inst.world.cellHash());
+		heatGridTest(local);
+		check("braises: la prueba no cambia el mundo", local.cellHash() == inst.world.cellHash());
+		calendarCheck();
 		// el anfitrion: su servidor toma el planeta que su juego acaba de generar en vez de generarlo otra vez en los mismos
 		// fotogramas (WorldData.adoptGenerated); tiene que quedar igual que generado aqui
-		var src = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv);
-		var taker = new PlanetInstance.ServerWorld(pd.seed, pd.biome, pd.size, inst.world.editsFlat(), null, pd.gv);
+		var src = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events);
+		var taker = new PlanetInstance.ServerWorld(pd.seed, pd.biome, pd.size, inst.world.editsFlat(), null, pd.gv, events);
 		var took = false;
 		WorldData.onGenerated = function( g ) if( g == src ) took = taker.adoptGenerated(g);
 		while( !src.genStep(haxe.Timer.stamp(), 1000) ) {}
 		WorldData.onGenerated = null;
-		var other = new WorldData(pd.seed + 1, pd.biome, pd.size, null, null, pd.gv);
+		var other = new WorldData(pd.seed + 1, pd.biome, pd.size, null, null, pd.gv, events);
+		// otros eventos del calendario: otro terreno (el Sapin de Noel), no se toma
+		var otherEvents = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, events.length == 0 ? ["christmas"] : []);
 		check("mundo: el servidor del anfitrion toma el terreno de su juego (igual que generarlo)", took && taker.isGenerated()
 			&& taker.cellHash() == inst.world.cellHash() && taker.waterLevel() == inst.world.waterLevel()
 			&& taker.anomalies().length == inst.world.anomalies().length
-			&& taker.localId(Block.get(BChest)) == inst.world.localId(Block.get(BChest)) && !other.adoptGenerated(src));
+			&& taker.localId(Block.get(BChest)) == inst.world.localId(Block.get(BChest)) && !other.adoptGenerated(src) && !otherEvents.adoptGenerated(src));
 		var sp = local.spawnPoint();
 		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
 		var b = local.block(bx, by, bz);
@@ -281,6 +359,26 @@ class NetTest {
 		var src = Block.get(BCascadeSource);
 		w.client.send(CPlace(5, bx, by, bz + 2, src.index, 0, 1));
 		check("mundo: la cascada corre en el servidor", until(() -> w.has(m -> switch( m ) { case SChanges(l): Lambda.exists(l, c -> c.key != key && (c.v & 0xFFFF) != 0 && (c.v & 0xFFFF) != src.index && (c.v & 0xFFFF) != rock.index); default: false; }), 8));
+		// braise solidificada encima de la fuente (WorldProcess.addHeater): la cascada de su esfera se va y no se vuelve a poner agua
+		// en ella (ServerWorlds: no se gasta); quitada, se puede
+		var heat = Block.get(BHeater);
+		w.client.send(CPlace(6, bx, by, bz + 3, heat.index, 0, 1));
+		check("mundo: braise: la cascada de su esfera se va", until(() -> w.has(m -> m.match(SSetResult(6, true, _)))
+			&& inst.world.block(bx, by, bz + 3) == heat && inst.world.block(bx, by, bz + 2) == null && inst.world.block(bx, by, bz + 1) == null));
+		w.client.send(CPlace(7, bx, by, bz + 2, src.index, 0, 1));
+		check("mundo: braise: no se pone agua en su esfera", until(() -> w.has(m -> m.match(SSetResult(7, false, _)))) && inst.world.block(bx, by, bz + 2) == null);
+		w.client.send(CBreak(8, bx, by, bz + 3, heat.index));
+		check("mundo: braise quitada", until(() -> w.has(m -> m.match(SSetResult(8, true, _)))) && inst.world.block(bx, by, bz + 3) == null);
+		w.client.send(CPlace(9, bx, by, bz + 2, src.index, 0, 1));
+		check("mundo: braise quitada: el agua se vuelve a poner", until(() -> w.has(m -> m.match(SSetResult(9, true, _)))) && inst.world.block(bx, by, bz + 2) == src);
+		// lo que cuelga cae entero, como en solo (PlanetInstance: lo que rompe el proceso pasa tambien por onSet): una liana de tres
+		// celdas colgada de una hoja; antes solo caia la primera
+		var leaf = Block.get(BGreenLeaves), vine = Block.get(BVines), vx = (bx + 3) % local.size;
+		inst.world.setBlock(vx, by, bz + 7, leaf);
+		for( dz in 4...7 ) inst.world.setBlock(vx, by, bz + dz, vine);
+		w.client.send(CBreak(10, vx, by, bz + 7, leaf.index));
+		var vines = () -> [for( dz in 4...7 ) inst.world.block(vx, by, bz + dz) == null ? "-" : "" + inst.world.block(vx, by, bz + dz).k].join(",");
+		check("mundo: romper la hoja: cae toda la liana", until(() -> w.has(m -> m.match(SSetResult(10, true, _)))) && vines() == "-,-,-", vines());
 		server.worlds.commit();
 		var saved = server.db.loadEdits(inst.key);
 		var found = false;
@@ -307,14 +405,16 @@ class NetTest {
 	/**
 	 * Accesos: otro jugador no entra en un planeta cerrado; abierto e invitado, lo ve en su mapa (SForeign), entra, los dos se ven
 	 * (SStates) y lo que rompe el invitado le llega al propietario; visitante, no rompe; cerrado, sale; cesion (el que cede se
-	 * queda de explorador) y abandono (todos fuera).
+	 * queda de explorador), abandono (no con otro jugador dentro: quitarle el acceso lo expulsa) y liberar una licencia de su
+	 * galaxia (el principal no).
 	 */
 	static function access( w : TestClient, inst : PlanetInstance, pid : Int, sp : { x : Float, y : Float, z : Float }, bx : Int, by : Int, bz : Int ) {
 		var x = add(new TestClient("Xavier", secret(10)));
 		x.tcp(55098);
 		check("acceso: llega otro jugador", until(() -> x.welcome != null), x.lastEvent());
 		x.client.send(CNewGame(false));
-		until(() -> x.has(m -> m.match(SRecord(_))));
+		var xrec : Dynamic = null;
+		until(() -> { for( m in x.msgs ) switch( m ) { case SRecord(d): xrec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } xrec != null; });
 		var wuid = server.db.findIdentity("ed25519", Identity.fromSecret(secret(9)).keysFor(server.publicKey()).pk.toHex());
 		var wpub = server.db.pubOf(wuid);
 		x.client.send(CLand(wpub, pid));
@@ -329,7 +429,7 @@ class NetTest {
 		x.msgs = [];
 		x.client.send(CLand(wpub, pid));
 		var rights = -1;
-		until(() -> { for( m in x.msgs ) switch( m ) { case SPlanetData(_, _, _, _, _, _, _, owner, r): rights = r; default: } rights >= 0; });
+		until(() -> { for( m in x.msgs ) switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, owner, r): rights = r; default: } rights >= 0; });
 		check("acceso: entra como explorador", rights == Rights.EXPLORER, "" + rights);
 		var st = { id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 1, charge : -1, hx : 1., hy : 2., hz : 3. };
 		w.client.send(CState(st));
@@ -358,16 +458,102 @@ class NetTest {
 		check("acceso: cerrado, el invitado sale", until(() -> x.has(m -> m.match(SPlanetLost("mp.planet.closed")))));
 		w.client.send(CAccess(pid, true, false, false, 0));
 		w.client.send(CGuest(pid, xpub, 0));
+		// el principal no se cede: su principal seria un planeta que ya no es suyo (y que el otro podria abandonar)
+		var ws = @:privateAccess server.sessionById(w.id);
+		check("acceso: el principal no se cede", Licenses.isMain(ws.record.uni, pid) && newNotice(w, "mp.transfer.main", () -> w.client.send(CTransfer(pid, x.id)))
+			&& server.db.getPlanet(wuid + ":" + pid).owner == wuid && !x.notice("mp.transfer.got"));
+		// para seguir, otro principal (como tras cambiarlo, Licenses.setMain): uno de su galaxia con licencia, aun sin pisar
+		var other = -1;
+		for( sy in ExpData.ExpOffline.make(ws.record.uni.seed, ws.record.uni.start).systems ) for( p in sy.planets ) if( other < 0 && p.id != pid ) other = p.id;
+		ws.record.uni.main = null;
+		Licenses.claim(ws.record, other);
 		w.client.send(CTransfer(pid, x.id));
 		check("acceso: cesion", until(() -> x.notice("mp.transfer.got")) && server.db.getPlanet(wuid + ":" + pid).owner != wuid);
 		x.msgs = [];
 		x.client.send(CLand(wpub, pid));
-		until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		w.client.send(CLand("", pid));
-		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, "Xavier", _))));
-		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
+		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
+		until(() -> w.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, "Xavier", _))));
+		check("acceso: el que cede sigue entrando (explorador)", w.has(m -> switch( m ) { case SPlanetData(_, _, _, _, _, _, _, _, "Xavier", r): r == Rights.EXPLORER; default: false; }));
+		check("acceso: el que cede entra sin recuperar la licencia", !Licenses.has(ws.record.uni, pid));
+		// el planeta en el que se esta no se abandona (como en solo: desde el mapa, en el espacio); nada cambia
+		var xs = @:privateAccess server.sessionById(x.id);
+		check("acceso: no se abandona el planeta en el que se esta", newNotice(x, "license.keephere", () -> x.client.send(CAbandon(pid)))
+			&& server.db.getPlanet(wuid + ":" + pid) != null && xs.instance != null && xs.instance.key == wuid + ":" + pid && !Licenses.isAbandoned(ws.record.uni, pid));
+		// desde el espacio (el mapa), aunque CAbandon solo lleve su numero (ServerWorlds.ownedPlanet): con Wanda dentro no (el aviso
+		// dice quien esta); quitarle el acceso la expulsa, y entonces si
+		x.client.send(CTakeoff);
+		until(() -> xs.instance == null);
+		var wd = null;
+		for( m in w.msgs ) switch( m ) {
+			case SPlanetData(_, _, biome, size, _, _, _, ed, "Xavier", _): wd = { e : NetZip.unpackInts(ed, Msg.EDITS_MAX >> 2), side : NetSanitize.worldCells(size, biome) };
+			default:
+		}
+		check("acceso: los cambios del planeta (SPlanetData) pasan tal cual por el cliente (NetSanitize)", wd != null && wd.e.length > 0
+			&& NetSanitize.netEdits(wd.e, wd.side).join(",") == wd.e.join(","), wd == null ? "sin SPlanetData" : wd.e.length + " valores");
+		// con Wanda dentro no se abandona (el aviso dice quien esta); quitarle el acceso la expulsa, y entonces si
 		x.client.send(CAbandon(pid));
-		check("acceso: abandono, todos fuera", until(() -> w.has(m -> m.match(SPlanetLost("mp.planet.abandoned")))) && server.db.getPlanet(wuid + ":" + pid) == null);
+		check("acceso: no se abandona con otro jugador dentro", until(() -> x.has(m -> m.match(SNotice("mp.abandon.occupied", ["Wanda"]))))
+			&& server.db.getPlanet(wuid + ":" + pid) != null);
+		x.client.send(CGuest(pid, wpub, -1));
+		check("acceso: quitarle el acceso la expulsa", until(() -> w.has(m -> m.match(SPlanetLost("mp.planet.removed")))));
+		check("acceso: desde el espacio, el cedido se abandona", newNotice(x, "abandon.freed", () -> x.client.send(CAbandon(pid)))
+			&& server.db.getPlanet(wuid + ":" + pid) == null);
+		// cedido y abandonado por el otro: queda abandonado tambien en la galaxia de Wanda, que ya no lo vuelve a escanear nuevo
+		check("acceso: cedido y abandonado, abandonado tambien para el dueno de la galaxia", Licenses.isAbandoned(ws.record.uni, pid)
+			&& until(() -> w.has(m -> switch( m ) {
+				case SPatch("licenses", j):
+					var v : Dynamic = haxe.Json.parse(j);
+					v.abandoned != null && (v.abandoned : Array<Int>).indexOf(pid) >= 0;
+				default: false;
+			})));
+		var wlost = Lambda.count(w.msgs, m -> m.match(SPlanetLost("mp.land.denied")));
+		w.client.send(CLand("", pid));
+		check("acceso: el dueno de la galaxia no vuelve al planeta cedido y abandonado", until(() -> Lambda.count(w.msgs, m -> m.match(SPlanetLost("mp.land.denied"))) > wlost)
+			&& server.db.getPlanet(wuid + ":" + pid) == null && ws.instance == null);
+		var wsess = @:privateAccess server.sessionById(w.id);
+		check("acceso: expulsada, su partida queda en el espacio (sin esperar a que guarde)", wsess.record.uni.space == true && wsess.instance == null);
+		x.client.send(CAbandon(pid));
+		check("acceso: ya sin nadie, se abandona", until(() -> server.db.getPlanet(wuid + ":" + pid) == null));
+		// su galaxia: el primer planeta es el principal y no se libera; otro si, desde el principal (SPatch con el abandonado)
+		var xuid = server.db.findIdentity("ed25519", Identity.fromSecret(secret(10)).keysFor(server.publicKey()).pk.toHex());
+		var own = [for( sy in ExpData.ExpOffline.make(xrec.uni.seed, xrec.uni.start).systems ) for( p in sy.planets ) p.id];
+		var a = own[0], b = own[1];
+		for( q in [a, b, a] ) {
+			x.msgs = [];
+			x.client.send(CLand("", q));
+			until(() -> x.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
+		}
+		x.client.send(CAbandon(a));
+		x.client.send(CAbandon(b));
+		check("liberar: otro planeta de su galaxia", until(() -> x.has(m -> switch( m ) {
+			case SPatch("licenses", j):
+				var v : Dynamic = haxe.Json.parse(j);
+				v.abandoned != null && (v.abandoned : Array<Int>).indexOf(b) >= 0 && (v.licenses : Array<Int>).indexOf(b) < 0;
+			default: false;
+		})) && server.db.getPlanet(xuid + ":" + b) == null);
+		check("liberar: el principal no", server.db.getPlanet(xuid + ":" + a) != null);
+		// a un planeta abandonado no se vuelve (Space.canLand): antes CLand lo daba de alta otra vez, nuevo (menas otra vez) y con
+		// su licencia
+		var lost = Lambda.count(x.msgs, m -> m.match(SPlanetLost(_)));
+		x.client.send(CLand("", b));
+		check("liberar: a un planeta abandonado no se vuelve", until(() -> Lambda.count(x.msgs, m -> m.match(SPlanetLost(_))) > lost)
+			&& server.db.getPlanet(xuid + ":" + b) == null && !Licenses.has(xs.record.uni, b) && xs.instance != null && xs.instance.row.pid == a);
+		// uno suyo, estando en el (un juego trucado: el mapa solo lo ofrece en el espacio): no, y nada cambia; despegado, si
+		var c = own[2];
+		x.client.send(CLand("", c));
+		until(() -> xs.instance != null && xs.instance.row.pid == c);
+		check("liberar: uno suyo, estando en el: no", newNotice(x, "license.keephere", () -> x.client.send(CAbandon(c)))
+			&& xs.instance != null && xs.instance.row.pid == c && Licenses.has(xs.record.uni, c) && !Licenses.isAbandoned(xs.record.uni, c)
+			&& server.db.getPlanet(xuid + ":" + c) != null);
+		x.client.send(CTakeoff);
+		until(() -> xs.instance == null && xs.record.uni.space == true);
+		x.client.send(CAbandon(c));
+		check("liberar: el planeta del que se ha despegado se abandona desde el espacio", until(() -> server.db.getPlanet(xuid + ":" + c) == null)
+			&& Licenses.isAbandoned(xs.record.uni, c) && !Licenses.has(xs.record.uni, c));
 		x.client.close();
 	}
 
@@ -390,6 +576,66 @@ class NetTest {
 					if( dryAround(w, x, y, top, 14) ) return { x : x + 0.5, y : y + 0.5, z : top + 0.01 };
 				}
 		return sp;
+	}
+
+	/**
+	 * WorldProcess.heated, que solo mira las braises de las casillas de alrededor (heaterGrid), da lo mismo que mirarlas todas: en
+	 * los bordes del planeta (dando la vuelta, tambien con x o y fuera de el, como en flood), en los de las casillas y despues de
+	 * quitar algunas. Un proceso aparte sobre un mundo generado, sin flujo ni transformaciones: no cambia ningun bloque
+	 */
+	static function heatGridTest( w : WorldData ) {
+		var p = new WorldProcess(w, function( _, _, _, _ ) {});
+		p.allowFlow = false;
+		p.allowTransforms = false;
+		var s = w.size;
+		var spots = [[0, 0, 40], [s - 1, 5, 40], [3, s - 2, 41], [s - 4, s - 4, 39], [7, 8, 40], [8, 7, 44], [s >> 1, (s >> 1) + 3, 40], [20, 23, 60]];
+		var placed = [for( c in spots ) c];
+		for( c in placed ) @:privateAccess p.addHeater(c[0], c[1], c[2]);
+		function near( x : Int, y : Int, z : Int ) {
+			for( c in placed ) {
+				var dx = ((x - c[0]) % s + s) % s, dy = ((y - c[1]) % s + s) % s, dz = z - c[2];
+				if( dx > s >> 1 ) dx -= s;
+				if( dy > s >> 1 ) dy -= s;
+				if( dx * dx + dy * dy + dz * dz < WorldProcess.HEAT_RADIUS * WorldProcess.HEAT_RADIUS ) return true;
+			}
+			return false;
+		}
+		function compare( what : String ) {
+			var bad = 0, hot = 0, n = 0;
+			for( c in spots )
+				for( dx in -6...7 )
+					for( dy in -6...7 )
+						for( dz in -5...6 ) {
+							// x, y como las pasa flood: hasta unas celdas fuera del planeta (heated les da la vuelta)
+							var x = c[0] + dx, y = c[1] + dy, z = c[2] + dz;
+							var got = p.heated(x, y, z), want = near(x, y, z);
+							n++;
+							if( got != want ) bad++;
+							if( want ) hot++;
+						}
+			check("braises: heated por casillas = todas las braises (" + what + ")", bad == 0 && hot > 0 && @:privateAccess p.heaterGrid != null,
+				bad + " distintas de " + n + ", " + hot + " en una esfera");
+		}
+		compare(placed.length + " braises, bordes del planeta");
+		for( i in [1, 4, 6] ) @:privateAccess p.removeHeater(spots[i][0], spots[i][1], spots[i][2]);
+		placed = [for( i in 0...spots.length ) if( i != 1 && i != 4 && i != 6 ) spots[i]];
+		compare("quitadas 3");
+	}
+
+	/** CalendarEvents.isActive (sin la lista de active) y today (un dia por minuto) dan lo mismo que antes, todo el ano */
+	static function calendarCheck() {
+		var bad = [];
+		for( m in 1...13 )
+			for( d in 1...32 ) {
+				var day = m * 100 + d;
+				for( e in CalendarEvents.ALL )
+					if( CalendarEvents.isActive(e.id, day) != (CalendarEvents.active(day).indexOf(e.id) >= 0) ) bad.push(e.id + "@" + day);
+				if( CalendarEvents.isActive("nada", day) ) bad.push("nada@" + day);
+			}
+		var today = CalendarEvents.today();
+		check("calendario: isActive = active().indexOf, today = dayOf(Clock.now)", bad.length == 0 && CalendarEvents.forcedDay == null
+			&& today == CalendarEvents.dayOf(Clock.now()) && CalendarEvents.today() == today
+			&& CalendarEvents.isActive("christmas") == (CalendarEvents.active().indexOf("christmas") >= 0), bad.join(" ") + " hoy " + today);
 	}
 
 	/** ningun liquido (agua, lava) a r bloques o menos de x, y, z */
@@ -447,7 +693,7 @@ class NetTest {
 		check("objetos: inventario del servidor al entrar", until(() -> lastInv(p) != null));
 		var pid = TutoSetup.PLANET;
 		p.client.send(CLand("", pid));
-		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		var inst : PlanetInstance = null;
 		until(() -> { for( i in @:privateAccess server.worlds.instances ) inst = i; inst != null && inst.ready(); }, 30);
 		var w = inst.world;
@@ -480,7 +726,7 @@ class NetTest {
 		until(() -> q.has(m -> m.match(SForeign(_))) && q.notice("mp.invited"));
 		var ppub = server.db.pubOf(@:privateAccess server.sessionById(p.id).uid);
 		q.client.send(CLand(ppub, pid));
-		until(() -> q.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _))));
+		until(() -> q.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
 		q.client.send(CState({ id : 0, x : sp.x + 0.5, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		var ux = bx + 1, uz = w.topCollide(bx + 1, by) - 1;
 		var under = w.block(ux, by, uz);
@@ -545,9 +791,12 @@ class NetTest {
 		moved[4] = null;
 		p.client.send(CChestMove(cx, cy, cz, 0, [rs, null, null, null], { t : moved, charges : inv0.charges }));
 		check("objetos: meter rocas en la cantina", until(() -> p.has(m -> m.match(SChest(_, _, _, 1, _, "")))) && count(lastInv(p), rock.index) == 0);
+		chestCheats(p, ps, inst, cx, cy, cz);
 		p.client.send(CChestClose);
 		p.client.send(CBreak(12, cx, cy, cz, Block.get(BChest).index));
 		check("objetos: romper la cantina suelta lo que tenia", until(() -> Lambda.exists([for( l in loots(p) ) l], l -> l.gi == rock.index && l.n == 6)));
+		variantsTest(p, ps, w, bx, by, bz);
+		laserTest(p, ps, inst, st, bx, by, bz);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -562,6 +811,8 @@ class NetTest {
 		until(() -> false, 0.3);
 		q.client.send(CPick(2, cont.id));
 		check("objetos: otro jugador recoge el contenedor", until(() -> count(lastInv(q), rock.index) >= qinv0 + 5));
+		deathContainerFit(p, ps, q, inst, cont.id);
+		turnAndFly(p, q, inst);
 		var bombGi = Block.get(BArtiBomb).index;
 		ps.record.inv.t[2] = { k : bombGi, n : 1 };
 		server.worlds.items.sendInv(ps);
@@ -585,6 +836,211 @@ class NetTest {
 		check("objetos: tras volver a arrancar, el inventario sigue", until(() -> lastInv(q2) != null) && count(lastInv(q2), rock.index) == keep);
 		server.stop();
 		clients = [];
+	}
+
+	/** el ok de la respuesta del servidor (SSetResult) a la orden seq de c; null si aun no ha llegado */
+	static function result( c : TestClient, seq : Int ) : Null<Bool> {
+		var r : Null<Bool> = null;
+		for( m in c.msgs ) switch( m ) { case SSetResult(s, ok, _) if( s == seq ): r = ok; default: }
+		return r;
+	}
+
+	/**
+	 * Contenedor del equipo que no cabe entero (ServerItems.pick): con el inventario lleno el servidor dice que no (SAddLoot: el
+	 * suelto vuelve a verse) y no echa a nadie; a medias, el que lo pide lo vuelve a ver (antes se quedaba escondido para el hasta
+	 * cambiar de planeta) y dentro queda lo que no cabia; con sitio se lleva el resto. Que el juego no lo vuelva a pedir sin parar
+	 * es de Drops.update (refused), que aqui no corre.
+	 */
+	/**
+	 * Un juego de antes que ha girado mucho rato hacia el mismo lado (yaw sin limite) no se echa: los demas lo ven con el yaw en
+	 * -PI..PI. La nave pilotada mucho rato en linea recta (desplazamiento mas alla de COORD_MAX) tampoco: queda en 0..size-1.
+	 */
+	static function turnAndFly( p : TestClient, q : TestClient, inst : PlanetInstance ) {
+		var qs = @:privateAccess server.sessionById(q.id);
+		if( qs == null || qs.pos == null ) {
+			check("yaw de 5000: el jugador sigue dentro", false, q.lastEvent());
+			return;
+		}
+		var at = qs.pos;
+		q.client.send(CState({ id : 0, x : at.x, y : at.y, z : at.z, yaw : 5000.25, pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		var size = inst.world.size;
+		q.client.send(CShipOffset(size * 30 + 7, -size * 20 - 5));
+		var yaw : Null<Float> = null;
+		until(() -> {
+			for( m in p.msgs ) switch( m ) {
+				case SStates(l): for( st in l ) if( st.id == q.id && st.yaw != 0 ) yaw = st.yaw;
+				default:
+			}
+			yaw != null && qs.shipDX == 7;
+		});
+		check("yaw de 5000: no se echa y los demas lo ven en -PI..PI", q.kicked == null && !q.closed && yaw != null && Math.abs(yaw) <= Math.PI
+			&& Math.abs(Math.cos(yaw) - Math.cos(5000.25)) < 1e-3, "" + yaw);
+		check("desplazamiento de la nave lejano: no se echa y queda en el planeta", q.kicked == null && qs.shipDX == 7 && qs.shipDY == size - 5,
+			qs.shipDX + "," + qs.shipDY);
+		q.client.send(CState({ id : 0, x : at.x, y : at.y, z : at.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+	}
+
+	static function deathContainerFit( p : TestClient, ps : GameServer.Session, q : TestClient, inst : PlanetInstance, oldId : Int ) {
+		var rock = Block.get(BRock), wood = Block.get(BWood), iron = Block.get(BIron);
+		var pi = ps.record.inv;
+		for( k in 0...pi.t.length ) pi.t[k] = null;
+		pi.charges.splice(0, pi.charges.length);
+		pi.t[0] = { k : rock.index, n : 5 };
+		pi.t[1] = { k : wood.index, n : 3 };
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), wood.index) == 3);
+		p.client.send(CDeath(false));
+		var cont : NetLoot = null;
+		check("objetos: segundo contenedor", until(() -> { cont = Lambda.find([for( l in loots(q) ) l], l -> l.container && l.id != oldId); cont != null; }));
+		if( cont == null ) return;
+		var sd : ServerItems.ServerDrop = null;
+		until(() -> { sd = inst.items.drops.get(cont.id); sd != null && sd.rested; });
+		q.client.send(CState({ id : 0, x : sd.x, y : sd.y, z : sd.z - 0.5, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.3);
+		var qs = @:privateAccess server.sessionById(q.id);
+		if( qs == null ) {
+			check("objetos: el que recoge sigue dentro", false, q.lastEvent());
+			return;
+		}
+		var qi = qs.record.inv;
+		for( k in 0...qi.t.length ) qi.t[k] = { k : iron.index, n : iron.getMax(qi.maxWeight) };
+		qi.charges.splice(0, qi.charges.length);
+		server.worlds.items.sendInv(qs);
+		function seen() return q.msgs.filter(m -> switch( m ) { case SAddLoot(l): l.id == cont.id; default: false; }).length;
+		function inside( b : Block ) {
+			var d = inst.items.drops.get(cont.id), n = 0;
+			if( d != null && d.loot != null ) for( s in d.loot.t ) if( s != null && s.k == b.index ) n += s.n;
+			return n;
+		}
+		var seen0 = seen();
+		q.client.send(CPick(20, cont.id));
+		check("objetos: contenedor lleno: vuelve a verse, sigue entero y no se echa",
+			until(() -> q.has(m -> m.match(SInventory(20, _)))) && seen() == seen0 + 1 && inside(rock) == 5 && inside(wood) == 3 && q.kicked == null && !q.closed);
+		qi.t[0] = null;
+		server.worlds.items.sendInv(qs);
+		q.client.send(CPick(21, cont.id));
+		until(() -> q.has(m -> m.match(SInventory(21, _))));
+		check("objetos: contenedor a medias: vuelve a verse con lo que no cabia", seen() == seen0 + 2 && loots(q).exists(cont.id)
+			&& count(lastInv(q), rock.index) == 5 && inside(rock) == 0 && inside(wood) == 3, seen() - seen0 + " " + count(lastInv(q), rock.index) + " " + inside(wood));
+		qi.t[1] = null;
+		server.worlds.items.sendInv(qs);
+		q.client.send(CPick(22, cont.id));
+		check("objetos: con sitio se lleva el resto y el contenedor desaparece",
+			until(() -> count(lastInv(q), wood.index) == 3 && !loots(q).exists(cont.id)) && !inst.items.drops.exists(cont.id) && q.kicked == null);
+	}
+
+	/**
+	 * Variantes giradas (la puerta blindada en Y por BFFlip, un tableau en sus giros por BFOnWall): el inventario tiene el bloque
+	 * principal (getMain, el que se recoge) y el cliente manda la variante que pone (GameView.placedBlock). Se pone gastando el
+	 * principal; la variante de otro bloque no; romperla suelta el principal.
+	 */
+	static function variantsTest( p : TestClient, ps : GameServer.Session, w : WorldData, bx : Int, by : Int, bz : Int ) {
+		var door = Block.get(BShipDoor), doorY = Block.get(BShipDoorY), rock = Block.get(BRock);
+		var paint = Block.get(BKubePaintingYellowFlowers), other = Block.get(BKubePaintingSculptureTurn1);
+		ps.record.inv.t[5] = { k : door.index, n : 1 };
+		ps.record.inv.t[6] = { k : paint.index, n : 3 };
+		ps.record.inv.t[7] = { k : rock.index, n : 1 };
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), door.index) == 1 && count(lastInv(p), paint.index) == 3);
+		// a la altura de sus pies (no en lo alto de la columna: un arbol la deja fuera de su alcance)
+		function cell( x : Int, y : Int ) : Int {
+			var z = bz + 1;
+			while( w.block(x, y, z) != null && !w.block(x, y, z).canOverride() ) z++;
+			return z;
+		}
+		function place( seq : Int, x : Int, y : Int, z : Int, b : Block, slot : Int ) : Null<Bool> {
+			p.client.send(CPlace(seq, x, y, z, b.index, 0, slot));
+			until(() -> result(p, seq) != null);
+			return result(p, seq);
+		}
+		var vx = bx - 2, z0 = cell(vx, by);
+		check("variantes: la puerta en Y no sale de una casilla de rocas", place(20, vx, by, z0, doorY, 8) == false
+			&& w.block(vx, by, z0) != doorY && count(lastInv(p), rock.index) == 1);
+		check("variantes: el giro de otro tableau no sale de este", place(21, vx, by, z0, other, 7) == false
+			&& w.block(vx, by, z0) != other && count(lastInv(p), paint.index) == 3);
+		check("variantes: la puerta en Y sale de la casilla de la puerta", place(22, vx, by, z0, doorY, 6) == true
+			&& w.block(vx, by, z0) == doorY && until(() -> count(lastInv(p), door.index) == 0));
+		for( t in 1...4 ) {
+			var turned = Block.all[paint.index + t], z = cell(vx - t, by);
+			check("variantes: el tableau girado " + t + " sale de la casilla del tableau", turned.getMain() == paint
+				&& place(22 + t, vx - t, by, z, turned, 7) == true && w.block(vx - t, by, z) == turned);
+		}
+		check("variantes: los 3 giros gastan los 3 tableaux", until(() -> count(lastInv(p), paint.index) == 0));
+		p.client.send(CBreak(26, vx, by, z0, doorY.index));
+		check("variantes: romper la puerta en Y suelta la puerta", until(() -> Lambda.exists([for( l in loots(p) ) l], l -> l.gi == door.index)));
+		ps.record.inv.t[7] = null;
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), rock.index) == 0);
+	}
+
+	/**
+	 * Cantina con un juego trucado (la de itemsTest, abierta, con unas rocas): una pila por encima del maximo del juego (Chest: el
+	 * del inventario) no entra aunque las cuentas cuadren; una carga repetida con un contador a 0 delante se junta (si no, lo
+	 * recogido iba a ese contador y pasaba del maximo); la misma cantina con x + size (block da la vuelta) no se abre como otra.
+	 */
+	static function chestCheats( p : TestClient, ps : GameServer.Session, inst : PlanetInstance, cx : Int, cy : Int, cz : Int ) {
+		var rock = Block.get(BRock), max = rock.getMax(ps.record.inv.maxWeight);
+		var key = cx + "," + cy + "," + cz;
+		var had = inst.items.chests.get(key)[0].n;
+		ps.record.inv.t[0] = { k : rock.index, n : max };
+		ps.record.inv.t[1] = { k : rock.index, n : max };
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), rock.index) == 2 * max);
+		var c = lastChest(p), inv = lastInv(p);
+		var t = [for( s in inv.t ) s == null ? null : { k : s.k, n : s.n }];
+		t[0] = t[1] = null;
+		var replies = Lambda.count(p.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		p.client.send(CChestMove(cx, cy, cz, c.ver, [{ k : rock.index, n : had + max }, { k : rock.index, n : max }, null, null], { t : t, charges : inv.charges }));
+		check("cantina: una pila por encima del maximo del juego: no", until(() -> Lambda.count(p.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > replies)
+			&& inst.items.chests.get(key)[0].n == had && inst.items.chests.get(key)[1] == null && count(lastInv(p), rock.index) == 2 * max);
+		ps.record.inv.t[0] = ps.record.inv.t[1] = null;
+		// 30 amarillas y otra entrada amarilla a 0 delante: recoger 99 deja el maximo (99), no 129
+		var yellow = Type.enumIndex(Common.ChargeKind.CYellow), ymax = StorageData.invChargeMax()[yellow];
+		function yellows() return Lambda.fold(ps.record.inv.charges, (x, n) -> x.c == yellow ? n + x.n : n, 0);
+		for( x in ps.record.inv.charges.copy() ) if( x.c == yellow ) ps.record.inv.charges.remove(x);
+		ps.record.inv.charges.push({ c : yellow, n : 30 });
+		server.worlds.items.sendInv(ps);
+		until(() -> count(lastInv(p), rock.index) == 0);
+		c = lastChest(p);
+		inv = lastInv(p);
+		p.client.send(CChestMove(cx, cy, cz, c.ver, c.t, { t : inv.t, charges : [{ c : yellow, n : 0 }].concat([for( x in inv.charges ) { c : x.c, n : x.n }]) }));
+		until(() -> lastChest(p).ver == c.ver + 1);
+		server.worlds.items.devGive(ps, Block.get(BYellowCharge), 99);
+		check("cantina: una carga repetida a 0 se junta (recoger no pasa del maximo)", lastChest(p).ver == c.ver + 1
+			&& Lambda.count(ps.record.inv.charges, x -> x.c == yellow) == 1 && yellows() == ymax, "amarillas " + yellows() + " en " + ps.record.inv.charges);
+		p.client.send(CChestClose);
+		var size = inst.world.size;
+		p.client.send(CChestOpen(cx + size, cy, cz));
+		until(() -> false, 0.3);
+		check("cantina: la misma con x + size no se abre como otra", !p.has(m -> switch( m ) { case SChest(x, _, _, _, _, _): x == cx + size; default: false; })
+			&& !inst.items.chests.exists((cx + size) + "," + cy + "," + cz) && !inst.items.leases.exists((cx + size) + "," + cy + "," + cz));
+	}
+
+	/**
+	 * Las reglas del laser en el servidor (ServerItems.mineCharge), con un juego trucado que no manda CCharge: la roca madre no se
+	 * rompe; el coeur noir (hielo negro claro, PRequireCharge) sin carga rosa tampoco; con ella se rompe y se gasta una sola,
+	 * aunque el juego mande tambien CCharge (ya no gasta nada).
+	 */
+	static function laserTest( p : TestClient, ps : GameServer.Session, inst : PlanetInstance, st : NetState, bx : Int, by : Int, bz : Int ) {
+		var w = inst.world;
+		var x = (bx + 1) % w.size, y = (by + 1) % w.size, z = bz + 2;
+		var bed = Block.get(BBedrock), ice = Block.get(BBlackIceLight);
+		var pink = Type.enumIndex(Common.ChargeKind.CPink);
+		function pinks() return Lambda.fold(ps.record.inv.charges, (c, n) -> c.c == pink ? n + c.n : n, 0);
+		for( c in ps.record.inv.charges.copy() ) if( c.c == pink ) ps.record.inv.charges.remove(c);
+		p.client.send(CState(st));
+		until(() -> false, 0.2);
+		w.setBlock(x, y, z, bed);
+		p.client.send(CBreak(30, x, y, z, bed.index));
+		check("laser: la roca madre no se rompe", until(() -> result(p, 30) != null) && result(p, 30) == false && w.block(x, y, z) == bed);
+		w.setBlock(x, y, z, ice);
+		p.client.send(CBreak(31, x, y, z, ice.index));
+		check("laser: sin carga rosa el coeur noir no se rompe", until(() -> result(p, 31) != null) && result(p, 31) == false && w.block(x, y, z) == ice);
+		server.worlds.items.devGive(ps, Block.get(BPinkCharge), 2);
+		p.client.send(CCharge(pink));
+		p.client.send(CBreak(32, x, y, z, ice.index));
+		check("laser: con una carga rosa se rompe y se gasta una sola", until(() -> result(p, 32) != null) && result(p, 32) == true
+			&& w.block(x, y, z) == null && pinks() == 1, "rosas " + pinks());
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -716,7 +1172,7 @@ class NetTest {
 		cheat.t[1] = { k : Block.get(BChest).index, n : 1 };
 		f.client.send(CStorage(7, cheat, ninv));
 		check("nave: el stockage no crea nada", until(() -> f.has(m -> m.match(SInventory(7, _)))) && fs.record.storage.t[1] == null);
-		// una partida creativa traida al servidor: 30 rosas en el inventario (maximo 20); el stockage sigue funcionando para lo
+		// una partida creativa traida al servidor: 30 rosas en el inventario (maximo 10); el stockage sigue funcionando para lo
 		// demas (antes se rechazaba todo) y las rosas no pueden subir
 		var pink = Type.enumIndex(Common.ChargeKind.CPink);
 		var ic = fs.record.inv.charges;
@@ -726,7 +1182,7 @@ class NetTest {
 		for( i in 0...back.t.length ) if( back.t[i] == null ) { back.t[i] = { k : Block.get(BRock).index, n : 5 }; break; }
 		var empty : NetInv = { t : [for( s in fs.record.storage.t ) null], charges : [for( c in fs.record.storage.charges ) { c : c.c, n : c.n }] };
 		f.client.send(CStorage(8, empty, back));
-		check("nave: con 30 rosas (maximo 20) el stockage sigue funcionando", until(() -> f.has(m -> m.match(SInventory(8, _))))
+		check("nave: con 30 rosas (maximo 10) el stockage sigue funcionando", until(() -> f.has(m -> m.match(SInventory(8, _))))
 			&& fs.record.storage.t[0] == null && count(lastInv(f), Block.get(BRock).index) == 5);
 		// 2 rosas guardadas que vuelven al inventario: los totales cuadran, pero 32 pasaria de las 30 que ya tenia
 		fs.record.storage.charges = [{ c : pink, n : 2 }];
@@ -734,6 +1190,22 @@ class NetTest {
 		f.client.send(CStorage(9, { t : empty.t, charges : [] }, more));
 		check("nave: las rosas de mas no pueden subir", until(() -> f.has(m -> m.match(SInventory(9, _))))
 			&& Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 30) && fs.record.storage.charges.length == 1);
+		// cargas repetidas (un juego trucado) se cuentan juntas: 5 x 2 rosas son 10 y no caben en un stockage de 2, ni 2 x 6 en un
+		// inventario de 10 (antes se miraba cada entrada sola)
+		for( c in ic.copy() ) if( c.c == pink ) ic.remove(c);
+		ic.push({ c : pink, n : 10 });
+		fs.record.storage.charges = [];
+		var others = [for( c in ic ) if( c.c != pink ) { c : c.c, n : c.n }];
+		var invT = [for( s in fs.record.inv.t ) s == null ? null : { k : s.k, n : s.n }];
+		var noBlocks = [for( s in fs.record.storage.t ) s == null ? null : { k : s.k, n : s.n }];
+		f.client.send(CStorage(40, { t : noBlocks, charges : [for( i in 0...5 ) { c : pink, n : 2 }] }, { t : invT, charges : others }));
+		check("nave: 5 x 2 rosas no caben en un stockage de 2", until(() -> f.has(m -> m.match(SInventory(40, _))))
+			&& fs.record.storage.charges.length == 0 && Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 10));
+		fs.record.storage.charges = [{ c : pink, n : 2 }];
+		f.client.send(CStorage(41, { t : noBlocks, charges : [] }, { t : invT, charges : others.concat([{ c : pink, n : 6 }, { c : pink, n : 6 }]) }));
+		check("nave: 2 x 6 rosas no caben en un inventario de 10", until(() -> f.has(m -> m.match(SInventory(41, _))))
+			&& fs.record.storage.charges.length == 1 && Lambda.count(fs.record.inv.charges, c -> c.c == pink) == 1
+			&& Lambda.exists(fs.record.inv.charges, c -> c.c == pink && c.n == 10));
 		// tirar a bordo: queda en la nave
 		server.worlds.items.devGive(fs, wood, 3);
 		until(() -> count(lastInv(f), wood.index) == 3);
@@ -744,7 +1216,215 @@ class NetTest {
 		var n0 = Lambda.count(ship.loot);
 		f.client.send(CThrow(10, ts, 3));
 		check("nave: lo tirado a bordo es un suelto de la nave", until(() -> f.has(m -> m.match(SInventory(10, _)))) && count(lastInv(f), wood.index) == 0 && Lambda.count(ship.loot) == n0 + 1);
+		// la puerta blindada puesta en Y (BFFlip) sale de la casilla de la puerta, como en el planeta (variantsTest)
+		var door = Block.get(BShipDoor), doorY = Block.get(BShipDoorY);
+		server.worlds.items.devGive(fs, door, 1);
+		until(() -> count(lastInv(f), door.index) == 1);
+		var ds = -1;
+		var di = lastInv(f);
+		for( i in 0...di.t.length ) if( di.t[i] != null && di.t[i].k == door.index ) ds = i + 1;
+		var dz = ship.world.block(x, y, z);
+		f.client.send(CShipSet(11, x, y, z, dz == null ? 0 : dz.index, doorY.index, ds));
+		check("nave: la puerta en Y sale de la casilla de la puerta", until(() -> result(f, 11) != null) && result(f, 11) == true
+			&& ship.world.block(x, y, z) == doorY && until(() -> count(lastInv(f), door.index) == 0));
 		server.stop();
+	}
+
+	/** cuantos SPatch de key ha recibido c */
+	static function patchCount( c : TestClient, key : String ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SPatch(k, _): k == key; default: false; });
+	}
+
+	/**
+	 * Mejoras de la ESCorp en el servidor (ServerEcon, EscorpUpgrades, DeathDrops.fate), con un jugador que no es gestionnaire:
+	 * comprar un nivel paga en hexalita; sin bastante o pasado el tope no se hace nada; un interruptor se enciende y se apaga; al
+	 * morir, una bouee se gasta y el equipo se queda, pero no cuando lo guarda una sauvegarde (cometa, planeta principal) ni a
+	 * bordo; sin nada, el contenedor; KEEP_MAIN se pierde al cambiar de principal; las licencias y el stockage son los de cada
+	 * jugador; sin la opcion del servidor de perder el equipo, ni bouees ni sauvegardes.
+	 */
+	static function upgradesTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55089);
+		clients = [];
+		// el primero es el propietario (gestionnaire: licencias sin limite); las pruebas van con el segundo
+		var own = add(new TestClient("Olga", secret(80)));
+		own.tcp(55089);
+		until(() -> own.welcome != null);
+		var u = add(new TestClient("Uma", secret(81)));
+		u.tcp(55089);
+		until(() -> u.welcome != null);
+		u.client.send(CNewGame(false));
+		until(() -> u.has(m -> m.match(SRecord(_))) && lastInv(u) != null);
+		var us = @:privateAccess server.sessionById(u.id);
+		var info = us.record;
+		var bonus = Type.enumIndex(Common.ChargeKind.CBonus), rock = Block.get(BRock).index;
+		function setHex( n : Int ) {
+			var cs = info.inv.charges;
+			for( c in cs.copy() ) if( c.c == bonus ) cs.remove(c);
+			if( n > 0 ) cs.push({ c : bonus, n : n });
+		}
+		function hex() : Int {
+			for( c in info.inv.charges ) if( c.c == bonus ) return c.n;
+			return 0;
+		}
+		var seq = 0;
+		// una accion sobre una mejora, como el boton de su pantalla; espera a que el servidor la haya hecho (su SInventory)
+		function act( id : String, a : EscorpUpgrades.UpgradeAction ) {
+			var q = ++seq;
+			u.client.send(CEcon(q, EUpgrade, id, a));
+			until(() -> u.has(m -> switch( m ) { case SInventory(ack, _): ack == q; default: false; }));
+		}
+		var lv = EscorpUpgrades.level.bind(info);
+		setHex(1000);
+		act(EscorpUpgrades.STORAGE_SLOTS, UBuy);
+		check("mejoras: comprar un nivel cobra su precio en hexalita", lv(EscorpUpgrades.STORAGE_SLOTS) == 1 && hex() == 800 && patched(u, "escorp") != null, hex() + "");
+		setHex(100);
+		act(EscorpUpgrades.STORAGE_SLOTS, UBuy);
+		check("mejoras: sin bastante hexalita no se compra", lv(EscorpUpgrades.STORAGE_SLOTS) == 1 && hex() == 100);
+		info.upgradeLevels.set(EscorpUpgrades.STORAGE_SLOTS, 8);
+		setHex(20000);
+		act(EscorpUpgrades.STORAGE_SLOTS, UBuy);
+		check("mejoras: pasado el tope no se compra", lv(EscorpUpgrades.STORAGE_SLOTS) == 8 && hex() == 20000);
+		act(EscorpUpgrades.KEEP_COMET, UBuy);
+		check("mejoras: un interruptor comprado queda encendido", EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_COMET) && hex() == 19750);
+		act(EscorpUpgrades.KEEP_COMET, UOff);
+		check("mejoras: apagarlo es gratis", EscorpUpgrades.has(info, EscorpUpgrades.KEEP_COMET) && !EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_COMET) && hex() == 19750);
+		act(EscorpUpgrades.KEEP_COMET, UOn);
+		check("mejoras: y volver a encenderlo", EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_COMET) && hex() == 19750);
+		act(EscorpUpgrades.KEEP_MAIN, UBuy);
+		check("mejoras: sin planeta principal no se compra KEEP_MAIN", !EscorpUpgrades.has(info, EscorpUpgrades.KEEP_MAIN) && hex() == 19750);
+		act(EscorpUpgrades.BUOY, UBuy);
+		check("mejoras: una bouee", EscorpUpgrades.buoys(info) == 1 && hex() == 19700);
+		// muertes: rocas en el inventario; cada CDeath termina con su SPatch "escorp"
+		function give() {
+			for( i in 0...info.inv.t.length ) info.inv.t[i] = null;
+			info.inv.t[0] = { k : rock, n : 5 };
+			server.worlds.items.sendInv(us);
+		}
+		function rocks() {
+			var n = 0;
+			for( s in info.inv.t ) if( s != null && s.k == rock ) n += s.n;
+			return n;
+		}
+		function die( at : { x : Float, y : Float, z : Float } ) {
+			u.client.send(CState({ id : 0, x : at.x, y : at.y, z : at.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+			var n = patchCount(u, "escorp");
+			u.client.send(CDeath(false));
+			until(() -> patchCount(u, "escorp") > n);
+		}
+		function containers() return us.instance == null ? 0 : Lambda.count(us.instance.items.drops, d -> d.loot != null);
+		// 1) en una cometa con KEEP_COMET: ni bouee ni contenedor; apagada, se gasta la bouee
+		var uni = info.uni;
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		Comets.devForce = d.systems[0].id;
+		u.client.send(CLand("", Comets.idOf(d.systems[0].id)));
+		until(() -> us.instance != null && us.instance.ready(), 30);
+		var sp = us.instance.world.spawnPoint();
+		give();
+		die(sp);
+		check("mejoras: en una cometa con su sauvegarde, el equipo se queda sin gastar bouee", info.comet != null && rocks() == 5 && EscorpUpgrades.buoys(info) == 1 && containers() == 0);
+		act(EscorpUpgrades.KEEP_COMET, UOff);
+		die(sp);
+		check("mejoras: con la sauvegarde apagada, se gasta la bouee", rocks() == 5 && EscorpUpgrades.buoys(info) == 0 && containers() == 0);
+		u.client.send(CTakeoff);
+		until(() -> us.instance == null);
+		Comets.devForce = -1;
+		// 2) el planeta principal (el primero en el que se aterriza) con KEEP_MAIN: ni bouee ni contenedor
+		var pid = TutoSetup.PLANET;
+		u.client.send(CLand("", pid));
+		until(() -> us.instance != null && us.instance.ready(), 30);
+		var ground = dryPoint(us.instance.world);
+		check("mejoras: el primer planeta es el principal", uni.main == pid);
+		act(EscorpUpgrades.KEEP_MAIN, UBuy);
+		check("mejoras: KEEP_MAIN va con el principal", EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_MAIN) && info.keepMainPlanet == pid);
+		act(EscorpUpgrades.BUOY, UBuy);
+		give();
+		die(ground);
+		check("mejoras: en el principal con su sauvegarde, el equipo se queda sin gastar bouee", rocks() == 5 && EscorpUpgrades.buoys(info) == 1 && containers() == 0);
+		// 3) a bordo de la nave: nada, ni con KEEP_MAIN apagada
+		act(EscorpUpgrades.KEEP_MAIN, UOff);
+		die({ x : ground.x, y : ground.y, z : WorldData.SHIP_Z + 3.01 });
+		check("mejoras: morir a bordo no cuesta nada (ni bouee)", rocks() == 5 && EscorpUpgrades.buoys(info) == 1 && containers() == 0);
+		// 4) en el suelo sin sauvegarde: la bouee; sin bouees: el contenedor
+		die(ground);
+		check("mejoras: al morir se gasta una bouee y el equipo se queda", rocks() == 5 && EscorpUpgrades.buoys(info) == 0 && containers() == 0);
+		die(ground);
+		check("mejoras: sin bouees, el contenedor", rocks() == 0 && until(() -> containers() == 1));
+		// 5) cambiar de planeta principal: KEEP_MAIN se pierde
+		var pid2 = -1, pid3 = -1;
+		for( s in d.systems ) for( p in s.planets ) if( p.id != pid && !p.gas ) {
+			if( pid2 < 0 ) pid2 = p.id else if( pid3 < 0 ) pid3 = p.id;
+		}
+		u.client.send(CTakeoff);
+		until(() -> us.instance == null);
+		u.client.send(CLand("", pid2));
+		until(() -> us.instance != null && us.instance.row.pid == pid2);
+		var q = ++seq;
+		u.client.send(CEcon(q, EMainPlanet, "", pid2));
+		until(() -> u.has(m -> switch( m ) { case SInventory(ack, _): ack == q; default: false; }));
+		check("mejoras: al cambiar de principal se pierde KEEP_MAIN", uni.main == pid2 && info.upgrades.indexOf(EscorpUpgrades.KEEP_MAIN) < 0
+			&& info.keepMainPlanet == null && !EscorpUpgrades.has(info, EscorpUpgrades.KEEP_MAIN), uni.main + " " + info.upgrades);
+		// 6) licencias del jugador: con 4 planetas (2 de verdad y 2 apuntados aqui) no hay otro; con un nivel, si
+		server.db.begin();
+		for( k in 0...2 ) server.db.putPlanet({ gkey : us.uid + ":" + (900000 + k), owner : us.uid, galaxy : us.uid, pid : 900000 + k, seed : 1,
+			biome : "BIMoon", size : 1, gen : gen.Generator.VERSION, shipAt : "", access : "" });
+		server.db.commit();
+		u.client.send(CTakeoff);
+		until(() -> us.instance == null);
+		var lost = Lambda.count(u.msgs, m -> m.match(SPlanetLost(_)));
+		u.client.send(CLand("", pid3));
+		check("mejoras: sin licencia libre no se aterriza en otro planeta", until(() -> Lambda.count(u.msgs, m -> m.match(SPlanetLost(_))) > lost) && us.instance == null,
+			"propios " + @:privateAccess server.worlds.ownedCount(us.uid) + " instancia " + (us.instance == null ? "-" : us.instance.key));
+		// la hexalita se fue en el contenedor (es una carga): otra vez
+		setHex(20000);
+		act(EscorpUpgrades.LICENSES, UBuy);
+		u.client.send(CLand("", pid3));
+		check("mejoras: con una licencia mas, si", until(() -> us.instance != null && us.instance.row.pid == pid3) && Licenses.max(info) == Licenses.MAX + 1,
+			"nivel " + EscorpUpgrades.level(info, EscorpUpgrades.LICENSES) + " hexalita " + hex() + " max " + Licenses.max(info) + " licencias " + info.uni.licenses
+			+ " instancia " + (us.instance == null ? "-" : us.instance.key) + " perdidos " + Lambda.count(u.msgs, m -> m.match(SPlanetLost(_))));
+		// 7) stockage: 20 casillas para quien tiene los 8 niveles; 20 para otro, no
+		var st = StorageData.ensure(info);
+		give();
+		var nst : NetInv = { t : [for( s in st.t ) null], charges : [] };
+		nst.t[19] = { k : rock, n : 5 };
+		var ninv : NetInv = { t : [for( s in info.inv.t ) null], charges : [for( c in info.inv.charges ) { c : c.c, n : c.n }] };
+		q = ++seq;
+		u.client.send(CStorage(q, nst, ninv));
+		until(() -> u.has(m -> switch( m ) { case SInventory(ack, _): ack == q; default: false; }));
+		check("mejoras: stockage de 20 casillas con los 8 niveles", st.t.length == 20 && info.storage.t[19] != null && info.storage.t[19].n == 5 && rocks() == 0);
+		var v = add(new TestClient("Vera", secret(82)));
+		v.tcp(55089);
+		until(() -> v.welcome != null);
+		v.client.send(CNewGame(false));
+		until(() -> v.has(m -> m.match(SRecord(_))) && lastInv(v) != null);
+		var vs = @:privateAccess server.sessionById(v.id);
+		vs.record.inv.t[0] = { k : rock, n : 5 };
+		var vst : NetInv = { t : [for( k in 0...20 ) null], charges : [] };
+		vst.t[19] = { k : rock, n : 5 };
+		v.client.send(CStorage(1, vst, { t : [for( s in vs.record.inv.t ) null], charges : [] }));
+		until(() -> v.has(m -> switch( m ) { case SInventory(ack, _): ack == 1; default: false; }));
+		check("mejoras: 20 casillas sin los niveles: no", StorageData.ensure(vs.record).t.length == 4 && vs.record.inv.t[0] != null && vs.record.inv.t[0].n == 5);
+		// 8) sin la opcion del servidor: llega a la partida, no se venden bouees ni sauvegardes y morir no gasta nada
+		var dd = patchCount(u, "dropOnDeath");
+		own.client.send(CAdmin(ADeathDrop, 0, "0"));
+		check("mejoras: la opcion del servidor llega a cada jugador", until(() -> patchCount(u, "dropOnDeath") > dd) && info.dropOnDeath == false);
+		setHex(20000);
+		act(EscorpUpgrades.BUOY, UBuy);
+		act(EscorpUpgrades.KEEP_MAIN, UBuy);
+		check("mejoras: sin perder el equipo no se venden bouees ni sauvegardes", EscorpUpgrades.buoys(info) == 0 && !EscorpUpgrades.has(info, EscorpUpgrades.KEEP_MAIN)
+			&& hex() == 20000);
+		info.upgradeLevels.set(EscorpUpgrades.BUOY, 1);
+		give();
+		until(() -> us.instance.ready(), 30);
+		var ground3 = dryPoint(us.instance.world);
+		die(ground3);
+		check("mejoras: sin la opcion, morir no gasta la bouee ni deja nada", rocks() == 5 && EscorpUpgrades.buoys(info) == 1 && containers() == 0);
+		own.client.send(CAdmin(ADeathDrop, 0, "1"));
+		server.stop();
+		clients = [];
 	}
 
 	/** la nave del hangar como la guarda el juego (Hangar.shipBytes) a partir de las celdas del cobertizo (shedData) */
@@ -822,6 +1502,11 @@ class NetTest {
 		g.client.send(CSaveShip(5, hangarBytes(cells), back));
 		check("hangar: quitar un bloque lo devuelve", until(() -> g.has(m -> m.match(SInventory(5, _)))) && count(lastInv(g), drop.b.index) == drop.count
 			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
+		// la nave del servidor (en la partida y en SPatch "ship") pasa tal cual por lo que comprueba el cliente (NetSanitize)
+		var shipPatch : String = null;
+		for( m in g.msgs ) switch( m ) { case SPatch("ship", j): shipPatch = haxe.Json.parse(j); default: }
+		check("hangar: la nave del servidor pasa tal cual por el cliente (NetSanitize)", NetSanitize.netShipData(gs.record.shipData) == gs.record.shipData
+			&& shipPatch != null && NetSanitize.netShipData(shipPatch) == shipPatch);
 		g.client.send(CSaveShip(6, haxe.zip.Compress.run(haxe.io.Bytes.alloc(Hangar.SX * Hangar.SY * Hangar.SZ * 2 + 3), 9), back));
 		check("hangar: una nave que no vale no pasa", until(() -> g.has(m -> m.match(SInventory(6, _)))) && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
 		server.stop();
@@ -856,7 +1541,7 @@ class NetTest {
 		}
 		Comets.devForce = sys;
 		h.client.send(CLand("", Comets.idOf(sys)));
-		check("cometa: con la cometa del servidor se aterriza", until(() -> h.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _)))) && hs.record.comet != null
+		check("cometa: con la cometa del servidor se aterriza", until(() -> h.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _)))) && hs.record.comet != null
 			&& CometRules.isComet(hs.instance.row.biome));
 		var inst = hs.instance;
 		until(() -> inst.ready(), 30);
@@ -878,6 +1563,36 @@ class NetTest {
 		var lost = Lambda.count(h.msgs, m -> m.match(SPlanetLost(_)));
 		h.client.send(CLand("", Comets.idOf(sys)));
 		check("cometa: no se vuelve a una cometa visitada", until(() -> Lambda.count(h.msgs, m -> m.match(SPlanetLost(_))) > lost));
+		// un juego trucado vuelve a aterrizar en su cometa sin despegar: queda como al despegar (visitada, borrada con sus cambios)
+		// y no se aterriza; antes seguia en la misma con su tiempo otra vez entero
+		var sys2 = d.systems[1].id;
+		Comets.devForce = sys2;
+		h.client.send(CLand("", Comets.idOf(sys2)));
+		until(() -> hs.instance != null && hs.record.comet != null && hs.record.comet.sys == sys2);
+		var inst2 = hs.instance;
+		until(() -> inst2.ready(), 30);
+		var w2 = inst2.world, sp2 = inst2.world.spawnPoint();
+		h.client.send(CState({ id : 0, x : sp2.x, y : sp2.y, z : sp2.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		var cx = Std.int(sp2.x), cy = Std.int(sp2.y), cz = Std.int(sp2.z) - 1;
+		h.client.send(CBreak(3, cx, cy, cz, w2.block(cx, cy, cz).index));
+		until(() -> h.has(m -> m.match(SSetResult(3, true, _))));
+		server.worlds.commit();
+		var key2 = inst2.key, edited = server.db.loadEdits(key2).length > 0;
+		lost = Lambda.count(h.msgs, m -> m.match(SPlanetLost(_)));
+		h.client.send(CLand("", Comets.idOf(sys2)));
+		check("cometa: volver a aterrizar en ella sin despegar: no (visitada y sin sus cambios)", until(() -> Lambda.count(h.msgs, m -> m.match(SPlanetLost(_))) > lost)
+			&& edited && hs.instance == null && hs.record.comet == null && !@:privateAccess server.worlds.instances.exists(key2)
+			&& server.db.loadEdits(key2).length == 0 && hs.record.uni.comets.indexOf(sys2) >= 0 && hs.record.uni.space == true);
+		// aterrizar en otro planeta desde una cometa: la cometa queda visitada y borrada, como al despegar
+		var sys3 = d.systems[2].id;
+		Comets.devForce = sys3;
+		h.client.send(CLand("", Comets.idOf(sys3)));
+		until(() -> hs.instance != null && hs.record.comet != null && hs.record.comet.sys == sys3);
+		var key3 = hs.instance.key, pid = d.systems[0].planets[0].id;
+		h.client.send(CLand("", pid));
+		check("cometa: aterrizar en otro planeta desde ella la deja visitada y borrada", until(() -> hs.instance != null && hs.instance.row.pid == pid)
+			&& hs.record.comet == null && !@:privateAccess server.worlds.instances.exists(key3) && hs.record.uni.comets.indexOf(sys3) >= 0);
 		Comets.devForce = -1;
 		server.stop();
 	}
@@ -901,6 +1616,12 @@ class NetTest {
 		until(() -> t.has(m -> m.match(SRecord(_))) && lastInv(t) != null);
 		var ts = @:privateAccess server.sessionById(t.id);
 		check("tutorial: partida nueva con tutorial", ts.record.tuto != null);
+		// como en solo (Space.canLand), en el tutorial solo se aterriza en su planeta
+		var other = -1;
+		for( sy in ExpData.ExpOffline.make(ts.record.uni.seed, ts.record.uni.start).systems ) for( p in sy.planets ) if( other < 0 && p.id != TutoSetup.PLANET ) other = p.id;
+		t.client.send(CLand("", other));
+		check("tutorial: no se aterriza en otro planeta", until(() -> t.has(m -> m.match(SPlanetLost("mp.land.denied"))))
+			&& ts.instance == null && server.db.getPlanet(ts.uid + ":" + other) == null && !Licenses.has(ts.record.uni, other));
 		t.client.send(CLand("", TutoSetup.PLANET));
 		check("tutorial: el servidor pone sus bloques y dice donde", until(() -> t.has(m -> m.match(SPatch("tuto", _))), 30) && ts.record.tuto.spots != null
 			&& ts.instance.world.block(ts.record.tuto.spots[0], ts.record.tuto.spots[1], ts.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
@@ -1087,6 +1808,588 @@ class NetTest {
 	 * Los bloques de los kubes del servidor (KubeCore.blocksFor) tienen los mismos indices en el servidor y en cada juego: un bloque
 	 * de remplazo (SaveNames, una partida con bloques que esta version no conoce) va detras de los MAX kubes, que siguen seguidos
 	 */
+	/**
+	 * La lista de planetas de la base (ServerDb.allPlanets) los da todos (antes, uno solo: cada request de HashLink cierra la
+	 * anterior): con las 4 licencias de la aventura en planetas guardados, un jugador que no es gestionnaire no escanea otro.
+	 */
+	static function planetListTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55088);
+		clients = [];
+		// el primero es el propietario (todos los derechos: sin limite de licencias); la prueba va con el segundo
+		var own = add(new TestClient("Otto", secret(90)));
+		own.tcp(55088);
+		until(() -> own.welcome != null);
+		var l = add(new TestClient("Lia", secret(91)));
+		l.tcp(55088);
+		until(() -> l.welcome != null);
+		l.client.send(CNewGame(false));
+		until(() -> l.has(m -> m.match(SRecord(_))));
+		var ls = @:privateAccess server.sessionById(l.id);
+		server.db.begin();
+		for( k in 0...Licenses.MAX ) server.db.putPlanet({ gkey : ls.uid + ":" + (900000 + k), owner : ls.uid, galaxy : ls.uid, pid : 900000 + k,
+			seed : 1, biome : "BIMoon", size : 1, gen : gen.Generator.VERSION, shipAt : "", access : "" });
+		server.db.commit();
+		check("planetas: la base los da todos", server.db.allPlanets().length == Licenses.MAX, "" + server.db.allPlanets().length);
+		l.client.send(CLand("", TutoSetup.PLANET));
+		check("planetas: con las " + Licenses.MAX + " licencias usadas no se escanea otro", until(() -> l.has(m -> m.match(SPlanetLost("mp.land.denied"))))
+			&& ls.instance == null);
+		server.stop();
+		clients = [];
+	}
+
+	/** derechos (Grant) de c en la ultima lista de jugadores que le ha llegado (-1 sin lista) */
+	static function seenGrants( c : TestClient ) : Int {
+		var g = -1;
+		for( m in c.msgs ) switch( m ) {
+			case SPlayers(l): for( p in l ) if( p.id == c.id ) g = p.grants;
+			case SUserJoin(p) if( p.id == c.id ): g = p.grants;
+			default:
+		}
+		return g;
+	}
+
+	static function noticeCount( c : TestClient, key : String ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SNotice(k, _): k == key; default: false; });
+	}
+
+	/** hace send y espera a que llegue a c un aviso key mas */
+	static function newNotice( c : TestClient, key : String, send : Void -> Void ) : Bool {
+		var n = noticeCount(c, key);
+		send();
+		return until(() -> noticeCount(c, key) > n);
+	}
+
+	/** las licencias de uid llenas en la base (como planetListTest): otro planeta solo se escanea sin limite */
+	static function fillLicenses( uid : String ) {
+		server.db.begin();
+		for( k in 0...Licenses.MAX ) server.db.putPlanet({ gkey : uid + ":" + (900000 + k), owner : uid, galaxy : uid, pid : 900000 + k,
+			seed : 1, biome : "BIMoon", size : 1, gen : gen.Generator.VERSION, shipAt : "", access : "" });
+		server.db.commit();
+	}
+
+	/** c aterriza en el planeta del tutorial: true si el servidor lo deja (SPlanetData), false sin licencia (mp.land.denied) */
+	static function lands( c : TestClient ) : Null<Bool> {
+		var from = c.msgs.length;
+		c.client.send(CLand("", TutoSetup.PLANET));
+		var r : Null<Bool> = null;
+		until(() -> {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SPlanetData(_, _, _, _, _, _, _, _, _, _): r = true;
+				case SPlanetLost("mp.land.denied"): r = false;
+				default:
+			}
+			r != null;
+		}, 10);
+		return r;
+	}
+
+	/**
+	 * Partida solo compartida (Crear una partida, MultiSession.host): de aventura, nadie tiene creativo ni licencias sin limite,
+	 * el anfitrion tampoco, ni dados en droits.txt; creativa, el anfitrion empieza como la jugaba (en creativo, o en supervivencia si
+	 * la jugaba asi) y los derechos van como en un servidor dedicado
+	 */
+	static function sharedWorldTest( dir : String ) {
+		function host( sub : String, adventure : Bool, creative : Bool, survival : Bool ) : TestClient {
+			var d = dir + sub;
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			server.adventureWorld = adventure;
+			var save = TutoSetup.newGame("Solo", 4242, false);
+			if( creative ) save.creative = true;
+			if( survival ) save.survival = true;
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(60)));
+			h.local(server.connectLocal());
+			until(() -> h.welcome != null && seenGrants(h) >= 0);
+			return h;
+		}
+		function guest() : TestClient {
+			var g = add(new TestClient("Gina", secret(61)));
+			g.local(server.connectLocal());
+			until(() -> g.welcome != null && seenGrants(g) >= 0);
+			g.client.send(CNewGame(false));
+			until(() -> g.has(m -> m.match(SRecord(_))));
+			return g;
+		}
+		inline function uidOf( c : TestClient ) return @:privateAccess server.sessionById(c.id).uid;
+
+		var h = host("_aventure", true, false, false);
+		check("aventura compartida: el anfitrion es propietario, en supervivencia y sin derechos", h.role == Owner && h.creative == false && seenGrants(h) == 0,
+			h.role + " " + h.creative + " " + seenGrants(h));
+		h.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("aventura compartida: el anfitrion no pasa a creativo", !h.has(m -> m.match(SMode(true))) && !@:privateAccess server.sessionById(h.id).creative);
+		var g = guest();
+		h.client.send(CAdmin(APromote, g.id, ""));
+		until(() -> g.has(m -> switch( m ) { case SUserJoin(p): p.id == g.id && p.role == (Manager : Int); default: false; }));
+		check("aventura compartida: nadie da el creativo", newNotice(h, "mp.admin.nogrant", () -> h.client.send(CAdmin(ACreative, g.id, "1"))) && seenGrants(g) == 0);
+		sys.io.File.saveContent(dir + "_aventure/droits.txt", uidOf(g) + " creative licenses # Gina\n");
+		until(() -> false, 2.5);
+		check("aventura compartida: droits.txt a mano no da nada", server.grantsOf(uidOf(g)) == 0 && seenGrants(g) == 0);
+		g.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("aventura compartida: un gestionnaire no pasa a creativo", !g.has(m -> m.match(SMode(true))));
+		fillLicenses(uidOf(h));
+		check("aventura compartida: el anfitrion tiene el limite de licencias", lands(h) == false);
+		server.stop();
+
+		h = host("_creatif", false, true, false);
+		check("creativa compartida: el anfitrion empieza en creativo con todos los derechos", h.creative == true && seenGrants(h) == Grant.ALL,
+			h.creative + " " + seenGrants(h));
+		g = guest();
+		check("creativa compartida: el invitado en supervivencia, sin derechos", g.creative == false && seenGrants(g) == 0);
+		g.client.send(CSetMode(true));
+		until(() -> false, 0.3);
+		check("creativa compartida: sin el derecho el invitado no pasa a creativo", !g.has(m -> m.match(SMode(true))));
+		h.client.send(CAdmin(ACreative, g.id, "1"));
+		check("creativa compartida: el anfitrion le da el creativo", until(() -> seenGrants(g) == (GCreative : Int)));
+		g.client.send(CSetMode(true));
+		check("creativa compartida: el invitado pasa a creativo", until(() -> g.has(m -> m.match(SMode(true)))));
+		fillLicenses(uidOf(g));
+		check("creativa compartida: sin el derecho, el limite de licencias", lands(g) == false);
+		h.client.send(CAdmin(ALicenses, g.id, "1"));
+		until(() -> seenGrants(g) == Grant.ALL);
+		check("creativa compartida: con el derecho, sin limite", lands(g) == true);
+		h.client.send(CAdmin(ACreative, g.id, "0"));
+		check("creativa compartida: sin el derecho vuelve a supervivencia", until(() -> g.has(m -> m.match(SMode(false))) && seenGrants(g) == (GLicenses : Int)));
+		server.stop();
+
+		h = host("_survie", false, true, true);
+		check("creativa jugada en supervivencia: el anfitrion empieza asi, con sus derechos", h.creative == false && seenGrants(h) == Grant.ALL,
+			h.creative + " " + seenGrants(h));
+		h.client.send(CSetMode(true));
+		check("creativa jugada en supervivencia: el anfitrion pasa a creativo", until(() -> h.has(m -> m.match(SMode(true)))));
+		server.stop();
+
+		// el anfitrion sale (Menu principal, Salir, cerrar la ventana: GalaxyApp.closeMulti tras saveGame, MultiSession.close): su
+		// ultimo CSaveRecord y CBye estan en el transporte en memoria cuando cierra su lado; el servidor los lee en el pump(0),
+		// avisa al invitado (RServerStop) y GameServer.stop lo guarda todo
+		h = host("_salida", false, true, false);
+		g = guest();
+		var hs = @:privateAccess server.sessionById(h.id);
+		var huid = hs.uid;
+		var last : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(hs.record));
+		last.px = 77.25;
+		h.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(last)))));
+		h.client.close();
+		server.pump(0);
+		server.stop();
+		check("anfitrion que sale: el invitado sabe que el servidor se ha parado", until(() -> g.kicked == RServerStop, 2), g.lastEvent());
+		var db = new ServerDb(dir + "_salida/monde.sqlite");
+		var row = db.getPlayer(huid);
+		db.close();
+		var saved : Dynamic = row == null ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
+		check("anfitrion que sale: su ultima partida (CSaveRecord) queda guardada", saved != null && saved.px == 77.25, saved == null ? "sin partida" : "px " + saved.px);
+		clients = [];
+	}
+
+	/**
+	 * Eventos del calendario (CalendarEvents): un planeta guarda los de su primera generacion (planets.events) y el servidor los
+	 * manda en SPlanetData y en la partida (SRecord); el cliente genera con ellos, no con su fecha. Descubierto en diciembre, el
+	 * Sapin de Noel sigue en enero tras parar el servidor, al volver a entrar y al aterrizar otra vez (mismo terreno que el
+	 * servidor; con la fecha de enero el cliente no lo tendria: el sapin fantasma o invisible de antes). Una base de antes de la
+	 * columna se migra (sus planetas, sin eventos) y los planetas de una partida solo pasan con los suyos (ninguno si no los guardo)
+	 */
+	static function eventsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var keepSeed = ServerWorlds.fixedSeed;
+		// sector 4: su planeta del tutorial (semilla 5, BIMars de 2) tiene el sapin si se genera con christmas
+		ServerWorlds.fixedSeed = 4;
+		CalendarEvents.forcedDay = 1215;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		clients = [];
+		function landed( c : TestClient, from : Int ) {
+			var r = null;
+			until(() -> {
+				for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SPlanetData(k, seed, biome, size, gv, ev, _, _, _, _): r = { k : k, seed : seed, biome : biome, size : size, gv : gv, events : ev }; default: }
+				r != null;
+			}, 10);
+			return r;
+		}
+		function ready() : PlanetInstance {
+			var inst : PlanetInstance = null;
+			until(() -> {
+				for( i in @:privateAccess server.worlds.instances ) inst = i;
+				inst != null && inst.ready();
+			}, 30);
+			return inst;
+		}
+		function hasTree( w : WorldData ) return Lambda.exists(w.anomalies(), a -> a.n == "christmastree");
+		inline function uidOf( c : TestClient ) return @:privateAccess server.sessionById(c.id).uid;
+		var n = add(new TestClient("Noel", secret(70)));
+		n.local(server.connectLocal());
+		until(() -> n.welcome != null);
+		// la partida se crea el 30 de noviembre y se aterriza el 15 de diciembre: su primer planeta es nuevo (en el espacio y sin
+		// licencia), con la version y los eventos del dia en que se pisa, como en solo
+		CalendarEvents.forcedDay = 1130;
+		n.client.send(CNewGame(false));
+		until(() -> n.has(m -> m.match(SRecord(_))));
+		CalendarEvents.forcedDay = 1215;
+		var from = n.msgs.length;
+		n.client.send(CLand("", TutoSetup.PLANET));
+		var pd = landed(n, from);
+		check("eventos: descubierto en diciembre, SPlanetData lleva christmas (partida creada en noviembre)", pd != null && pd.events == "christmas"
+			&& pd.gv == gen.Generator.VERSION, pd == null ? "sin SPlanetData" : pd.events + " v" + pd.gv);
+		var key = pd == null ? "" : pd.k;
+		check("eventos: guardados con el planeta (planets.events)", server.db.getPlanet(key) != null && server.db.getPlanet(key).events == "christmas");
+		var inst = ready();
+		check("eventos: el servidor lo genera con el sapin", inst != null && hasTree(inst.world));
+		server.worlds.commit();
+		server.stop();
+		// enero: el servidor vuelve a arrancar con otra fecha; el planeta sigue con lo de su primera generacion
+		CalendarEvents.forcedDay = 105;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		clients = [];
+		var n2 = add(new TestClient("Noel", secret(70)));
+		n2.local(server.connectLocal());
+		var rec : Dynamic = null;
+		until(() -> {
+			for( m in n2.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: }
+			rec != null;
+		}, 10);
+		check("eventos: en enero, su partida (SRecord) sigue con christmas en el planeta", rec != null && rec.uni.space != true && rec.events != null
+			&& (rec.events : Array<String>).join(",") == "christmas", rec == null ? "sin partida" : Std.string(rec.events));
+		n2.client.send(CTakeoff);
+		until(() -> false, 0.3);
+		from = n2.msgs.length;
+		n2.client.send(CLand("", TutoSetup.PLANET));
+		var pd2 = landed(n2, from);
+		check("eventos: en enero, al aterrizar otra vez, christmas", pd2 != null && pd2.events == "christmas", pd2 == null ? "sin SPlanetData" : pd2.events);
+		var inst2 = ready();
+		if( pd2 != null && inst2 != null ) {
+			var local = new WorldData(pd2.seed, pd2.biome, pd2.size, null, null, pd2.gv, CalendarEvents.decode(pd2.events));
+			while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
+			var today = new WorldData(pd2.seed, pd2.biome, pd2.size, null, null, pd2.gv, CalendarEvents.active());
+			while( !today.genStep(haxe.Timer.stamp(), 1000) ) {}
+			check("eventos: el cliente que entra en enero tiene el terreno del servidor (con el sapin)", hasTree(inst2.world) && hasTree(local)
+				&& local.cellHash() == inst2.world.cellHash());
+			check("eventos: con la fecha de enero no estaria", !hasTree(today) && today.cellHash() != inst2.world.cellHash());
+		} else check("eventos: el planeta se genera en enero", false);
+		server.stop();
+		clients = [];
+		// una base de antes de la columna planets.events: se anade al abrirla y sus planetas no tienen eventos
+		var old = dir + "/vieja.sqlite";
+		var cnx = sys.db.Sqlite.open(old);
+		cnx.request("CREATE TABLE planets (gkey TEXT PRIMARY KEY, owner TEXT, galaxy TEXT, pid INTEGER, seed INTEGER, biome TEXT, size INTEGER, gen INTEGER, shipAt TEXT, access TEXT)");
+		cnx.request("INSERT INTO planets VALUES ('u:3', 'u', 'u', 3, 7, 'BIMoon', 1, 3, '', '')");
+		cnx.close();
+		var db = new ServerDb(old);
+		var row = db.getPlanet("u:3");
+		check("eventos: base de antes migrada, su planeta sin eventos", row != null && row.events == "" && row.seed == 7);
+		row.events = "christmas";
+		db.putPlanet(row);
+		check("eventos: y se guardan despues", db.getPlanet("u:3").events == "christmas");
+		db.close();
+		// partida solo del anfitrion (en diciembre): un planeta visitado sin eventos guardados no tiene ninguno; uno con ellos, los suyos
+		CalendarEvents.forcedDay = 1215;
+		for( stored in [null, ["christmas"]] ) {
+			var d = dir + (stored == null ? "_sin" : "_con");
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			var save = TutoSetup.newGame("Solo", 4, false);
+			save.uni.planets.push({ id : TutoSetup.PLANET, edits : [], genVersion : gen.Generator.VERSION, events : stored });
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(71)));
+			h.local(server.connectLocal());
+			until(() -> h.welcome != null && h.has(m -> m.match(SRecord(_))));
+			from = h.msgs.length;
+			h.client.send(CLand("", TutoSetup.PLANET));
+			var hp = landed(h, from);
+			check("eventos: planeta de la partida solo " + (stored == null ? "sin eventos guardados: ninguno" : "con christmas: christmas"),
+				hp != null && hp.events == (stored == null ? "" : "christmas"), hp == null ? "sin SPlanetData" : hp.events);
+			server.stop();
+		}
+		// el planeta actual de la partida solo, sin cambios y de una version anterior del generador (en enero): sigue con su version,
+		// sus eventos y el sitio de la nave, como un visitado (antes salia con la version y los eventos de ahora). Estando en el
+		// planeta (se da de alta al entrar) y en el espacio con su licencia (al aterrizar otra vez)
+		CalendarEvents.forcedDay = 105;
+		var oldGen = gen.Generator.MIN_VERSION < gen.Generator.VERSION ? gen.Generator.VERSION - 1 : gen.Generator.VERSION;
+		for( inSpace in [false, true] ) {
+			var d = dir + (inSpace ? "_actual_espacio" : "_actual");
+			deleteDir(d);
+			sys.FileSystem.createDirectory(d);
+			server = new GameServer(d);
+			var save = TutoSetup.newGame("Solo", 4, false);
+			save.genVersion = oldGen;
+			save.events = ["christmas"];
+			save.edits = [];
+			save.shipAt = { x : 30, y : 40 };
+			save.uni.licenses = [TutoSetup.PLANET];
+			save.uni.main = TutoSetup.PLANET;
+			save.uni.space = inSpace ? true : null;
+			server.hostSave = save;
+			clients = [];
+			var h = add(new TestClient("Hugo", secret(72)));
+			h.local(server.connectLocal());
+			var rec : Dynamic = null;
+			until(() -> {
+				for( m in h.msgs ) switch( m ) { case SRecord(r): rec = haxe.Json.parse(NetZip.unpackString(r, 1 << 24)); default: }
+				rec != null;
+			}, 10);
+			var what = "eventos: planeta actual de la partida solo sin cambios, version " + oldGen + (inSpace ? ", en el espacio" : "");
+			if( inSpace ) {
+				from = h.msgs.length;
+				h.client.send(CLand("", TutoSetup.PLANET));
+				var hp = landed(h, from);
+				check(what + ": SPlanetData con su version y sus eventos", hp != null && hp.gv == oldGen && hp.events == "christmas",
+					hp == null ? "sin SPlanetData" : hp.events + " v" + hp.gv);
+			} else
+				check(what + ": la partida (SRecord) con su version y sus eventos", rec != null && rec.genVersion == oldGen && rec.events != null
+					&& (rec.events : Array<String>).join(",") == "christmas", rec == null ? "sin partida" : rec.genVersion + " " + Std.string(rec.events));
+			var row = server.db.getPlanet(uidOf(h) + ":" + TutoSetup.PLANET);
+			check(what + ": su fila guarda su version, sus eventos y el sitio de la nave", row != null && row.gen == oldGen && row.events == "christmas"
+				&& row.shipAt.indexOf("30") >= 0 && row.shipAt.indexOf("40") >= 0, row == null ? "sin fila" : row.gen + " " + row.events + " " + row.shipAt);
+			server.stop();
+		}
+		clients = [];
+		CalendarEvents.forcedDay = null;
+		ServerWorlds.fixedSeed = keepSeed;
+	}
+
+	/** el servidor ha cerrado la conexion s (lo que llega se tira) */
+	static function closedByServer( s : sys.net.Socket ) : Bool {
+		s.setBlocking(false);
+		var b = Bytes.alloc(1 << 12);
+		try {
+			while( s.input.readBytes(b, 0, b.length) > 0 ) {}
+		} catch( e : haxe.io.Error ) {
+			return e != Blocked;
+		} catch( e : Dynamic ) {
+			return true;
+		}
+		return false;
+	}
+
+	static function rawConnect( port : Int ) : sys.net.Socket {
+		var s = new sys.net.Socket();
+		s.connect(new sys.net.Host("127.0.0.1"), port);
+		return s;
+	}
+
+	/**
+	 * Robustez del servidor (anadido del port): conexiones a medias (trama grande antes de entrar, tiempo para entrar, limite con
+	 * RFull), un cliente que manda demasiados mensajes (se tiran; solo si sigue, fuera; el del anfitrion nunca), la partida que
+	 * manda el cliente (sin terreno, una cada 2 s, la ultima no se pierde al salir), entrar estando en un planeta cuyo terreno
+	 * pasa de una trama, la base de datos ocupada (se corta esa conexion, el resto sigue y se guarda despues), gestionnaires.txt
+	 * que desaparece un momento y un archivo del servidor cortado a mitad de escribirlo.
+	 */
+	static function robustnessTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55087);
+		clients = [];
+		var a = add(new TestClient("Ana", secret(70)));
+		a.tcp(55087);
+		check("robustez: entra la primera", until(() -> a.welcome != null), a.lastEvent());
+		var b = add(new TestClient("Bea", secret(71)));
+		b.tcp(55087);
+		until(() -> b.welcome != null);
+		b.client.send(CNewGame(false));
+		until(() -> b.has(m -> m.match(SRecord(_))));
+		var bs = @:privateAccess server.sessionById(b.id);
+
+		// antes de entrar: una trama que dice 1 MiB se corta enseguida
+		var raw = rawConnect(55087);
+		var w = new NetWriter();
+		w.uint(1 << 20);
+		raw.output.write(w.getBytes());
+		raw.output.write(Bytes.alloc(1000));
+		check("robustez: trama de 1 MiB antes de entrar: cortada", until(() -> closedByServer(raw)));
+		raw.close();
+		// sin entrar a tiempo, fuera
+		server.loginTimeout = 1;
+		var idle = rawConnect(55087);
+		check("robustez: sin entrar a tiempo: cortada", until(() -> closedByServer(idle), 4));
+		idle.close();
+		server.loginTimeout = 15;
+		// demasiadas a medias: la de mas recibe RFull
+		server.maxPending = 2;
+		var r1 = rawConnect(55087), r2 = rawConnect(55087);
+		until(() -> false, 0.3);
+		var r3 = rawConnect(55087);
+		var c3 = new Channel(new Transport.TcpTransport(r3));
+		var full = false;
+		until(() -> {
+			var m = c3.receive();
+			if( m != null ) switch( Msg.decodeServer(m) ) { case SRefuse(r, _): full = r == RFull; default: }
+			full;
+		});
+		check("robustez: demasiadas conexiones a medias: RFull", full);
+		for( r in [r1, r2, r3] ) r.close();
+		server.maxPending = 64;
+		b.client.send(CTalk(CWorld, 0, "sigo"));
+		check("robustez: los que juegan siguen", until(() -> b.heard("sigo") && a.heard("sigo")));
+		check("robustez: descubrimiento: red local si, Internet con limite", @:privateAccess GameServer.lanAddress("192.168.1.20")
+			&& @:privateAccess GameServer.lanAddress("10.0.0.1") && @:privateAccess GameServer.lanAddress("127.0.0.1")
+			&& !@:privateAccess GameServer.lanAddress("8.8.8.8") && !@:privateAccess GameServer.lanAddress("172.32.0.1"));
+
+		// mensajes de mas: un golpe se tira sin echar; si sigue, fuera. El jugador del anfitrion (en memoria) nunca
+		var f = add(new TestClient("Flo", secret(72)));
+		f.tcp(55087);
+		until(() -> f.welcome != null);
+		for( _ in 0...250 ) f.client.send(CPing(0));
+		until(() -> false, 1);
+		check("robustez: un golpe de mensajes de mas: se tiran, sin echar", f.kicked == null && @:privateAccess server.sessionById(f.id) != null);
+		for( _ in 0...3000 ) f.client.send(CPing(0));
+		check("robustez: si sigue llegando de mas: fuera (RFlood)", until(() -> f.kicked == RFlood), f.lastEvent());
+		var h = add(new TestClient("Hel", secret(73)));
+		h.local(server.connectLocal());
+		until(() -> h.welcome != null);
+		for( _ in 0...3000 ) h.client.send(CPing(0));
+		until(() -> false, 1);
+		check("robustez: el jugador del anfitrion nunca sale por mensajes de mas", h.kicked == null && @:privateAccess server.sessionById(h.id) != null);
+
+		// la partida del cliente: sin terreno (aunque el planeta este muy cambiado), una cada 2 s y la ultima al salir
+		var big : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(bs.record));
+		big.edits = [for( i in 0...2000000 ) i];
+		big.uni.planets = [{ id : 3, edits : [for( i in 0...200000 ) i] }];
+		big.px = 7.5;
+		var lite = SaveData.forServer(big);
+		var json = haxe.Json.stringify(SaveData.serverEncode(lite));
+		check("robustez: la partida que va al servidor no lleva el terreno", json.length < 200000 && lite.edits.length == 0 && lite.uni.planets[0].edits.length == 0
+			&& lite.px == 7.5 && big.edits.length == 2000000, json.length + " bytes");
+		function record( px : Float ) {
+			var r : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(bs.record));
+			r.px = px;
+			b.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
+		}
+		for( i in 1...7 ) record(i);
+		until(() -> false, 0.3);
+		check("robustez: CSaveRecord: unas pocas seguidas se toman, las demas esperan", bs.record.px == 4 && bs.pendingRecord != null, "" + bs.record.px);
+		check("robustez: CSaveRecord: la que esperaba se toma despues (la ultima)", until(() -> bs.record.px == 6, 4), "" + bs.record.px);
+		for( i in 10...16 ) record(i);
+		until(() -> false, 0.1);
+		var buid = bs.uid;
+		b.client.close();
+		until(() -> @:privateAccess server.sessionById(b.id) == null);
+		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(buid).record);
+		check("robustez: CSaveRecord: la ultima se guarda al salir", saved.px == 15, "" + saved.px);
+
+		// entrar estando en un planeta cuyo terreno pasa de una trama (Channel.MAX_FRAME): llega entero (SPlanetData) tras la partida
+		var p = add(new TestClient("Pol", secret(74)));
+		p.tcp(55087);
+		until(() -> p.welcome != null);
+		p.client.send(CNewGame(false));
+		until(() -> p.has(m -> m.match(SRecord(_))));
+		p.client.send(CLand("", TutoSetup.PLANET));
+		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
+		var ps = @:privateAccess server.sessionById(p.id);
+		var gkey = ps.uid + ":" + TutoSetup.PLANET;
+		p.client.close();
+		until(() -> @:privateAccess server.sessionById(p.id) == null);
+		@:privateAccess {
+			var inst = server.worlds.instances.get(gkey);
+			if( inst != null ) {
+				inst.cancel();
+				server.worlds.instances.remove(gkey);
+			}
+		}
+		// claves negativas que el generador no usa (como las del mar): al azar, no se comprimen
+		var junk = [];
+		for( _ in 0...700000 ) {
+			junk.push(-(3 + Std.random(0x3FFFFFFF)));
+			junk.push(Std.random(0x3FFFFFFF));
+		}
+		server.db.saveEditChunk(gkey, 999999, junk);
+		var p2 = add(new TestClient("Pol", secret(74)));
+		p2.tcp(55087);
+		var got : { record : Dynamic, edits : Bytes } = { record : null, edits : null };
+		until(() -> {
+			for( m in p2.msgs ) switch( m ) {
+				case SRecord(d): got.record = haxe.Json.parse(NetZip.unpackString(d, 1 << 24));
+				case SPlanetData(_, _, _, _, _, _, _, e, _, _): got.edits = e;
+				default:
+			}
+			got.edits != null;
+		}, 20);
+		var n = got.edits == null ? -1 : NetZip.unpackInts(got.edits, Msg.EDITS_MAX >> 2).length;
+		check("robustez: entrar en un planeta muy cambiado: la partida sin terreno y el terreno entero detras", got.record != null
+			&& got.record.planetData == true && (got.record.edits : Array<Int>).length == 0 && got.edits.length > Channel.MAX_FRAME && n >= junk.length,
+			(got.edits == null ? "sin SPlanetData" : got.edits.length + " bytes, " + n + " enteros") + ", " + p2.lastEvent());
+		p2.client.send(CTalk(CWorld, 0, "planeta grande"));
+		check("robustez: y sigue jugando", until(() -> p2.heard("planeta grande")));
+		check("robustez: el terreno ya no queda en la partida guardada", (haxe.Json.parse(server.db.getPlayer(ps.uid).record).edits : Array<Int>).length == 0);
+
+		// base de datos ocupada (otro programa la tiene): el mensaje que escribe corta solo esa conexion, el servidor sigue y lo
+		// que no se pudo guardar se guarda despues
+		var other = sys.db.Sqlite.open(dir + "/monde.sqlite");
+		other.request("BEGIN EXCLUSIVE");
+		a.client.send(CSetMode(!a.creative));
+		check("robustez: base de datos ocupada: se corta esa conexion", until(() -> a.kicked == RProtocol), a.lastEvent());
+		p2.client.send(CTalk(CWorld, 0, "aun aqui"));
+		check("robustez: base de datos ocupada: los demas siguen", until(() -> p2.heard("aun aqui")));
+		var p2s = @:privateAccess server.sessionById(p2.id);
+		p2s.record.playSeconds = 123456;
+		server.worlds.markRecord(p2s);
+		until(() -> false, 1.5);
+		other.request("COMMIT");
+		other.close();
+		check("robustez: base de datos libre: lo que esperaba se guarda", until(() -> {
+			var r = server.db.getPlayer(p2s.uid);
+			r != null && haxe.Json.parse(r.record).playSeconds >= 123456;
+		}, 4));
+		var log = sys.io.File.getContent(dir + "/serveur.log");
+		check("robustez: base de datos ocupada: apuntado, sin parar", log.indexOf("cannot save the world") >= 0 && log.indexOf("the world is saved again") >= 0
+			&& !server.stopped);
+
+		// su planeta ya no es suyo mientras no estaba (cedido, sin acceso): al volver a entrar, en el espacio y sin terreno que esperar
+		p2.client.close();
+		until(() -> @:privateAccess server.sessionById(p2.id) == null);
+		var prow = server.db.getPlanet(gkey);
+		prow.owner = "0123456789abcdef";
+		server.db.putPlanet(prow);
+		var p3 = add(new TestClient("Pol", secret(74)));
+		p3.tcp(55087);
+		var back : Dynamic = null;
+		until(() -> {
+			for( m in p3.msgs ) switch( m ) { case SRecord(d): back = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: }
+			back != null;
+		});
+		until(() -> false, 0.3);
+		check("robustez: sin acceso a donde estaba: entra en el espacio", back != null && back.uni.space == true && back.planetData != true
+			&& !p3.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))) && @:privateAccess server.sessionById(p3.id).instance == null);
+
+		// gestionnaires.txt desaparece un momento (otro programa lo reescribe): el propietario sigue siendolo
+		var owner = server.files.ownerUid;
+		var g = sys.io.File.getContent(dir + "/gestionnaires.txt");
+		sys.FileSystem.deleteFile(dir + "/gestionnaires.txt");
+		until(() -> false, 3);
+		check("robustez: gestionnaires.txt desaparecido: el propietario sigue", owner != null && server.files.ownerUid == owner
+			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("gestionnaires.txt has disappeared") >= 0);
+		sys.io.File.saveContent(dir + "/gestionnaires.txt", g);
+		// parar con un cliente que no lee y mucho por mandarle: se espera a que salga el aviso, pero no mas de 1 s
+		var p3s = @:privateAccess server.sessionById(p3.id);
+		for( _ in 0...3 ) p3s.send(SRecord(Bytes.alloc(3 << 20)));
+		var t0 = haxe.Timer.stamp();
+		server.stop();
+		var took = haxe.Timer.stamp() - t0;
+		check("robustez: parar con un cliente que no lee no se queda esperando", server.stopped && took < 2.5, Std.int(took * 1000) + " ms");
+		clients = [];
+
+		// un archivo del servidor cortado entre los dos renombrados (writeAtomic): se lee el que quedo entero
+		var fd = dir + "_archivos";
+		deleteDir(fd);
+		var files = new ServerFiles(fd);
+		files.setPassword("secreto");
+		sys.FileSystem.rename(fd + "/serveur.json", fd + "/serveur.json.tmp");
+		var again = new ServerFiles(fd);
+		check("robustez: serveur.json cortado a mitad: la contrasena sigue", again.hasPassword() && again.checkPassword("secreto")
+			&& sys.FileSystem.exists(fd + "/serveur.json"));
+		deleteDir(fd);
+	}
+
 	static function kubeSlotsTest() {
 		var first = KubeCore.blocksFor(0)[0].index;
 		var p = SaveNames.resolve("BNoSuchBlockFromANewerVersion");
@@ -1131,14 +2434,247 @@ class NetTest {
 			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && server.kubes.list[2].id == "beton",
 			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
 		server.stop();
+		// kubes.json cortado entre los dos renombrados (ServerFiles.writeAtomic): se lee el .tmp y los numeros siguen
+		sys.FileSystem.rename(dir + "/kubes.json", dir + "/kubes.json.tmp");
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		check("kubes: kubes.json cortado a mitad de escribirlo: los numeros siguen", server.kubes.list.length == 3 && server.kubes.list[0] == null
+			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && sys.FileSystem.exists(dir + "/kubes.json"),
+			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
+		server.stop();
 		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false,
 			faces : haxe.io.Bytes.alloc(100) }));
 		check("kubes: uno malformado (caras de otro tamano) se rechaza", rejects(() -> Msg.decodeServer(bad)));
 	}
 
+	/**
+	 * Textos con emojis (SafeText): un String de HashLink es UTF-16 y un emoji ocupa dos unidades. Pseudo, chat, lo que dice la
+	 * consola, nombre del servidor y de un kube con un emoji justo en el limite llegan enteros o cortados por caracteres, nunca
+	 * en medio del par (con medio par al final Bytes.ofString se sale de la cadena: Access violation), y NetWriter.string cambia
+	 * un sustituto suelto por U+FFFD. Antes, copiar unidad a unidad (StringBuf.addChar) lanzaba con cualquier emoji.
+	 */
+	static function textTest( dir : String ) {
+		var emoji = "\u{1F600}", hi = emoji.substr(0, 1), lo = emoji.substr(1, 1);
+		function rep( c : String, n : Int ) return StringTools.lpad("", c, n);
+		check("textos: un emoji cuenta un caracter", SafeText.length("a" + emoji + "b") == 3 && SafeText.length(hi + "x") == 2);
+		check("textos: se corta por caracteres sin partir el emoji", SafeText.cut(rep("A", 23) + emoji, 24) == rep("A", 23) + emoji
+			&& SafeText.cut(rep("A", 24) + emoji, 24) == rep("A", 24) && SafeText.cut(rep("A", 23) + emoji + "B", 24) == rep("A", 23) + emoji);
+		check("textos: un sustituto suelto se quita al cortar", SafeText.cut("ab" + hi, 10) == "ab" && SafeText.cut(lo + "ab" + hi + "cd" + emoji, 10) == "abcd" + emoji);
+		var w = new NetWriter();
+		for( s in ["ab" + hi, lo + "x", "y" + hi + "z", "ok" + emoji] ) w.string(s);
+		var r = new NetReader(w.getBytes());
+		var got = [for( _ in 0...4 ) r.string(4)].join("|");
+		check("textos: NetWriter.string cambia un sustituto suelto por U+FFFD", got == "ab\u{FFFD}|\u{FFFD}x|y\u{FFFD}z|ok" + emoji, got);
+		var kn = rep("K", 23) + emoji + "zz", kName = rep("K", 23) + emoji;
+		check("textos: nombre de kube cortado por caracteres", KubeCore.cleanName(kn) == kName && KubeCore.cleanName(rep("K", 24) + emoji) == rep("K", 24));
+		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0,
+			noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
+		check("textos: SKubeDef con un emoji en el limite vale", switch( kd ) { case SKubeDef(_, k): k.name == kName && KubeCore.valid(k); default: false; });
+
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		// un kube del servidor con ese nombre en su kube.json (KubeCore.fromKubeFile)
+		var kdir = dir + "/kubes";
+		sys.FileSystem.createDirectory(kdir);
+		var entries = new List<haxe.zip.Entry>();
+		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes("port/kubes/acier.kube"))) ) {
+			var data = haxe.zip.Reader.unzip(e);
+			if( e.fileName.split("/").pop().toLowerCase() == "kube.json" ) {
+				var j : Dynamic = haxe.Json.parse(data.toString());
+				j.name = kn;
+				data = Bytes.ofString(haxe.Json.stringify(j));
+			}
+			entries.add({ fileName : e.fileName, fileSize : data.length, fileTime : e.fileTime, compressed : false, dataSize : data.length, data : data,
+				crc32 : haxe.crypto.Crc32.make(data) });
+		}
+		var zo = new haxe.io.BytesOutput();
+		new haxe.zip.Writer(zo).write(entries);
+		sys.io.File.saveBytes(kdir + "/emoji.kube", zo.getBytes());
+		server = new GameServer(dir);
+		server.loadKubes(kdir);
+		clients = [];
+		var p24 = rep("P", 23) + emoji;
+		var a = add(new TestClient(p24, secret(80)));
+		a.local(server.connectLocal());
+		check("textos: pseudo de 24 caracteres con un emoji al final, entero", until(() -> a.welcome != null) && a.name == p24, a.lastEvent());
+		check("textos: kube del servidor con un emoji en el nombre", until(() -> a.has(m -> switch( m ) { case SKubeDef(_, k): k.name == kName; default: false; })));
+		var b = add(new TestClient("Zoé " + emoji + " x", secret(81)));
+		b.local(server.connectLocal());
+		check("textos: pseudo con un emoji en medio", until(() -> b.welcome != null) && b.name == "Zoé " + emoji + " x", b.lastEvent());
+		var c = add(new TestClient(p24, secret(82)));
+		c.local(server.connectLocal());
+		check("textos: pseudo repetido con emoji lleva #2", until(() -> c.welcome != null) && c.name == p24 + "#2", c.lastEvent());
+		var d = add(new TestClient(rep("L", 30), secret(83)));
+		d.local(server.connectLocal());
+		check("textos: un pseudo demasiado largo se corta antes de mandarlo", until(() -> d.welcome != null) && d.name == rep("L", Msg.NAME_MAX), d.lastEvent());
+		var m200 = rep("c", Msg.CHAT_MAX - 1) + emoji;
+		a.client.send(CTalk(CWorld, 0, m200));
+		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(m200)));
+		server.consoleSay(rep("s", Msg.CHAT_MAX - 1) + emoji + " y mas");
+		check("textos: la consola corta lo que dice a " + Msg.CHAT_MAX + " caracteres", until(() -> b.heard(rep("s", Msg.CHAT_MAX - 1) + emoji))
+			&& b.kicked == null && !b.closed, b.lastEvent());
+		var sn = rep("S", Msg.SERVER_NAME_MAX - 1) + emoji;
+		a.client.send(CAdmin(AServerName, 0, sn + "T"));
+		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _): n == sn; default: false; })),
+			server.files.options.name);
+		var e = add(new TestClient("Eli", secret(84)));
+		e.local(server.connectLocal());
+		check("textos: se entra con ese nombre en el SServerHello", until(() -> e.welcome != null)
+			&& Lambda.exists(e.events, ev -> switch( ev ) { case EServer(n, _, _): n == sn; default: false; }), e.lastEvent());
+		server.stop();
+	}
+
+	/**
+	 * La base del servidor guarda la tabla de nombres con la que se escribio (ServerDb.syncNames) y, si no es la de este servidor,
+	 * todo pasa a los numeros de ahora. Una base escrita por una version con un BlockKind menos en medio (los de detras y todos los
+	 * kubes del editor, un numero antes), uno que esta no conoce y las cargas en otro orden: terreno, cantinas, contenedores y la
+	 * partida (inventario, stockage, cantina y celdas de la nave, robot) quedan con los mismos nombres. Despues kubes.json perdido
+	 * (cada kube por su archivo) y una base del formato 1 (sin tabla: se da por escrita con la de ahora, nada cambia).
+	 */
+	static function dbNamesTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var kd = dir + "/kubes";
+		sys.FileSystem.createDirectory(kd);
+		for( n in ["acier", "amethyste", "tableau-de-l-arbre"] ) sys.io.File.copy("port/kubes/" + n + ".kube", kd + "/" + n + ".kube");
+		var path = dir + "/monde.sqlite";
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		var cur = server.db.names.table();
+		check("base: guarda la tabla de nombres (formato " + ServerDb.VERSION + ")", server.db.meta("blocks") == haxe.Json.stringify(cur)
+			&& server.db.meta("charges") == haxe.Json.stringify(ServerNames.chargeTable()) && server.db.meta("version") == "" + ServerDb.VERSION);
+		server.stop();
+
+		// lo que habria escrito la version vieja: sin BMoonSoil, con BFutureBlock y con las cargas amarilla y azul al reves
+		var old = cur.copy();
+		old.remove("BMoonSoil");
+		old.push("BFutureBlock");
+		var cold = ["CBlue", "CYellow", "CPink", "CBonus"];
+		function o( n : String ) return old.indexOf(n);
+		check("base de otra version: sus kubes iban un numero antes", o("editor:acier#0") == cur.indexOf("editor:acier#0") - 1 && o("BIron") == cur.indexOf("BIron") - 1
+			&& o("BRock") == cur.indexOf("BRock"));
+		var db = new ServerDb(path);
+		db.begin();
+		db.setMeta("blocks", haxe.Json.stringify(old));
+		db.setMeta("charges", haxe.Json.stringify(cold));
+		var uid = db.createPlayer("Ancien", "Ancien");
+		var info = SaveData.create("ancienne", 4242, "BIAutumn", 1);
+		info.inv = { maxWeight : 64, t : [{ k : o("BIron"), n : 7 }, { k : o("editor:acier#0"), n : 2 }, { k : o("BFutureBlock"), n : 4 }, null],
+			charges : [{ c : cold.indexOf("CBlue"), n : 3 }] };
+		info.storage = { t : [{ k : o("BRock"), n : 9 }, null, { k : o("editor:tableau-de-l-arbre#2"), n : 1 }], charges : [{ c : cold.indexOf("CYellow"), n : 2 }] };
+		info.chests = [{ key : "s:1,2,3", t : [{ k : o("editor:amethyste#0"), n : 1 }, null] }];
+		info.shipEdits = [100, o("BIron"), 101, o("editor:amethyste#0")];
+		info.market = { time : 0., items : [{ key : "b" + o("BIron"), bought : 2. }, { key : "c" + cold.indexOf("CYellow"), bought : 1. }] };
+		db.setRecord(uid, haxe.Json.stringify(info));
+		var gkey = uid + ":3";
+		db.saveEditChunk(gkey, 0, [10, o("BIron"), 11, o("editor:acier#0"), 12, o("BFutureBlock"), 13, o("BDarkWater") | (3 << 16), 14, o("BRock")]);
+		// el mar (claves negativas): nivel y contador, no bloques
+		db.saveEditChunk(gkey, -1, [-1, o("BIron"), -2, 5]);
+		db.saveChest(gkey, "1,2,3", haxe.Json.stringify([{ k : o("editor:amethyste#0"), n : 3 }, null, { k : o("BIron"), n : 5 }]));
+		db.saveLoot(gkey, 1, haxe.Json.stringify({ id : 1, key : "p", x : 1.5, y : 2.5, z : 3.5, t : [null, { k : o("editor:tableau-de-l-arbre#2"), n : 2 }],
+			charges : [{ c : cold.indexOf("CYellow"), n : 1 }] }));
+		db.commit();
+		db.close();
+
+		var tab : Array<String> = null;
+		function name( k : Int ) return k > 0 && k < tab.length ? tab[k] : "#" + k;
+		function slots( t : Array<Dynamic> ) return [for( s in t ) s == null ? "-" : name(Std.int(s.k)) + "x" + Std.int(s.n)].join(",");
+		function inv( t : Protocol.BlockInventory ) return [for( s in t ) s == null ? "-" : name(s.k) + "x" + s.n].join(",");
+		function record() return SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		function cells() {
+			var e = server.db.loadEdits(gkey), m = new Map<Int, Int>(), i = 0;
+			while( i + 1 < e.length ) {
+				m.set(e[i], e[i + 1]);
+				i += 2;
+			}
+			return m;
+		}
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		tab = server.db.names.table();
+		var rec = record();
+		check("base de otra version: inventario por sus nombres", inv(rec.inv.t) == "BIronx7,editor:acier#0x2,BFutureBlockx4,-", inv(rec.inv.t));
+		check("base de otra version: el kube del editor es el del servidor", rec.inv.t[1].k == server.kubes.blockOf("acier", 0).index);
+		var fb = Block.all[rec.inv.t[2].k];
+		check("base de otra version: un bloque que esta no conoce pasa a uno de remplazo con su nombre", SaveNames.isUnknown(fb)
+			&& SaveNames.placeholderName(fb) == "BFutureBlock");
+		check("base de otra version: cargas por su nombre", rec.inv.charges.length == 1 && rec.inv.charges[0].c == SaveNames.resolveCharge("CBlue")
+			&& rec.inv.charges[0].n == 3 && rec.storage.charges.length == 1 && rec.storage.charges[0].c == SaveNames.resolveCharge("CYellow"), haxe.Json.stringify(rec.inv.charges));
+		check("base de otra version: stockage, cantina y celdas de la nave", StringTools.startsWith(inv(rec.storage.t), "BRockx9,-,editor:tableau-de-l-arbre#2x1")
+			&& inv(rec.chests[0].t) == "editor:amethyste#0x1,-" && name(rec.shipEdits[1]) == "BIron" && name(rec.shipEdits[3]) == "editor:amethyste#0",
+			inv(rec.storage.t) + " " + inv(rec.chests[0].t) + " " + rec.shipEdits);
+		var keys = [for( it in rec.market.items ) it.key];
+		check("base de otra version: el robot por sus nombres", keys.length == 2 && keys[0] == "b" + server.db.names.resolve("BIron") && keys[1] == "c" + SaveNames.resolveCharge("CYellow"), keys.join(","));
+		var c = cells();
+		check("base de otra version: terreno por sus nombres", name(c.get(10)) == "BIron" && name(c.get(11)) == "editor:acier#0" && name(c.get(12)) == "BFutureBlock"
+			&& name(c.get(13) & 0xFFFF) == "BDarkWater" && c.get(13) >> 16 == 3 && name(c.get(14)) == "BRock", [for( k => v in c ) k + "=" + name(v & 0xFFFF)].join(" "));
+		check("base de otra version: el mar se queda como estaba", c.get(-1) == o("BIron") && c.get(-2) == 5);
+		check("base de otra version: cantina por sus nombres", slots(haxe.Json.parse(server.db.loadChests(gkey).get("1,2,3"))) == "editor:amethyste#0x3,-,BIronx5");
+		var lo : Dynamic = haxe.Json.parse(server.db.loadLoot(gkey).get(1));
+		check("base de otra version: contenedor por sus nombres", slots(lo.t) == "-,editor:tableau-de-l-arbre#2x2" && lo.charges.length == 1
+			&& lo.charges[0].c == SaveNames.resolveCharge("CYellow") && lo.x == 1.5, haxe.Json.stringify(lo));
+		check("base de otra version: queda guardada con la tabla de ahora (el desconocido, con su nombre)", server.db.meta("blocks") == haxe.Json.stringify(tab)
+			&& tab[rec.inv.t[2].k] == "BFutureBlock" && server.db.meta("charges") == haxe.Json.stringify(ServerNames.chargeTable()));
+		server.stop();
+
+		// kubes.json perdido y sin el archivo de acier: amethyste pasa a ser el kube 0; cada uno sigue por su archivo, y acier (sin
+		// numero) a uno de remplazo con su nombre
+		sys.FileSystem.deleteFile(dir + "/kubes.json");
+		sys.FileSystem.deleteFile(kd + "/acier.kube");
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		tab = server.db.names.table();
+		rec = record();
+		c = cells();
+		var am = server.kubes.blockOf("amethyste", 0);
+		check("kubes.json perdido: cada kube del editor por su archivo", server.kubes.ids[0] == "amethyste" && am.index == KubeCore.blocksFor(0)[0].index
+			&& rec.chests[0].t[0].k == am.index && name(rec.storage.t[2].k) == "editor:tableau-de-l-arbre#2" && rec.storage.t[2].k == KubeCore.blocksFor(1)[2].index,
+			inv(rec.chests[0].t) + " " + inv(rec.storage.t));
+		check("kubes.json perdido: un kube sin archivo pasa a uno de remplazo con su nombre", SaveNames.placeholderName(Block.all[c.get(11)]) == "editor:acier#0"
+			&& name(rec.inv.t[1].k) == "editor:acier#0" && name(rec.inv.t[0].k) == "BIron");
+		server.stop();
+
+		// una base del formato 1, sin tabla: se da por escrita con la de ahora y no se toca nada
+		db = new ServerDb(path);
+		var before = db.getPlayer(uid).record, edits = db.loadEdits(gkey).join(",");
+		db.close();
+		var cnx = sys.db.Sqlite.open(path);
+		cnx.request("DELETE FROM meta WHERE k = 'blocks' OR k = 'charges'");
+		cnx.request("UPDATE meta SET v = '1' WHERE k = 'version'");
+		cnx.close();
+		server = new GameServer(dir);
+		server.loadKubes(kd);
+		check("base del formato 1: nada cambia y pasa al formato " + ServerDb.VERSION, server.db.getPlayer(uid).record == before && server.db.loadEdits(gkey).join(",") == edits
+			&& server.db.meta("version") == "" + ServerDb.VERSION && server.db.meta("blocks") == haxe.Json.stringify(server.db.names.table()));
+		server.stop();
+	}
+
 	static function add( c : TestClient ) {
 		clients.push(c);
 		return c;
+	}
+
+	/** identite.g55 (Identity.load): rota (leida pero no es una identidad) se aparta y se crea otra; ilegible no se toca */
+	static function identityTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var spk = Bytes.alloc(32);
+		var first = Identity.load(dir), again = Identity.load(dir);
+		check("identidad: creada y luego la misma", first.created && !again.created
+			&& first.id.keysFor(spk).pk.compare(again.id.keysFor(spk).pk) == 0);
+		var path = dir + "/" + Identity.FILE;
+		sys.io.File.saveContent(path, "{ roto");
+		var fresh = Identity.load(dir);
+		check("identidad: rota, apartada y otra nueva", fresh.created
+			&& Lambda.exists(sys.FileSystem.readDirectory(dir), f -> StringTools.startsWith(f, Identity.FILE + ".roto-")));
+		// un fallo al leer (antivirus, OneDrive sin descargar): aqui una carpeta con su nombre, que en Windows no se puede abrir
+		if( Sys.systemName() == "Windows" ) {
+			sys.FileSystem.deleteFile(path);
+			sys.FileSystem.createDirectory(path);
+			var refused = try { Identity.load(dir); false; } catch( e : Identity.IdentityUnreadable ) true;
+			check("identidad: ilegible, no se toca ni se crea otra", refused && sys.FileSystem.isDirectory(path) && !sys.FileSystem.exists(path + ".tmp"));
+		}
+		deleteDir(dir);
 	}
 
 	static function deleteDir( d : String ) {
@@ -1154,7 +2690,7 @@ class NetTest {
 	static function messages() {
 		var b32 = Bytes.alloc(32), b64 = Bytes.alloc(64);
 		var cs : Array<ClientMsg> = [CHello(1, "0.8.1", "abcd", b32), CLogin(b32, b64, "Pseudo é", "pwd", -1), CPing(1.5),
-			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
+			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CAdmin(ALicenses, 4, "1"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
 			CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 0.25, pitch : -0.5, flags : 1, charge : -1, hx : 4, hy : 5, hz : 6 }),
 			CBreak(1, 2, 3, 4, 5), CPlace(2, 3, 4, 5, 6, 0, 1), CSaveRecord(Bytes.ofString("z")),
 			CAccess(3, true, false, true, 4), CInvite(3, 2, 1), CGuest(3, "ab12cd34", -1), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
@@ -1164,10 +2700,10 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
-			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, place : "" }]),
-			SUserJoin({ id : 2, name : "b", role : 0, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
+			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, place : "" }]),
+			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
 			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
-			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "", Bytes.ofString("e"), "Bob", 7),
+			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),
 			SStates([{ id : 2, x : 1.5, y : 2.5, z : 3.5, yaw : 0.5, pitch : 0, flags : 3, charge : 2, hx : 1, hy : 2, hz : 3 }]), SGone(5), SReduceWater,
 			SAccess(3, true, true, false, 4, [{ pub : "ab12cd34", name : "Bob", role : 1 }]),
@@ -1208,6 +2744,25 @@ class NetTest {
 		check("cadena inflada rechazada", rejects(() -> Msg.decodeClient(w2.getBytes())));
 		var bad = Bytes.ofHex("0300000568c3");
 		check("UTF-8 roto rechazado", rejects(() -> Msg.decodeClient(bad)));
+		// una celda con x o y negativa no llega a ServerWorlds (CPlace y CBreak miran solo < size): uint no da negativos (el bit de
+		// signo en el quinto byte es "integer too large") y uintIn(0, COORD_MAX) corta lo demas
+		check("CPlace y CBreak con x o y negativa: rechazados al leer", Std.string(Msg.decodeClient(Bytes.ofHex("0c01000000010001"))) == Std.string(CPlace(1, 0, 0, 0, 1, 0, 1))
+			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0c01ffffffff0f0000010001"))) && rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0100ffffffff0f0001")))
+			&& rejects(() -> Msg.decodeClient(Bytes.ofHex("0b0181200000" + "01"))));
+		// girar mucho rato hacia el mismo lado (o una partida solo larga traida al servidor) no cierra la conexion: el yaw vuelve a
+		// -PI..PI mirando a lo mismo; el pitch se queda en +-PI/2; NaN sigue sin valer
+		var spun = Msg.decodeClient(Msg.encodeClient(CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 5000.25, pitch : 40, flags : 0, charge : -1, hx : 0, hy : 0, hz : 0 })));
+		switch( spun ) {
+		case CState(st):
+			check("yaw de 5000 aceptado y llevado a -PI..PI", Math.abs(st.yaw) <= Math.PI && Math.abs(Math.cos(st.yaw) - Math.cos(5000.25)) < 1e-3
+				&& Math.abs(Math.sin(st.yaw) - Math.sin(5000.25)) < 1e-3, "" + st.yaw);
+			check("pitch fuera de +-PI/2 limitado", st.pitch == Math.PI / 2, "" + st.pitch);
+		default:
+			check("yaw de 5000 aceptado", false, Std.string(spun));
+		}
+		check("yaw NaN rechazado", rejects(() -> Msg.decodeClient(Msg.encodeClient(CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : Math.NaN, pitch : 0, flags : 0, charge : -1, hx : 0, hy : 0, hz : 0 })))));
+		// unos minutos pilotando en linea recta: el desplazamiento de la nave pasa de COORD_MAX y se acepta igual
+		check("desplazamiento de la nave grande aceptado", Std.string(Msg.decodeClient(Msg.encodeClient(CShipOffset(70000, -90001)))) == Std.string(CShipOffset(70000, -90001)));
 		var crashes = 0;
 		for( i in 0...3000 ) {
 			var n = Std.random(40);

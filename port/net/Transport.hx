@@ -20,6 +20,12 @@ interface Transport {
 	function close( reason : String ) : Void;
 }
 
+#if nodejs
+/** el TCP del servidor: NodeTransport en Node (servidor de Eternaltwin), TcpTransport en HashLink */
+typedef SocketTransport = NodeTransport;
+#else
+typedef SocketTransport = TcpTransport;
+
 /** TCP no bloqueante sobre sys.net.Socket (port/spike/SockSpike.hx) */
 class TcpTransport implements Transport {
 
@@ -32,6 +38,8 @@ class TcpTransport implements Transport {
 	var tmp = Bytes.alloc(1 << 16);
 	var reason : String;
 	var peer : String;
+	/** bytes que lee como mucho cada read (el servidor lo baja para las conexiones que aun no han entrado, GameServer) */
+	public var readMax = 1 << 22;
 
 	public function new( s : sys.net.Socket ) {
 		sock = s;
@@ -87,7 +95,7 @@ class TcpTransport implements Transport {
 		var acc : haxe.io.BytesBuffer = null;
 		while( true ) {
 			var n = 0;
-			try n = sock.input.readBytes(tmp, 0, tmp.length) catch( e : haxe.io.Error ) {
+			try n = sock.input.readBytes(tmp, 0, readMax < tmp.length ? readMax : tmp.length) catch( e : haxe.io.Error ) {
 				if( e == Blocked ) break;
 				close("read: " + e);
 				break;
@@ -101,7 +109,7 @@ class TcpTransport implements Transport {
 			if( n <= 0 ) break;
 			if( acc == null ) acc = new haxe.io.BytesBuffer();
 			acc.addBytes(tmp, 0, n);
-			if( acc.length > 1 << 22 ) break;
+			if( acc.length >= readMax ) break;
 		}
 		return acc == null ? null : acc.getBytes();
 	}
@@ -115,6 +123,7 @@ class TcpTransport implements Transport {
 	/** el socket, para Socket.select (servidor dedicado) */
 	public function socket() return sock;
 }
+#end
 
 /** Dos extremos en memoria: lo que manda uno lo lee el otro (con un retraso de pruebas opcional, --netlag=ms) */
 class LocalTransport implements Transport {

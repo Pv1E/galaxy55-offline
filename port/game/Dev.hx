@@ -1,9 +1,11 @@
 import Common;
 import Msg;
+import EscorpUpgrades;
 
 /**
  * Banco de pruebas (solo para desarrollo): ejecuta un guion de ordenes sobre una partida nueva, sin ventana a la vista ni teclado.
- *   hl galaxy55.hl --script=guion.txt [--bgbiome=BIAutumn] [--creative] [--blockcount]
+ *   hl galaxy55.hl --script=guion.txt [--bgbiome=BIAutumn] [--creative] [--blockcount] [--date=AAAA-MM-DD]
+ *   (--date: otro dia para los eventos del calendario, CalendarEvents; port/dev/sapin_noel.txt)
  * Una orden por linea, "#" = comentario. Las coordenadas son del planeta salvo las de `tpl`, `setl` y `lookl` (locales a la nave).
  *   wait N                  esperar N actualizaciones
  *   until fade|tele X       esperar (600 actualizaciones como mucho) a que la opacidad del fundido o la carga del
@@ -23,6 +25,8 @@ import Msg;
  *   give Bloque [n]         meter n bloques (50) en el inventario
  *   charge CPink N          dejar N cargas de ese tipo (CYellow, CBlue, CPink, CBonus; 0 = ninguna)
  *   deathdrop on|off        opcion de la partida en curso: dejar el equipo en el suelo al morir y con Mayus+K (SaveInfo.dropOnDeath)
+ *   deathdrop oldship dx dy Bloque n   un contenedor de a bordo ("s") con n de Bloque a dx, dy del jugador, como en las
+ *                           partidas de antes (morir a bordo ya no deja nada)
  *   print deathdrops        equipo dejado al morir o con Mayus+K (DeathDrops): inventario y cargas, creditos, contenedores
  *                           guardados en la partida y los que hay en el mundo
  *   drop x y z Bloque [vida] soltar un bloque quieto (vida en segundos, 180)
@@ -44,17 +48,23 @@ import Msg;
  *   button N                activar el control N de la ventana de confirmacion o del menu abierto (print menu)
  *   comet force N|time S|speed|stats   cometas (anadido del port): el sistema N con cometa en cualquier franja; quedan S
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
- *   licenses clock H|open|credits N|forget   licencias de la ESCorp: adelantar H horas su reloj; abrir su pantalla; dejar N
- *                           creditos; quitar sus datos como en una partida antigua (print licenses)
+ *   rowact N ACCION         en una pantalla de filas (Multijugador, accesos, Liberar una licencia), la accion ACCION de la fila N
+ *                           (release, access, remove...), como al pulsarla (print menu)
+ *   licenses clock H|open|credits N|forget|release   licencias de la ESCorp: adelantar H horas su reloj; abrir su pantalla;
+ *                           dejar N creditos; quitar sus datos como en una partida antigua; abrir Liberar una licencia
+ *                           (print licenses)
  *   walk avance [lado]      andar (1 = adelante, -1 = atras; 0 0 para parar)
  *   waitfor COSA [max]      esperar (como mucho max fotogramas, 2000 por defecto) a: map (mapa abierto), sector (la nave fuera
  *                           de los sistemas), window (ventana del mapa
  *                           abierta), system (dentro de un sistema), planet (jugando en un planeta), mother (jugando en la nave nodriza), ready (cargado: jugando
- *                           o en el mapa); si no llega, lo dice
+ *                           o en el mapa), mapready (mapa hecho y conectado), mponN (multijugador: otro jugador en tu planeta
+ *                           N); si no llega, lo dice
  *   waitfor ground          esperar a estar de pie en el suelo (el fotograma del aterrizaje tras una caida)
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
  *   print land              aterrizaje: suelo, gravedad, aturdimiento (stun), cabeceo del casco (bobY), temblor y fundido
+ *   print mallas            casillas de World.meshes del planeta y de la nave: las que tienen malla y las libres, que se
+ *                           reutilizan al rehacer un trozo (no crecen al fabricar una y otra vez con el sintetizador)
  *   key NOMBRE / unkey      pulsar y soltar una accion: dig, place, jump
  *   mine x y z              excavar ese bloque con el excavador y decir cuanto tarda (y con que potencia)
  *   print inv|pos|zones|drops|loose|chest|msg|shake|fade|block x y z|blockl x y z|around x y z r|ids x y z r|select|ship|map [z]|palette|invscreen|time|power|life|fov|sky|menu
@@ -83,10 +93,21 @@ import Msg;
  *                           por recuperado; print kub|kubdata|kuborder (orden de las fichas y las recetas)
  *   escorp [upgrades]       ordenador de a bordo > Contactar con la ESCorp (anadido del port) y, con upgrades, su pantalla de
  *                           Mejoras ESCorp (close lo cierra todo; print menu); escorp button pulsa Contactar con la ESCorp en el
- *                           ordenador abierto; escorp hexalite N deja N cargas de hexalita; print upgrades
+ *                           ordenador abierto; escorp hexalite N deja N de hexalita; print upgrades
+ *   upgrade ID [N]          mejora de la ESCorp sin pagar (EscorpUpgrades): por niveles o contador, a N (1); interruptor o de
+ *                           una vez, comprada (N = 0: sin comprar; KEEP_MAIN, para el planeta principal de ahora)
+ *   upgrade buy|on|off ID   comprar (pagando), encender o apagar, como los botones de su pantalla (sin confirmacion)
+ *   buoys N                 deja N bouees de sauvetage (upgrade buoy N); print buoys: las de la partida y las de la barra
  *   savegame                guardar la partida (como F5, sin aviso)
  *   genversion N            el planeta actual pasa a ser de la version N del generador (SaveInfo.genVersion; se nota al volver a
- *                           el); print gen: la del mundo cargado, la actual, la de la partida y las de los planetas visitados
+ *                           el); print gen: la del mundo cargado, la actual, la de la partida y las de los planetas visitados,
+ *                           los eventos del calendario de hoy, del mundo cargado y de la partida (CalendarEvents) y la zona en la
+ *                           que nieva sobre una anomalia (GalaxyApp.snowArea)
+ *   events E1,E2|off        el planeta actual pasa a tener esos eventos del calendario de su primera generacion (SaveInfo.events;
+ *                           off = ninguno; se nota al volver a el, como genversion)
+ *   date AAAA-MM-DD|MM-DD|off otro dia para los eventos del calendario desde ahora (como --date; off = el del reloj): el mundo
+ *                           cargado no cambia, ni los planetas ya visitados (SaveInfo.events); lo que mira la fecha cada vez
+ *                           si (la nieve sobre el Sapin de Noel) y los planetas que se pisan por primera vez
  *   seaflood [N]            dejar el contador de inundacion a N bloques (1) de la bajada del mar; seadrop la hace ya
  *   print sea|lightcheck    estado del mar; luz actual comparada con recalcular todo el planeta
  *   print prune             poda de los cambios (World.prune): pone una lampara en el suelo delante del jugador y lo vuelve a
@@ -138,12 +159,16 @@ import Msg;
  *   kube ORDEN              editor de kubes abierto (screen kubes): load BLOQUE (copiar un bloque del juego), shape ID, face NOMBRE,
  *                           paint x0 y0 x1 y1 AARRGGBB (rectangulo de la cara, 0 = borrar), name TEXTO, tab 0|1, file N (cargar el
  *                           .kube N de Mis kubes), save, tile N (mosaico N x N x N de la vista previa), zoom Z (el paso de zoom
- *                           mas cercano), view (vista fija de los iconos, sin girar); print kube
+ *                           mas cercano), view (vista fija de los iconos, sin girar), px X Y [N] (escribe N pixeles de la cara desde
+ *                           X, Y hacia la derecha, sin el bloque flotante); print kube (tambien herramienta, seleccion, bloque
+ *                           flotante, portapapeles y linea). Seleccion, linea y portapapeles se prueban con mouse, press y tap
  *   edkube ORDEN            kubes del editor puestos en una partida creativa (EditorKubes; solo con GALAXY55_DATA): import RUTA
  *                           [ARCHIVO] copia un .kube a la carpeta kubes, make ARCHIVO FORMA opaque|cutout|blend AARRGGBB NOMBRE
  *                           crea uno de ese color con el borde oscuro, fill N crea N cubos lot-1..N, delete ARCHIVO, clear vacia
  *                           la carpeta, refresh la vuelve a leer como al empezar a jugar. En hand, give, set...: kube:ARCHIVO[/variante]
  *   print edkubes|edsave    kubes del editor cargados / los de la partida guardada en disco (celdas, casillas, de remplazo)
+ *   print anomalies         anomalias del planeta (World.anomalies): numero, tipo, estructura, origen y caja en coordenadas
+ *                           del mundo, y en las que esta el jugador (GameView.anomaliesHere: la tecla F en creativo)
  *   quit
  */
 class Dev {
@@ -634,6 +659,26 @@ class Dev {
 		if( n > 0 ) list.push({ c : k, n : n });
 	}
 
+	/** upgrade ID N: la mejora en ese estado, sin pagar (por niveles o contador: el nivel; las demas, comprada si N > 0) */
+	static function devUpgrade( info : SaveData.SaveInfo, id : String, n : Int ) {
+		var u = EscorpUpgrades.get(id);
+		if( u == null || info == null ) {
+			Sys.println("upgrade: mejora desconocida " + id);
+			return;
+		}
+		switch( u.kind ) {
+		case KLevels, KCounter:
+			if( info.upgradeLevels == null ) info.upgradeLevels = new haxe.DynamicAccess<Int>();
+			info.upgradeLevels.set(id, n);
+		case KOnce, KSwitch:
+			if( info.upgrades == null ) info.upgrades = [];
+			info.upgrades.remove(id);
+			if( info.upgradesOff != null ) info.upgradesOff.remove(id);
+			if( n > 0 ) info.upgrades.push(id);
+			if( id == EscorpUpgrades.KEEP_MAIN ) info.keepMainPlanet = n > 0 && info.uni != null ? info.uni.main : null;
+		}
+	}
+
 	/** storage ORDEN: stockage de la nave (ShipStorage), ver la cabecera */
 	function storage( app : GalaxyApp, a : Array<String> ) {
 		var info = app.curInfo();
@@ -764,6 +809,8 @@ class Dev {
 		var playing = Type.enumConstructor(@:privateAccess app.state) == "Playing";
 		return switch( what ) {
 			case "map": g == null && app.explorer != null;
+			// el mapa ya hecho y conectado con la partida (al rehacerse, p. ej. tras SForeign, "map" ya se cumple mientras carga)
+			case "mapready": g == null && app.explorer != null && app.explorer.ready && @:privateAccess app.space != null;
 			// en el sector y con la animacion de salida del sistema ya terminada (mientras dura, el mapa no hace caso)
 			case "sector": app.explorer != null && app.explorer.shipPos() != null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "window": app.explorer != null && app.explorer.devWindowOpen();
@@ -783,6 +830,10 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpremotes") ): g != null && g.net != null && g.net.remotes.count() >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpplayers") ): app.mp != null && Lambda.count(app.mp.players) >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
+			// mpgrantN: tengo los derechos N del servidor (Msg.Grant: 1 creativo, 2 licencias sin limite, 3 los dos; 0 ninguno)
+			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
+			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
+			case w if( StringTools.startsWith(w, "mpon") ): @:privateAccess app.playersOn(Std.parseInt(w.substr(4))).length > 0;
 			default: true;
 		}
 	}
@@ -922,7 +973,23 @@ class Dev {
 				case "give":
 					var b = bk(a[1]);
 					g.inv.addBlocks(b, a.length > 2 ? Std.parseInt(a[2]) : 50);
-				case "deathdrop": g.info.dropOnDeath = a[1] == "on"; // deathdrop on|off: la opcion de la partida en curso
+				case "deathdrop":
+					// deathdrop on|off: la opcion de la partida en curso. deathdrop oldship dx dy Bloque n: un contenedor de a bordo
+					// ("s") a dx, dy del jugador, como los de las partidas de antes (morir a bordo ya no los crea)
+					if( a[1] == "oldship" ) {
+						var l = DeathDrops.list(g.info), id = 1;
+						for( d in l ) if( d.id >= id ) id = d.id + 1;
+						var t : Protocol.BlockInventory = [for( i in 0...g.inv.inv.t.length ) null];
+						t[0] = { k : bk(a[4]).index, n : Std.parseInt(a[5]) };
+						var d : DeathDrops.DeathDropInfo = { id : id, key : "s", x : DeathDrops.wrap(g.px + f(a[2]) - w.shipDX, w.size),
+							y : DeathDrops.wrap(g.py + f(a[3]) - w.shipDY, w.size), z : g.pz + 0.5, t : t, charges : [] };
+						l.push(d);
+						DeathDropsPlay.spawn(g, d);
+					} else {
+						g.info.dropOnDeath = a[1] == "on";
+						// la barra ensena las bouees solo con la opcion
+						if( @:privateAccess app.invBar != null ) @:privateAccess app.invBar.refresh();
+					}
 				case "charge":
 					// charge CPink N: deja N cargas de ese tipo (0 = ninguna)
 					var ck = Type.enumIndex(Type.createEnum(ChargeKind, a[1])), n = Std.parseInt(a[2]);
@@ -963,8 +1030,12 @@ class Dev {
 					} else {
 						var nb = a[4] == "none" ? null : bk(a[4]);
 						if( nb != null && nb.type == BTWater ) w.setWater(x, y, z, nb, WorldProcess.PLACED) else w.setBlock(x, y, z, nb);
-						// multijugador: como al poner jugando, lo pone el servidor (casilla 1 si no es creativo)
-						if( g.net != null && nb != null ) g.net.sentPlace(x, y, z, nb, 0, 1) else g.process.onSet(x, y, z, old, nb);
+						// multijugador: como al poner jugando, lo pone el servidor (casilla 1 si no es creativo) y aqui solo cuentan los
+						// turbos mineros (GameView.place)
+						if( g.net != null ) {
+							if( nb != null ) g.net.sentPlace(x, y, z, nb, 0, 1);
+							g.process.trackSet(x, y, z, old, nb);
+						} else g.process.onSet(x, y, z, old, nb);
 					}
 					Sys.println(a[0] + " " + x + "," + y + "," + z + " antes=" + (old == null ? "aire" : "" + old.k));
 				case "shore":
@@ -1113,6 +1184,15 @@ class Dev {
 				case "expsys": app.explorer.devClickSystem(Std.parseInt(a[1]));
 				case "expplanet": app.explorer.devClickPlanet(Std.parseInt(a[1]));
 				case "expbutton": app.explorer.devPressButton(a.length > 1 ? Std.parseInt(a[1]) : 0);
+				case "rowact":
+					// rowact N ACCION: la accion ACCION de la fila N de la pantalla abierta (ServerListScreen), como al pulsarla
+					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
+					var row = l == null || i == null || i < 0 || i >= l.rows.length ? null : l.rows[i];
+					if( row == null || row.actions.indexOf(a[2]) < 0 ) Sys.println("rowact: no hay fila " + a[1] + " con " + a[2]);
+					else {
+						row.action = row.actions.indexOf(a[2]);
+						row.activate();
+					}
 				case "button":
 					// button N: activa el control N de la ventana de confirmacion o del menu abierto (print menu los lista)
 					var s = @:privateAccess (app.modal != null && app.modal.parent != null ? app.modal : app.current);
@@ -1125,6 +1205,7 @@ class Dev {
 					switch( a[1] ) {
 					case "clock": Licenses.devShift += f(a[2]) * 3600;
 					case "open": @:privateAccess app.openLicenses();
+					case "release": @:privateAccess app.openRelease();
 					case "credits": info.credits = Std.parseInt(a[2]);
 					case "forget":
 						var u = info.uni;
@@ -1255,6 +1336,7 @@ class Dev {
 						case "tile": k.devTiles(Std.parseInt(a[2]));
 						case "zoom": k.devZoom(f(a[2]));
 						case "view": k.devView();
+						case "px": Sys.println("kube px " + a[2] + "," + a[3] + ": " + k.devPixels(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 1));
 						default: Sys.println("kube: orden desconocida " + a[1]);
 					}
 				case "edkube":
@@ -1350,13 +1432,26 @@ class Dev {
 					// el menu del ordenador de a bordo, como al activarlo (el guion sigue; close lo cierra)
 					@:privateAccess app.openComputer();
 					inPause = true;
+				case "upgrade":
+					// upgrade ID [N] (sin pagar) | upgrade buy|on|off ID (como los botones de la pantalla)
+					var info = app.curInfo();
+					if( a[1] == "buy" || a[1] == "on" || a[1] == "off" ) {
+						var act : EscorpUpgrades.UpgradeAction = a[1] == "buy" ? UBuy : a[1] == "on" ? UOn : UOff;
+						var u = EscorpUpgrades.get(a[2]);
+						Sys.println("upgrade " + a[1] + " " + a[2] + ": " + (u != null && @:privateAccess app.upgradeAction(u, act)));
+					} else devUpgrade(info, a[1], a.length > 2 ? Std.parseInt(a[2]) : 1);
+					if( @:privateAccess app.invBar != null ) @:privateAccess app.invBar.refresh();
+				case "buoys":
+					devUpgrade(app.curInfo(), EscorpUpgrades.BUOY, Std.parseInt(a[1]));
+					if( @:privateAccess app.invBar != null ) @:privateAccess app.invBar.refresh();
 				case "escorp":
 					// escorp [upgrades]: el submenu Contactar con la ESCorp abierto desde el ordenador de a bordo, como el jugador (y su
 					// pantalla de Mejoras ESCorp); el guion sigue, close lo cierra. escorp button: pulsa el boton Contactar con la ESCorp
-					// del ordenador abierto (su sitio cambia con Pilotar la nave). escorp hexalite N: deja N cargas de hexalita (CBonus)
+					// del ordenador abierto (su sitio cambia con Pilotar la nave). escorp hexalite N: deja N de hexalita (la carga CBonus)
 					if( a[1] == "hexalite" ) {
-						while( g.inv.useCharge(CBonus) ) {}
-						if( Std.parseInt(a[2]) > 0 ) g.inv.addCharge(CBonus, Std.parseInt(a[2]));
+						var k = Type.enumIndex(CBonus), cs = g.inv.inv.charges;
+						for( c in cs.copy() ) if( c.c == k ) cs.remove(c);
+						if( Std.parseInt(a[2]) > 0 ) g.inv.addCharge(CBonus, Std.parseInt(a[2])) else g.inv.display();
 					} else if( a[1] == "button" ) {
 						var b = @:privateAccess app.computerEscorp;
 						if( b != null && @:privateAccess app.current != null && @:privateAccess app.current.widgets.indexOf(b) >= 0 ) b.activate();
@@ -1531,6 +1626,8 @@ class Dev {
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
+				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
+				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
 				case "deliver":
 					// deliver i: da lo que llevas a la linea i del tablero; deliver a J: al contrato en curso J (con el panel abierto, como
 					// su boton)
@@ -1685,14 +1782,15 @@ class Dev {
 	}
 
 	/**
-	 * Multijugador (anadido del port): mp host PUERTO (hospeda en 127.0.0.1 con sus archivos en la carpeta de datos, mp_serveur),
+	 * Multijugador (anadido del port): mp host PUERTO [adventure] (hospeda en 127.0.0.1 con sus archivos en la carpeta de datos,
+	 * mp_serveur; adventure: como una partida de aventura compartida, sin creativo ni licencias sin limite),
 	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
 		switch( a[1] ) {
 		case "host":
-			var m = MultiSession.host(Settings.dir() + "/mp_serveur", Std.parseInt(a[2]), "127.0.0.1");
+			var m = MultiSession.host(Settings.dir() + "/mp_serveur", Std.parseInt(a[2]), "127.0.0.1", null, a.length > 3 && a[3] == "adventure");
 			m.autoNewGame = false;
 			app.startMulti(m);
 		case "join":
@@ -1848,7 +1946,7 @@ class Dev {
 				Sys.println("licencias: sin universo");
 				return;
 			}
-			Sys.println("licencias: " + u.licenses + " principal " + u.main + " abandonados " + u.abandoned + " desaparecidos " + u.gone + " cambios " + u.mainChanges
+			Sys.println("licencias: " + u.licenses + " de " + (Licenses.unlimited(info) ? "sin limite" : "" + Licenses.max(info)) + " principal " + u.main + " abandonados " + u.abandoned + " desaparecidos " + u.gone + " cambios " + u.mainChanges
 				+ " precio " + Licenses.mainPrice(u) + " espera " + Std.int(Licenses.cooldown(u)) + " s creditos " + info.credits + " planeta " + u.planetId
 				+ " pilotar " + (g == null ? "-" : "" + g.pilotLicensed()) + " boton=" + (@:privateAccess app.computerLicenses == null ? "-" : "" + @:privateAccess app.computerLicenses.enabled) + (app.explorer != null ? " sistemas " + [for( s in app.explorer.infos.systems ) s.id + "@" + s.x + "," + s.y].join(" ") : ""));
 			return;
@@ -1889,12 +1987,24 @@ class Dev {
 			Sys.println("luz " + s + " huecos a oscuras " + dark);
 		case "credits":
 			Sys.println("creditos: " + g.info.credits);
+		case "buoys":
+			Sys.println("bouees: partida " + EscorpUpgrades.buoys(g.info) + " barra " + (@:privateAccess app.invBar == null ? "-" : "" + @:privateAccess app.invBar.devBuoys()));
 		case "upgrades":
-			// Mejoras ESCorp: cargas de hexalita, cada mejora (precio, desbloqueada o se puede), las desbloqueadas y si se abren
-			Sys.println("mejoras: cargas de hexalita " + EscorpUpgrades.hexalite(g.inv) + " | lista " + (EscorpUpgrades.ALL.length == 0 ? "vacia"
-				: [for( u in EscorpUpgrades.ALL ) u.id + " " + u.cost + (EscorpUpgrades.has(g.info, u.id) ? " DESBLOQUEADA" : EscorpUpgrades.canBuy(g.info, g.inv, u) ? " se puede" : "")].join(", "))
-				+ " | desbloqueadas " + (g.info.upgrades == null ? "-" : g.info.upgrades.join(",")) + " | se abren " + Tutorial.upgradesAllowed(g.info)
-				+ " tuto=" + (g.info.tuto == null ? "-" : "" + g.info.tuto.step));
+			// Mejoras ESCorp: hexalita y cada mejora: oculta, nivel o reserva, comprada (encendida o apagada), precio de la siguiente
+			// compra (max = nada que comprar), si se puede comprar y el motivo si esta bloqueada; si se abren
+			var ctx = @:privateAccess app.upgradeCtx();
+			Sys.println("mejoras: hexalita " + EscorpUpgrades.hexalite(g.inv) + " | " + (EscorpUpgrades.ALL.length == 0 ? "ninguna"
+				: [for( u in EscorpUpgrades.ALL ) {
+					var p = EscorpUpgrades.price(g.info, u), why = EscorpUpgrades.blocked(g.info, u);
+					u.id + (!EscorpUpgrades.shown(g.info, u, ctx) ? " OCULTA" : "") + " n=" + EscorpUpgrades.level(g.info, u.id)
+						+ (EscorpUpgrades.has(g.info, u.id) ? (EscorpUpgrades.isOn(g.info, u.id) ? " ENCENDIDA" : " APAGADA") : "")
+						+ " precio=" + (p < 0 ? "max" : "" + p) + (EscorpUpgrades.canBuy(g.info, g.inv, u, ctx) ? " se puede" : "")
+						+ (why != null ? " bloqueada(" + why + ")" : "");
+				}].join(", "))
+				+ " | se abren " + Tutorial.upgradesAllowed(g.info) + " tuto=" + (g.info.tuto == null ? "-" : "" + g.info.tuto.step)
+				+ " | keepMain " + g.info.keepMainPlanet + " principal " + (g.info.uni == null ? "-" : "" + g.info.uni.main)
+				+ " | stockage " + StorageData.blockSlots(g.info) + " casillas, cargas " + StorageData.chargeMax(g.info).join("/")
+				+ " | perder equipo " + DeathDrops.enabled(g.info));
 		case "contracts":
 			// periodo, tablero (bloque, cantidad, recompensa, lo que llevas, entregado, abandonado, en curso u oculto por los
 			// contratos en curso), contratos en curso (bloque, dado / pedido, recompensa, periodo y linea de origen), tiempo hasta
@@ -1940,6 +2050,13 @@ class Dev {
 			Sys.println("fichas: " + [for( e in d.sortEntries(d.entries.copy()) ) e.getName()].join(", "));
 			Sys.println("fabricados: " + [for( e in d.sortEntries([for( e in d.entries ) if( d.has(e, CCraft) ) e], true) ) e.getName()].join(", "));
 			Sys.println("recetas: " + [for( r in d.sortRecipes(Data.CRAFT.copy()) ) Block.get(r.out).getName()].join(", "));
+		case "kubmakes":
+			// kubmakes Bloque: las recetas que lo fabrican (id, esquema, cuantos da) en el orden de su ficha y en el de la pestana Recetas
+			var d = KubData.get(), e = d.entryOf(bk(a[2]));
+			var made = d.recipesMaking(e);
+			inline function txt( l : Array<CraftRule> ) return [for( r in l ) r.id + " " + r.schema + " x" + r.count].join(" | ");
+			Sys.println("ficha " + e.getName() + ": " + txt(made));
+			Sys.println("pestana recetas: " + txt([for( r in d.sortRecipes(Data.CRAFT.copy()) ) if( made.indexOf(r) >= 0 ) r]));
 		case "paldup":
 			// paleta creativa: cuantos bloques tiene, los que salen mas de una vez y donde estan las aguas
 			Sys.println("paleta: " + (app.palette == null ? "cerrada" : app.palette.devRepeated()));
@@ -2094,6 +2211,15 @@ class Dev {
 			var ic = @:privateAccess app.statusIcon;
 			Sys.println("potencia " + g.miningPower + " icono " + (ic.visible ? "visible alfa " + Math.round(ic.alpha * 100) / 100 : "no"));
 		case "parts": Sys.println("trozos: " + @:privateAccess g.parts.list.length);
+		case "mallas":
+			var out = [];
+			var worlds = g.ship != null ? [g.world, g.ship.world] : [g.world];
+			for( w in worlds ) @:privateAccess {
+				var used = 0;
+				for( m in w.meshes ) if( m != null ) used++;
+				out.push(w.meshes.length + " casillas, " + used + " con malla, " + w.freeMeshes.length + " libres");
+			}
+			Sys.println("mallas: planeta " + out[0] + (out.length > 1 ? " | nave " + out[1] : ""));
 		case "mips": Sys.println("mipmaps del atlas: " + Math.round(Atlas.mipTime * 1000) + " ms");
 		case "drops": Sys.println("sueltos: " + g.drops.count() + " " + [for( d in @:privateAccess g.drops.list ) d.block.k + " z=" + Math.round(d.z * 1000) / 1000 + " vida=" + Math.round(d.time * 100) / 100].join("  "));
 		case "loose":
@@ -2208,6 +2334,14 @@ class Dev {
 				Sys.println("cielo: " + (flat == null ? "degradado" : "color " + StringTools.hex(flat.color.toColor() & 0xFFFFFF, 6))
 					+ ", estrellas " + (st != null && st.visible ? "si" : "no"));
 			}
+		case "anomalies":
+			var l = w.anomalies();
+			for( i in 0...l.length ) {
+				var p = l[i], b = p.box;
+				Sys.println("anomalia " + i + " " + p.n + " (" + p.id + ") origen " + p.x + "," + p.y + "," + p.z + " caja x " + (p.x + b[0]) + ".." + (p.x + b[3])
+					+ " y " + (p.y + b[1]) + ".." + (p.y + b[4]) + " z " + b[2] + ".." + b[5]);
+			}
+			Sys.println("aqui: " + (g.anomaliesHere().length == 0 ? "-" : g.anomaliesHere().join(" ")) + (g.creative ? "" : " (no creativo)"));
 		case "found":
 			Sys.println("find: " + (found == null ? "nada" : found.x + " " + found.y + " " + found.z));
 		case "gen":
@@ -2215,6 +2349,13 @@ class Dev {
 			var visited = u == null ? "-" : [for( p in u.planets ) p.id + ":" + SaveData.genVersion(p.genVersion)].join(" ");
 			Sys.println("generador: mundo " + @:privateAccess w.gen.version + " actual " + gen.Generator.VERSION + " partida " + g.info.genVersion
 				+ " planeta " + (u == null ? "-" : "" + u.planetId) + " visitados " + (visited == "" ? "-" : visited));
+			// eventos del calendario (CalendarEvents): los de hoy (o de --date) y los del mundo cargado
+			var ev = @:privateAccess w.gen.events;
+			var sz = app.snowZone;
+			Sys.println("nieve: " + (sz == null ? "no" : "zona " + Math.round(sz.x) + "," + Math.round(sz.y) + "," + Math.round(sz.z) + " r" + sz.r));
+			var pev = g.info.events;
+			Sys.println("eventos: dia " + CalendarEvents.today() + " hoy " + (CalendarEvents.active().length == 0 ? "-" : CalendarEvents.active().join(","))
+				+ " mundo " + (ev.length == 0 ? "-" : ev.join(",")) + " partida " + (pev == null || pev.length == 0 ? "-" : pev.join(",")));
 		case "biome":
 			// bioma del mundo cargado, el de la partida y el de salida del universo; y el suelo que mas se ve (una columna de cada 8x8)
 			var u = g.info.uni;

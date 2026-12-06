@@ -157,6 +157,22 @@ class Nacl {
 		var z = Bytes.alloc(16), x = Bytes.alloc(64);
 		z.fill(0, 16, 0);
 		for( i in 0...8 ) z.set(i, n.get(npos + i));
+		salsa20Stream(c, cpos, m, mpos, b, z, k, x);
+	}
+
+	/** contador de bloque de z (bytes 8 a 15, little endian) mas uno */
+	static inline function nextBlock( z : Bytes ) {
+		var u = 1;
+		for( i in 8...16 ) {
+			u = u + z.get(i);
+			z.set(i, u & 0xff);
+			u >>>= 8;
+		}
+	}
+
+	/** b bytes del flujo Salsa20 de la clave k desde el bloque z (nonce de 8 + contador de 8, que avanza) XOR m (o ceros) en c;
+	    x: 64 bytes de trabajo (cambio del port: los buffers los da quien llama, SecretBox los reutiliza) */
+	static function salsa20Stream( c : Bytes, cpos : Int, m : Null<Bytes>, mpos : Int, b : Int, z : Bytes, k : Bytes, x : Bytes ) {
 		while( b >= 64 ) {
 			core(x, z, 0, k, SIGMA, false);
 			if( m != null ) {
@@ -167,12 +183,7 @@ class Nacl {
 				}
 			} else
 				c.blit(cpos, x, 0, 64);
-			var u = 1;
-			for( i in 8...16 ) {
-				u = u + z.get(i);
-				z.set(i, u & 0xff);
-				u >>>= 8;
-			}
+			nextBlock(z);
 			b -= 64;
 			cpos += 64;
 			if( m != null ) mpos += 64;
@@ -191,8 +202,11 @@ class Nacl {
 
 	static inline function mul( a : Int, b : Int ) : Int64 return Int64.ofInt(a) * Int64.ofInt(b);
 
-	/** Poly1305 (version poly1305-donna de 26 bits): etiqueta de 16 bytes de m[mpos..mpos+n] con la clave de un solo uso k */
-	public static function poly1305( out : Bytes, outpos : Int, m : Bytes, mpos : Int, n : Int, k : Bytes, kpos : Int ) {
+	static inline function u32( v : Int ) : Int64 return Int64.make(0, v);
+
+	/** Poly1305 (version poly1305-donna de 26 bits): etiqueta de 16 bytes de m[mpos..mpos+n] con la clave de un solo uso k;
+	    block: 16 bytes de trabajo para el ultimo bloque incompleto (null: se crean si hacen falta) */
+	public static function poly1305( out : Bytes, outpos : Int, m : Bytes, mpos : Int, n : Int, k : Bytes, kpos : Int, ?block : Bytes ) {
 		var r0 = k.getInt32(kpos) & 0x3ffffff;
 		var r1 = (k.getInt32(kpos + 3) >>> 2) & 0x3ffff03;
 		var r2 = (k.getInt32(kpos + 6) >>> 4) & 0x3ffc0ff;
@@ -200,11 +214,11 @@ class Nacl {
 		var r4 = (k.getInt32(kpos + 12) >>> 8) & 0x00fffff;
 		var s1 = r1 * 5, s2 = r2 * 5, s3 = r3 * 5, s4 = r4 * 5;
 		var h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0;
-		var block = Bytes.alloc(16);
 		var mask = 0x3ffffff;
 		while( n > 0 ) {
 			var src = m, p = mpos, hibit = 1 << 24;
 			if( n < 16 ) {
+				if( block == null ) block = Bytes.alloc(16);
 				block.fill(0, 16, 0);
 				block.blit(0, m, mpos, n);
 				block.set(n, 1);
@@ -252,7 +266,6 @@ class Nacl {
 		var w1 = (h1 >>> 6) | (h2 << 20);
 		var w2 = (h2 >>> 12) | (h3 << 14);
 		var w3 = (h3 >>> 18) | (h4 << 8);
-		var u32 = function( v : Int ) return Int64.make(0, v);
 		var f = u32(w0) + u32(k.getInt32(kpos + 16));
 		out.setInt32(outpos, f.low);
 		f = u32(w1) + u32(k.getInt32(kpos + 20)) + (f >>> 32);
@@ -270,36 +283,12 @@ class Nacl {
 		return d == 0;
 	}
 
-	/** secretbox (XSalsa20-Poly1305): devuelve etiqueta (16) + cifrado; la clave y el nonce no se pueden reutilizar juntos */
-	public static function secretbox( msg : Bytes, nonce : Bytes, key : Bytes ) : Bytes {
-		var len = msg.length;
-		var stream = Bytes.alloc(32 + len);
-		var padded = Bytes.alloc(32 + len);
-		padded.fill(0, 32, 0);
-		padded.blit(32, msg, 0, len);
-		xsalsa20Xor(stream, 0, padded, 0, 32 + len, nonce, key);
-		var out = Bytes.alloc(TAG + len);
-		poly1305(out, 0, stream, 32, len, stream, 0);
-		out.blit(TAG, stream, 32, len);
-		return out;
-	}
+	/** secretbox (XSalsa20-Poly1305): devuelve etiqueta (16) + cifrado; la clave y el nonce no se pueden reutilizar juntos.
+	    Para muchos mensajes (Channel): un SecretBox, que reutiliza sus buffers */
+	public static function secretbox( msg : Bytes, nonce : Bytes, key : Bytes ) : Bytes return new SecretBox().seal(msg, nonce, key);
 
 	/** abre un secretbox; null si la etiqueta no cuadra (mensaje alterado, clave o nonce equivocados) */
-	public static function secretboxOpen( box : Bytes, nonce : Bytes, key : Bytes ) : Null<Bytes> {
-		if( box.length < TAG ) return null;
-		var len = box.length - TAG;
-		var sub = Bytes.alloc(32);
-		xsalsa20Xor(sub, 0, null, 0, 32, nonce, key);
-		var tag = Bytes.alloc(TAG);
-		poly1305(tag, 0, box, TAG, len, sub, 0);
-		if( !equals(tag, 0, box, 0, TAG) ) return null;
-		var padded = Bytes.alloc(32 + len);
-		padded.fill(0, 32, 0);
-		padded.blit(32, box, TAG, len);
-		var out = Bytes.alloc(32 + len);
-		xsalsa20Xor(out, 0, padded, 0, 32 + len, nonce, key);
-		return out.sub(32, len);
-	}
+	public static function secretboxOpen( box : Bytes, nonce : Bytes, key : Bytes ) : Null<Bytes> return new SecretBox().open(box, 0, box.length, nonce, key);
 
 	// ---------------------------------------------------------------- Curve25519
 
@@ -684,5 +673,61 @@ class Nacl {
 		var t = Bytes.alloc(32);
 		pack(t, 0, p);
 		return equals(sig, 0, t, 0, 32);
+	}
+}
+
+/**
+ * secretbox con sus buffers de trabajo reutilizados (anadido del port): da lo mismo que Nacl.secretbox / secretboxOpen, sin los
+ * buffers del doble del mensaje y con HSalsa20 y el primer bloque calculados una sola vez al abrir. Uno por canal (Channel): no
+ * se comparte entre hilos.
+ */
+@:access(Nacl)
+class SecretBox {
+
+	var subkey = Bytes.alloc(32);
+	var ctr = Bytes.alloc(16);
+	var block = Bytes.alloc(64);
+	var polyKey = Bytes.alloc(32);
+	var tag = Bytes.alloc(Nacl.TAG);
+	var pad = Bytes.alloc(16);
+
+	public function new() {}
+
+	/** clave del flujo (HSalsa20) y su primer bloque en block: sus 32 primeros bytes son la clave de Poly1305 */
+	function start( nonce : Bytes, key : Bytes ) {
+		Nacl.core(subkey, nonce, 0, key, Nacl.SIGMA, true);
+		ctr.blit(0, nonce, 16, 8);
+		ctr.fill(8, 8, 0);
+		Nacl.core(block, ctr, 0, subkey, Nacl.SIGMA, false);
+		Nacl.nextBlock(ctr);
+	}
+
+	/** etiqueta (16) + cifrado de msg[pos..pos+len] escritos en out[outPos..outPos+16+len] (out no puede solaparse con msg) */
+	public function sealInto( out : Bytes, outPos : Int, msg : Bytes, pos : Int, len : Int, nonce : Bytes, key : Bytes ) {
+		start(nonce, key);
+		polyKey.blit(0, block, 0, 32);
+		var c = outPos + Nacl.TAG;
+		for( i in 0...(len < 32 ? len : 32) ) out.set(c + i, msg.get(pos + i) ^ block.get(32 + i));
+		if( len > 32 ) Nacl.salsa20Stream(out, c + 32, msg, pos + 32, len - 32, ctr, subkey, block);
+		Nacl.poly1305(out, outPos, out, c, len, polyKey, 0, pad);
+	}
+
+	public function seal( msg : Bytes, nonce : Bytes, key : Bytes ) : Bytes {
+		var out = Bytes.alloc(Nacl.TAG + msg.length);
+		sealInto(out, 0, msg, 0, msg.length, nonce, key);
+		return out;
+	}
+
+	/** abre box[pos..pos+len] (etiqueta + cifrado): el mensaje en un Bytes nuevo, null si la etiqueta no cuadra */
+	public function open( box : Bytes, pos : Int, len : Int, nonce : Bytes, key : Bytes ) : Null<Bytes> {
+		if( len < Nacl.TAG ) return null;
+		var n = len - Nacl.TAG, c = pos + Nacl.TAG;
+		start(nonce, key);
+		Nacl.poly1305(tag, 0, box, c, n, block, 0, pad);
+		if( !Nacl.equals(tag, 0, box, pos, Nacl.TAG) ) return null;
+		var out = Bytes.alloc(n);
+		for( i in 0...(n < 32 ? n : 32) ) out.set(i, box.get(c + i) ^ block.get(32 + i));
+		if( n > 32 ) Nacl.salsa20Stream(out, 32, box, c + 32, n - 32, ctr, subkey, block);
+		return out;
 	}
 }

@@ -61,8 +61,9 @@ class NetWriter {
 		length += 8;
 	}
 
+	/** cadena UTF-8; un sustituto suelto (medio emoji) va como U+FFFD: con uno al final, Bytes.ofString lee fuera de la cadena */
 	public function string( s : String ) {
-		var b = Bytes.ofString(s == null ? "" : s);
+		var b = Bytes.ofString(SafeText.fix(s));
 		bytes(b);
 	}
 

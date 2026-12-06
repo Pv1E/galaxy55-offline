@@ -11,20 +11,55 @@ import GameServer.Session;
 class ServerKubes {
 
 	public var list(default, null) : Array<KubeCore.NetKube> = [];
+	/** el archivo de cada numero (kubes.json), tambien el de un kube que ya no esta: sus bloques se guardan con el (ServerNames) */
+	public var ids(default, null) : Array<String> = [];
 	var files : ServerFiles;
+	/** los numeros de la ultima lectura de kubes.json (el archivo de cada numero) */
+	var known : Array<String>;
 
 	public function new( files : ServerFiles ) {
 		this.files = files;
 	}
 
-	/** lee los .kube de dir (null: ninguno) y les da su numero (los conocidos, el suyo; los nuevos, a continuacion) */
+	/**
+	 * lee los .kube de dir (null: ninguno) y les da su numero (los conocidos, el suyo; los nuevos, a continuacion). Cambio del port:
+	 * kubes.json que no se puede leer (bloqueado por otro programa) ya no deja los numeros por hacer de nuevo (los bloques del mundo
+	 * pasaban a ser otros kubes, y se escribia asi): los de la ultima lectura, y si no hay, el servidor no arranca. Se escribe sin
+	 * poder quedar a medias (ServerFiles.writeAtomic) y se lee lo que quedo de una escritura cortada (ServerFiles.readText)
+	 */
 	public function load( dir : String, orderFile : String ) {
 		var order : Array<String> = [];
-		try {
-			var o : Dynamic = haxe.Json.parse(sys.io.File.getContent(orderFile));
-			if( Std.isOfType(o, Array) ) order = [for( v in (o : Array<Dynamic>) ) Std.isOfType(v, String) ? (v : String) : ""];
-		} catch( e : Dynamic ) {}
+		var text = ServerFiles.readText(orderFile, true);
+		if( text == null ) {
+			if( known == null ) throw "kubes.json cannot be read (is another program using it?): the server does not start without its kube numbers";
+			files.log("kubes.json cannot be read: keeping the kube numbers already known");
+			order = known.copy();
+		} else if( text != "" ) {
+			try {
+				var o : Dynamic = haxe.Json.parse(text);
+				if( Std.isOfType(o, Array) ) order = [for( v in (o : Array<Dynamic>) ) Std.isOfType(v, String) ? (v : String) : ""];
+				else throw "not a list";
+			} catch( e : Dynamic ) {
+				// estropeado a mano: se aparta (kubes.json.bad) y los numeros se hacen de nuevo, como antes
+				try #if nodejs ServerFiles.writeAtomic(orderFile + ".bad", text) #else sys.io.File.saveContent(orderFile + ".bad", text) #end catch( _ : Dynamic ) {}
+				files.log("kubes.json unreadable (" + e + "): kube numbers made again (the file is kept as kubes.json.bad)");
+				order = [];
+			}
+		}
 		var found = new Map<String, String>(), ids = [];
+		#if nodejs
+		// servidor de Eternaltwin: los .kube son filas de la tabla kubes (PgStore), id = nombre del archivo sin .kube
+		var data = new Map<String, haxe.io.Bytes>();
+		for( k in PgStore.current.kubes ) {
+			var id = k.id.toLowerCase();
+			if( !~/^[a-z0-9_.-]{1,40}$/.match(id) || found.exists(id) ) continue;
+			found.set(id, id);
+			data.set(id, k.data);
+			ids.push(id);
+		}
+		inline function kubeBytes( id : String ) return data.get(id);
+		#else
+		inline function kubeBytes( id : String ) return sys.io.File.getBytes(found.get(id));
 		if( dir != null && sys.FileSystem.exists(dir) && sys.FileSystem.isDirectory(dir) ) {
 			var names = sys.FileSystem.readDirectory(dir);
 			names.sort(Reflect.compare);
@@ -36,13 +71,15 @@ class ServerKubes {
 				ids.push(id);
 			}
 		}
+		#end
 		// los nuevos, por orden de nombre de archivo (ids sale ordenado de readDirectory)
 		for( id in ids ) if( order.indexOf(id) < 0 && order.length < KubeCore.MAX ) order.push(id);
+		this.ids = order;
 		list = [];
 		var loaded = 0;
 		for( i in 0...order.length ) {
 			var id = order[i];
-			var k = !found.exists(id) ? null : try KubeCore.fromKubeFile(sys.io.File.getBytes(found.get(id)), id) catch( e : Dynamic ) null;
+			var k = !found.exists(id) ? null : try KubeCore.fromKubeFile(kubeBytes(id), id) catch( e : Dynamic ) null;
 			list.push(k);
 			var blocks = KubeCore.blocksFor(i);
 			if( k != null ) {
@@ -51,8 +88,10 @@ class ServerKubes {
 			} else
 				for( b in blocks ) KubeCore.reset(b, "-");
 		}
-		try sys.io.File.saveContent(orderFile, haxe.Json.stringify(order)) catch( e : Dynamic ) {}
-		if( loaded > 0 ) files.log(loaded + " editor kubes (" + dir + ")");
+		known = order.copy();
+		if( !ServerFiles.writeAtomic(orderFile, haxe.Json.stringify(order)) )
+			files.log("cannot write kubes.json (" + ServerFiles.lastWriteError + "): the numbers of new kubes are not kept");
+		if( loaded > 0 ) files.log(loaded + " editor kubes (" + #if nodejs "table kubes" #else dir #end + ")");
 	}
 
 	/** a un jugador que entra: los kubes (los que hay) y cuantos numeros */

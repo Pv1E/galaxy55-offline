@@ -57,14 +57,30 @@ class Generator {
 	 *   partida sale como "Ancienne partie" (World, GalaxyApp).
 	 * - 1: azar por nombre (Rng, Generator.stream), estructuras en un registro (Structures) puestas por regiones, etapas en un
 	 *   orden fijo. Anadir una estructura (Structures: since) solo cambia el planeta dentro de su caja.
+	 * - 2: la lava y la cascada caen y se extienden tambien por lo que rompen al pasar en el juego (flowBreaks: hierbas, plantas,
+	 *   cristales de hexalita...). Antes solo por el aire: se quedaban paradas encima o al lado de una hierba (addPropagate).
+	 * - 3: cada cadena de lo que se propaga corre desde su fuente (coverAll, chainOrder). Por orden de nombre, BCascadeFall* iban
+	 *   antes que BCascadeSource: el agua que soltaba la fuente se quedaba colgada, sin caer ni extenderse (cascadas de las grutas).
 	 * Reglas: lo que cambie lo que genera el generador sube VERSION y solo se aplica con version >= la nueva (Structures: since /
 	 * until); port/headless/gen_ref.txt: las lineas de las versiones que ya han salido no cambian nunca.
 	 */
-	public static inline var VERSION = 1;
+	public static inline var VERSION = 3;
+
+	/**
+	 * Anadido del port: la version mas antigua que se sigue generando tal cual. Un planeta de una anterior (la 0) se genera con
+	 * esta y la partida sale como "Ancienne partie" (SaveData.isOldGeneration); uno de esta o de una posterior, con la suya
+	 */
+	public static inline var MIN_VERSION = 1;
 
 	public var size(default,null) : Int;
 	/** anadido del port: version con la que se genera este planeta (VERSION si no se dice otra) */
 	public var version : Int;
+	/**
+	 * anadido del port: eventos del calendario de la primera generacion de este planeta (CalendarEvents: los ids, guardados con el
+	 * planeta como su version: SaveInfo.events), que ponen sus estructuras (Structures: event). Vacio = ninguno (las pruebas y las
+	 * lineas de port/headless/gen_ref.txt sin events=)
+	 */
+	public var events : Array<String> = [];
 	var seed : Int;
 	/** el azar del paso o de la estructura en curso (Rng: por nombre, initStep, stream) */
 	var rnd : Rng;
@@ -509,6 +525,7 @@ class Generator {
 		}
 		var ids = [for( id in 0...blocks.length ) if( blocks[id].covered != null || blocks[id].propagate != null ) id];
 		ids.sort(function(a, b) return Reflect.compare(Type.enumConstructor(blocks[a].k), Type.enumConstructor(blocks[b].k)));
+		if( version >= 3 ) ids = chainOrder(ids);
 		for( id in ids ) {
 			var b = blocks[id];
 			if( b.covered != null ) addCover(id, alloc(b.covered.k));
@@ -517,6 +534,35 @@ class Generator {
 				addPropagate(id, tid, b.hasFlag(BFFallCopy) ? id : tid);
 			}
 		}
+	}
+
+	/**
+	 * Version 3: las pasadas de coverAll con cada cadena de lo que se propaga en su orden, desde la fuente (el que no sale de
+	 * ningun otro) hasta el ultimo eslabon: cada pasada mueve lo que han dejado las de antes. Las cadenas y lo que cubre van por
+	 * el nombre de su fuente, como antes. Solo cambia la cascada: BCascadeSource iba despues de BCascadeFall..BCascadeFall4, y lo
+	 * que soltaba (su BCascadeFall) ya no caia ni se extendia; la lava (BLava, BLava2...) ya estaba en orden
+	 */
+	function chainOrder( ids : Array<Int> ) : Array<Int> {
+		function from( id : Int ) : Int {
+			for( p in ids ) if( p != id && blocks[p].propagate == blocks[id] ) return p;
+			return -1;
+		}
+		var root = [for( id in 0...blocks.length ) ""], depth = [for( id in 0...blocks.length ) 0];
+		for( id in ids ) {
+			var r = id, d = 0, p;
+			while( d < 20 && (p = from(r)) >= 0 ) {
+				r = p;
+				d++;
+			}
+			root[id] = Type.enumConstructor(blocks[r].k);
+			depth[id] = d;
+		}
+		var out = ids.copy();
+		out.sort(function(a, b) {
+			var c = Reflect.compare(root[a], root[b]);
+			return c != 0 ? c : depth[a] - depth[b];
+		});
+		return out;
 	}
 
 	function addCover( bid : Int, bid2 : Int ) {
@@ -540,7 +586,22 @@ class Generator {
 		gcFree(false);
 	}
 	
+	/**
+	 * Anadido del port: lo que un liquido que cae o se extiende (lava, cascada) rompe al pasar en el juego (WorldProcess.canPropagate):
+	 * hierbas y plantas (BTModel2Side), modelos y bloques reducidos y, para la lava, lo que no choca. Nunca otro liquido
+	 */
+	public static function flowBreaks( liquid : Block, t : Block ) : Bool {
+		if( t.type == BTWater || t.propagate != null || t.hasProp(PLiquid) || t.hasProp(PLava) ) return false;
+		return switch( t.type ) {
+		case BTModel, BTModel2Side, BTReduced: true;
+		default: !t.collide && !liquid.hasProp(PLiquid);
+		}
+	}
+
 	function addPropagate( bid : Int, bid2 : Int, fallId : Int ) {
+		// version 2: las celdas de lo que este liquido rompe al pasar (flowBreaks) cuentan como aire
+		var brk = new haxe.ds.Vector<Bool>(256);
+		for( t in 0...256 ) brk[t] = t == EMPTY || (version >= 2 && t < blocks.length && flowBreaks(blocks[bid], blocks[t]));
 		perlin.select();
 		var addr = 0;
 		gcFree(true);
@@ -550,18 +611,18 @@ class Generator {
 				for( z in 0...HEIGHT ) {
 					var b = fget(--addr);
 					if( b == bid ) {
-						if( z < HEIGHT - 1 && (fget(addr - 1) == 0 || fget(addr-1) == fallId) )
+						if( z < HEIGHT - 1 && (brk[fget(addr - 1)] || fget(addr-1) == fallId) )
 							fset(addr - 1, fallId);
 						else if( bid2 != bid ) {
-							if( fget(addr + HEIGHT * minusOne(x)) == 0 )
+							if( brk[fget(addr + HEIGHT * minusOne(x))] )
 								fset(addr + HEIGHT * minusOne(x), bid2);
-							if( fget(addr + HEIGHT * plusOne(x)) == 0 )
+							if( brk[fget(addr + HEIGHT * plusOne(x))] )
 								fset(addr + HEIGHT * plusOne(x), bid2);
-							if( fget(addr + HEIGHT * minusOne(x)) == 0 )
+							if( brk[fget(addr + HEIGHT * minusOne(x))] )
 								fset(addr + HEIGHT * minusOne(x), bid2);
-							if( fget(addr + HEIGHT * size * plusOne(y)) == 0 )
+							if( brk[fget(addr + HEIGHT * size * plusOne(y))] )
 								fset(addr + HEIGHT * size * plusOne(y), bid2);
-							if( fget(addr + HEIGHT * size * minusOne(y)) == 0 )
+							if( brk[fget(addr + HEIGHT * size * minusOne(y))] )
 								fset(addr + HEIGHT * size * minusOne(y), bid2);
 						}
 					}

@@ -2,9 +2,9 @@ import haxe.io.Bytes;
 import Msg;
 
 enum NetEvent {
-	/** el servidor ha contestado al saludo: su nombre y su huella (la primera vez se guarda; si cambia llega EKeyChanged) */
+	/** el servidor ha contestado al saludo: su nombre y su clave (Handshake.pin; la primera vez se guarda; si cambia llega EKeyChanged) */
 	EServer( name : String, fingerprint : String, password : Bool );
-	/** la huella del servidor no es la que se recordaba: se ha cortado (otro servidor en esa direccion, o alguien en medio) */
+	/** la clave del servidor no es la que se recordaba: se ha cortado (otro servidor en esa direccion, o alguien en medio) */
 	EKeyChanged( expected : String, got : String );
 	EWelcome( id : Int, name : String, role : Role, creative : Bool, firstTime : Bool );
 	ERefused( reason : RefuseReason, detail : String );
@@ -40,8 +40,12 @@ class NetClient {
 	var expectedFp : Null<String>;
 	var eph : { pk : Bytes, sk : Bytes };
 	var connecting : sys.thread.Deque<Dynamic>;
+	/** conexion abandonada (finish antes de que el hilo conecte: Cancelar, tiempo agotado): el hilo cierra el socket que abra */
+	var connectAbandoned = false;
+	var connectLock : sys.thread.Mutex;
 	var connectStart = 0.;
 	public var serverName(default, null) = "";
+	/** la clave publica del servidor en hexadecimal (Handshake.pin): lo que se recuerda de el */
 	public var fingerprint(default, null) : String;
 	public var myId(default, null) = -1;
 	/** diferencia entre la hora del servidor y la de aqui (s) */
@@ -50,10 +54,12 @@ class NetClient {
 	var pingTime = 0.;
 	static inline var CONNECT_TIMEOUT = 15.;
 
-	/** expectedFp: huella recordada de ese servidor (null = primera vez); tuto: -1 preguntar, 0 no, 1 si */
+	/** expectedFp: clave recordada de ese servidor, o su huella corta de antes (Handshake.pinMatches; null = primera vez); tuto: -1
+	    preguntar, 0 no, 1 si */
 	public function new( identity : Identity, pseudo : String, password : String, tuto : Int, expectedFp : Null<String> ) {
 		this.identity = identity;
-		this.pseudo = pseudo;
+		// el de settings.json puede estar editado a mano: mas largo, el servidor rechazaria el CLogin (NetReader.string)
+		this.pseudo = SafeText.cut(pseudo, Msg.NAME_MAX);
 		this.password = password == null ? "" : password;
 		this.tuto = tuto;
 		this.expectedFp = expectedFp;
@@ -61,14 +67,18 @@ class NetClient {
 
 	public function connectTcp( host : String, port : Int ) {
 		connecting = new sys.thread.Deque();
+		connectLock = new sys.thread.Mutex();
 		connectStart = haxe.Timer.stamp();
-		var q = connecting;
+		var q = connecting, lock = connectLock;
 		sys.thread.Thread.create(function() {
 			try {
 				var s = new sys.net.Socket();
 				s.setTimeout(CONNECT_TIMEOUT);
 				s.connect(new sys.net.Host(host), port);
-				q.add(s);
+				// ya nadie lo espera: se cierra (antes se quedaba abierto y el servidor tenia una sesion fantasma hasta su TIMEOUT)
+				lock.acquire();
+				if( connectAbandoned ) try s.close() catch( e : Dynamic ) {} else q.add(s);
+				lock.release();
 			} catch( e : Dynamic ) q.add("error: " + Std.string(e));
 		});
 	}
@@ -88,9 +98,10 @@ class NetClient {
 	public inline function isPlaying() return state == CPlaying;
 	public inline function isDone() return state == CDone;
 
-	public function send( m : ClientMsg ) {
-		if( state != CPlaying ) return;
-		channel.send(Msg.encodeClient(m));
+	/** false si no se ha podido mandar (sin conexion, o mas grande que Channel.MAX_FRAME) */
+	public function send( m : ClientMsg ) : Bool {
+		if( state != CPlaying ) return false;
+		return channel.send(Msg.encodeClient(m));
 	}
 
 	public function pump() {
@@ -102,6 +113,7 @@ class NetClient {
 				if( haxe.Timer.stamp() - connectStart > CONNECT_TIMEOUT + 2 ) finish("no answer");
 				return;
 			}
+			connecting = null;
 			if( Std.isOfType(r, String) ) {
 				finish(r);
 				return;
@@ -135,9 +147,9 @@ class NetClient {
 				finish("invalid server signature");
 				return;
 			}
-			fingerprint = Handshake.fingerprint(pk);
+			fingerprint = Handshake.pin(pk);
 			serverName = name;
-			if( expectedFp != null && expectedFp != fingerprint ) {
+			if( expectedFp != null && !Handshake.pinMatches(expectedFp, pk) ) {
 				events.push(EKeyChanged(expectedFp, fingerprint));
 				finish("server fingerprint changed");
 				return;
@@ -145,6 +157,8 @@ class NetClient {
 			events.push(EServer(name, fingerprint, needPwd));
 			var k = Handshake.keys(eph.sk, seph, t);
 			channel.setKeys(k.c2s, k.s2c);
+			// ya con su firma: lo que mande puede ser grande (el terreno de un planeta muy cambiado, SPlanetData)
+			channel.maxIn = Msg.PLANET_FRAME;
 			var me = identity.keysFor(pk);
 			var loginSig = Nacl.sign(Handshake.loginMessage(t), me.sk);
 			channel.send(Msg.encodeClient(CLogin(me.pk, loginSig, pseudo, password, tuto)));
@@ -176,16 +190,33 @@ class NetClient {
 	function finish( why : String ) {
 		if( state == CDone ) return;
 		state = CDone;
+		if( connecting != null ) {
+			// aun conectando: el hilo cierra el socket si conecta despues; el que ya hubiera dejado se cierra aqui
+			connectLock.acquire();
+			connectAbandoned = true;
+			var r : Dynamic;
+			while( (r = connecting.pop(false)) != null ) if( !Std.isOfType(r, String) ) try (r : sys.net.Socket).close() catch( e : Dynamic ) {}
+			connectLock.release();
+			connecting = null;
+		}
 		if( channel != null ) channel.close(why);
 		events.push(EClosed(why));
 	}
 
-	/** salir (avisa al servidor) */
+	/** salir (avisa al servidor). Por TCP se espera un poco (como mucho CLOSE_WAIT) a que salga lo que quedaba por mandar: el
+	    ultimo CSaveRecord de la partida no cabe siempre en el bufer del socket, y al cerrarlo se perdia el resto */
 	public function close() {
 		if( state == CPlaying ) {
 			channel.send(Msg.encodeClient(CBye));
 			channel.flush();
+			var t0 = haxe.Timer.stamp();
+			while( channel.transport.pending() > 0 && !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
+				Sys.sleep(0.005);
+				channel.flush();
+			}
 		}
 		finish("salida");
 	}
+
+	static inline var CLOSE_WAIT = 1.5;
 }

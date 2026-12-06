@@ -29,6 +29,14 @@ class Snow {
 	var sz = new Array<Float>();
 	var t = 0.;
 	var pt = new h3d.Vector();
+	/**
+	 * nieve solo sobre una zona (anadido del port: la de una anomalia con efecto snow, Structures): la red de copos se centra en
+	 * x, y, z en vez de en la camara, y solo se ven los copos a menos de r bloques de x, y (atenuados en el borde). null = la red
+	 * sigue a la camara (el planeta de nieve)
+	 */
+	public var area : { x : Float, y : Float, z : Float, r : Float };
+	/** atenuacion en el borde de area */
+	static inline var AREA_FADE = 3.;
 	/** altura del bloque macizo mas alto de cada columna (no nieva bajo techo ni en cuevas); se recalcula cada medio segundo */
 	var roof = new Map<Int, Int>();
 	var roofAge = 0.;
@@ -71,6 +79,17 @@ class Snow {
 	}
 
 	/**
+	 * Lo que tapa un copo: lo macizo (collidePoint) y el agua, que no choca. Por el agua, en la burbuja de una braise solidificada
+	 * bajo el mar nevaba y se veian los copos de encima del mar a traves de ella.
+	 */
+	static function stops( world : World, x : Float, y : Float, z : Float ) : Bool {
+		if( world.collidePoint(x, y, z) ) return true;
+		if( z < 0 || z >= World.HEIGHT ) return false;
+		var b = world.block(Math.floor(x), Math.floor(y), Std.int(z));
+		return b != null && b.hasProp(PLiquid);
+	}
+
+	/**
 		cam: camara 3D ya colocada; world: para ocultar copos tapados por el terreno.
 		offX/offY/visW/visH: rectangulo de la ventana en coordenadas de la escena 2D.
 	**/
@@ -92,13 +111,15 @@ class Snow {
 		fz /= fl;
 		var focal = (visH * 0.5) / Math.tan(cam.fovY * Math.PI / 360);
 
+		// centro de la red: la camara o la zona (area)
+		var ax = area != null ? area.x : cx, ay = area != null ? area.y : cy, az = area != null ? area.z : cz;
 		for( i in 0...N ) {
 			var e = els[i];
-			// posicion sin envolver (caida y balanceo) y despues envuelta alrededor de la camara
+			// posicion sin envolver (caida y balanceo) y despues envuelta alrededor del centro
 			var ux = bx[i] + Math.sin(t * sf[i] + sp[i]) * 0.4;
 			var uy = by[i] + Math.cos(t * sf[i] * 0.8 + sp[i]) * 0.4;
 			var uz = bz[i] - t * vs[i];
-			var wx = wrap(ux, cx, LX), wy = wrap(uy, cy, LX), wz = wrap(uz, cz, LZ);
+			var wx = wrap(ux, ax, LX), wy = wrap(uy, ay, LX), wz = wrap(uz, az, LZ);
 
 			var dx = wx - cx, dy = wy - cy, dz = wz - cz;
 			var depth = dx * fx + dy * fy + dz * fz;
@@ -106,8 +127,11 @@ class Snow {
 				e.visible = false;
 				continue;
 			}
-			// atenuar cerca del borde de la red
-			var fade = Math.min(1, Math.min((LX * 0.5 - Math.abs(dx)) / FADE, Math.min((LX * 0.5 - Math.abs(dy)) / FADE, (LZ * 0.5 - Math.abs(dz)) / FADE)));
+			// atenuar cerca del borde de la red (o de la zona)
+			var fade = if( area != null ) {
+				var hx = wx - ax, hy = wy - ay;
+				Math.min(1, Math.min((area.r - Math.sqrt(hx * hx + hy * hy)) / AREA_FADE, (LZ * 0.5 - Math.abs(wz - az)) / FADE));
+			} else Math.min(1, Math.min((LX * 0.5 - Math.abs(dx)) / FADE, Math.min((LX * 0.5 - Math.abs(dy)) / FADE, (LZ * 0.5 - Math.abs(dz)) / FADE)));
 			if( fade <= 0 ) {
 				e.visible = false;
 				continue;
@@ -117,7 +141,7 @@ class Snow {
 				e.visible = false;
 				continue;
 			}
-			// no nieva bajo techo: si hay algo macizo encima del copo en su columna, se oculta
+			// no nieva bajo techo: si hay algo macizo encima del copo en su columna, se oculta. Tampoco bajo el agua (stops)
 			var fx0 = Math.floor(wx), fy0 = Math.floor(wy);
 			var key = fx0 * 8192 + fy0;
 			var top = roof.get(key);
@@ -125,7 +149,7 @@ class Snow {
 				top = -1;
 				var zz = World.HEIGHT - 1;
 				while( zz >= 0 ) {
-					if( world.collidePoint(fx0 + 0.5, fy0 + 0.5, zz + 0.5) ) {
+					if( stops(world, fx0 + 0.5, fy0 + 0.5, zz + 0.5) ) {
 						top = zz;
 						break;
 					}
@@ -137,12 +161,12 @@ class Snow {
 				e.visible = false;
 				continue;
 			}
-			// oculto si hay terreno entre la camara y el copo
-			var hidden = world.collidePoint(wx, wy, wz);
+			// oculto si hay terreno (o agua) entre la camara y el copo
+			var hidden = stops(world, wx, wy, wz);
 			if( !hidden ) {
 				var k = 0.12;
 				while( k < 1 ) {
-					if( world.collidePoint(cx + dx * k, cy + dy * k, cz + dz * k) ) {
+					if( stops(world, cx + dx * k, cy + dy * k, cz + dz * k) ) {
 						hidden = true;
 						break;
 					}

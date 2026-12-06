@@ -19,19 +19,25 @@ class Identity {
 		this.secret = secret;
 	}
 
-	/** la identidad de la carpeta dir; la crea si no hay (y avisa en created) */
+	/**
+	 * la identidad de la carpeta dir; la crea si no hay (y avisa en created). Throws IdentityUnreadable si el archivo existe pero
+	 * no se puede leer (antivirus, OneDrive sin descargar) o apartar: no se toca, que una nueva quitaria al jugador sus fichas en
+	 * todos los servidores; se puede volver a intentar
+	 */
 	public static function load( dir : String ) : { id : Identity, created : Bool } {
 		var path = dir + "/" + FILE;
 		if( sys.FileSystem.exists(path) ) {
+			var text = try sys.io.File.getContent(path) catch( e : Dynamic ) throw new IdentityUnreadable(Std.string(e));
 			try {
-				var o : Dynamic = haxe.Json.parse(sys.io.File.getContent(path));
+				var o : Dynamic = haxe.Json.parse(text);
 				var s = haxe.crypto.Base64.decode(o.secret);
 				if( s.length == 32 ) return { id : new Identity(s), created : false };
 			} catch( e : Dynamic ) {}
-			// archivo roto: se guarda aparte, no se pisa
-			try sys.FileSystem.rename(path, path + ".roto-" + Std.int(Sys.time())) catch( e : Dynamic ) {}
+			// archivo roto (leido entero pero no es una identidad): se guarda aparte, no se pisa
+			try sys.FileSystem.rename(path, path + ".roto-" + Std.int(Sys.time()))
+			catch( e : Dynamic ) throw new IdentityUnreadable(Std.string(e));
 		}
-		var id = new Identity(SecureRandom.bytes(32));
+		var id = new Identity(SecureRandom.keyBytes(32));
 		sys.FileSystem.createDirectory(dir);
 		var o = { v : 1, secret : haxe.crypto.Base64.encode(id.secret), aviso : "Identite multijoueur de Galaxy 55 : ne la donnez a personne. Copiez ce fichier pour la garder sur un autre PC." };
 		sys.io.File.saveContent(path + ".tmp", haxe.Json.stringify(o, null, "\t"));
@@ -52,3 +58,6 @@ class Identity {
 		return Nacl.signKeyPair(seed);
 	}
 }
+
+/** identite.g55 existe pero no se ha podido leer ni apartar (Identity.load): no se ha tocado */
+class IdentityUnreadable extends haxe.Exception {}

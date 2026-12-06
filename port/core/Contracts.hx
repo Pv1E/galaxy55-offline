@@ -86,13 +86,14 @@ class Contracts {
 	public static var config(get, null) : ContractsConfig;
 
 	static function get_config() {
-		if( config == null ) config = load(Res.path("contracts.json"));
+		if( config == null ) config = load(Res.path("contracts.json") #if nodejs , Res.text("contracts.json") #end);
 		return config;
 	}
 
 	/** lee el archivo; lo que no vale se avisa por stderr y se salta (sin archivo no hay contratos) */
-	public static function load( path : String ) : ContractsConfig {
-		var o : Dynamic = try haxe.Json.parse(sys.io.File.getContent(path)) catch( e : Dynamic ) {
+	/** text: el contenido ya leido (Node: el de server.js) */
+	public static function load( path : String, ?text : String ) : ContractsConfig {
+		var o : Dynamic = try haxe.Json.parse(text != null ? text : sys.io.File.getContent(path)) catch( e : Dynamic ) {
 			warn(path + ": " + e);
 			{};
 		};

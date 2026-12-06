@@ -9,13 +9,26 @@ import ExpData;
  */
 class ForeignMap {
 
-	public static inline var BASE = 1000;
-	static var targets = new Map<Int, { pub : String, pid : Int, owner : String }>();
+	public static inline var BASE = ExpOffline.FOREIGN;
+	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool }>();
+	static var STATUSES = Type.getEnumConstructs(ExpPlanetStatus).length;
 
 	public static inline function isForeign( systemId : Int ) return systemId >= BASE;
 
 	/** galaxia (id publico de su descubridor) e id de verdad de un planeta del mapa; null si es del jugador */
 	public static function target( mapId : Int ) return targets.get(mapId);
+
+	/**
+	 * planeta de otra galaxia cedido a este jugador (CTransfer), que se abandona desde el mapa como los suyos: su id de verdad, o
+	 * -1. CAbandon solo lleva el numero: si su galaxia tiene licencia de uno igual u otro cedido lo lleva tambien, el servidor no
+	 * sabria cual (ServerWorlds.ownedPlanet) y no se ofrece
+	 */
+	public static function abandonable( mapId : Int, uni : SaveData.UniInfo ) : Int {
+		var t = targets.get(mapId);
+		if( t == null || !t.mine || Licenses.has(uni, t.pid) ) return -1;
+		for( id => o in targets ) if( id != mapId && o.mine && o.pid == t.pid ) return -1;
+		return t.pid;
+	}
 
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
 		targets = new Map();
@@ -40,13 +53,29 @@ class ForeignMap {
 				for( i in 0...fs.planets.length ) {
 					var p = fs.planets[i];
 					var st = Lambda.find(f.planets, q -> q.pid == p.id);
-					var status : ExpPlanetStatus = st == null ? PForbidden : Type.createEnumIndex(ExpPlanetStatus, st.status);
+					// un estado que no existe (Msg acepta hasta 15; un servidor roto u hostil): cerrado. createEnumIndex lanzaba en
+					// buildExplorer y la pantalla de carga no acababa nunca
+					var status : ExpPlanetStatus = st == null || st.status < 0 || st.status >= STATUSES ? PForbidden : Type.createEnumIndex(ExpPlanetStatus, st.status);
 					var id = sid * 10 + i;
 					copy.planets.push({ id : id, seed : p.seed, size : p.size, distance : p.distance, name : p.name, status : status,
 						gas : p.gas, biome : p.biome });
-					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner });
+					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner, mine : status == PActive });
 				}
 				d.systems.push(copy);
+			}
+		}
+	}
+
+	/** cambio de idioma con el mapa abierto: "Sistema de XXXX" y los nombres de sus planetas (los de su galaxia) en el idioma
+	    nuevo. ExpOffline.relabel deja estos sistemas: antes los llamaba como los del jugador ("Sistema Eskel...") */
+	public static function relabel( d : ExpInfos ) {
+		for( s in d.systems ) {
+			if( !isForeign(s.id) ) continue;
+			for( p in s.planets ) {
+				var t = targets.get(p.id);
+				if( t == null ) continue;
+				s.name = Lang.t("mp.system.of").split("%n%").join(t.owner);
+				p.name = ExpOffline.systemName(Std.int(t.pid / 10)) + " " + (t.pid % 10 + 1);
 			}
 		}
 	}

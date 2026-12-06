@@ -34,15 +34,29 @@ class KubNotify extends h2d.Object {
 		waiting.push(n);
 	}
 
+	/** avisos de missingCharge ya hechos, por carga (Type.enumIndex), en el idioma chargeNewsLang */
+	static var chargeNews = new Map<Int, KubNews>();
+	static var chargeNewsLang = -1;
+
 	/**
 	 * se mina un bloque que pide la carga c y no se tiene (GameView.lackCharge, cada actualizacion): "Laser · Charge manquante" y
-	 * la carga, con su nombre y su icono (el de la Base de datos ESCorp)
+	 * la carga, con su nombre y su icono (el de la Base de datos ESCorp). Cambio del port: se pide en cada imagen mientras se mina
+	 * sin la carga; el aviso se hace una vez por carga (y otra si cambia el idioma) en vez de recorrer Block.all y rehacer sus
+	 * textos en cada imagen. push no lo cambia
 	 */
 	public static function missingCharge( c : ChargeKind ) : KubNews {
+		if( chargeNewsLang != Lang.cur ) {
+			chargeNews.clear();
+			chargeNewsLang = Lang.cur;
+		}
+		var n = chargeNews.get(Type.enumIndex(c));
+		if( n != null ) return n;
 		var b : Block = null;
 		for( k in Block.all ) if( k.charge == c ) { b = k; break; }
 		var name = Type.enumConstructor(c);
-		return { title : Lang.t("charge.missing"), name : Lang.t("charge.name." + name), block : b, key : "charge." + name, time : 2.5, bar : Theme.DANGER };
+		n = { title : Lang.t("charge.missing"), name : Lang.t("charge.name." + name), block : b, key : "charge." + name, time : 2.5, bar : Theme.DANGER };
+		chargeNews.set(Type.enumIndex(c), n);
+		return n;
 	}
 
 	public function push( n : KubNews ) {

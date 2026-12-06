@@ -70,6 +70,7 @@ class TutoSetup {
 		info.biome = uni.start.biome;
 		info.sizeChunks = uni.start.size;
 		info.genVersion = gen.Generator.VERSION;
+		info.events = CalendarEvents.active();
 		info.px = info.py = info.pz = -1;
 		info.life = 100;
 	}

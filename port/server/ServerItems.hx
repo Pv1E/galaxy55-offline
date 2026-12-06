@@ -2,6 +2,7 @@ import Common;
 import Msg;
 import Protocol;
 import GameServer.Session;
+import DeathDrops;
 
 /** Un bloque suelto del servidor (Drops.Drop sin el dibujo): la misma fisica (Dummy.updatePos) */
 class ServerDrop {
@@ -83,16 +84,51 @@ class ServerItems {
 		sendInv(s);
 	}
 
-	/** CPlace: el bloque sale de la casilla slot (1 = la primera tras el excavador); false si no lo tiene */
+	/**
+	 * CPlace: el bloque sale de la casilla slot (1 = la primera tras el excavador); false si no lo tiene. Una variante (la puerta
+	 * blindada en Y, los giros de un tableau) sale de su bloque principal, el que tienen los inventarios (placesFrom)
+	 */
 	public function consumeForPlace( s : Session, slot : Int, gi : Int ) : Bool {
 		if( s.creative ) return true;
 		var t = s.record.inv.t;
 		var st = slot >= 1 && slot <= t.length ? t[slot - 1] : null;
-		if( st == null || st.k != gi || st.n <= 0 ) return false;
+		if( st == null || st.n <= 0 || !placesFrom(st.k, gi) ) return false;
 		st.n--;
 		if( st.n == 0 ) t[slot - 1] = null;
 		worlds.markRecord(s);
 		return true;
+	}
+
+	/**
+	 * el bloque gi se pone desde una casilla con el bloque k: el mismo, o una variante suya (Block.getMain) como las que pone el
+	 * cliente (GameView.placedBlock: getFlip, onWall). Romper la variante suelta lo mismo que romper k (getDrop): no crea nada
+	 */
+	static function placesFrom( k : Int, gi : Int ) : Bool {
+		return gi == k || (gi > 0 && gi < Block.all.length && Block.all[gi].getMain().index == k);
+	}
+
+	/**
+	 * CBreak: las reglas del laser (GameView.mine) con el inventario del servidor; false = no se rompe. Lo que no se rompe nunca
+	 * (requiredPower <= 0, la roca madre; tampoco en creativo) no se rompe. Si no, se gasta la primera carga de matter.quickBreaks
+	 * que tenga, la misma que el juego ya ha gastado en su copia (CCharge ya no gasta nada: seria dos veces), y lo que pide una
+	 * carga (PRequireCharge) sin ella no se rompe. En creativo, sin cargas
+	 */
+	public function mineCharge( s : Session, b : Block ) : Bool {
+		var m = b.matter;
+		var req = b.requiredPower != null ? b.requiredPower : m.requiredPower;
+		if( req == null ) req = 1;
+		if( req <= 0 ) return false;
+		if( s.creative ) return true;
+		if( m.quickBreaks != null ) {
+			var i = inv(s);
+			for( c in m.quickBreaks )
+				if( i.hasCharge(c.c) ) {
+					i.useCharge(c.c);
+					worlds.markRecord(s);
+					return true;
+				}
+		}
+		return !m.hasProp(PRequireCharge);
 	}
 
 	/** totales por bloque (y por carga, con clave negativa) de un inventario: lo que no puede cambiar al ordenarlo */
@@ -128,8 +164,26 @@ class ServerItems {
 	}
 
 	/**
-	 * cargas propuestas: cada tipo en su contador hasta max (-1: sin limite). Como las pilas de validSlots, un contador que ya
-	 * pasaba del maximo (30 rosas de una partida creativa, con 20 de maximo) puede quedarse o bajar, no subir.
+	 * cargas que manda el cliente con una entrada por tipo y sin contadores a 0, como las lleva el juego; null si alguna no vale
+	 * (tipo que no existe, cantidad negativa). Con varias del mismo tipo, chargesFit miraba cada una sola (5 x 2 rosas en un
+	 * stockage de 2) y Inventory.addCharge llena la primera que encuentra: una a 0 delante recibia otras 10 rosas por encima del maximo
+	 */
+	public static function normCharges( cs : Array<{ c : Int, n : Int }> ) : Array<{ c : Int, n : Int }> {
+		var out : Array<{ c : Int, n : Int }> = [];
+		var kinds = Type.getEnumConstructs(ChargeKind).length;
+		for( c in cs ) {
+			if( c.c < 0 || c.c >= kinds || c.n < 0 ) return null;
+			if( c.n == 0 ) continue;
+			var e = Lambda.find(out, o -> o.c == c.c);
+			if( e != null ) e.n += c.n else out.push({ c : c.c, n : c.n });
+		}
+		return out;
+	}
+
+	/**
+	 * cargas propuestas (normCharges: una entrada por tipo): cada tipo en su contador hasta max (-1: sin limite). Como las pilas
+	 * de validSlots, un contador que ya pasaba del maximo (30 rosas de una partida creativa, con 20 de maximo) puede quedarse o
+	 * bajar, no subir.
 	 */
 	public static function chargesFit( cs : Array<{ c : Int, n : Int }>, before : Array<{ c : Int, n : Int }>, max : Array<Int> ) : Bool {
 		for( c in cs ) {
@@ -146,7 +200,10 @@ class ServerItems {
 	// ---------------------------------------------------------------- sueltos
 
 	function lootOf( d : ServerDrop ) : NetLoot {
-		return { id : d.id, x : d.x, y : d.y, z : d.z, vx : d.vx, vy : d.vy, vz : d.vz, gi : d.b.index, n : d.n, delay : d.delay, container : d.loot != null };
+		// el retraso acaba por debajo de 0 (tick le resta pasos enteros) y el cliente no acepta uno negativo (Msg.readLoot): el
+		// contenedor del equipo, ya caido, cerraba la conexion del que llegaba al planeta o lo pedia sin poder llevarselo entero
+		var delay = d.delay > 0 ? d.delay : 0.;
+		return { id : d.id, x : d.x, y : d.y, z : d.z, vx : d.vx, vy : d.vy, vz : d.vz, gi : d.b.index, n : d.n, delay : delay, container : d.loot != null };
 	}
 
 	/** un suelto nuevo en el planeta (vx, vy null: la deriva al azar de lo que se suelta, Drop.new) */
@@ -294,8 +351,10 @@ class ServerItems {
 			}
 		}
 		if( got ) worlds.markRecord(s);
-		// no lo ha cogido (otro fue antes, no cabe, demasiado lejos): el suelto vuelve a verse en su juego
-		if( !got && inst.items.drops.exists(id) ) s.send(SAddLoot(lootOf(d)));
+		// no lo ha cogido (otro fue antes, no cabe, demasiado lejos), o era un contenedor y queda algo dentro (no todo cabia): el
+		// suelto vuelve a verse en su juego (lo escondio al pedirlo, NetGame.addLoot). Sin esto el contenedor a medias se quedaba
+		// escondido para el hasta cambiar de planeta; los demas lo siguen viendo y lo que lleva no lo saben
+		if( (!got || d.loot != null) && inst.items.drops.exists(id) ) s.send(SAddLoot(lootOf(d)));
 	}
 
 	function throwSlot( s : Session, slot : Int, n : Int ) {
@@ -333,12 +392,37 @@ class ServerItems {
 		worlds.markRecord(s);
 	}
 
-	/** muerte o Mayus+K: todo el equipo a un contenedor donde esta (DeathDrops.leave), si toca */
+	/**
+	 * Muerte o Mayus+K: la regla del juego (DeathDrops.fate) con la partida de verdad. A bordo de la nave, exento (creativo, la
+	 * opcion del servidor apagada, visitante), en el tutorial o sin nada encima: nada. Con una mejora de la ESCorp que lo guarde
+	 * (sauvegarde d'equipement de las cometas o de su planeta principal, bouee, que se gasta): se queda con todo. Si no, todo el
+	 * equipo a un contenedor donde esta (DeathDrops.leave). Despues, su inventario y sus mejoras (SPatch "escorp") tal como quedan
+	 */
 	function death( s : Session, manual : Bool ) {
 		var inst = s.instance, p = s.pos;
 		var info = s.record;
-		if( inst == null || p == null || s.creative || !server.files.options.deathDrop || s.rights & RVisitor != 0 ) return;
-		if( info.tuto != null ) return;
+		if( inst == null || p == null || info == null || info.inv == null ) return;
+		var spot : DeathDrops.GearSpot = {
+			aboard : p.z >= WorldData.SHIP_Z,
+			exempt : s.creative || !server.files.options.deathDrop || s.rights & RVisitor != 0,
+			// su planeta principal es de su galaxia: en el de otro jugador con el mismo numero no vale
+			planet : inst.row.galaxy == s.uid ? inst.row.pid : null,
+		};
+		var fate = DeathDrops.decide(info, info.inv, spot);
+		if( fate != GNothing ) {
+			if( fate != GDropped ) {
+				worlds.markRecord(s);
+				server.files.log(s.display + (manual ? " goes back to the ship" : " dies") + " and keeps their gear ("
+					+ (fate == GKeptComet ? "comet backup" : fate == GKeptMain ? "main planet backup" : "life buoy, " + EscorpUpgrades.buoys(info) + " left") + ")");
+			} else dropAll(s, inst, p, manual);
+		}
+		sendInv(s);
+		s.send(SPatch("escorp", haxe.Json.stringify(EscorpUpgrades.state(info))));
+	}
+
+	/** todo el equipo de s a un contenedor donde esta (death) */
+	function dropAll( s : Session, inst : PlanetInstance, p : NetState, manual : Bool ) {
+		var info = s.record;
 		var i = info.inv;
 		var t = [for( st in i.t ) st == null || st.n <= 0 ? null : { k : st.k, n : st.n }];
 		var charges = [for( c in i.charges ) if( c.n > 0 ) { c : c.c, n : c.n }];
@@ -363,6 +447,12 @@ class ServerItems {
 	// ---------------------------------------------------------------- cantinas
 
 	static inline function chestKey( x : Int, y : Int, z : Int ) return x + "," + y + "," + z;
+
+	/**
+	 * celda del planeta que manda el cliente para una cantina o lo que se activa: dentro del mundo. block da la vuelta una vez (x +
+	 * size es la misma celda) pero la clave seria otra: una cantina aparte, que no se vacia al romperla y que nadie mas tiene abierta
+	 */
+	static inline function inWorld( inst : PlanetInstance, x : Int, y : Int ) return x >= 0 && y >= 0 && x < inst.world.size && y < inst.world.size;
 
 	/** slots de una cantina (BFContainer del bloque) */
 	public static function chestSlots( b : Block ) : Int {
@@ -397,7 +487,7 @@ class ServerItems {
 
 	function chestOpen( s : Session, x : Int, y : Int, z : Int ) {
 		var inst = s.instance;
-		if( inst == null || s.rights & RChests == 0 || s.pos == null || !inst.ready() ) return;
+		if( inst == null || s.rights & RChests == 0 || s.pos == null || !inst.ready() || !inWorld(inst, x, y) ) return;
 		var b = inst.world.block(x, y, z);
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
@@ -417,24 +507,27 @@ class ServerItems {
 	function chestMove( s : Session, x : Int, y : Int, z : Int, ver : Int, nc : Array<Null<{ k : Int, n : Int }>>, ni : NetInv ) {
 		var inst = s.instance;
 		var k = chestKey(x, y, z);
-		if( inst == null || s.chest != k || inst.items.leases.get(k) != s ) return;
+		if( inst == null || s.chest != k || inst.items.leases.get(k) != s || !inWorld(inst, x, y) ) return;
 		var b = inst.world.block(x, y, z);
 		if( b == null || !b.hasProp(PContainer) ) return;
 		var c = chestOf(inst, x, y, z, b);
 		var v = inst.items.chestVer.exists(k) ? inst.items.chestVer.get(k) : 0;
 		var cur = s.record.inv;
-		var ok = ver == v && nc.length == c.length && ni.t.length == cur.t.length && validSlots(nc, 0x7FFFFFFF) && validSlots(ni.t, cur.maxWeight, cur.t);
+		// las pilas de la cantina hasta el maximo del juego (Chest: el del inventario), las cargas una vez por tipo (normCharges)
+		var charges = normCharges(ni.charges);
+		var ok = ver == v && charges != null && nc.length == c.length && ni.t.length == cur.t.length && validSlots(nc, cur.maxWeight, c)
+			&& validSlots(ni.t, cur.maxWeight, cur.t);
 		if( ok ) {
 			// nada se crea ni se pierde: los totales de cantina + inventario (bloques y cargas) son los mismos antes y despues
 			var before = totals(c, null, totals(cur.t, cur.charges));
-			var after = totals(nc, null, totals(ni.t, ni.charges));
+			var after = totals(nc, null, totals(ni.t, charges));
 			ok = sameTotals(before, after);
 		}
 		if( ok ) {
 			for( i in 0...c.length ) c[i] = nc[i] == null ? null : { k : nc[i].k, n : nc[i].n };
 			for( i in 0...cur.t.length ) cur.t[i] = ni.t[i] == null ? null : { k : ni.t[i].k, n : ni.t[i].n };
 			cur.charges.splice(0, cur.charges.length);
-			for( ch in ni.charges ) cur.charges.push({ c : ch.c, n : ch.n });
+			for( ch in charges ) cur.charges.push(ch);
 			inst.items.chestVer.set(k, v + 1);
 			inst.items.dirtyChests.set(k, true);
 			worlds.markRecord(s);
@@ -454,7 +547,7 @@ class ServerItems {
 
 	function activate( s : Session, x : Int, y : Int, z : Int ) {
 		var inst = s.instance;
-		if( inst == null || s.rights & RActivate == 0 || s.pos == null || !inst.ready() ) return;
+		if( inst == null || s.rights & RActivate == 0 || s.pos == null || !inst.ready() || !inWorld(inst, x, y) ) return;
 		if( z >= WorldData.SHIP_Z || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var w = inst.world;
 		var b = w.block(x, y, z);
@@ -522,11 +615,9 @@ class ServerItems {
 	public function handle( s : Session, m : ClientMsg ) : Bool {
 		if( s.record == null ) return false;
 		switch( m ) {
-		case CCharge(c):
-			if( !s.creative && c < Type.getEnumConstructs(ChargeKind).length ) {
-				inv(s).useCharge(Type.createEnumIndex(ChargeKind, c));
-				worlds.markRecord(s);
-			}
+		case CCharge(_):
+			// la carga del laser la gasta el servidor al romper (CBreak, mineCharge): este aviso del juego, suelto, dejaba romper
+			// sin carga a quien no lo mandaba. Se sigue aceptando, sin efecto
 		case CPick(seq, id):
 			s.ack = seq;
 			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else pick(s, id);
@@ -557,8 +648,10 @@ class ServerItems {
 		case CActivate(x, y, z):
 			activate(s, x, y, z);
 		case CShipOffset(dx, dy):
-			s.shipDX = dx;
-			s.shipDY = dy;
+			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
+			var size = s.instance != null ? s.instance.world.size : 0;
+			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
+			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):

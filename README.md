@@ -15,7 +15,7 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 | I want to… | Look at |
 |---|---|
-| **Play without compiling** | [pre-release v0.9](../../releases/tag/v0.9): download the zip, unzip it, run `jugar.bat` |
+| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `Galaxy55.exe` (Linux and macOS: see below) |
 | **Controls and how to build** | [`port/README.md`](port/README.md) |
 | **See or report bugs** | [`BUGS.md`](BUGS.md) (known bugs); to report a new one, open an *issue* or message me |
 | **See what is missing** | [`TODO.md`](TODO.md) (to-do list) |
@@ -26,33 +26,36 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 ## Play in 3 steps
 
-1. Download the zip from the [pre-release v0.9](../../releases/tag/v0.9) and **unzip everything** (keep all its folders).
-2. Check that there is a **`res/`** folder next to `galaxy55.hl` (with `texture.png`, `lazer.png`… inside). If you see loose files named
+1. Download the zip from the [release v1.0](../../releases/tag/v1.0) and **unzip everything** (keep all its folders).
+2. Check that there is a **`res/`** folder next to `Galaxy55.exe` (with `texture.png`, `lazer.png`… inside). If you see loose files named
    like `res\texture.png` instead, extraction failed: unzip again with a different program. (Symptom: `Can't read res/texture.png`.)
-3. Windows: double-click `jugar.bat` (if it doesn't open, `jugar_dx.bat`). **Linux / macOS (not tested by us):** download the `galaxy55-offline-v0.9-linux-mac.zip` from the release,
-   install [HashLink](https://github.com/HaxeFoundation/hashlink) (`brew install hashlink` on macOS) and run `sh jugar.sh`. (A player got it running on Linux; tell us how it goes.)
+3. Windows: double-click `Galaxy55.exe` (if it doesn't open, `Galaxy55_DX.exe`). **Linux / macOS (not tested by us):** on Linux, take
+   `galaxy55-offline-v1.0-linux.zip` and run `sh jugar.sh` in a terminal inside the folder (with its `hashlink` folder there is
+   nothing to install on 64-bit Linux with glibc 2.35 or newer; see its `LEEME.txt`). On macOS, `Galaxy55-1.0-macOS.zip` holds
+   `Galaxy 55.app` (Apple Silicon; the first time, allow it in System Settings > Privacy & Security), and
+   `galaxy55-offline-v1.0-mac.zip` builds it once on your Mac with `sh compilar.sh`. Tell us how it goes.
    The language (Spanish, English, French), VSync and the FPS limit are changed in Options.
 
-## New in v0.9
+## New in v1.0
 
-All by **Cornor923**: the **ship storage** on the on-board computer, your **equipment left in a container** where you die
-(a game option), a **"Contact ESCorp"** menu that groups trade, contracts and the ESCorp upgrades to come, the 16
-**CroqueMotel paintings** to hang on walls, and your **kube editor kubes** placed in creative games. Also walking up plates
-without jumping, drag and drop in the ESCorp canteen, a mouse wheel that wraps around, the game version in the saves list,
-a star map that no longer freezes the game and fixes for the Intel HD 4600 on Linux. Under the hood, a new planet generator,
-saves as `.g55` files and faster loading: **the terrain of older saves changes around what you built**. Details in the
-[release notes](../../releases/tag/v0.9) and the [`CHANGELOG.en.md`](CHANGELOG.en.md).
+**Multiplayer**: host one of your saved games from the game or run a dedicated server, find games on your local network,
+chat, and open your planets to explorers or visitors. Windows, Linux and macOS players play together. Also the first six
+**ESCorp upgrades**, paid with hexalite (bigger ship storage, more licenses, equipment backups, life buoys), a **Christmas
+tree** in December, **boxed plants**, **Solid Ember**, which keeps water away, and **line and selection tools** in the
+kube editor. Details in the [release notes](../../releases/tag/v1.0) and the [`CHANGELOG.en.md`](CHANGELOG.en.md).
 
 <p>
-<img src="docs/img/cuadros.jpg" width="49%" alt="The 16 CroqueMotel paintings hung on a wooden wall">
-<img src="docs/img/kubes-editor-mundo.jpg" width="49%" alt="A small hut built with kubes made in the kube editor">
+<img src="docs/img/multijugador.jpg" width="49%" alt="Two players together on a planet, with two chat messages">
+<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="The ESCorp upgrades screen">
 </p>
 <p>
-<img src="docs/img/almacen-nave.jpg" width="49%" alt="The ship storage panel: stored blocks and charges">
-<img src="docs/img/equipo-muerte.jpg" width="49%" alt="The small ESCorp canteen left on the ground after dying">
+<img src="docs/img/arbol-navidad.jpg" width="49%" alt="The Christmas tree anomaly under falling snow">
+<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Plants in glass boxes, the boxed stinging dryad and Solid Ember">
 </p>
 
-v0.8.1 brought the inventory screen, creative games that switch to survival, palette search and custom key bindings
+v0.9 brought the ship storage, equipment left in a container when you die, the "Contact ESCorp" menu, the CroqueMotel
+paintings and kube editor kubes in creative games ([release notes](../../releases/tag/v0.9)); v0.8.1, the inventory
+screen, creative games that switch to survival, palette search and custom key bindings
 ([release notes](../../releases/tag/v0.8.1)); v0.8, the kubes of Kube, the invisible anomaly, the mothership shop and
 contracts in parts ([release notes](../../releases/tag/v0.8)); v0.7, the ESCorp database, comets, exploration licenses and
 the kube editor ([release notes](../../releases/tag/v0.7)).
@@ -65,7 +68,8 @@ Start menu, saved games, planets made by the original's generator (since v0.9 wi
 creative mode (our addition), the ship with its teleporter, doors, synthesizer with the original recipes and the on-board computer
 (from which you can also pilot the ship over the planet, use the ship storage and contact ESCorp for trade and contracts, our additions),
 the **hangar** to rebuild your ship, **sound**, **flowing water** (the original's), and the **star map** (sector, solar systems,
-scanning, landing, GPS arrows) with the **merchant robot**: follow it, dock and trade in its ship.
+scanning, landing, GPS arrows) with the **merchant robot**: follow it, dock and trade in its ship. Since v1.0, also
+**multiplayer** (from the game or on a dedicated server, our addition).
 
 ![Star map: solar system](docs/img/mapa-estrellas.jpg)
 
@@ -85,6 +89,7 @@ Full numbered list in [`BUGS.md`](BUGS.md). The main ones:
 ```
 port/           THE NATIVE PORT (active work)
   game/         the game        explore/  star map     shim/  flash.* compatibility layer for the original generators
+  core/         shared by the game and the server       net/  multiplayer network       server/  multiplayer server
   headless/     verification    dev/      test bench   LEEME.md, RESUMEN.md, RELEASE.md, jugar.bat
 docs/flash/     documentation of the Flash version (README, changelog, to-do of that time)
 docs/           research notes (sources, Twinpedia, Discord);  docs/img/  screenshots
@@ -117,7 +122,7 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 | Quiero… | Mira |
 |---|---|
-| **Jugar sin compilar** | [pre-release v0.9](../../releases/tag/v0.9): descarga el zip, descomprímelo y abre `jugar.bat` |
+| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `Galaxy55.exe` (Linux y macOS: más abajo) |
 | **Controles y cómo compilar** | [`port/LEEME.md`](port/LEEME.md) |
 | **Ver o avisar de errores** | [`ERRORES.md`](ERRORES.md); para avisar de uno nuevo, abre un *issue* o escríbeme |
 | **Saber qué falta por hacer** | [`PENDIENTES.md`](PENDIENTES.md) |
@@ -128,33 +133,37 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 ### Jugar en 3 pasos
 
-1. Descarga el zip de la [pre-release v0.9](../../releases/tag/v0.9) y **descomprímelo entero** (con todas sus carpetas).
-2. Comprueba que hay una carpeta **`res/`** junto a `galaxy55.hl` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
+1. Descarga el zip de la [release v1.0](../../releases/tag/v1.0) y **descomprímelo entero** (con todas sus carpetas).
+2. Comprueba que hay una carpeta **`res/`** junto a `Galaxy55.exe` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
    archivos sueltos llamados `res\texture.png`, la extracción falló: vuelve a descomprimir con otro programa. (Síntoma: `Can't read res/texture.png`.)
-3. Windows: doble clic en `jugar.bat` (si no abre, `jugar_dx.bat`). **Linux / macOS (sin probar por nosotros):** descarga `galaxy55-offline-v0.9-linux-mac.zip` de la release,
-   instala [HashLink](https://github.com/HaxeFoundation/hashlink) (`brew install hashlink` en macOS) y ejecuta `sh jugar.sh`. (Un jugador lo ha hecho funcionar en Linux; cuéntanos qué tal.)
+3. Windows: doble clic en `Galaxy55.exe` (si no abre, `Galaxy55_DX.exe`). **Linux / macOS (sin probar por nosotros):** en Linux, toma
+   `galaxy55-offline-v1.0-linux.zip` y ejecuta `sh jugar.sh` en una terminal dentro de la carpeta (con su carpeta `hashlink` no
+   hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo; ver su `LEEME.txt`). En macOS, `Galaxy55-1.0-macOS.zip`
+   trae `Galaxy 55.app` (procesador Apple; la primera vez, permítela en Ajustes del Sistema > Privacidad y seguridad), y
+   `galaxy55-offline-v1.0-mac.zip` la hace una vez en tu Mac con `sh compilar.sh`. Cuéntanos qué tal.
    El idioma (español, inglés, francés), la sincronización vertical (VSync) y el límite de FPS se cambian en Opciones.
 
-### Novedades de la v0.9
+### Novedades de la v1.0
 
-Todo de **Cornor923**: el **almacén de la nave** en el ordenador de a bordo, el **equipo que se queda en un contenedor**
-donde mueres (una opción de la partida), un menú **"Contactar con la ESCorp"** que agrupa el comercio, los contratos y las
-mejoras ESCorp que vendrán, los 16 **cuadros de CroqueMotel** para colgar en las paredes y tus **kubes del editor** en las
-partidas creativas. También subir planchas sin saltar, arrastrar y soltar en la cantina de ESCorp, la rueda del ratón en
-bucle, la versión del juego en la lista de partidas, un mapa de estrellas que ya no congela el juego y arreglos para la
-Intel HD 4600 en Linux. Por debajo, un generador de planetas nuevo, partidas en archivos `.g55` y una carga más rápida:
-**en las partidas de antes, el terreno cambia alrededor de lo construido**. Detalles en las [notas de la release](../../releases/tag/v0.9) y el [`CHANGELOG.md`](CHANGELOG.md).
+El **multijugador**: hospeda una de tus partidas desde el juego o monta un servidor dedicado, encuentra las partidas de tu
+red local, chatea y abre tus planetas a exploradores o visitantes. Los jugadores de Windows, Linux y macOS juegan juntos.
+También las seis primeras **mejoras de la ESCorp**, a cambio de hexalita (almacén más grande, más licencias, salvaguardas del
+equipo, salvavidas), un **árbol de Navidad** en diciembre, las **plantas en caja**, la **Brasa solidificada**, que aparta el
+agua, y las herramientas de **línea y selección** del editor de kubes. Detalles en las
+[notas de la release](../../releases/tag/v1.0) y el [`CHANGELOG.md`](CHANGELOG.md).
 
 <p>
-<img src="docs/img/cuadros.jpg" width="49%" alt="Los 16 cuadros de CroqueMotel colgados en una pared de madera">
-<img src="docs/img/kubes-editor-mundo.jpg" width="49%" alt="Una caseta hecha con kubes del editor de kubes">
+<img src="docs/img/multijugador.jpg" width="49%" alt="Dos jugadores juntos en un planeta, con dos mensajes del chat">
+<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="La pantalla de las mejoras de la ESCorp">
 </p>
 <p>
-<img src="docs/img/almacen-nave.jpg" width="49%" alt="El panel del almacén de la nave: bloques y cargas guardados">
-<img src="docs/img/equipo-muerte.jpg" width="49%" alt="La cantina de ESCorp pequeña que queda en el suelo al morir">
+<img src="docs/img/arbol-navidad.jpg" width="49%" alt="La anomalía del árbol de Navidad bajo la nieve">
+<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Plantas en urna, la dryadia urticante enjaulada y la Brasa solidificada">
 </p>
 
-La v0.8.1 trajo la pantalla de inventario, el paso de creativo a supervivencia, el buscador de la paleta y las teclas a tu
+La v0.9 trajo el almacén de la nave, el equipo que se queda en un contenedor al morir, el menú "Contactar con la ESCorp", los
+cuadros de CroqueMotel y los kubes del editor en las partidas creativas ([notas de la release](../../releases/tag/v0.9)); la
+v0.8.1 trajo la pantalla de inventario, el paso de creativo a supervivencia, el buscador de la paleta y las teclas a tu
 gusto ([notas de la release](../../releases/tag/v0.8.1)); la v0.8, los kubes de Kube, la anomalía invisible, la tienda de
 la nave nodriza y los contratos por partes ([notas de la release](../../releases/tag/v0.8)); la v0.7, la base de datos
 ESCorp, los cometas, las licencias de exploración y el editor de kubes ([notas de la release](../../releases/tag/v0.7)).
@@ -165,7 +174,8 @@ Menú de inicio, partidas guardadas, planetas hechos con el generador del origin
 excavar y colocar, jetpack, modo creativo (añadido nuestro), la nave con teletransportador, puertas, sintetizador con las
 recetas del original y ordenador de a bordo (desde el que también se pilota la nave sobre el planeta, se usa el almacén de la nave y se contacta con la ESCorp para comerciar y cumplir contratos, añadidos nuestros), el **hangar** para rehacer tu nave, el **sonido**, el **agua que fluye** (la del
 original) y el **mapa de estrellas** (sector, sistemas solares, escaneo, aterrizaje, flechas GPS) con el **robot comerciante**:
-lo sigues, te acoplas y comercias en su nave. También la vida y el oxígeno (caídas, lava, ahogarse) y las olas del agua del
+lo sigues, te acoplas y comercias en su nave. Desde la v1.0, también el **multijugador** (desde el juego o en un servidor
+dedicado, añadido nuestro). También la vida y el oxígeno (caídas, lava, ahogarse) y las olas del agua del
 original. Falta dar más profundidad al viaje espacial (combustible y otras ideas en [`IDEAS.md`](IDEAS.md)) y una opción de
 calidad para PC lentas; ver [`PENDIENTES.md`](PENDIENTES.md).
 
@@ -179,7 +189,8 @@ Lista completa y numerada en [`ERRORES.md`](ERRORES.md). Los principales:
 
 ### Estructura del repositorio
 
-Ver el esquema en inglés más arriba: `port/` es el port nativo (activo); `docs/flash/` la documentación de la versión Flash;
+Ver el esquema en inglés más arriba: `port/` es el port nativo (activo; `port/core`, `port/net` y `port/server` son lo que
+comparten el juego y el servidor, la red y el servidor del multijugador); `docs/flash/` la documentación de la versión Flash;
 `docs/` las notas de investigación y `docs/img/` las capturas; el resto (`src/`, `libs/`, `stubs/`…) es el código original que compila el port; lo que solo servía para compilar la versión Flash (y sus SWF) está en la rama `flash`.
 
 ### Licencia y créditos
@@ -207,7 +218,7 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 | Je veux… | Voir |
 |---|---|
-| **Jouer sans compiler** | [pré-version v0.9](../../releases/tag/v0.9) : télécharge le zip, décompresse-le et lance `jugar.bat` |
+| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `Galaxy55.exe` (Linux et macOS : plus bas) |
 | **Les commandes et la compilation** | [`port/LISEZMOI.md`](port/LISEZMOI.md) |
 | **Voir ou signaler des bugs** | [`BUGS.fr.md`](BUGS.fr.md) (bugs connus) ; pour en signaler un nouveau, ouvre une *issue* ou écris-moi |
 | **Voir ce qui manque** | [`TODO.fr.md`](TODO.fr.md) (liste des tâches) |
@@ -218,34 +229,38 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 ### Jouer en 3 étapes
 
-1. Télécharge le zip de la [pré-version v0.9](../../releases/tag/v0.9) et **décompresse-le entièrement** (avec tous ses dossiers).
-2. Vérifie qu'il y a un dossier **`res/`** à côté de `galaxy55.hl` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
+1. Télécharge le zip de la [version v1.0](../../releases/tag/v1.0) et **décompresse-le entièrement** (avec tous ses dossiers).
+2. Vérifie qu'il y a un dossier **`res/`** à côté de `Galaxy55.exe` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
    des fichiers isolés nommés `res\texture.png`, l'extraction a échoué : décompresse à nouveau avec un autre programme. (Symptôme : `Can't read res/texture.png`.)
-3. Windows : double-clic sur `jugar.bat` (s'il ne s'ouvre pas, `jugar_dx.bat`). **Linux / macOS (non testé par nous) :** télécharge `galaxy55-offline-v0.9-linux-mac.zip` depuis la release,
-   installe [HashLink](https://github.com/HaxeFoundation/hashlink) (`brew install hashlink` sur macOS) et lance `sh jugar.sh`. (Un joueur l'a fait fonctionner sous Linux ; dis-nous comment ça se passe.)
+3. Windows : double-clic sur `Galaxy55.exe` (s'il ne s'ouvre pas, `Galaxy55_DX.exe`). **Linux / macOS (non testé par nous) :** sous Linux,
+   prends `galaxy55-offline-v1.0-linux.zip` et lance `sh jugar.sh` dans un terminal ouvert dans le dossier (avec son dossier
+   `hashlink`, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent ; voir son `LEEME.txt`). Sur macOS,
+   `Galaxy55-1.0-macOS.zip` contient `Galaxy 55.app` (puce Apple ; la première fois, autorise-la dans Réglages Système >
+   Confidentialité et sécurité), et `galaxy55-offline-v1.0-mac.zip` la fabrique une fois sur ton Mac avec `sh compilar.sh`.
+   Dis-nous comment ça se passe.
    La langue (espagnol, anglais, français), la synchronisation verticale (VSync) et la limite d'images par seconde se changent dans les Options.
 
-### Nouveautés de la v0.9
+### Nouveautés de la v1.0
 
-Tout de **Cornor923** : le **stockage du vaisseau** sur l'ordinateur de bord, ton **équipement laissé dans un conteneur**
-là où tu meurs (une option de la partie), un menu **« Contacter l'ESCorp »** qui regroupe le commerce, les contrats et les
-améliorations ESCorp à venir, les 16 **tableaux de CroqueMotel** à accrocher aux murs et tes **kubes de l'éditeur** dans les
-parties créatives. Aussi monter sur les dalles sans sauter, le glisser-déposer dans le Conteneur ESCorp, la molette en
-boucle, la version du jeu dans la liste des parties, une carte des étoiles qui ne fige plus le jeu et des corrections pour
-l'Intel HD 4600 sous Linux. En dessous, un nouveau générateur de planètes, des parties en fichiers `.g55` et un chargement
-plus rapide : **dans les anciennes parties, le terrain change autour de ce que tu as construit**. Détails dans les [notes de la version](../../releases/tag/v0.9) et le
-[`CHANGELOG.fr.md`](CHANGELOG.fr.md).
+Le **multijoueur** : héberge une de tes parties depuis le jeu ou lance un serveur dédié, trouve les parties de ton réseau
+local, discute et ouvre tes planètes à des explorateurs ou des visiteurs. Les joueurs Windows, Linux et macOS jouent
+ensemble. Aussi les six premières **améliorations ESCorp**, payées en hexalite (stockage plus grand, plus de licences,
+sauvegardes d'équipement, bouées de sauvetage), un **sapin de Noël** en décembre, les **plantes en boîte**, la **Braise
+solidifiée**, qui repousse l'eau, et les outils **ligne et sélection** de l'éditeur de Kubes. Détails dans les
+[notes de la version](../../releases/tag/v1.0) et le [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
 
 <p>
-<img src="docs/img/cuadros.jpg" width="49%" alt="Les 16 tableaux de CroqueMotel accrochés à un mur en bois">
-<img src="docs/img/kubes-editor-mundo.jpg" width="49%" alt="Une cabane faite avec des kubes de l'éditeur de Kubes">
+<img src="docs/img/multijugador.jpg" width="49%" alt="Deux joueurs ensemble sur une planète, avec deux messages du chat">
+<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="L'écran des améliorations ESCorp">
 </p>
 <p>
-<img src="docs/img/almacen-nave.jpg" width="49%" alt="Le panneau du stockage du vaisseau : blocs et charges stockés">
-<img src="docs/img/equipo-muerte.jpg" width="49%" alt="Le petit Conteneur ESCorp laissé au sol à la mort">
+<img src="docs/img/arbol-navidad.jpg" width="49%" alt="L'anomalie du sapin de Noël sous la neige">
+<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Des plantes sous verre, la dryade urticante en boîte et la Braise solidifiée">
 </p>
 
-La v0.8.1 a apporté l'écran d'inventaire, le passage du créatif à la survie, la recherche dans la palette et les touches au
+La v0.9 a apporté le stockage du vaisseau, l'équipement laissé dans un conteneur à la mort, le menu « Contacter l'ESCorp », les
+tableaux de CroqueMotel et les kubes de l'éditeur dans les parties créatives ([notes de la version](../../releases/tag/v0.9)) ;
+la v0.8.1 a apporté l'écran d'inventaire, le passage du créatif à la survie, la recherche dans la palette et les touches au
 choix ([notes de la version](../../releases/tag/v0.8.1)) ; la v0.8, les kubes de Kube, l'anomalie invisible, la boutique du
 vaisseau-mère et les contrats en plusieurs fois ([notes de la version](../../releases/tag/v0.8)) ; la v0.7, la base de
 données ESCorp, les comètes, les licences d'exploration et l'éditeur de Kubes ([notes de la version](../../releases/tag/v0.7)).
@@ -256,7 +271,8 @@ Menu de démarrage, parties sauvegardées, planètes faites par le générateur 
 creuser et poser des blocs, jetpack, mode créatif (notre ajout), le vaisseau avec son téléporteur, les portes, le synthétiseur avec
 les recettes d'origine et l'ordinateur de bord (d'où l'on pilote aussi le vaisseau au-dessus de la planète, utilise le stockage du vaisseau et contacte l'ESCorp pour commercer et remplir des contrats, nos ajouts), le **hangar** pour refaire ton vaisseau, le **son**, l'**eau qui s'écoule** (celle
 de l'original) et la **carte stellaire** (secteur, systèmes solaires, scan, atterrissage, flèches GPS) avec le **robot marchand** :
-tu le suis, tu t'amarres et tu fais du commerce dans son vaisseau. Aussi la vie et l'oxygène (chutes, lave, noyade) et les
+tu le suis, tu t'amarres et tu fais du commerce dans son vaisseau. Depuis la v1.0, aussi le **multijoueur** (depuis le jeu ou
+sur un serveur dédié, notre ajout). Aussi la vie et l'oxygène (chutes, lave, noyade) et les
 vagues de l'eau de l'original. Il reste à donner plus de profondeur au voyage spatial (carburant et autres idées dans
 [`IDEAS.fr.md`](IDEAS.fr.md)) et une option de qualité pour les PC lents ; voir [`TODO.fr.md`](TODO.fr.md).
 
@@ -270,7 +286,8 @@ Liste complète et numérotée dans [`BUGS.fr.md`](BUGS.fr.md). Les principaux :
 
 ### Organisation du dépôt
 
-Voir le schéma en anglais plus haut : `port/` est le port natif (travail en cours) ; `docs/flash/` la documentation de la version Flash ;
+Voir le schéma en anglais plus haut : `port/` est le port natif (travail en cours ; `port/core`, `port/net` et `port/server`
+sont ce que partagent le jeu et le serveur, le réseau et le serveur du multijoueur) ; `docs/flash/` la documentation de la version Flash ;
 `docs/` les notes de recherche et `docs/img/` les captures ; le reste (`src/`, `libs/`, `stubs/`…) est le code original que compile le port ; ce qui servait seulement à compiler la version Flash (et ses SWF) est dans la branche `flash`.
 
 ### Licence et crédits

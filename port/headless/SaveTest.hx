@@ -13,6 +13,11 @@ import SaveArchive.SaveError;
  * - migracion de los .json de antes con las dos tablas (fixtures/), a .g55 con copia en saves/backups, y otra vez con la otra tabla;
  *   campo que falta (su valor de siempre) y campo mal formado (error con su nombre, ilegible en la lista)
  * - recuperacion tras un fallo al guardar: cada combinacion de .g55, .tmp y .bak (que falta, entero o cortado)
+ * - mejoras de la ESCorp (EscorpUpgrades): niveles, interruptores, bouees y el planeta de KEEP_MAIN por JSON y por el .g55; una
+ *   partida de antes sin ellos, con lo de serie; el stockage de 20 casillas con sus huecos; 20 rosas (maximo 10) se quedan
+ * - eventos del calendario (CalendarEvents): un planeta descubierto en diciembre sigue con el Sapin de Noel al cargarlo en enero,
+ *   uno de antes (sin eventos guardados) no lo tiene ni en diciembre; el sitio de la nave; un generador mas reciente que este
+ * - bloques de remplazo en el terreno: la celda tiene el suyo, y al romperlo suelta el suyo con su nombre (WorldData.localId)
  * La poda de los cambios (World.prune) necesita el mundo: la prueba "print prune" de devrun (port/dev/poda.txt).
  * Solo corre con GALAXY55_DATA: sin ella escribiria en las partidas de verdad (%APPDATA%). Sale con 1 si algo falla.
  */
@@ -38,7 +43,8 @@ class SaveTest {
 		hxd.System.allowTimeout = false;
 		var t0 = haxe.Timer.stamp(), times = [];
 		for( f in [{ n : "tablas", f : tables }, { n : "ida y vuelta", f : roundTrip }, { n : "desconocidos", f : unknownNames },
-			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }] ) {
+			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }, { n : "mejoras", f : upgrades },
+			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "servidor", f : serverRecord }] ) {
 			var t = haxe.Timer.stamp();
 			try f.f() catch( e : Dynamic ) check(f.n + ": sin excepciones", false, Std.string(e) + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
 			times.push(f.n + " " + Std.int((haxe.Timer.stamp() - t) * 1000));
@@ -170,7 +176,8 @@ class SaveTest {
 			-1, 40, -2, 3];
 		info.shipEdits = [cell(10, 10, 5), idx(BShipHull), cell(11, 10, 5), ed];
 		info.uni = { seed : 4242, planetId : 7, pos : [3, 1], start : { seed : 4242, biome : "BIMoon", size : 2 }, planets : [
-				{ id : 2, edits : [cell(9, 9, 50), idx(BRock), cell(9, 9, 51), last], shipAt : { x : 30, y : 40 }, genVersion : 0, seed : 99, biome : "BIAutumn", size : 1 },
+				{ id : 2, edits : [cell(9, 9, 50), idx(BRock), cell(9, 9, 51), last], shipAt : { x : 30, y : 40 }, genVersion : 0, seed : 99, biome : "BIAutumn", size : 1,
+					events : ["christmas", "evento_futuro"] },
 				{ id : 5, edits : [], genVersion : gen.Generator.VERSION, seed : 123, biome : "BIMoon", size : 3 },
 			], licenses : [0, 2], main : 0, mainChanges : 1, abandoned : [], gone : [4], traveled : 12.5 };
 		info.chests = [{ key : "p7:1,2,3", t : [{ k : big, n : 2 }, null, { k : idx(BWood), n : 9 }, null] }, { key : "s:4,5,6", t : [null, null, null, null] }];
@@ -183,6 +190,7 @@ class SaveTest {
 		info.market.items.push({ key : "c2", bought : 1, sold : 0 });
 		info.tuto = { step : 3, spots : [1, 2, 3, idx(BLamp), 4, 5, 6, big] };
 		info.shipAt = { x : 12, y : 34 };
+		info.events = ["christmas"];
 		info.shipData = tinyShip([idx(BShipHull), 0, big, ed]);
 		info.playSeconds = 3600.5;
 		info.px = 100.25;
@@ -224,6 +232,9 @@ class SaveTest {
 		check("con un planeta de la version 0: antigua", SaveData.isOldGeneration(info) && l[0].oldGeneration == true);
 		var fresh = SaveData.create("Nueva", 1, "BIAutumn", 1);
 		check("partida nueva: no es antigua", !SaveData.isOldGeneration(fresh) && SaveArchive.meta(fresh).oldGeneration == false);
+		fresh.genVersion = gen.Generator.MIN_VERSION;
+		check("planeta de la version mas antigua que sigue: no es antigua", gen.Generator.MIN_VERSION < gen.Generator.VERSION
+			&& !SaveData.isOldGeneration(fresh) && SaveArchive.meta(fresh).oldGeneration == false);
 		// guardado automatico (sin miniatura): deja la que habia; el anterior pasa a .bak
 		var before = info.playSeconds;
 		info.playSeconds += 10;
@@ -259,8 +270,19 @@ class SaveTest {
 		for( e in [".tmp", ".bak"] ) if( exists(path + e) ) sys.FileSystem.deleteFile(path + e);
 		var edited = SaveData.edit(info.id, "No deberia", true);
 		check("modificar una cortada: falla con su motivo", !edited && SaveData.lastError != null && SaveData.lastError.length > 0, SaveData.lastError);
+		// con su servidor (se creo una partida multijugador con ella: saves/<id>.serveur) y el de otra partida al lado
+		var srv = SaveData.serverDir(info.id), other = SaveData.serverDir(info.id + "x");
+		sys.FileSystem.createDirectory(srv + "/sub");
+		sys.io.File.saveContent(srv + "/serveur.json", "{}");
+		sys.io.File.saveContent(srv + "/sub/a.txt", "a");
+		sys.FileSystem.createDirectory(other);
+		sys.io.File.saveContent(other + "/serveur.json", "{}");
 		SaveData.delete(info.id);
 		check("borrada (.g55, .bak)", !exists(path) && !exists(path + ".bak"));
+		check("borrada con la carpeta de su servidor (.serveur)", !exists(srv));
+		check("la carpeta del servidor de otra partida se queda", exists(other + "/serveur.json"));
+		sys.FileSystem.deleteFile(other + "/serveur.json");
+		sys.FileSystem.deleteDirectory(other);
 	}
 
 	// ---------------------------------------------------------------- nombres desconocidos
@@ -371,6 +393,147 @@ class SaveTest {
 		SaveData.delete(id);
 	}
 
+	// ---------------------------------------------------------------- mejoras de la ESCorp
+
+	static function upgrades() {
+		var info = rich("Mejoras");
+		info.upgrades = [EscorpUpgrades.KEEP_COMET, EscorpUpgrades.KEEP_MAIN];
+		info.upgradesOff = [EscorpUpgrades.KEEP_COMET];
+		info.keepMainPlanet = info.uni.main;
+		info.upgradeLevels = new haxe.DynamicAccess<Int>();
+		info.upgradeLevels.set(EscorpUpgrades.STORAGE_SLOTS, 8);
+		info.upgradeLevels.set(EscorpUpgrades.STORAGE_CHARGES, 2);
+		info.upgradeLevels.set(EscorpUpgrades.BUOY, 4);
+		info.upgradeLevels.set(EscorpUpgrades.LICENSES, 3);
+		var st = StorageData.ensure(info);
+		check("stockage con los 8 niveles: 20 casillas", st.t.length == 20, "" + st.t.length);
+		st.t[17] = { k : idx(BWood), n : 5 };
+		// 20 rosas en el inventario: una partida de antes del maximo de 10
+		var pink = Type.enumIndex(CPink);
+		info.inv.charges = [for( c in info.inv.charges ) if( c.c != pink ) c];
+		info.inv.charges.push({ c : pink, n : 20 });
+		var j = SaveData.fromObject(haxe.Json.parse(haxe.Json.stringify(info)), info.id);
+		same("mejoras: ida y vuelta por JSON (servidor)", norm(j), norm(info));
+		var back = SaveArchive.decode(SaveArchive.encode(info, THUMB), info.id);
+		same("mejoras: ida y vuelta por el .g55", norm(back), norm(info));
+		check("mejoras: niveles, bouees e interruptores tras el .g55", EscorpUpgrades.level(back, EscorpUpgrades.STORAGE_SLOTS) == 8
+			&& EscorpUpgrades.buoys(back) == 4 && EscorpUpgrades.has(back, EscorpUpgrades.KEEP_MAIN) && EscorpUpgrades.isOn(back, EscorpUpgrades.KEEP_MAIN)
+			&& EscorpUpgrades.has(back, EscorpUpgrades.KEEP_COMET) && !EscorpUpgrades.isOn(back, EscorpUpgrades.KEEP_COMET)
+			&& Licenses.max(back) == Licenses.MAX + 3);
+		check("stockage de 20: cada pila en su casilla", back.storage.t.length == 20 && back.storage.t[17] != null && back.storage.t[17].n == 5
+			&& back.storage.t[16] == null && back.storage.t[0] != null);
+		check("stockage: los contadores de 2 niveles", StorageData.chargeMax(back).join(",") == "72,36,6,-1", StorageData.chargeMax(back).join(","));
+		check("20 rosas en el inventario (maximo 10): se quedan", Lambda.exists(back.inv.charges, c -> c.c == pink && c.n == 20));
+		// partida de antes: sin los campos de las mejoras, todo a 0 y lo de serie
+		var o : Dynamic = haxe.Json.parse(haxe.Json.stringify(info));
+		for( f in ["upgrades", "upgradeLevels", "upgradesOff", "keepMainPlanet"] ) Reflect.deleteField(o, f);
+		o.storage = { t : [null, { k : idx(BWood), n : 3 }, null, null], charges : [] };
+		var old = SaveData.fromObject(o, "antes");
+		check("partida de antes: sin mejoras", EscorpUpgrades.level(old, EscorpUpgrades.STORAGE_SLOTS) == 0 && EscorpUpgrades.buoys(old) == 0
+			&& !EscorpUpgrades.has(old, EscorpUpgrades.KEEP_MAIN) && old.keepMainPlanet == null && old.upgradesOff == null);
+		check("partida de antes: stockage, contadores y licencias de serie", StorageData.blockSlots(old) == 4
+			&& StorageData.chargeMax(old).join(",") == "24,12,2,-1" && Licenses.max(old) == Licenses.MAX);
+		check("partida de antes: su stockage igual", old.storage.t.length == 4 && old.storage.t[1] != null && old.storage.t[1].n == 3);
+		// mal formado: error con el nombre del campo
+		o.upgradeLevels = [1, 2];
+		var err = try {
+			SaveData.fromObject(o, "mal");
+			null;
+		} catch( e : SaveError ) e.msg;
+		check("upgradeLevels mal formado: error con el campo", err != null && err.indexOf("upgradeLevels") >= 0, err);
+		// KEEP_MAIN va con su planeta: con otro principal ya no vale (Licenses.setMain la quita; aqui, una partida tocada a mano)
+		back.uni.main = 2;
+		check("KEEP_MAIN de otro planeta principal: no vale", !EscorpUpgrades.has(back, EscorpUpgrades.KEEP_MAIN));
+	}
+
+	// ---------------------------------------------------------------- eventos del calendario
+
+	/** genera un planeta de una vez */
+	static function generate( w : WorldData ) : WorldData {
+		while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
+		return w;
+	}
+
+	static function hasTree( w : WorldData ) return Lambda.exists(w.anomalies(), a -> a.n == "christmastree");
+
+	/**
+	 * Eventos del calendario (CalendarEvents): un planeta guarda los de su primera generacion (SaveInfo.events, UniPlanet.events,
+	 * como su version del generador) y se genera siempre con ellos, no con la fecha de hoy. El sitio de la nave (shipAt) del planeta
+	 * actual y de los visitados, y un planeta de un generador mas reciente que este (isNewerGeneration)
+	 */
+	static function calendarEvents() {
+		var keep = CalendarEvents.forcedDay;
+		CalendarEvents.forcedDay = 1215;
+		// semilla 5, BIMars de 1: con christmas tiene el sapin (port/headless/gen_ref.txt)
+		var info = SaveData.create("Navidad", 5, "BIMars", 1, true);
+		check("eventos: partida nueva en diciembre, su planeta con christmas", info.events != null && info.events.join(",") == "christmas", Std.string(info.events));
+		info.shipAt = { x : 40, y : 50 };
+		info.uni = { seed : 5, planetId : 0, pos : [2, 0], start : { seed : 5, biome : "BIMars", size : 1 }, planets : [
+				{ id : 3, edits : [], genVersion : gen.Generator.VERSION, events : ["christmas"], shipAt : { x : 7, y : 8 }, seed : 5, biome : "BIMars", size : 1 },
+				{ id : 4, edits : [], genVersion : 2, seed : 6, biome : "BIMoon", size : 1 },
+			], licenses : [0, 3, 4] };
+		check("eventos: guardar", SaveData.write(info, null), SaveData.lastError);
+		CalendarEvents.forcedDay = 105;
+		var back = SaveData.read(info.id);
+		check("eventos: en enero la partida sigue con christmas (planeta actual y visitado)", back != null && back.events != null && back.events.join(",") == "christmas"
+			&& back.uni.planets[0].events != null && back.uni.planets[0].events.join(",") == "christmas" && back.uni.planets[1].events == null);
+		check("eventos: el sitio de la nave del planeta actual y del visitado", back != null && back.shipAt != null && back.shipAt.x == 40 && back.shipAt.y == 50
+			&& back.uni.planets[0].shipAt != null && back.uni.planets[0].shipAt.x == 7 && back.uni.planets[1].shipAt == null);
+		var dec = generate(new WorldData(back.seed, back.biome, back.sizeChunks, back.edits, null, SaveData.genVersion(back.genVersion), back.events));
+		check("eventos: en enero el sapin sigue en su mundo", hasTree(dec));
+		check("eventos: KubData lista el sapin (un planeta de la partida lo tiene)", CalendarEvents.inSave(back, "christmas")
+			&& !CalendarEvents.isActive("christmas"));
+		// una partida de antes: sus planetas no guardaban eventos (null), no les sale ni en diciembre
+		CalendarEvents.forcedDay = 1215;
+		var o : Dynamic = haxe.Json.parse(haxe.Json.stringify(back));
+		Reflect.deleteField(o, "events");
+		for( p in (o.uni.planets : Array<Dynamic>) ) Reflect.deleteField(p, "events");
+		var old = SaveData.fromObject(o, "antes");
+		check("eventos: partida de antes, sin eventos guardados", old.events == null && old.uni.planets[0].events == null && !CalendarEvents.inSave(old, "christmas"));
+		var oldWorld = generate(new WorldData(old.seed, old.biome, old.sizeChunks, old.edits, null, SaveData.genVersion(old.genVersion), old.events));
+		check("eventos: planeta de antes, en diciembre sin sapin (el terreno de siempre)", !hasTree(oldWorld) && oldWorld.cellHash() != dec.cellHash());
+		// los ids que esta version no conoce se guardan tal cual (los de una version mas reciente)
+		back.events = ["christmas", "evento_futuro"];
+		var j = SaveArchive.decode(SaveArchive.encode(back, null), back.id);
+		check("eventos: un id desconocido se guarda tal cual", j.events.join(",") == "christmas,evento_futuro");
+		SaveData.delete(info.id);
+		CalendarEvents.forcedDay = keep;
+		// un planeta de un generador mas reciente que este (otra version o linea del juego): se avisa y se genera con el de ahora
+		var newer = SaveData.create("Mas reciente", 5, "BIMars", 1, true);
+		check("generador: partida de ahora, no es mas reciente", !SaveData.isNewerGeneration(newer));
+		newer.genVersion = gen.Generator.VERSION + 1;
+		check("generador: planeta actual de una version posterior: mas reciente", SaveData.isNewerGeneration(newer) && !SaveData.isOldGeneration(newer));
+		newer.genVersion = gen.Generator.VERSION;
+		newer.uni = { seed : 5, planetId : 0, pos : [2, 0], start : { seed : 5, biome : "BIMars", size : 1 }, planets : [{ id : 2, edits : [], genVersion : gen.Generator.VERSION + 1 }] };
+		check("generador: planeta visitado de una version posterior: mas reciente", SaveData.isNewerGeneration(newer));
+		var cur = generate(new WorldData(5, "BIMars", 1, null, null, gen.Generator.VERSION));
+		var fut = generate(new WorldData(5, "BIMars", 1, null, null, gen.Generator.VERSION + 1));
+		check("generador: una version posterior se genera con la de ahora", @:privateAccess fut.gen.version == gen.Generator.VERSION && fut.cellHash() == cur.cellHash());
+	}
+
+	/**
+	 * Un bloque de remplazo (nombre desconocido, o kube del editor en aventura) en los cambios del terreno: la celda tiene el suyo y
+	 * no el BKubeMystery de siempre, asi al romperlo suelta el suyo, que se guarda con su nombre (antes se perdia: WorldData.localId)
+	 */
+	static function replacementCells() {
+		var r = SaveNames.resolve("BDesconocidoRoto"), ed = SaveNames.placeholderFor("editor:savetest#3");
+		var w = generate(new WorldData(5, "BIAutumn", 1, [cell(10, 10, 100), r.index, cell(11, 10, 100), ed.index], null, gen.Generator.VERSION));
+		var b = w.block(10, 10, 100), e = w.block(11, 10, 100);
+		check("remplazo en el terreno: la celda tiene el suyo", b == r && e == ed, (b == null ? "aire" : name(b.index)) + " " + (e == null ? "aire" : name(e.index)));
+		var drop = b == null ? null : b.getDrop(), edrop = e == null ? null : e.getDrop();
+		check("remplazo en el terreno: al romperlo suelta el suyo, con su nombre", drop != null && name(drop.b.index) == "BDesconocidoRoto"
+			&& edrop != null && name(edrop.b.index) == "editor:savetest#3");
+		// puesto otra vez (desde el inventario) y guardado: con su nombre; un bloque de siempre sigue siendo el de su BlockKind
+		w.setBlock(10, 10, 100, null);
+		w.setBlock(12, 10, 100, r);
+		w.setBlock(13, 10, 100, Block.get(BKubeMystery));
+		check("remplazo puesto otra vez: el suyo", w.block(12, 10, 100) == r && w.block(13, 10, 100) == Block.get(BKubeMystery)
+			&& w.block(13, 10, 100) != r);
+		var e2 = w.editsFlat();
+		check("remplazo puesto otra vez: se guarda el suyo", editAt(e2, cell(12, 10, 100)) == r.index && editAt(e2, cell(13, 10, 100)) == idx(BKubeMystery),
+			editAt(e2, cell(12, 10, 100)) + " " + editAt(e2, cell(13, 10, 100)));
+	}
+
 	// ---------------------------------------------------------------- recuperacion
 
 	static function recovery() {
@@ -405,5 +568,87 @@ class SaveTest {
 			check(what + ": se vuelve a leer igual", SaveData.read(id) != null && SaveData.read(id).name == want);
 		}
 		SaveData.delete(id);
+	}
+
+	// ---------------------------------------------------------------- multijugador
+
+	/** la partida que manda el servidor (SRecord) con bloques y cargas que este juego no tiene: NetSanitize.sanitizeRecord */
+	static function serverRecord() {
+		var r = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		var rock = Block.get(BRock).index, kube = KubeCore.blocksFor(KubeCore.MAX - 1)[0].index;
+		// mas alla de los kubes del editor (reserveAll): un bloque de remplazo del servidor o un numero cualquiera
+		var far = kube + 5000;
+		r.inv.t[0] = { k : far, n : 3 };
+		r.inv.t[1] = { k : rock, n : 2 };
+		r.inv.t[2] = { k : kube, n : 1 };
+		r.inv.charges = [{ c : 9, n : 1 }, { c : 0, n : 4 }];
+		r.storage = StorageData.empty();
+		r.storage.t[0] = { k : -4, n : 1 };
+		r.edits = [5, far | (3 << 16), -1, 7, 9, rock];
+		r.market = { time : 0, items : [{ key : "b" + far, bought : 1. }] };
+		NetSanitize.sanitizeRecord(r);
+		var mystery = Block.get(BKubeMystery).index;
+		check("servidor: casilla con un bloque que no existe: Kube misterioso", r.inv.t[0].k == mystery && r.inv.t[0].n == 3, "" + r.inv.t[0].k);
+		check("servidor: las casillas buenas y los kubes del editor siguen", r.inv.t[1].k == rock && r.inv.t[2].k == kube);
+		check("servidor: el stockage tambien", r.storage.t[0].k == mystery);
+		check("servidor: sin cargas que no existen", r.inv.charges.length == 1 && r.inv.charges[0].c == 0 && r.inv.charges[0].n == 4);
+		check("servidor: celda con un bloque que no existe: aire (con su nivel)", r.edits.join(",") == [5, 3 << 16, -1, 7, 9, rock].join(","), r.edits.join(","));
+		check("servidor: el mercado no se toca", r.market.items[0].key == "b" + far);
+		// un bioma que no existe o un tamano que no es de planeta: no se puede jugar
+		var bad = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		bad.biome = "BINoSuchBiome";
+		check("servidor: partida con un bioma que no existe: no se juega", !NetSanitize.sanitizeRecord(bad));
+		bad = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		bad.sizeChunks = 400;
+		check("servidor: partida con un tamano que no es de planeta: no se juega", !NetSanitize.sanitizeRecord(bad));
+
+		// cambios de SPlanetData y de la partida: celdas fuera del mundo fuera; claves del mar tal cual (WorldData las acota)
+		var side = NetSanitize.worldCells(2, "BIAutumn"), last = ((side * side - 1) << WorldData.ZBITS) | 127;
+		var e = NetSanitize.netEdits([last, rock, last + 1, rock, 0x7FFFFFFF, rock, -1, 9999, 3, far], side);
+		check("servidor: cambios fuera del mundo fuera, bloque que no existe a aire", e.join(",") == [last, rock, -1, 9999, 3, 0].join(","), e.join(","));
+		check("servidor: las cometas tienen su tamano", NetSanitize.worldCells(1, "BICometCinder") == CometRules.SIZE);
+		var world = new WorldData(1, "BIAutumn", 2, NetSanitize.netEdits([last + (1 << WorldData.ZBITS), rock, last, rock], side));
+		var gen = try { while( !world.genStep(haxe.Timer.stamp(), 1000) ) {} null; } catch( x : Dynamic ) Std.string(x);
+		check("servidor: el mundo se hace con los cambios que quedan", gen == null && world.block(side - 1, side - 1, 127) == Block.get(BRock), gen);
+
+		// la nave del servidor (SRecord, SPatch "ship")
+		function ship( sx : Int, sy : Int, sz : Int, ids : Array<Int> ) {
+			var raw = haxe.io.Bytes.alloc(3 + sx * sy * sz * 2);
+			raw.set(0, sx);
+			raw.set(1, sy);
+			raw.set(2, sz);
+			for( i in 0...ids.length ) {
+				raw.set(3 + i * 2, ids[i] & 0xFF);
+				raw.set(4 + i * 2, ids[i] >> 8);
+			}
+			return haxe.crypto.Base64.encode(haxe.zip.Compress.run(raw, 9));
+		}
+		var entry = Type.enumIndex(BShipEntry);
+		var def = haxe.crypto.Base64.encode(Const.DEFAULT_SHIP);
+		check("servidor: la nave de serie vale", NetSanitize.netShipData(def) == def);
+		var ok = ship(2, 1, 2, [entry, rock, rock, 0]);
+		check("servidor: una nave buena queda igual", NetSanitize.netShipData(ok) == ok);
+		var mapped = NetSanitize.netShipData(ship(2, 1, 2, [entry, far, rock, 0]));
+		check("servidor: un bloque de la nave que no existe pasa a aire", mapped == ship(2, 1, 2, [entry, 0, rock, 0]));
+		check("servidor: nave sin entrada: no", NetSanitize.netShipData(ship(2, 1, 2, [rock, rock, rock, rock])) == null);
+		check("servidor: nave mas grande que el hangar: no", NetSanitize.netShipData(ship(Hangar.SX + 1, 1, 1, [entry])) == null);
+		var cut = haxe.io.Bytes.alloc(5);
+		cut.set(0, 4);
+		cut.set(1, 4);
+		cut.set(2, 4);
+		check("servidor: nave cortada o que no es zlib: no", NetSanitize.netShipData(haxe.crypto.Base64.encode(haxe.zip.Compress.run(cut, 9))) == null
+			&& NetSanitize.netShipData("no es una nave") == null);
+		var rs = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		rs.shipData = ship(2, 1, 2, [rock, rock, rock, rock]);
+		check("servidor: partida con una nave sin entrada: la de serie", NetSanitize.sanitizeRecord(rs) && rs.shipData == null);
+
+		// contratos (SPatch "contracts")
+		var c = SaveData.parseContracts(haxe.Json.parse('{"slot":3,"done":[1],"active":[{"block":"BRock","n":5,"reward":20,"slot":3,"index":2},{"block":"BNoSuchBlock","n":1,"reward":1}]}'));
+		check("servidor: contratos buenos (sin los de un bloque que no existe)", c != null && c.slot == 3 && c.done.join(",") == "1" && c.abandoned.length == 0
+			&& c.active.length == 1 && c.active[0].block == "BRock" && c.active[0].index == 2);
+		var broken = true;
+		for( j in ['{"slot":"x","done":[]}', '{"slot":1,"done":5}', '{"slot":1,"done":["a"]}', '{"slot":1,"done":[],"active":[{"block":"BRock"}]}', '7', '"texto"'] )
+			if( SaveData.parseContracts(haxe.Json.parse(j)) != null ) broken = false;
+		check("servidor: contratos mal formados: no", broken);
 	}
 }

@@ -1,10 +1,14 @@
-param([Parameter(Mandatory)][string]$Hl, [Parameter(Mandatory)][string]$Out, [string]$Icon)
+param([Parameter(Mandatory)][string]$Hl, [Parameter(Mandatory)][string]$Out, [string]$Icon, [string]$Boot = "hlboot.dat", [switch]$Console)
 # galaxy55.exe: copia de hl.exe (HashLink) con el icono del juego y sin consola.
 # - Con su propio nombre, Discord ya no lo toma por Half-Life (hl.exe).
 # - El icono va en los recursos del exe: lo usan el Explorador y, en Windows, la ventana y la barra de tareas
 #   (SDL toma el primer icono del exe para sus ventanas).
-# - Subsistema 2 (ventana) en la cabecera PE, como el hlw.exe de antes: no se abre la consola negra vacia.
-# Uso: powershell -File port\tools\galaxy55_exe.ps1 -Hl <ruta de hl.exe> -Out <ruta de galaxy55.exe>
+# - Subsistema 2 (ventana) en la cabecera PE, como el hlw.exe de antes: no se abre la consola negra vacia. Con -Console se
+#   queda en 3 (consola), para el servidor dedicado, que escribe su registro y lee ordenes.
+# - Sin argumentos, hl.exe carga hlboot.dat de la carpeta actual (la del exe con un doble clic). -Boot cambia ese nombre en la
+#   copia (10 caracteres como mucho, el sitio que tiene en hl.exe): asi Galaxy55_DX.exe y Galaxy55_Serveur.exe, en la misma
+#   carpeta que Galaxy55.exe, abren cada uno su .hl.
+# Uso: powershell -File port\tools\galaxy55_exe.ps1 -Hl <ruta de hl.exe> -Out <ruta de galaxy55.exe> [-Boot dxboot.dat] [-Console]
 $ErrorActionPreference = "Stop"
 # (Windows PowerShell 5.1 no conoce $PSScriptRoot en los valores por defecto de param)
 if (-not $Icon) { $Icon = Join-Path $PSScriptRoot "..\galaxy55.ico" }
@@ -12,7 +16,21 @@ $Out =$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($O
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $Hl).Path)
 $pe = [BitConverter]::ToInt32($bytes, 0x3C)
 if ([Text.Encoding]::ASCII.GetString($bytes, $pe, 4) -ne "PE`0`0") { throw "$Hl no es un ejecutable PE" }
-$bytes[$pe + 0x5C] = 2
+$bytes[$pe + 0x5C] = $(if ($Console) { 3 } else { 2 })
+if ($Boot -ne "hlboot.dat") {
+	if ($Boot.Length -gt 10 -or $Boot -notmatch '^[A-Za-z0-9_.-]+$') { throw "-Boot ${Boot}: 10 caracteres como mucho, sin espacios ni rutas" }
+	# en Windows, hl.exe guarda el nombre en UTF-16 y termina en un 0: el nuevo, mas corto, se rellena con ceros
+	$old = [Text.Encoding]::Unicode.GetBytes("hlboot.dat")
+	$at = @()
+	for ($i = 0; $i -le $bytes.Length - $old.Length - 2; $i += 2) {
+		$j = 0
+		while ($j -lt $old.Length -and $bytes[$i + $j] -eq $old[$j]) { $j++ }
+		if ($j -eq $old.Length -and $bytes[$i + $j] -eq 0 -and $bytes[$i + $j + 1] -eq 0) { $at += $i }
+	}
+	if ($at.Count -ne 1) { throw "$Hl tiene $($at.Count) veces hlboot.dat (se esperaba una): otro HashLink, hay que revisar -Boot" }
+	$new = [Text.Encoding]::Unicode.GetBytes($Boot)
+	for ($j = 0; $j -lt $old.Length; $j++) { $bytes[$at[0] + $j] = $(if ($j -lt $new.Length) { $new[$j] } else { 0 }) }
+}
 # se prepara en un temporal y se renombra al final: nunca queda un galaxy55.exe a medias
 $tmp = "$Out.tmp"
 [IO.File]::WriteAllBytes($tmp, $bytes)
@@ -60,4 +78,4 @@ try {
 } finally {
 	if (Test-Path $tmp) { Remove-Item -Force $tmp }
 }
-"galaxy55.exe creado: $Out"
+"$(Split-Path -Leaf $Out) creado: $Out"
