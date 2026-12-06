@@ -1,6 +1,8 @@
 # Escaleras (anadido del port, Stair, BFStair): una dalle abajo y la mitad alta del lado del respaldo. Al ponerla, el escalon mira
 # al jugador: de lado, el respaldo contra el bloque apuntado; apuntando al suelo, el respaldo del lado al que mira el jugador.
-# Se sube andando en dos medios pasos (canStepOn); por el respaldo (de cara a la parte alta) no.
+# Se sube andando en dos medios pasos (canStepOn); por el respaldo (de cara a la parte alta) no. Un escalon de bajada (hasta
+# medio bloque) se baja sin caer (GameView.stepDown): entre dos escaleras seguidas al mismo nivel no se atasca (carril F). Y
+# cayendo, un escalon delante no empuja hacia atras: escalera, hueco, escalera... no para (carril G, recto y en diagonal).
 # Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/escaliers.txt -Timeout 600 -Extra "--lang=fr"
 # Capturas port/out/escaliers_*.png
 wait 3
@@ -112,6 +114,20 @@ filla 64 76 64 76 57 62 BRock
 filla 60 79 62 79 57 57 BRock
 set 63 79 57 BWoodStairsTurn1
 filla 66 79 66 79 57 62 BRock
+# carril F (y=67): dos escaleras seguidas al mismo nivel (sube, baja medio bloque al escalon de la segunda, sube) -> contra la
+# pared, pies a 57, sin desviarse en y
+set 62 67 57 BRockStairsTurn3
+set 63 67 57 BRockStairsTurn3
+filla 66 67 66 67 57 62 BRock
+# carril G (y 56..64): escalera, hueco, escalera, hueco... (x 66, 68 ... 74) y la pared en x = 77. Recto: contra la pared en
+# x ~76.55 con y = 58.5 sin cambiar (antes la siguiente escalera empujaba durante la caida). En diagonal (giro 0.3): la x avanza
+# sin pararse en cada escalera (antes se paraba en x ~66.05, 68.05... y solo avanzaba la y)
+filla 66 56 66 64 57 57 BRockStairsTurn3
+filla 68 56 68 64 57 57 BRockStairsTurn3
+filla 70 56 70 64 57 57 BRockStairsTurn3
+filla 72 56 72 64 57 57 BRockStairsTurn3
+filla 74 56 74 64 57 57 BRockStairsTurn3
+filla 77 54 77 66 57 62 BRock
 # carril E (y=82.3): de lado, por la mitad del escalon (respaldo en +y): sube al escalon y para en el muro -> pies a 57.5
 set 62 82 57 BAcidStairs
 filla 63 82 63 82 57 62 BRock
@@ -146,6 +162,38 @@ walk 1
 wait 120
 walk 0
 print pos
+tp 60.5 67.5 57.01 0 0
+waitfor ground
+walk 1
+wait 120
+walk 0
+print pos
+tp 64.5 58.5 57.01 0 0
+waitfor ground
+walk 1
+wait 160
+walk 0
+print pos
+tp 64.5 57.3 57.01 0.3 0
+waitfor ground
+walk 1
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+wait 3
+print pos
+walk 0
 # 4) los 7 materiales: escalera, encima de su muro otra escalera, y el muro detras (subiendo hacia +y), en x = 48, 50 ... 60
 filla 46 84 62 90 57 62 none
 set 48 85 57 BWoodStairs
@@ -200,4 +248,22 @@ shot escaliers_pilier
 hand BWoodStairs
 wait 20
 shot escaliers_main
+# de cerca, la escalera blindada del lado del escalon (texturas de las dos piezas, sin rendijas en la huella)
+slot 0
+filla 70 44 80 54 57 62 none
+set 74 48 57 BShipHullStairsTurn1
+set 76 48 57 BShipHull
+tp 72.2 45.6 57.01 0.9 0
+waitfor ground
+lookat 74.6 48.4 57.4
+wait 20
+shot escaliers_blinde
+# el icono grande de la base de datos ESCorp
+kub all
+kub
+wait 10
+kub pick BShipHullStairs
+wait 20
+shot escaliers_kubindex
+kub close
 quit

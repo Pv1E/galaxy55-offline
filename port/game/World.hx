@@ -1418,6 +1418,16 @@ class World extends WorldData {
 	var shv = [0., 0., 0., 0.];
 	var redFace = -1;
 	var redB : Array<Float>;
+	/**
+	 * addQuadL con lp: la luz de cada vertice se interpola entre las 4 esquinas de lp segun donde cae (escaleras, addStair). Sin
+	 * esto, cada vertice toma la de una esquina de lp, como los bloques parciales del original (Builder.addCustomQuad)
+	 */
+	var lightLerp = false;
+	var shc = [0., 0., 0., 0.];
+	/** coordenadas de la casilla de la cara parcial en curso (addQuad4) y cuanto se meten hacia dentro (Stair.inset; 0 = nada) */
+	var redU = [0., 0., 0., 0.];
+	var redV = [0., 0., 0., 0.];
+	var redInset = 0.;
 
 	function addQuad( m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float ) {
 		shv[0] = shv[1] = shv[2] = shv[3] = shade;
@@ -1458,6 +1468,18 @@ class World extends WorldData {
 					}
 				shv[k] = s * shade * (0.25 / LBASE);
 			}
+			if( lightLerp && lp != null ) {
+				for( k in 0...4 ) shc[k] = shv[k];
+				// lp es un rectangulo: lp0, lp0 + e1, lp0 + e1 + e2, lp0 + e2
+				var ax = lp[3] - lp[0], ay = lp[4] - lp[1], az = lp[5] - lp[2];
+				var bx = lp[9] - lp[0], by = lp[10] - lp[1], bz = lp[11] - lp[2];
+				var aa = ax * ax + ay * ay + az * az, bb = bx * bx + by * by + bz * bz;
+				for( k in 0...4 ) {
+					var rx = p[k * 3] - lp[0], ry = p[k * 3 + 1] - lp[1], rz = p[k * 3 + 2] - lp[2];
+					var s = (rx * ax + ry * ay + rz * az) / aa, t = (rx * bx + ry * by + rz * bz) / bb;
+					shv[k] = (1 - s) * (1 - t) * shc[0] + s * (1 - t) * shc[1] + s * t * shc[2] + (1 - s) * t * shc[3];
+				}
+			}
 		}
 		addQuad4(m, p, tile);
 	}
@@ -1495,8 +1517,14 @@ class World extends WorldData {
 				case 4: u = redB[2] - px; v = redB[4] - pz;
 				default: u = px - redB[0]; v = redB[4] - pz;
 				}
-				m.vertex(px, py, pz, (tx + u * TE) / 64, (ty + v * TE) / 64, shv[k]);
+				redU[k] = u;
+				redV[k] = v;
 			}
+			if( redInset > 0 ) {
+				Stair.inset(redU, redInset);
+				Stair.inset(redV, redInset);
+			}
+			for( k in 0...4 ) m.vertex(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], (tx + redU[k] * TE) / 64, (ty + redV[k] * TE) / 64, shv[k]);
 			redFace = -1;
 		} else {
 			m.vertex(p[0], p[1], p[2], u0, v1, shv[0]);
@@ -1517,18 +1545,21 @@ class World extends WorldData {
 
 	/**
 	 * Escalera (anadido del port, Stair): como un bloque parcial (BTReduced), pero con sus caras: las del borde de la celda se ven
-	 * si el vecino deja verlas (open), la huella y la contrahuella del escalon siempre. Cada cara muestra su trozo de la casilla del
-	 * bloque entero (redB = la celda) y toma la luz de las esquinas de la cara entera de la celda de ese lado, como las demas.
+	 * si el vecino deja verlas (open), la huella y la contrahuella del escalon siempre. Arriba y abajo, cada cara muestra su trozo
+	 * de la casilla del bloque entero; en los lados, la de su pieza desde arriba (StairFace.top). La luz es la de las esquinas de la
+	 * cara entera de la celda de ese lado, como las demas, pero repartida segun donde cae cada vertice (lightLerp): varias caras de
+	 * un mismo lado casan sin costuras.
 	 */
 	function addStair( m : ChunkBuf, b : Block, x : Int, y : Int, z : Int, su : Float, sd : Float, sx : Float, sy : Float, neg : Bool ) {
 		var lamp = besideLamp(x, y, z);
 		var fx : Float = x, fy : Float = y, fz : Float = z;
-		var cell = [fx, fy, fx + 1, fy + 1, fz + 1];
+		lightLerp = true;
+		redInset = Stair.UV_INSET;
 		for( f in Stair.faces(b.stair) ) {
 			var ox = Stair.FACE_DX[f.f], oy = Stair.FACE_DY[f.f], oz = Stair.FACE_DZ[f.f];
 			if( f.edge && !open(x + ox, y + oy, z + oz) ) continue;
 			var x1 = fx + f.x1, y1 = fy + f.y1, z1 = fz + f.z1, x2 = fx + f.x2, y2 = fy + f.y2, z2 = fz + f.z2;
-			redB = cell;
+			redB = [fx, fy, fx + 1, fy + 1, fz + f.top];
 			redFace = f.f;
 			switch( f.f ) {
 			case 0: addQuadL(m, qp(x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2), b.tu, su, neg, 0, 0, 1, x, y, z, lamp, qp2(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1));
@@ -1540,6 +1571,8 @@ class World extends WorldData {
 			}
 			redFace = -1;
 		}
+		lightLerp = false;
+		redInset = 0;
 	}
 
 	/** las 12 coordenadas de una cara en un tampon que se reutiliza (addQuadL las usa enseguida): sin un Array por cara */

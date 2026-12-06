@@ -1008,6 +1008,16 @@ class GameView {
 		return true;
 	}
 
+	/** cuanto bajan los pies (fx, fy) hasta el primer suelo, de 1/32 en 1/32 y como mucho STEP_UP; 0 si no hay suelo tan cerca */
+	function stepDown( fx : Array<Float>, fy : Array<Float> ) : Float {
+		for( k in 1...Std.int(STEP_UP * 32) + 1 ) {
+			var d = k / 32;
+			for( i in 0...3 )
+				if( collide(fx[i], fy[i], pz - d - 0.01) ) return d;
+		}
+		return 0;
+	}
+
 	function doMove( dt : Float, speed : Float, strafe : Float, useJetpack : Bool ) {
 		if( stun > 0 ) stun -= dt;
 
@@ -1069,6 +1079,17 @@ class GameView {
 				col = true;
 				break;
 			}
+		// cambio del port: andando, un escalon de bajada (como mucho STEP_UP) se baja sin caer: los pies pasan al suelo de abajo y los
+		// ojos bajan despacio (updateViewZ), como al subir. Si no, el medio bloque de caida dejaba al jugador en el aire y, sin los
+		// pies en el suelo, no se sube el escalon siguiente (canStepOn): entre dos escaleras seguidas se quedaba atascado
+		if( !col && standingBlock != null && gravity >= 0 && !useJetpack && !swimming ) {
+			var d = stepDown(fx, fy);
+			if( d > 0 ) {
+				pz -= d;
+				viewZ += d;
+				col = true;
+			}
+		}
 
 		// colision de cabeza
 		// cambio del port: tambien al caer o flotar con el jetpack (el original solo al subir) y con HEAD_POINTS puntos a HEAD_RADIUS
@@ -1219,8 +1240,9 @@ class GameView {
 					var px2 = px + Math.cos(a2) * 0.45, py2 = py + Math.sin(a2) * 0.45;
 					if( collide(px2, py2, qz) == (dz < 0) ) continue;
 					// cambio del port: con los pies en el suelo, un escalon no frena; el cuerpo pasa por encima hasta que los pies lo
-					// pisan y suben (recolocar los pies sobre el suelo)
-					if( dz == 0 && col && canStepOn(px2, py2) ) continue;
+					// pisan y suben (recolocar los pies sobre el suelo). Cayendo (no subiendo de un salto) tampoco: si no, al bajar de
+					// una escalera a un hueco, la siguiente empujaba hacia atras hasta tocar el suelo y el jugador se paraba
+					if( dz == 0 && (col || gravity >= 0) && canStepOn(px2, py2) ) continue;
 					px -= Math.cos(a2) * dist / 20;
 					py -= Math.sin(a2) * dist / 20;
 					pushPower += dist / 20;

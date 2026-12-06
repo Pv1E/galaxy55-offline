@@ -11,6 +11,8 @@ class IconMesh {
 
 	/** caja parcial en curso (x1, y1, x2, y2, z2): sus caras muestran un recorte de la casilla, como en el mundo */
 	static var rb : Array<Float> = null;
+	/** escaleras: cuanto se meten hacia dentro sus coordenadas de la casilla (Stair.inset) */
+	static var rbInset = 0.;
 	/** con las 6 caras: primero las de atras (-x, +y, abajo), para mezclar bien las translucidas sin escribir profundidad */
 	static var backFirst = false;
 
@@ -22,6 +24,7 @@ class IconMesh {
 		var b = m.pts.length;
 		for( k in 0...4 ) m.pts.push(new h3d.col.Point(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]));
 		if( face >= 0 && rb != null ) {
+			var us = [], vs = [];
 			for( k in 0...4 ) {
 				var px = p[k * 3], py = p[k * 3 + 1], pz = p[k * 3 + 2];
 				var u : Float, v : Float;
@@ -32,8 +35,14 @@ class IconMesh {
 				case 4: u = rb[2] - px; v = rb[4] - pz;
 				default: u = px - rb[0]; v = rb[4] - pz;
 				}
-				m.uvs.push(new h3d.prim.UV((tx + u * TE) / 64, (ty + v * TE) / 64));
+				us.push(u);
+				vs.push(v);
 			}
+			if( rbInset > 0 ) {
+				Stair.inset(us, rbInset);
+				Stair.inset(vs, rbInset);
+			}
+			for( k in 0...4 ) m.uvs.push(new h3d.prim.UV((tx + us[k] * TE) / 64, (ty + vs[k] * TE) / 64));
 		} else {
 			m.uvs.push(new h3d.prim.UV(u0, v1));
 			m.uvs.push(new h3d.prim.UV(u1, v1));
@@ -79,11 +88,22 @@ class IconMesh {
 		rb = null;
 	}
 
-	/** escalera (Stair): todas sus caras, cada una con su trozo de la casilla del bloque entero, como en el mundo */
-	static function stair( m : MeshBuf, b : Block ) {
+	/**
+	 * Escalera (Stair): sus caras con la textura como en el mundo (World.addStair). El icono (all = false) se dibuja sin profundidad:
+	 * solo las caras que miran a su camara (+x, -y, arriba) y de la mas lejana a la mas cercana; si no, el respaldo tapaba el escalon
+	 */
+	static function stair( m : MeshBuf, b : Block, all : Bool ) {
 		var su = Math.sqrt(b.shadeUp), sd = Math.sqrt(b.shadeDown), sx = Math.sqrt(b.shadeX), sy = Math.sqrt(b.shadeY);
-		rb = [0, 0, 1, 1, 1];
-		for( f in Stair.faces(b.stair) ) {
+		var list = Stair.faces(b.stair);
+		if( !all ) {
+			// hacia la camara de draw (cam.pos - cam.target)
+			inline function depth( f : Stair.StairFace ) return 4.1 * (f.x1 + f.x2) - 4.1 * (f.y1 + f.y2) + 3.4 * (f.z1 + f.z2);
+			list = [for( f in list ) if( 4.1 * Stair.FACE_DX[f.f] - 4.1 * Stair.FACE_DY[f.f] + 3.4 * Stair.FACE_DZ[f.f] > 0 ) f];
+			list.sort(function(a, c) return Reflect.compare(depth(a), depth(c)));
+		}
+		rbInset = Stair.UV_INSET;
+		for( f in list ) {
+			rb = [0, 0, 1, 1, f.top];
 			var x1 = f.x1, y1 = f.y1, z1 = f.z1, x2 = f.x2, y2 = f.y2, z2 = f.z2;
 			switch( f.f ) {
 			case 0: quad(m, [x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2], b.tu, su, 0);
@@ -95,6 +115,7 @@ class IconMesh {
 			}
 		}
 		rb = null;
+		rbInset = 0;
 	}
 
 	static function model( m : MeshBuf, b : Block ) {
@@ -146,7 +167,7 @@ class IconMesh {
 		case BTModel, BTModel2Side, BTSprite:
 			model(m, b);
 		case BTReduced if( b.stair >= 0 ):
-			stair(m, b);
+			stair(m, b, all);
 		case BTReduced:
 			var s = b.size;
 			if( s == null ) box(m, b, 0, 0, 0, 1, 1, 1, all) else box(m, b, s.x1, s.y1, s.z1, s.x2, s.y2, s.z2, all, true);
