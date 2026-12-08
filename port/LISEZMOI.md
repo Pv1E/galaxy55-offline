@@ -143,7 +143,8 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
 - `explore/` la carte stellaire (`Explorer`, avec le robot marchand et les flèches GPS).
 - `shim/` couche de compatibilité `flash.*` pour que les générateurs d'origine compilent en HashLink.
 - `headless/` programmes de vérification : le générateur (empreinte Adler-32, eau et blocs), le vaisseau, les sauvegardes
-  (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`) et le chiffrement (`CryptoTest`). Avec la version 0 du
+  (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`), le chiffrement (`CryptoTest`) et les noms de la carte
+  stellaire (`NameTest`). Avec la version 0 du
   générateur, les mondes étaient identiques à ceux de Flash ; depuis la version 1 (v0.9), `gen_ref.txt` garde les planètes de
   référence de chaque version (aujourd'hui de la 1 à la 3 ; chaque planète retient la version de sa première visite).
 
