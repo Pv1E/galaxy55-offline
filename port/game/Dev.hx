@@ -45,6 +45,8 @@ import EscorpUpgrades;
  *   press|release TECLA...  pulsar o soltar teclas de verdad (shift, mouseright o una letra), p. ej. press shift k = Mayus+K
  *   explore                 abrir el mapa de estrellas (explorador); expsys N / expgo x y / expinfo lo manejan; expbutton [N]
  *                           pulsa el boton N (0) de la ventana del planeta (1 = Abandonar)
+ *   explabels [DESDE N]     nombres de los sistemas del sector (SectorLabels): en cuantos de N sectores (1000) desde la semilla
+ *                           DESDE (1) se pisaban todos debajo del icono y cuantos se pisan ahora; expinfo dice donde va cada uno
  *   button N                activar el control N de la ventana de confirmacion o del menu abierto (print menu)
  *   comet force N|time S|speed|stats   cometas (anadido del port): el sistema N con cometa en cualquier franja; quedan S
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
@@ -1262,6 +1264,7 @@ class Dev {
 				case "expangle": Sys.println(app.explorer.devShipAngle());
 				case "expship": app.explorer.devDumpShip(shotPath(a[1]));
 				case "expinfo": Sys.println(app.explorer.devInfo());
+				case "explabels": Sys.println(SectorLabels.devScan(a.length > 1 ? Std.parseInt(a[1]) : 1, a.length > 2 ? Std.parseInt(a[2]) : 1000));
 				case "exprobot": app.explorer.devClickRobot();
 				case "exprsys": app.explorer.devClickRobotSystem(); // el sistema abierto mas cercano al robot
 				case "exprinfo": Sys.println(app.explorer.devRobotInfo());
