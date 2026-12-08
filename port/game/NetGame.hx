@@ -38,6 +38,10 @@ class NetGame {
 	public var onOpenChest : Protocol.BlockInventory -> Void;
 	public var onCloseChest : Void -> Void;
 	public var onToast : String -> Void;
+	/** el jugador es el propietario o un gestionnaire del servidor (operador: PortRules.operatorBreaks) */
+	public var manager(get, never) : Bool;
+
+	inline function get_manager() return mp.isManager();
 
 	public function new( mp : MultiSession, g : GameView, root3d : h3d.scene.Object, s2d : h2d.Object ) {
 		this.mp = mp;

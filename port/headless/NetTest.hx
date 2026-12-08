@@ -798,6 +798,7 @@ class NetTest {
 		check("objetos: romper la cantina suelta lo que tenia", until(() -> Lambda.exists([for( l in loots(p) ) l], l -> l.gi == rock.index && l.n == 6)));
 		variantsTest(p, ps, w, bx, by, bz);
 		laserTest(p, ps, inst, st, bx, by, bz);
+		bedrockTest(p, q, ps, inst, st, bx, by, bz);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -1042,6 +1043,57 @@ class NetTest {
 		p.client.send(CBreak(32, x, y, z, ice.index));
 		check("laser: con una carga rosa se rompe y se gasta una sola", until(() -> result(p, 32) != null) && result(p, 32) == true
 			&& w.block(x, y, z) == null && pinks() == 1, "rosas " + pinks());
+	}
+
+	/**
+	 * Roca madre puesta por un jugador (PortRules.operatorBreaks, cambio del port): la rompe un operador en creativo (propietario o
+	 * gestionnaire) y no suelta nada; no la rompe nadie en supervivencia ni un jugador con solo el derecho al creativo. La capa 0,
+	 * nadie. Al acabar, todos como antes (Pia en supervivencia, Quim jugador sin derechos).
+	 */
+	static function bedrockTest( p : TestClient, q : TestClient, ps : GameServer.Session, inst : PlanetInstance, st : NetState, bx : Int, by : Int, bz : Int ) {
+		var w = inst.world;
+		var x = (bx + 1) % w.size, y = (by + 1) % w.size, z = bz + 2;
+		var bed = Block.get(BBedrock);
+		var qs = @:privateAccess server.sessionById(q.id);
+		function breaks( c : TestClient, seq : Int, z : Int ) : Bool {
+			c.client.send(CBreak(seq, x, y, z, bed.index));
+			return until(() -> result(c, seq) != null) && result(c, seq) == true;
+		}
+		function bedLoot() return Lambda.exists([for( l in loots(p) ) l], l -> l.gi == bed.index);
+		p.client.send(CState(st));
+		q.client.send(CState(st));
+		until(() -> false, 0.2);
+		w.setBlock(x, y, z, bed);
+		check("roca madre puesta: el propietario en supervivencia no la rompe", !breaks(p, 40, z) && w.block(x, y, z) == bed);
+		p.client.send(CSetMode(true));
+		until(() -> ps.creative);
+		// junto a la capa 0, para que no la salve la distancia (ServerWorlds.near)
+		var low : NetState = Reflect.copy(st);
+		low.z = 1;
+		p.client.send(CState(low));
+		until(() -> false, 0.2);
+		check("roca madre: la capa 0 no la rompe ni el propietario en creativo", w.block(x, y, 0) == bed && !breaks(p, 41, 0) && w.block(x, y, 0) == bed);
+		p.client.send(CState(st));
+		until(() -> false, 0.2);
+		check("roca madre puesta: el propietario en creativo la rompe, sin soltar nada", breaks(p, 42, z) && w.block(x, y, z) == null && !bedLoot());
+		w.setBlock(x, y, z, bed);
+		p.client.send(CAdmin(ACreative, q.id, "1"));
+		until(() -> qs.has(GCreative));
+		q.client.send(CSetMode(true));
+		until(() -> qs.creative);
+		check("roca madre puesta: un jugador en creativo (solo el derecho) no la rompe", qs.role == Player && !breaks(q, 50, z) && w.block(x, y, z) == bed);
+		p.client.send(CAdmin(APromote, q.id, ""));
+		until(() -> qs.role == Manager);
+		check("roca madre puesta: un gestionnaire en creativo la rompe", breaks(q, 51, z) && w.block(x, y, z) == null && !bedLoot());
+		w.setBlock(x, y, z, bed);
+		q.client.send(CSetMode(false));
+		until(() -> !qs.creative);
+		check("roca madre puesta: un gestionnaire en supervivencia no la rompe", !breaks(q, 52, z) && w.block(x, y, z) == bed);
+		w.setBlock(x, y, z, null);
+		p.client.send(CAdmin(ADemote, q.id, ""));
+		p.client.send(CAdmin(ACreative, q.id, "0"));
+		p.client.send(CSetMode(false));
+		until(() -> !ps.creative && qs.role == Player && !qs.has(GCreative));
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -1553,6 +1605,23 @@ class NetTest {
 		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
 		h.client.send(CBreak(1, bx, by, bz, w.block(bx, by, bz).index));
 		check("cometa: se rompe con tiempo", until(() -> h.has(m -> m.match(SSetResult(1, true, _)))));
+		// las 3 capas de roca madre de abajo son del terreno: la de z = 1 no la rompe ni un operador en creativo; la puesta encima,
+		// si (PortRules.operatorBreaks)
+		var bed = Block.get(BBedrock), cy = (by + 1) % w.size;
+		h.client.send(CSetMode(true));
+		until(() -> hs.creative);
+		h.client.send(CState({ id : 0, x : bx + 0.5, y : cy + 0.5, z : 2., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		w.setBlock(bx, cy, 3, bed);
+		h.client.send(CBreak(10, bx, cy, 1, bed.index));
+		h.client.send(CBreak(11, bx, cy, 3, bed.index));
+		check("cometa: su roca madre (z = 1) no la rompe un operador en creativo, la puesta (z = 3) si",
+			until(() -> result(h, 10) != null && result(h, 11) != null) && result(h, 10) == false && result(h, 11) == true
+			&& w.block(bx, cy, 1) == bed && w.block(bx, cy, 3) == null, "z1=" + result(h, 10) + " z3=" + result(h, 11));
+		h.client.send(CSetMode(false));
+		until(() -> !hs.creative);
+		h.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
 		hs.record.comet.left = 0;
 		var bz2 = w.topCollide(bx + 1, by) - 1;
 		h.client.send(CBreak(2, bx + 1, by, bz2, w.block(bx + 1, by, bz2).index));

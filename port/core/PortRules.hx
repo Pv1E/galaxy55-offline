@@ -59,6 +59,16 @@ class PortRules {
 		return sideContactIdx.exists(b.index);
 	}
 
+	/**
+	 * Cambio del port: la roca madre puesta por un jugador (en creativo, desde la paleta) se rompe, pero solo un operador en
+	 * creativo: en solo el jugador, en multijugador el propietario o un gestionnaire (no basta el derecho al creativo). La del
+	 * terreno generado (la capa 0 de los planetas, las 3 de abajo de las cometas) no se rompe nunca, como lo demas con power -1.
+	 * byOperator = el que rompe es un operador en creativo; lo comprueban el juego (GameView.mine) y el servidor (ServerWorlds)
+	 */
+	public static function operatorBreaks( w : WorldData, x : Int, y : Int, z : Int, b : Block, byOperator : Bool ) : Bool {
+		return byOperator && b.k == BBedrock && z >= 1 && !w.generatedHas(x, y, z, b);
+	}
+
 	/** radio del turbo minero (BFTrack): cambio del port, 5 en el original */
 	static inline var TURBO_RADIUS = 15;
 
