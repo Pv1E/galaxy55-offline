@@ -225,6 +225,15 @@ class EditorKubes {
 
 	/** casillas, bloques e iconos de todos los kubes cargados */
 	static function rebuild() {
+		// sin atlas (las pruebas sin ventana: SaveTest con un .kube en la carpeta de datos): los bloques sin casillas, como en el
+		// servidor (KubeCore.setup con 0xFFF); antes freeTiles leia Atlas.pixels, null, y attach lanzaba Null access
+		if( Atlas.pixels == null ) {
+			for( s in slots ) {
+				for( f in 0...s.tiles.length ) s.tiles[f] = -1;
+				setup(s);
+			}
+			return;
+		}
 		if( free == null ) free = freeTiles();
 		var used = [], next = 0;
 		for( s in slots ) {

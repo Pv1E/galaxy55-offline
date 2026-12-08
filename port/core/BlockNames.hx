@@ -208,10 +208,13 @@ class BlockNames {
 	public static function table( lang : Int ) : Array<Names.NameData> {
 		if( cache[lang] != null ) return cache[lang];
 		var out = new Array<Names.NameData>();
-		for( b in Block.all ) {
-			// los kubes del editor (EditorKubes, al final de Block.all) se quedan fuera de la tabla: Block.getName da su nombre, el
-			// del editor, aunque cambie despues de hacer la tabla
-			if( b == null || (b != null && b.k == BKubeEditor) ) continue;
+		// solo los bloques de BlockKind: los que se anaden despues al final de Block.all (kubes del editor, EditorKubes; bloques de
+		// remplazo, SaveNames) se quedan fuera de la tabla y Block.getName da el suyo. Antes la tabla de un idioma hecha despues
+		// de un bloque de remplazo llegaba hasta el: los kubes del editor de antes salian "-" y el de remplazo "Kube misterioso"
+		var count = Type.getEnumConstructs(BlockKind).length;
+		for( i in 0...count ) {
+			var b = Block.all[i];
+			if( b == null || b.k == BKubeEditor ) continue;
 			var key = Type.enumConstructor(b.k);
 			var es = NamesGen.ES[b.index] != null ? NamesGen.ES[b.index].name : null;
 			var n : String = switch( lang ) {
@@ -231,8 +234,9 @@ class BlockNames {
 		}
 		for( i in 0...out.length ) if( out[i] == null ) out[i] = { name : "-" };
 		// el original solo nombraba lo que cabe en el inventario (getDrop ya da el bloque base); aqui se apunta a todo
-		for( b in Block.all ) {
-			if( (b != null && b.k == BKubeEditor) ) continue;
+		for( i in 0...count ) {
+			var b = Block.all[i];
+			if( b == null || b.k == BKubeEditor ) continue;
 			var m = b, n = 0;
 			while( m != null && out[m.index].name == "-" && n++ < 8 ) m = base(m);
 			if( m != null && m != b ) out[b.index] = { name : out[m.index].name };
