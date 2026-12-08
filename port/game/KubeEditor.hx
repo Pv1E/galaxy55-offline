@@ -2,8 +2,8 @@ import Common;
 import Ui;
 import IconMesh.Icons;
 
-/** boton del editor de kubes: mas pequeno que los del menu, con estado elegido (herramienta, cara, pestana) */
-private class KButton extends h2d.Object {
+/** boton del editor de kubes: mas pequeno que los del menu, con estado elegido (herramienta, cara, pestana); tambien KubeBlockPage */
+class KButton extends h2d.Object {
 	public var w(default, null) : Int;
 	public var h(default, null) : Int;
 	public var selected(default, set) = false;
@@ -63,7 +63,7 @@ private class KButton extends h2d.Object {
 }
 
 /** fila "titulo   <  valor  >": un clic en la flecha de la izquierda va a la opcion anterior, en el resto a la siguiente */
-private class KChoice extends h2d.Object {
+class KChoice extends h2d.Object {
 	public var index(default, null) = 0;
 	public var enabled(default, set) = true;
 	public var onChange : Int -> Void;
@@ -163,6 +163,9 @@ class KubeEditor extends Screen {
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
 	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe"];
+	/** paginas del centro: el dibujo (herramientas, lienzo, colores) y el bloque (nombres, craftable, receta: KubeBlockPage) */
+	public static inline var MODEL = 0;
+	public static inline var BLOCK = 1;
 	static inline var PENCIL = 0;
 	static inline var ERASER = 1;
 	static inline var FILL = 2;
@@ -180,6 +183,12 @@ class KubeEditor extends Screen {
 
 	public var onClose : Void -> Void;
 	public var kube(default, null) : KubeData;
+	/** pagina del centro (MODEL o BLOCK); la lista de la izquierda y la columna derecha son de las dos */
+	public var page(default, null) = MODEL;
+	var pageButtons = new Array<KButton>();
+	/** lo de la pagina Modelo (herramientas, lienzo, colores), que se esconde en la pagina Bloque */
+	var modelRoot : h2d.Object;
+	var blockPage : KubeBlockPage;
 	var atlas : h3d.mat.Texture;
 	var face = KubeData.SIDE;
 	var tool = PENCIL;
@@ -380,22 +389,61 @@ class KubeEditor extends Screen {
 		Theme.fullRect(bg, Theme.BG, 1);
 		Theme.rect(bg, 0, 0, W, 4, Theme.ACCENT);
 		Theme.rect(bg, LX - 6, 60, COLS * CELL + 12, 644, Theme.PANEL, 0.9);
-		Theme.rect(bg, TX - 6, 60, TW + 12, 644, Theme.PANEL, 0.9);
-		Theme.rect(bg, CX - 6, 60, S * PX + 12, 644, Theme.PANEL, 0.9);
 		Theme.rect(bg, RX - 6, 60, RW + 12, 644, Theme.PANEL, 0.9);
 		Theme.text(this, Lang.t("kube.title"), 2.4, Theme.TEXT, LX, 18);
-		// la ayuda y los mensajes (la ruta de un kube guardado es larga) se parten en dos lineas si no caben
-		helpText = Theme.text(this, Lang.t("kube.help"), 1.2, Theme.DIM, TX, 16);
-		msgText = Theme.text(this, "", 1.3, Theme.ACCENT, TX, 16);
-		for( t in [helpText, msgText] ) t.maxWidth = (W - TX - 16) / t.scaleX;
+		// las dos paginas del centro, en pestanas sobre el: Modelo (el dibujo) y Bloque (nombres, craftable, receta)
+		for( i in 0...2 ) {
+			var b = new KButton(this, Lang.t(i == MODEL ? "kube.page.model" : "kube.page.block"), 124, 34, 1.5);
+			b.setPosition(TX + i * 128, 14);
+			b.onClick = function() showPage(i);
+			pageButtons.push(b);
+		}
+		// la ayuda y los mensajes (la ruta de un kube guardado es larga), a la derecha de las pestanas, en dos lineas si no caben
+		var hx = TX + 2 * 128 + 10;
+		helpText = Theme.text(this, Lang.t("kube.help"), 1.1, Theme.DIM, hx, 14);
+		msgText = Theme.text(this, "", 1.2, Theme.ACCENT, hx, 14);
+		for( t in [helpText, msgText] ) t.maxWidth = (W - hx - 16) / t.scaleX;
 		msgText.visible = false;
 
+		modelRoot = new h2d.Object(this);
+		var mbg = new h2d.Graphics(modelRoot);
+		Theme.rect(mbg, TX - 6, 60, TW + 12, 644, Theme.PANEL, 0.9);
+		Theme.rect(mbg, CX - 6, 60, S * PX + 12, 644, Theme.PANEL, 0.9);
 		buildList();
 		buildTools();
 		buildCanvas();
 		buildColors();
 		buildSide();
+		blockPage = new KubeBlockPage(this, this, atlas);
+		showPage(page);
 	}
+
+	/** pasa a la pagina MODEL o BLOCK: lo que flotaba o se trazaba en el lienzo se pone o se anula antes */
+	function showPage( p : Int ) {
+		if( p != page ) {
+			if( lineFrom != null ) endLine(false);
+			commitFloat();
+			blurAll();
+		}
+		page = p;
+		modelRoot.visible = p == MODEL;
+		blockPage.visible = p == BLOCK;
+		for( i in 0...pageButtons.length ) pageButtons[i].selected = i == p;
+		helpText.text = Lang.t(p == MODEL ? "kube.help" : "kube.help.block");
+		if( p == BLOCK ) blockPage.setKube();
+	}
+
+	/** quita el foco de los campos de texto (nombre principal y los de cada idioma) */
+	function blurAll() {
+		if( typing ) nameInput.blur();
+		if( blockPage != null ) blockPage.blurInputs();
+	}
+
+	/** se escribe en un campo de texto: las teclas no van a las herramientas */
+	function isTyping() return typing || (blockPage != null && blockPage.typing());
+
+	/** un cambio que se puede perder (KubeBlockPage) */
+	public function markChanged() changed();
 
 	function buildList() {
 		for( i in 0...2 ) {
@@ -423,7 +471,7 @@ class KubeEditor extends Screen {
 		var y = 66;
 		function add( key : String, ?gap = 0 ) : KButton {
 			y += gap;
-			var b = new KButton(this, Lang.t(key), TW, 30, 1.3);
+			var b = new KButton(modelRoot, Lang.t(key), TW, 30, 1.3);
 			b.x = TX;
 			b.y = y;
 			y += 34;
@@ -446,7 +494,7 @@ class KubeEditor extends Screen {
 		add("kube.tool.clear").onClick = clearFace;
 		add("kube.tool.copyall").onClick = copyToAll;
 		// con la herramienta Seleccion, copiar, cortar, pegar y borrar (2 x 2) en el sitio de la ayuda, que baja
-		selRoot = new h2d.Object(this);
+		selRoot = new h2d.Object(modelRoot);
 		selRoot.setPosition(TX, y + 10);
 		var acts : Array<{ key : String, fn : Void -> Void }> = [
 			{ key : "kube.sel.copy", fn : function() { copySel(false); } },
@@ -461,39 +509,39 @@ class KubeEditor extends Screen {
 			selButtons.push(b);
 		}
 		hintY = y + 12;
-		toolHint = Theme.text(this, "", 1.1, Theme.DIM, TX, hintY);
+		toolHint = Theme.text(modelRoot, "", 1.1, Theme.DIM, TX, hintY);
 		toolHint.maxWidth = TW / toolHint.scaleX;
 	}
 
 	function buildCanvas() {
-		faceTabs = new h2d.Object(this);
+		faceTabs = new h2d.Object(modelRoot);
 		faceTabs.x = CX;
 		faceTabs.y = 66;
 		var check = hxd.Pixels.alloc(S, S, RGBA);
 		for( y in 0...S ) for( x in 0...S ) check.setPixel(x, y, (x + y) & 1 == 0 ? 0xFF2A303C : 0xFF363D4B);
-		var cb = new h2d.Bitmap(h2d.Tile.fromPixels(check), this);
+		var cb = new h2d.Bitmap(h2d.Tile.fromPixels(check), modelRoot);
 		cb.setPosition(CX, CY);
 		cb.setScale(PX);
-		art = new h2d.Bitmap(h2d.Tile.fromTexture(strip).sub(0, 0, S, S), this);
+		art = new h2d.Bitmap(h2d.Tile.fromTexture(strip).sub(0, 0, S, S), modelRoot);
 		art.setPosition(CX, CY);
 		art.setScale(PX);
 		art.smooth = false;
 		cb.smooth = false;
-		veil = new h2d.Graphics(this);
+		veil = new h2d.Graphics(modelRoot);
 		veil.setPosition(CX, CY);
-		gridG = new h2d.Graphics(this);
+		gridG = new h2d.Graphics(modelRoot);
 		gridG.setPosition(CX, CY);
 		for( i in 0...S + 1 ) {
 			var a = i % 8 == 0 ? 0.28 : 0.09;
 			Theme.rect(gridG, i * PX, 0, 1, S * PX, 0xFFFFFF, a);
 			Theme.rect(gridG, 0, i * PX, S * PX, 1, 0xFFFFFF, a);
 		}
-		hoverG = new h2d.Graphics(this);
+		hoverG = new h2d.Graphics(modelRoot);
 		hoverG.setPosition(CX, CY);
-		selG = new h2d.Graphics(this);
+		selG = new h2d.Graphics(modelRoot);
 		selG.setPosition(CX, CY);
-		posText = Theme.text(this, "", 1.2, Theme.DIM, CX, CY + S * PX + 4);
-		var it = new h2d.Interactive(S * PX, S * PX, this);
+		posText = Theme.text(modelRoot, "", 1.2, Theme.DIM, CX, CY + S * PX + 4);
+		var it = new h2d.Interactive(S * PX, S * PX, modelRoot);
 		it.setPosition(CX, CY);
 		it.enableRightButton = true;
 		it.cursor = Default;
@@ -502,13 +550,13 @@ class KubeEditor extends Screen {
 
 	function buildColors() {
 		var y0 = 574;
-		swatch = new h2d.Graphics(this);
+		swatch = new h2d.Graphics(modelRoot);
 		swatch.setPosition(CX, y0);
-		hexText = Theme.text(this, "", 1.2, Theme.DIM, CX, y0 + 58);
+		hexText = Theme.text(modelRoot, "", 1.2, Theme.DIM, CX, y0 + 58);
 		var labels = ["kube.color.h", "kube.color.s", "kube.color.v", "kube.color.a"];
 		for( i in 0...4 ) {
-			Theme.text(this, Lang.t(labels[i]), 1.2, Theme.DIM, CX + 64, y0 + i * 24 + 2);
-			var g = new h2d.Graphics(this);
+			Theme.text(modelRoot, Lang.t(labels[i]), 1.2, Theme.DIM, CX + 64, y0 + i * 24 + 2);
+			var g = new h2d.Graphics(modelRoot);
 			g.setPosition(CX + 126, y0 + i * 24);
 			bars.push(g);
 			var it = new h2d.Interactive(180, 18, g);
@@ -519,18 +567,18 @@ class KubeEditor extends Screen {
 		}
 		var px0 = CX + 320, cs = 16;
 		// el % de la opacidad a la derecha de su barra, alineado con la paleta (bajo el codigo de color tapaba "Lumin.")
-		opacityText = Theme.text(this, "", 1.2, Theme.DIM, px0, y0 + 3 * 24 + 2);
-		var g = new h2d.Graphics(this);
+		opacityText = Theme.text(modelRoot, "", 1.2, Theme.DIM, px0, y0 + 3 * 24 + 2);
+		var g = new h2d.Graphics(modelRoot);
 		for( i in 0...PALETTE.length ) {
 			var cx = px0 + (i % 8) * cs, cy = y0 + Std.int(i / 8) * cs;
 			Theme.rect(g, cx, cy, cs, cs, PALETTE[i]);
-			var it = new h2d.Interactive(cs, cs, this);
+			var it = new h2d.Interactive(cs, cs, modelRoot);
 			it.setPosition(cx, cy);
 			var c = PALETTE[i];
 			it.onClick = function(_) pickColor(0xFF000000 | c);
 		}
-		Theme.text(this, Lang.t("kube.color.kube"), 1.2, Theme.DIM, CX, 680);
-		kubeColors = new h2d.Object(this);
+		Theme.text(modelRoot, Lang.t("kube.color.kube"), 1.2, Theme.DIM, CX, 680);
+		kubeColors = new h2d.Object(modelRoot);
 		kubeColors.setPosition(CX + 128, 676);
 	}
 
@@ -552,6 +600,8 @@ class KubeEditor extends Screen {
 			if( kube.name != nameInput.text ) {
 				kube.name = nameInput.text;
 				dirty = true;
+				// los nombres vacios de la pagina Bloque ensenan este
+				if( blockPage != null ) blockPage.refreshHints();
 			}
 		};
 
@@ -742,6 +792,7 @@ class KubeEditor extends Screen {
 		refreshStrip();
 		refreshAll();
 		drawMine();
+		if( blockPage != null ) blockPage.setKube();
 	}
 
 	function refreshAll() {
@@ -1724,11 +1775,15 @@ class KubeEditor extends Screen {
 				g.clear();
 				Theme.rect(g, 1, 1, CELL - 2, CELL - 2, 0xFFFFFF, 0.05);
 			};
-			it.onClick = function(_) if( overList() ) confirmLoss("block" + b.index, function() {
-				var k = KubeData.fromBlock(b);
-				setKube(k, false, true);
-				message(StringTools.replace(Lang.t("kube.loaded"), "%n%", k.name));
-			});
+			// en la pagina Bloque, el clic da el ingrediente de la capa elegida de la receta
+			it.onClick = function(_) if( overList() ) {
+				if( page == BLOCK ) blockPage.pickBlock(b);
+				else confirmLoss("block" + b.index, function() {
+					var k = KubeData.fromBlock(b);
+					setKube(k, false, true);
+					message(StringTools.replace(Lang.t("kube.loaded"), "%n%", k.name));
+				});
+			};
 		}
 	}
 
@@ -1773,7 +1828,7 @@ class KubeEditor extends Screen {
 		}
 		for( i in 0...mine.length ) {
 			var m = mine[i];
-			row(i + 1, m.name, m.thumb, kube != null && kube.file == m.path, new haxe.io.Path(m.path).file + ".kube", function() confirmLoss("file" + m.path, function() {
+			row(i + 1, m.name, m.thumb, kube != null && kube.file == m.path, new haxe.io.Path(m.path).file + ".kube", function() if( page == BLOCK ) blockPage.pickKube(m.path) else confirmLoss("file" + m.path, function() {
 				var k = KubeData.load(m.path);
 				if( k == null ) {
 					message(Lang.t("kube.loadfail"), true);
@@ -1839,6 +1894,7 @@ class KubeEditor extends Screen {
 			dirty = false;
 			deleteButton.enabled = true;
 			if( mine != null ) loadMine();
+			if( page == BLOCK ) blockPage.setKube();
 			message(StringTools.replace(Lang.t("kube.saved"), "%p%", new haxe.io.Path(path).file + ".kube"));
 		} catch( e : Dynamic ) {
 			message(StringTools.replace(Lang.t("kube.savefail"), "%e%", Std.string(e)), true);
@@ -1869,17 +1925,18 @@ class KubeEditor extends Screen {
 		dirty = true;
 		deleteButton.enabled = false;
 		if( mine != null ) loadMine();
+		if( page == BLOCK ) blockPage.setKube();
 		message(Lang.t("kube.deleted"));
 	}
 
 	function close() {
-		if( typing ) nameInput.blur();
+		blurAll();
 		if( lineFrom != null ) endLine(false);
 		commitFloat();
 		if( onClose != null ) onClose();
 	}
 
-	function message( s : String, warn = false ) {
+	public function message( s : String, warn = false ) {
 		msgText.text = s;
 		msgText.textColor = warn ? Theme.DANGER : Theme.ACCENT;
 		msgText.visible = true;
@@ -1908,7 +1965,8 @@ class KubeEditor extends Screen {
 			if( K.isDown(K.MOUSE_LEFT) ) drag(mx, my) else drag = null;
 		}
 		var hx = Math.floor((mx - CX) / PX), hy = Math.floor((my - CY) / PX);
-		var inside = hx >= 0 && hy >= 0 && hx < S && hy < S;
+		// el lienzo solo en la pagina Modelo
+		var inside = page == MODEL && hx >= 0 && hy >= 0 && hx < S && hy < S;
 		if( painting ) {
 			if( !K.isDown(paintButton == 0 ? K.MOUSE_LEFT : K.MOUSE_RIGHT) ) endStroke();
 			else {
@@ -1938,7 +1996,11 @@ class KubeEditor extends Screen {
 		}
 		drawSelection(dt);
 
-		if( !typing ) {
+		if( !isTyping() && page == BLOCK ) {
+			// pagina Bloque: guardar y volver; las teclas del dibujo no
+			if( K.isDown(K.CTRL) && K.isPressed(K.S) ) saveKube();
+			if( K.isPressed(K.ESCAPE) || (pad != null && pad.isPressed(pad.config.B)) ) close();
+		} else if( !isTyping() ) {
 			var ctrl = K.isDown(K.CTRL);
 			if( ctrl && K.isPressed(K.Z) ) K.isDown(K.SHIFT) ? redo() : undo();
 			else if( ctrl && K.isPressed(K.Y) ) redo();
@@ -1966,7 +2028,7 @@ class KubeEditor extends Screen {
 			// Esc quita primero la linea, el bloque flotante o la seleccion
 			if( K.isPressed(K.ESCAPE) || (pad != null && pad.isPressed(pad.config.B)) ) if( !escape() ) close();
 		} else if( K.isPressed(K.ESCAPE) || K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER) )
-			nameInput.blur();
+			blurAll();
 
 		updateList(dt);
 		if( pendingTime > 0 ) pendingTime -= dt;
@@ -1993,7 +2055,8 @@ class KubeEditor extends Screen {
 			+ " lista " + (tab == 0 ? gameBlocks.length + " bloques" : mine.length + " kubes") + " mosaico " + tiles + " zoom " + ZOOMS[zoomIndex]
 			+ " foco " + [lookAt.x, lookAt.y, lookAt.z].map(v -> Math.round(v * 100) / 100).join(",") + " caras vista " + previewFaces()
 			+ " herramienta " + tool + " seleccion " + (sel == null ? "-" : sel.toString()) + " flotante " + (floating == null ? "-" : floating.toString() + (floatSnap ? " levantado" : " pegado"))
-			+ " portapapeles " + (clip == null ? "-" : clip.toString()) + " linea " + (lineTo == null ? "-" : lineFrom.join(",") + "->" + lineTo.join(","));
+			+ " portapapeles " + (clip == null ? "-" : clip.toString()) + " linea " + (lineTo == null ? "-" : lineFrom.join(",") + "->" + lineTo.join(","))
+			+ " pagina " + (page == MODEL ? "modelo" : "bloque") + " | " + blockPage.devInfo();
 	}
 
 	/** dev: pixeles de la cara (los que estan en ella, sin el bloque flotante) en x, y y los que siguen hacia la derecha */
@@ -2049,6 +2112,15 @@ class KubeEditor extends Screen {
 		nameInput.text = n;
 		nameInput.onChange();
 	}
+
+	public function devPage( p : Int ) showPage(p);
+
+	public function devBlockPage() : KubeBlockPage return blockPage;
+
+	/** dev: un clic en la lista de la izquierda sobre ese bloque del juego o sobre el kube numero i de Mis kubes */
+	public function devPickBlock( b : Block ) if( page == BLOCK ) blockPage.pickBlock(b);
+
+	public function devPickFile( i : Int ) if( page == BLOCK && mine != null && i < mine.length ) blockPage.pickKube(mine[i].path);
 
 	public function devLoadFile( i : Int ) {
 		var k = KubeData.load(mine[i].path);

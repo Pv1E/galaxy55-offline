@@ -295,7 +295,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 13;
+	public static inline var PROTOCOL = 14;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -672,6 +672,14 @@ class Msg {
 			w.uint(i); w.string(k.id); w.string(k.name); w.uint(k.shape); w.uint(k.render);
 			for( v in k.box ) w.uint(v);
 			w.float(k.light); w.float(k.reach); w.bool(k.noCollide); w.bytes(k.faces);
+			// protocolo 14: los nombres en cada idioma y la receta si se fabrica
+			for( n in k.names ) w.string(n);
+			w.bool(k.recipe != null);
+			if( k.recipe != null ) {
+				w.uint(k.recipe.count);
+				w.uint(k.recipe.layers.length);
+				for( l in k.recipe.layers ) { w.uint(l.shape); w.uint(l.size); w.string(l.ref); }
+			}
 		case SKubesEnd(n):
 			w.uint(n);
 		case SPlanetLost(reason):
@@ -803,7 +811,18 @@ class Msg {
 			var shape = r.uintIn(0, KubeCore.SHAPES.length - 1); var render = r.uintIn(0, KubeCore.RENDERS.length - 1);
 			var box = [for( _ in 0...6 ) r.uintIn(0, KubeCore.SIZE)];
 			var light = r.floatIn(0, 15); var reach = r.floatIn(0, 15); var nc = r.bool(); var faces = r.bytes(KubeCore.FACES.length * KubeCore.FACE_BYTES);
-			var k : KubeCore.NetKube = { id : id, name : KubeCore.cleanName(name), shape : shape, render : render, box : box, light : light, reach : reach, noCollide : nc, faces : faces };
+			var names = [for( _ in KubeCore.LANGS ) KubeCore.cleanName(r.string(KubeCore.NAME_MAX * 4))];
+			var recipe : KubeCore.KubeRecipe = null;
+			if( r.bool() ) {
+				var count = r.uintIn(1, KubeCore.COUNT_MAX);
+				var n = r.uintIn(1, KubeCore.LAYERS_MAX);
+				recipe = { count : count, layers : [for( _ in 0...n ) {
+					var sh = r.uintIn(0, KubeCore.SQUARE); var size = r.uintIn(1, 4); var ref = r.string(KubeCore.REF_MAX);
+					{ shape : sh, size : size, ref : ref };
+				}] };
+			}
+			var k : KubeCore.NetKube = { id : id, name : KubeCore.cleanName(name), names : names, recipe : recipe, shape : shape, render : render, box : box,
+				light : light, reach : reach, noCollide : nc, faces : faces };
 			if( !KubeCore.valid(k) ) throw new NetReader.NetError("invalid kube");
 			SKubeDef(i, k);
 		case 35: SKubesEnd(r.uintIn(0, KubeCore.MAX));

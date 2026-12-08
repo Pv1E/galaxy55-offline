@@ -445,7 +445,7 @@ class Ship {
 		}
 		if( r != null && c.out != null ) {
 			var p = outPos(c);
-			var d = g.drops.add(p.x, p.y, p.z, Block.get(r.out));
+			var d = g.drops.add(p.x, p.y, p.z, Data.craftOut(r));
 			d.fixed = true;
 			d.active = false;
 			c.preview = d;
@@ -461,7 +461,7 @@ class Ship {
 
 	/** lo que da la receta: "2 x Planches + 2 x Lumine" o, al azar, "Rubis / Saphir / Emeraude / Amethyste (au hasard)" */
 	static function outputText( r : CraftRule ) : String {
-		var l = [for( o in Data.craftOutputs(r) ) (o.n > 1 ? o.n + " x " : "") + Block.get(o.k).getName()];
+		var l = [for( o in Data.craftOutputs(r) ) (o.n > 1 ? o.n + " x " : "") + o.b.getName()];
 		return r.random == null ? l.join(" + ") : Lang.t("craft.random").split("%l%").join(l.join(" / "));
 	}
 
@@ -527,7 +527,7 @@ class Ship {
 		var p = outPos(c);
 		for( o in outs )
 			for( i in 0...o.n ) {
-				var d = g.drops.add(p.x, p.y, p.z, Block.get(o.k));
+				var d = g.drops.add(p.x, p.y, p.z, o.b);
 				d.delay = 30;
 			}
 	}

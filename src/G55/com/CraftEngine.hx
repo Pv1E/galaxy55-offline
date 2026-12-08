@@ -1,5 +1,9 @@
 import Common;
 
+/**
+ * Cambio del port: las celdas y las recetas se comparan por el indice del bloque en Block.all (antes por su BlockKind), porque
+ * los kubes del editor llevan todos el mismo BlockKind (BKubeEditor) y sus recetas (Data.EDITOR_CRAFT) los distinguen asi.
+ */
 class CraftEngine {
 
 	static inline var B = 4;
@@ -12,7 +16,8 @@ class CraftEngine {
 	static inline var DX = 1 << X;
 	static inline var DY = 1 << Y;
 	
-	var blocks : Array<BlockKind>;
+	/** indice en Block.all del bloque de cada celda (0 = nada: el aire no entra en ninguna receta) */
+	var blocks : Array<Null<Int>>;
 	var width : Int;
 	var height : Int;
 	var curZ : Int;
@@ -39,13 +44,12 @@ class CraftEngine {
 	
 	public function remove( x, y, z ) {
 		var a = addr(x, y, z);
-		var b = blocks[a];
-		if( b == null )
+		var index = blocks[a];
+		if( index == null || index == 0 )
 			return;
-		var index = Type.enumIndex(b);
 		var n = blockCounts.get(index) - 1;
 		if( n == 0 ) blockCounts.remove(index) else blockCounts.set(index, n);
-		blocks[a] = null;
+		blocks[a] = 0;
 	}
 	
 	public function getBlocks( pos ) {
@@ -54,7 +58,7 @@ class CraftEngine {
 			b.push( { b : Block.all[k], n : blockCounts.get(k), pos : [] } );
 		if( pos )
 			for( b in b ) {
-				var k = b.b.k;
+				var k = b.b.index;
 				for( i in 0...blocks.length )
 					if( blocks[i] == k )
 						b.pos.push( { x : (i >> X) & MASK, y : (i >> Y) & MASK, z : (i >> Z) & MASK } );
@@ -62,17 +66,17 @@ class CraftEngine {
 		return b;
 	}
 	
-	function count( b : BlockKind ) : Int {
-		return blockCounts.get(Type.enumIndex(b));
+	function count( index : Int ) : Int {
+		return blockCounts.get(index);
 	}
 	
 	public function add( b : Block, x : Int, y : Int, z : Int ) {
 		if( b == null ) {
-			blocks[addr(x, y, z)] = null;
+			blocks[addr(x, y, z)] = 0;
 			return;
 		}
 		b = b.getMain();
-		blocks[addr(x, y, z)] = b.k;
+		blocks[addr(x, y, z)] = b.index;
 		if( width <= x ) width = x + 1;
 		if( height <= y ) height = y + 1;
 		if( z >= maxZ ) maxZ = z + 1;
@@ -81,15 +85,16 @@ class CraftEngine {
 		blockCounts.set(b.index, c + 1);
 	}
 	
-	inline function get(x, y) {
-		return blocks[addr(x, y, curZ)];
+	inline function get(x, y) : Int {
+		var v = blocks[addr(x, y, curZ)];
+		return v == null ? 0 : v;
 	}
 	
 	function mark(x, y) {
 		matched[addr(x, y, curZ)] = true;
 	}
 	
-	function match(x, y, b) {
+	function match(x, y, b : Int) {
 		if( get(x, y) == b ) {
 			mark(x, y);
 			return true;
@@ -97,7 +102,7 @@ class CraftEngine {
 		return false;
 	}
 	
-	function matchRect( x, y, w, h, b ) {
+	function matchRect( x, y, w, h, b : Int ) {
 		for( dx in 0...w )
 			for( dy in 0...h )
 				if( get(x + dx, y + dy) != b )
@@ -108,13 +113,14 @@ class CraftEngine {
 		return true;
 	}
 	
-	function checkSchema( s : CraftSchema ) {
+	/** la capa de una receta: b es el indice del bloque que pide (Data.craftLayer) */
+	function checkSchema( s : CraftSchema, b : Int ) {
 		/*
 			all structures are centered around the first defined constraint or the last base
 			in case of even size, we can check for up to 4 symmetries
 		*/
 		switch( s ) {
-		case CSSingle(b):
+		case CSSingle(_):
 			if( constraint == null ) {
 				for( x in 0...width )
 					for( y in 0...height )
@@ -134,7 +140,7 @@ class CraftEngine {
 						if( match(x, y, b) )
 							return true;
 			}
-		case CSBase(b, size):
+		case CSBase(_, size):
 			if( constraint == null ) {
 				for( x in 0...width-size+1 )
 					for( y in 0...height - size+1 ) {
@@ -160,7 +166,7 @@ class CraftEngine {
 					return true;
 				}
 			}
-		case CSLine(b, len):
+		case CSLine(_, len):
 			if( constraint == null ) {
 				for( x in 0...width )
 					for( y in 0...height ) {
@@ -194,16 +200,21 @@ class CraftEngine {
 		return false;
 	}
 	
-	static var RINFOS = [];
+	/** bloques que pide cada receta (por su numero): el indice de cada bloque y cuantos */
+	static var RINFOS = new Map<Int, { z : Int, blocks : Array<{ b : Int, n : Int }> }>();
+
+	/** las recetas de los kubes del editor cambian sin cambiar de numero (KubeRecipes): se olvida lo calculado */
+	public static function forgetRules() RINFOS = new Map();
+
 	public static function getRuleInfos( r : CraftRule ) {
-		var i = RINFOS[r.id];
+		var i = RINFOS.get(r.id);
 		if( i != null )
 			return i;
 		i = {
 			z : r.schema.length,
 			blocks : [],
 		};
-		RINFOS[r.id] = i;
+		RINFOS.set(r.id, i);
 		function add(b, n) {
 			for( c in i.blocks )
 				if( c.b == b ) {
@@ -212,12 +223,8 @@ class CraftEngine {
 				}
 			i.blocks.push( { b : b, n : n } );
 		}
-		for( s in r.schema )
-			switch( s ) {
-			case CSSingle(b): add(b, 1);
-			case CSBase(b, s): add(b, s * s);
-			case CSLine(b, l): add(b, l);
-			}
+		for( l in 0...r.schema.length )
+			add(Data.craftLayer(r, l).index, Data.craftLayerShape(r, l).n);
 		return i;
 	}
 	
@@ -231,19 +238,23 @@ class CraftEngine {
 		constraint = null;
 		matched = [];
 		curZ = 0;
-		for( s in r.schema ) {
-			if( !checkSchema(s) )
+		for( l in 0...r.schema.length ) {
+			if( !checkSchema(r.schema[l], Data.craftLayer(r, l).index) )
 				return false;
 			curZ++;
 		}
 		for( a in 0...blocks.length )
-			if( blocks[a] != null && !matched[a] )
+			if( blocks[a] != null && blocks[a] != 0 && !matched[a] )
 				return false;
 		return true;
 	}
 	
+	/** la primera receta que cuadra: las del juego y luego las de los kubes del editor (Data.EDITOR_CRAFT) */
 	public function checkAll() {
 		for( r in Data.CRAFT )
+			if( check(r) )
+				return r;
+		for( r in Data.EDITOR_CRAFT )
 			if( check(r) )
 				return r;
 		return null;

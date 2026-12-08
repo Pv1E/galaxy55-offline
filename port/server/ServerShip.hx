@@ -126,11 +126,11 @@ class ServerShip {
 		var outs = Data.craftRoll(r);
 		Kubindex.crafted(info, r, outs);
 		for( o in outs )
-			for( i in 0...o.n ) spawn(Block.get(o.k), 1, c.out.x + 0.5, c.out.y + 0.5, c.out.z + 0.25, 30);
+			for( i in 0...o.n ) spawn(o.b, 1, c.out.x + 0.5, c.out.y + 0.5, c.out.z + 0.25, 30);
 		worlds.markRecord(s);
 		if( changes.length > 0 ) s.send(SShipCells(changes));
 		worlds.items.sendInv(s);
-		worlds.server.files.log(s.display + " crafts " + Block.get(r.out).k + (fromInv ? " from their inventory" : ""));
+		worlds.server.files.log(s.display + " crafts " + SaveNames.nameOf(Data.craftOut(r)) + (fromInv ? " from their inventory" : ""));
 	}
 
 	// ---------------------------------------------------------------- sueltos de a bordo
