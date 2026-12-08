@@ -139,7 +139,8 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
 - `explore/` el mapa de estrellas (`Explorer`, con el robot comerciante y las flechas GPS).
 - `shim/` capa de compatibilidad `flash.*` para que los generadores originales compilen en HashLink.
 - `headless/` programas de verificación: el generador (hash Adler-32, agua y bloques), la nave, las partidas (`SaveTest`,
-  `SaveTool`), la red del multijugador (`NetTest`) y el cifrado (`CryptoTest`). Con la versión 0 del generador los mundos eran
+  `SaveTool`), la red del multijugador (`NetTest`), el cifrado (`CryptoTest`) y los nombres del mapa de estrellas
+  (`NameTest`). Con la versión 0 del generador los mundos eran
   idénticos a los de Flash; desde la versión 1 (v0.9), `gen_ref.txt` guarda los planetas de referencia de cada versión (hoy de
   la 1 a la 3; cada planeta recuerda la versión con la que se visitó por primera vez).
 

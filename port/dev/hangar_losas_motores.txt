@@ -1,0 +1,109 @@
+# hangar: las losas de ensamblaje forman una sola zona (todas se tocan por un lado) con 2x2 juntas, cada una con 2 bloques vacios
+# encima y accesible (cambio del port), y la nave tiene 2 motores bien colocados.
+# Nave de serie en el cobertizo: losas BCrafter en x 10-11 y 9-10 z 2, sintetizador en 12 9 4, motores en 12 9 6 y 12 11 6.
+# Una losa quitada se cambia por casco (debajo de las losas no hay nada: sin el casco la nave dejaria de ser estanca).
+# El mensaje del hangar sale tras la ayuda (hangarTime >= 400): primero se espera.
+maxfps 60
+wait 3
+ship
+wait 10
+hangar
+waitfor ready
+wait 420
+# dentro de la nave, junto a las losas
+tp 12.5 10.5 3
+lookat 10.6 9.9 2.2
+wait 5
+# 4 losas de serie: valida
+print hangar
+shot losas_4_serie
+# 3 losas: need_craft
+set 11 10 2 BShipHull
+wait 20
+print hangar
+shot losas_3
+# 1 losa: need_craft
+set 11 9 2 BShipHull
+set 10 10 2 BShipHull
+wait 20
+print hangar
+shot losas_1
+# otra vez las 4: valida
+set 11 9 2 BCrafter
+set 10 10 2 BCrafter
+set 11 10 2 BCrafter
+wait 20
+print hangar
+# una losa tapada (casco justo encima): access_craft
+set 11 10 3 BShipHull
+wait 20
+print hangar
+shot losa_tapada
+set 11 10 3 none
+# una losa con 1 solo bloque libre encima (las recetas tienen 2 capas): access_craft
+set 11 10 4 BShipHull
+wait 20
+print hangar
+shot losa_1_libre
+set 11 10 4 none
+wait 20
+print hangar
+# una 5a losa pegada al cuadrado con 2 bloques vacios encima (12 10 2, casco antes; el jugador esta encima): valida
+set 12 10 2 BCrafter
+wait 20
+print hangar
+tp 13.5 10.5 3
+lookat 11 9.8 2.2
+wait 5
+shot losa_quinta
+tp 12.5 10.5 3
+lookat 10.6 9.9 2.2
+set 12 10 2 BShipHull
+# una 5a losa pegada al cuadrado pero sin aire encima (11 8 2, bajo la pared): access_craft
+set 11 8 2 BCrafter
+wait 20
+print hangar
+lookat 10.8 9 2.2
+wait 5
+shot losa_sin_aire
+lookat 10.6 9.9 2.2
+set 11 8 2 BShipHull
+# una losa que solo toca el cuadrado por una esquina (12 8 2) esta aislada: craft_isolated
+set 12 8 2 BCrafter
+wait 20
+print hangar
+shot losa_aislada
+set 12 8 2 BShipHull
+wait 20
+print hangar
+# motores: con 1 no vale (need_engines_min2), con 2 si (vistos desde fuera, detras de la nave)
+tp 5.5 10.5 1
+lookat 12 10.5 6
+set 12 11 6 none
+wait 20
+print hangar
+shot motor_1
+set 12 11 6 BShipEngine
+wait 20
+print hangar
+shot motores_2
+# en vuelo: la nave guardada con la 5a losa tiene una sola zona (las 5 losas) con el sintetizador, y la 5a fabrica: madera encima
+# -> receta de tablas, y el sintetizador las da
+set 12 10 2 BCrafter
+wait 20
+print hangar
+hangarexit
+waitfor planet
+ship
+wait 20
+print zones
+tpl 62.5 63.5 3.0 3.14 -0.45
+wait 5
+setl 61 63 3 BWood
+wait 10
+print zones
+activatel 61 62 4
+wait 45
+print zones
+print inv
+quit

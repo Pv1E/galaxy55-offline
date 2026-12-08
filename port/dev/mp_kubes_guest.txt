@@ -10,6 +10,8 @@ mp landforeign
 waitfor planet 9000
 waitfor mpremotes1 6000
 wait 400
+# los kubes del servidor en la partida: beton con su nombre en ingles y su receta (protocolo 14)
+print edkubes
 print cellhash
 tp 63 63 top 0.6 -0.5
 wait 30

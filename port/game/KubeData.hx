@@ -22,6 +22,8 @@ class KubeData {
 	/** nombre del png de cada cara dentro del .kube (y su indice en la tira de la vista previa) */
 	public static var FACES = KubeCore.FACES;
 	static inline var FORMAT = 1;
+	/** caracteres del nombre principal y de los de cada idioma (KubeEditor) */
+	public static inline var NAME_MAX = 32;
 	/** prefijo de los kubes en BlockKind: los 77 de Kube y los que se anaden desde el editor (kindName) */
 	static inline var KIND_PREFIX = "BKube";
 
@@ -51,6 +53,15 @@ class KubeData {
 	public static var PAINTING_BOXES = ["pcenter", "pfull", "phalf"];
 
 	public var name : String;
+	/**
+	 * su nombre en cada idioma (KubeCore.LANGS: es, en, fr), facultativo: "" = el nombre principal (name). El juego ensena el del
+	 * idioma elegido (KubeCore.setNames)
+	 */
+	public var names : Array<String>;
+	/** se fabrica en el sintetizador con su receta */
+	public var craftable = false;
+	/** la receta (se guarda aunque no se fabrique: quitar craftable no la pierde); null = sin receta */
+	public var recipe : KubeCore.KubeRecipe;
 	public var shape : KubeCore.KubeShape;
 	/** indice en RENDERS (solo para el cubo) */
 	public var render = 0;
@@ -67,6 +78,7 @@ class KubeData {
 
 	public function new( name : String ) {
 		this.name = name;
+		names = [for( _ in KubeCore.LANGS ) ""];
 		shape = SHAPES[0];
 		box = [0, 0, 0, SIZE, SIZE, SIZE];
 		faces = [for( _ in FACES ) new haxe.ds.Vector<Int>(SIZE * SIZE)];
@@ -75,6 +87,9 @@ class KubeData {
 	/** un kube que manda el servidor (KubeCore.NetKube, ya comprobado): queda solo en memoria, no se escribe nunca */
 	public static function fromNet( n : KubeCore.NetKube ) : KubeData {
 		var k = new KubeData(n.name);
+		k.names = n.names.copy();
+		k.craftable = n.recipe != null;
+		k.recipe = KubeCore.copyRecipe(n.recipe);
 		k.shape = SHAPES[n.shape];
 		k.render = n.render;
 		k.box = n.box.copy();
@@ -97,6 +112,12 @@ class KubeData {
 	}
 
 	public function blockType() : BlockType return shape.id == "cube" ? RENDERS[render] : shape.type;
+
+	/** su nombre en el idioma del juego (el principal si no tiene) */
+	public function localName() : String return KubeCore.localName(name, names, Lang.cur);
+
+	/** la receta que vale en el juego: la suya si se fabrica, null si no */
+	public function activeRecipe() : KubeCore.KubeRecipe return craftable ? recipe : null;
 
 	/** la caja de un tableau: contra la pared (y1 = 0), con 1 pixel de grueso por lo menos */
 	public function fixPaintingBox() {
@@ -143,6 +164,9 @@ class KubeData {
 
 	public function clone() : KubeData {
 		var k = new KubeData(name);
+		k.names = names.copy();
+		k.craftable = craftable;
+		k.recipe = KubeCore.copyRecipe(recipe);
 		k.shape = shape;
 		k.render = render;
 		k.box = box.copy();
@@ -356,6 +380,14 @@ class KubeData {
 		if( shape.id == "cube" ) o.render = ["opaque", "cutout", "blend"][render];
 		if( shape.box ) o.box = box;
 		if( base != null ) o.base = base;
+		var n = KubeCore.namesToJson(names);
+		if( n != null ) o.names = n;
+		// las capas sin bloque (recien anadidas en el editor) no se guardan: con ellas la receta no se podria leer
+		var r = recipe == null ? null : { count : recipe.count, layers : [for( l in recipe.layers ) if( l.ref != "" ) l] };
+		if( r != null && r.layers.length > 0 ) {
+			o.recipe = KubeCore.recipeToJson(r);
+			if( craftable ) o.craftable = true;
+		}
 		return haxe.Json.stringify(o, null, "\t");
 	}
 
@@ -391,6 +423,9 @@ class KubeData {
 			k.noCollide = j.noCollide == true;
 			if( k.shape.id == "painting" ) k.fixPaintingBox();
 			k.base = j.base;
+			k.names = KubeCore.namesFromJson(j.names, NAME_MAX);
+			k.recipe = KubeCore.recipeFromJson(j.recipe);
+			k.craftable = j.craftable == true && k.recipe != null;
 			for( f in 0...FACES.length ) {
 				var png = files.get(FACES[f] + ".png");
 				if( png == null ) continue;
@@ -406,13 +441,19 @@ class KubeData {
 		}
 	}
 
-	/** nombre y miniatura de un .kube para la lista, sin leer sus caras (null si no es un kube) */
-	public static function peek( path : String ) : { name : String, thumb : hxd.Pixels } {
+	/**
+	 * nombre, nombres en cada idioma, receta (si se fabrica) y miniatura de un .kube para las listas, sin leer sus caras (null si no
+	 * es un kube)
+	 */
+	public static function peek( path : String ) : { name : String, names : Array<String>, recipe : KubeCore.KubeRecipe, thumb : hxd.Pixels } {
 		try {
 			var files = readZip(path);
 			var j : Dynamic = haxe.Json.parse(files.get("kube.json").toString());
+			// sin miniatura (un .kube hecho a mano): su cara de los lados
 			var png = files.get("apercu.png");
-			return { name : j.name != null ? "" + j.name : new haxe.io.Path(path).file, thumb : png == null ? null : decodePng(png) };
+			if( png == null ) png = files.get("side.png");
+			return { name : j.name != null ? "" + j.name : new haxe.io.Path(path).file, names : KubeCore.namesFromJson(j.names, NAME_MAX),
+				recipe : j.craftable == true ? KubeCore.recipeFromJson(j.recipe) : null, thumb : png == null ? null : decodePng(png) };
 		} catch( e : Dynamic ) {
 			return null;
 		}
@@ -450,7 +491,8 @@ class KubeData {
 	public function dataGen() : String {
 		inline function tile( f : Int ) return "[?,?] /*" + FACES[f] + ".png*/";
 		var id = kindName();
-		var quoted = '"' + StringTools.replace(name, '"', "'") + '"';
+		// el nombre de DataGen es el frances (el del juego original): el de la pagina Bloque si lo tiene
+		var quoted = '"' + StringTools.replace(KubeCore.localName(name, names, KubeCore.LANGS.indexOf("fr")), '"', "'") + '"';
 		var flags = [];
 		if( light != null ) {
 			flags.push("BFLight(" + num(light[0]) + (light[1] > 0 ? "," + num(light[1]) : "") + ")");
@@ -494,15 +536,32 @@ class KubeData {
 			lines.push(line(id, shape.type, tile(SIDE), multi ? tile(UP) : "[]", multi && usesFace(DOWN) ? tile(DOWN) : "[]", flags.concat(["BFModel(" + shape.model + ")"]), quoted));
 		}
 		var kinds = [for( l in lines ) l.split(",")[0].split(": ")[1]];
-		return [
+		var out = [
 			"Kube \"" + name + "\" (editeur de kubes de Galaxy 55)",
 			"",
 			"1. Copier chaque png dans une case libre de src/G55/fla/client/gfx/texture.png (cases de 32x32, 64 colonnes x 64 lignes)",
 			"   et remplacer chaque [?,?] (ou ?,? dans BFTextures) par sa colonne et sa ligne.",
 			"2. Ajouter a la fin de l'enum BlockKind de src/G55/com/Common.hx : " + kinds.join(", ") + ".",
 			"3. Ajouter a la fin de DataGen.BLOCKS (src/G55/com/DataGen.hx), dans le meme ordre (et une virgule apres la ligne qui",
-			"   etait la derniere). Facultatif : les noms anglais et espagnols dans port/game/BlockNames.hx.",
+			"   etait la derniere). Facultatif : les noms anglais et espagnols dans port/core/BlockNames.hx (EN et ES).",
 			"",
-		].concat(lines).join("\n") + "\n";
+		].concat(lines);
+		// noms anglais et espagnol de la page Bloc, prets pour BlockNames.EN / BlockNames.ES
+		for( c in ["en", "es"] ) {
+			var n = names[KubeCore.LANGS.indexOf(c)];
+			if( n != null && StringTools.trim(n) != "" )
+				out = out.concat(["", "BlockNames." + c.toUpperCase() + " : \"" + id + "\" => \"" + StringTools.replace(n, '"', "'") + "\","]);
+		}
+		// la recette, pour DataGen.CRAFT (un numero libre a la place de ?) ; un kube de l'editeur en ingredient doit y etre avant
+		var r = activeRecipe();
+		if( r != null && r.layers.length > 0 ) {
+			var schema = [for( l in r.layers ) {
+				var k = KubeCore.refKube(l.ref);
+				var b = k != null ? "BKube? /*kube:" + k + "*/" : l.ref;
+				switch( l.shape ) { case KubeCore.LINE: 'CSLine($b,${l.size})'; case KubeCore.SQUARE: 'CSBase($b,${l.size})'; default: 'CSSingle($b)'; }
+			}];
+			out = out.concat(["", "DataGen.CRAFT :", '\t\t{ id : ?, schema : [${schema.join(",")}], out : $id, count : ${r.count == 1 ? "null" : "" + r.count} },']);
+		}
+		return out.join("\n") + "\n";
 	}
 }

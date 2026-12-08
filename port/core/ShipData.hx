@@ -5,7 +5,8 @@ typedef ShipCell = { var x : Int; var y : Int; var z : Int; var id : Int; }
 /**
  * Zona de un sintetizador (CraftPoint): el hueco libre sobre un grupo de losas de ensamblaje (BCrafter). Es la unica parte de la nave
  * donde se pueden poner y quitar bloques. (x, y, z) es la esquina de abajo (encima de la losa), w x h su base y heights la altura libre
- * de cada columna.
+ * de cada columna. Cambio del port: el grupo son las losas que se tocan por un lado y no siempre llena el rectangulo (w x h lo
+ * abarca): una columna sin losa tiene altura -1.
  */
 class CraftArea {
 	public var x : Int;
@@ -15,6 +16,8 @@ class CraftArea {
 	public var h = 1;
 	public var zSize = 0;
 	public var heights : Array<Array<Int>>;
+	/** cuantas losas tiene */
+	public var slabs = 1;
 	/** celda del ordenador del sintetizador (BCrafterComputer) que le toca */
 	public var out : { x : Int, y : Int, z : Int };
 	/** estado del sintetizador (CraftPoint): receta reconocida, texto de la lista y bloque de vista previa */
@@ -32,6 +35,14 @@ class CraftArea {
 
 	public function inside( rx : Int, ry : Int, rz : Int ) : Bool {
 		return rx >= x && ry >= y && rz >= z && rx < x + w && ry < y + h && rz < z + heights[rx - x][ry - y];
+	}
+
+	/** tiene 2x2 losas juntas, como la nave de serie: caben las recetas de 2x2 de base (DataGen: CSBase(_, 2)) */
+	public function hasSquare() : Bool {
+		for( i in 0...w - 1 )
+			for( j in 0...h - 1 )
+				if( heights[i][j] >= 0 && heights[i + 1][j] >= 0 && heights[i][j + 1] >= 0 && heights[i + 1][j + 1] >= 0 ) return true;
+		return false;
 	}
 }
 
@@ -57,8 +68,10 @@ class ShipData {
 		return Const.DEFAULT_SHIP;
 	}
 
-	public static function load( compressed : haxe.io.Bytes ) : ShipDataInfo {
-		var raw = haxe.zip.Uncompress.run(compressed);
+	public static function load( compressed : haxe.io.Bytes ) : ShipDataInfo return parse(haxe.zip.Uncompress.run(compressed));
+
+	/** la nave ya descomprimida (load; tambien Hangar.check, que mira las zonas de sintetizador como quedaran en vuelo) */
+	public static function parse( raw : haxe.io.Bytes ) : ShipDataInfo {
 		var sx = raw.get(0), sy = raw.get(1), sz = raw.get(2);
 		var dx = (Const.SIZE - sx) >> 1, dy = (Const.SIZE - sy) >> 1, dz = 1;
 		var cells = [];
@@ -107,61 +120,57 @@ class ShipData {
 		return { sx : sx, sy : sy, sz : sz, cells : cells, entry : entry, crafts : crafts };
 	}
 
-	/** une las losas vecinas en zonas rectangulares (ShipLogic.init: "calculate craft points sizes") */
+	/**
+	 * Une las losas en zonas (ShipLogic.init: "calculate craft points sizes"). Cambio del port: el original hacia rectangulos que
+	 * crecian desde la primera losa, y una losa de mas pegada a un cuadrado de 2x2 lo partia en tiras (1x3 + 1x2) sin sitio para
+	 * las recetas de 2x2, o se quedaba en una zona suya sin sintetizador. Ahora una zona son todas las losas de un piso que se tocan
+	 * por un lado (Hangar.check pide una sola en la nave). Las zonas con 2x2 losas juntas van delante, las de mas losas primero:
+	 * se llevan antes su sintetizador (load: el mas cercano que quede, zona por zona).
+	 */
 	static function groupCrafts( cinfos : Array<CraftArea>, sx : Int, sy : Int, sz : Int ) : Array<CraftArea> {
 		var crafts = [];
-		var pos = 0;
-		for( z in 0...sz )
+		for( z in 0...sz ) {
+			var base = z * sx * sy;
 			for( y in 0...sy )
 				for( x in 0...sx ) {
-					var c = cinfos[pos];
-					if( c == null ) {
-						pos++;
-						continue;
-					}
-					var zs = c.zSize;
-					c.heights = [[zs]];
-					while( true ) {
-						var changed = false;
-						var found = true;
-						for( dy in 0...c.h )
-							if( cinfos[pos + c.w + dy * sx] == null ) {
-								found = false;
-								break;
-							}
-						if( found ) {
-							c.heights.push([]);
-							for( dy in 0...c.h ) {
-								var c2 = cinfos[pos + c.w + dy * sx];
-								if( c2.zSize < zs ) zs = c2.zSize;
-								c.heights[c.w][dy] = c2.zSize;
-								cinfos[pos + c.w + dy * sx] = null;
-							}
-							c.w++;
-							changed = true;
+					var first = cinfos[base + x + y * sx];
+					if( first == null ) continue;
+					// las losas que se tocan con esta (se quitan de cinfos al tomarlas)
+					cinfos[base + x + y * sx] = null;
+					var group = [{ x : x, y : y, zs : first.zSize }];
+					var x0 = x, x1 = x, y0 = y, y1 = y;
+					var i = 0;
+					while( i < group.length ) {
+						var p = group[i++];
+						for( d in [[1, 0], [-1, 0], [0, 1], [0, -1]] ) {
+							var nx = p.x + d[0], ny = p.y + d[1];
+							if( nx < 0 || ny < 0 || nx >= sx || ny >= sy ) continue;
+							var n = cinfos[base + nx + ny * sx];
+							if( n == null ) continue;
+							cinfos[base + nx + ny * sx] = null;
+							group.push({ x : nx, y : ny, zs : n.zSize });
+							if( nx < x0 ) x0 = nx;
+							if( nx > x1 ) x1 = nx;
+							if( ny < y0 ) y0 = ny;
+							if( ny > y1 ) y1 = ny;
 						}
-						found = true;
-						for( dx in 0...c.w )
-							if( cinfos[pos + c.h * sx + dx] == null ) {
-								found = false;
-								break;
-							}
-						if( found ) {
-							for( dx in 0...c.w ) {
-								var c2 = cinfos[pos + c.h * sx + dx];
-								if( c2.zSize < zs ) zs = c2.zSize;
-								c.heights[dx][c.h] = c2.zSize;
-								cinfos[pos + c.h * sx + dx] = null;
-							}
-							c.h++;
-							changed = true;
-						}
-						if( !changed ) break;
 					}
-					c.zSize = zs;
+					var c = new CraftArea(first.x + x0 - x, first.y + y0 - y, first.z);
+					c.w = x1 - x0 + 1;
+					c.h = y1 - y0 + 1;
+					c.heights = [for( dx in 0...c.w ) [for( dy in 0...c.h ) -1]];
+					c.zSize = first.zSize;
+					c.slabs = group.length;
+					for( g in group ) {
+						c.heights[g.x - x0][g.y - y0] = g.zs;
+						if( g.zs < c.zSize ) c.zSize = g.zs;
+					}
 					crafts.push(c);
-					pos++;
 				}
+		}
+		// estable: a igualdad, el orden de antes (piso, y, x de la primera losa)
+		inline function key( c : CraftArea ) return (c.hasSquare() ? 1 << 16 : 0) + c.slabs;
+		haxe.ds.ArraySort.sort(crafts, function(a, b) return key(b) - key(a));
 		return crafts;
 	}
 

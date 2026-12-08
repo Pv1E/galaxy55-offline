@@ -1,0 +1,11 @@
+-cp port/headless
+-cp port/core
+-cp libs/libs-haxe3
+-cp libs/libs-haxe2
+-cp src/G55/com
+-cp stubs
+-cp port/shim
+--macro allowPackage('flash')
+-D haxe3
+-main NameTest
+-hl port/out/name_test.hl

@@ -10,6 +10,7 @@ import SaveData.SaveInfo;
  *   bloque de remplazo: uno mas al final de Block.all (como los de KubeCore), con el aspecto de BKubeMystery. Se vuelve a
  *   escribir con su nombre: no se pierde nada aunque se juegue y se guarde.
  * - Las partidas de antes (.json) llevan numeros: se leen con la tabla de su linea (UPSTREAM o FORK, ver legacyTable).
+ * - Un bioma que esta version no conoce pasa al de por defecto, Terres Rouges (biome).
  */
 class SaveNames {
 
@@ -111,6 +112,21 @@ class SaveNames {
 	public static function isUnknown( b : Block ) : Bool {
 		var n = placeholderName(b);
 		return n != null && !StringTools.startsWith(n, EDITOR);
+	}
+
+	// ---------------------------------------------------------------- biomas
+
+	/** el bioma por defecto (Terres Rouges): el de un planeta guardado con un bioma que esta version no conoce */
+	public static inline var DEFAULT_BIOME = "BIAutumn";
+
+	/**
+	 * El bioma de un nombre guardado (partida, planeta del universo, fila del servidor): el mismo si esta version lo conoce; si no
+	 * (quitado, o de una version con mas biomas), DEFAULT_BIOME: el planeta se genera con el y sus cambios siguen en su sitio
+	 * (antes el juego se cerraba al crear el mundo). null sigue siendo null (planeta sin bioma guardado)
+	 */
+	public static function biome( name : String ) : String {
+		if( name == null ) return null;
+		return Type.getEnumConstructs(BiomeKind).indexOf(name) >= 0 ? name : DEFAULT_BIOME;
 	}
 
 	// ---------------------------------------------------------------- cargas

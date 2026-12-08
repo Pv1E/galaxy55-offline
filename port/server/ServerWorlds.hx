@@ -778,7 +778,7 @@ class ServerWorlds {
 		}
 		var seed = Std.int(uni.seed), st : Dynamic = uni.start;
 		var gone : Array<Int> = uni.gone == null ? [] : [for( v in (uni.gone : Array<Dynamic>) ) Std.int(v)];
-		var start = st == null ? null : { seed : Std.int(st.seed), biome : Std.string(st.biome), size : Std.int(st.size) };
+		var start = st == null ? null : { seed : Std.int(st.seed), biome : SaveNames.biome(Std.string(st.biome)), size : Std.int(st.size) };
 		var key = seed + "|" + (start == null ? "" : start.seed + "," + start.biome + "," + start.size) + "|" + gone.join(",");
 		var d = galaxyMaps.get(key);
 		if( d == null ) {
@@ -946,8 +946,10 @@ class ServerWorlds {
 			var w = inst.world;
 			var key = ((x + y * w.size) << WorldData.ZBITS) | z;
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
-			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !items.mineCharge(s, cur) ) {
+			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
+			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z)
+				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
 				// la carga que el juego ya ha quitado de su copia vuelve a verse
 				items.sendInv(s);

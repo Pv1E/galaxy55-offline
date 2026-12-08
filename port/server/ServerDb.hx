@@ -111,7 +111,7 @@ class ServerDb {
 	 * Todos los planetas guardados (para los accesos: pocos por jugador), en una sola consulta (cambio del port: antes una por
 	 * planeta; en HashLink un getPlanet dentro del bucle lo cortaba tras la primera fila y solo se veia un planeta)
 	 */
-	public function allPlanets() : Array<PlanetRow> return store.allPlanets();
+	public function allPlanets() : Array<PlanetRow> return [for( p in store.allPlanets() ) knownBiome(p)];
 
 	public function getPlayer( uid : String ) : Null<PlayerRow> return store.getPlayer(uid);
 
@@ -136,7 +136,13 @@ class ServerDb {
 	// ---------------------------------------------------------------- planetas
 
 	/** planeta guardado (gkey = galaxia del descubridor + ":" + id del planeta), null si nadie ha aterrizado aun */
-	public function getPlanet( gkey : String ) : Null<PlanetRow> return store.getPlanet(gkey);
+	public function getPlanet( gkey : String ) : Null<PlanetRow> return knownBiome(store.getPlanet(gkey));
+
+	/** un planeta con un bioma que este servidor no conoce (quitado, o de una version con mas biomas) pasa al de por defecto */
+	static function knownBiome( p : PlanetRow ) : PlanetRow {
+		if( p != null ) p.biome = SaveNames.biome(p.biome);
+		return p;
+	}
 
 	public function putPlanet( p : PlanetRow ) store.putPlanet(p);
 

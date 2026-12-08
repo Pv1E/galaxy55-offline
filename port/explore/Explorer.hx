@@ -72,6 +72,8 @@ private class Spot {
 	public var half = 20.;
 	public var system : ExpSystem;
 	public var planet : ExpPlanet;
+	/** nombre de un sistema abierto en el sector (SectorLabels lo pone debajo o encima del icono) */
+	public var label : h2d.Text;
 	public function new() {}
 }
 
@@ -242,6 +244,7 @@ class Explorer extends h2d.Object {
 		sector = makeView(new ExpRoom(infos.sector.seed, VW, VH));
 		worldSector = new h2d.Object(content);
 		for( si in infos.systems ) addSystem(si);
+		placeSystemLabels();
 		addRobot();
 
 		// nave y cursor
@@ -635,6 +638,7 @@ class Explorer extends h2d.Object {
 		ExpOffline.relabel(infos);
 		for( f in relabels ) f();
 		for( f in solarRelabels ) f();
+		placeSystemLabels();
 		if( win != null && winSpot != null ) showWindow(winSpot);
 	}
 
@@ -858,12 +862,25 @@ class Explorer extends h2d.Object {
 				t.x = -0.5 - t.textWidth * t.scaleX * 0.5;
 				t.y = 0.5 - t.textHeight * t.scaleY * 0.5;
 			}
-			var name = nameLabel(obj, function() return si.name, 1.1, 0xCCD6EC);
-			name.y = 16;
+			sp.label = nameLabel(obj, function() return si.name, SectorLabels.SCALE, 0xCCD6EC);
 			sp.half = 32 + 15;
 		}
 		sectorSpots.push(sp);
 	}
+
+	/**
+	 * Altura de los nombres de los sistemas del sector, para que no se pisen (SectorLabels), en el orden de sus ids: el resultado
+	 * no depende del orden de sectorSpots, que cambia al abandonar. Al hacer el mapa, al cambiar un sistema y al cambiar de
+	 * idioma (cambian los anchos).
+	 */
+	function placeSystemLabels() {
+		var spots = [for( sp in sectorSpots ) if( sp.label != null ) sp];
+		spots.sort(function(a, b) return a.system.id - b.system.id);
+		var ys = SectorLabels.place([for( sp in spots ) labelBox(sp)], SectorLabels.lineHeight());
+		for( i in 0...spots.length ) spots[i].label.y = ys[i];
+	}
+
+	function labelBox( sp : Spot ) return { left : sp.e.x + sp.label.x, y : sp.e.y, w : sp.label.textWidth * sp.label.scaleX };
 
 	// ---------------------------------------------------------------- sistema solar
 
@@ -1722,6 +1739,7 @@ class Explorer extends h2d.Object {
 				if( goneId == null ) addSystem(sp.system);
 			}
 		if( newSystem != null ) addSystem(newSystem);
+		placeSystemLabels();
 		rebuildGps();
 	}
 
@@ -2024,7 +2042,12 @@ class Explorer extends h2d.Object {
 		var list = inSolar ? solarSpots : sectorSpots;
 		for( sp in list )
 			s += "\n  " + (sp.system != null ? "sistema " + sp.system.id + " " + sp.system.name : "planeta " + sp.planet.id + " " + sp.planet.name + " " + sp.planet.biome + " (" + ExpOffline.biomeName(sp.planet.biome) + ") tam=" + sp.planet.size
-				+ (sp.planet.comet != null ? " COMETA franja " + sp.planet.comet : "")) + " en " + Std.int(sp.e.x) + "," + Std.int(sp.e.y);
+				+ (sp.planet.comet != null ? " COMETA franja " + sp.planet.comet : "")) + " en " + Std.int(sp.e.x) + "," + Std.int(sp.e.y)
+				+ (sp.label != null ? " nombre " + (sp.label.y < 0 ? "encima" : "debajo") + " y=" + Std.int(sp.label.y) : "");
+		if( !inSolar ) {
+			var spots = [for( sp in sectorSpots ) if( sp.label != null ) sp];
+			s += "\n  nombres que se pisan: " + SectorLabels.countOverlaps([for( sp in spots ) labelBox(sp)], [for( sp in spots ) Std.int(sp.label.y)], SectorLabels.lineHeight());
+		}
 		return s;
 	}
 

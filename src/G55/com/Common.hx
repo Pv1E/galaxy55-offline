@@ -415,6 +415,36 @@ enum BlockKind {
 	BGlassBoxAcidHerbCeil;
 	BGlassBoxHealPlant;
 	BGlassBoxCavePlantCeil;
+	// anadidos del port: escaleras (BFStair, Stair), cada una son 4 bloques, el de la paleta y sus giros (Turn1..3). Se fabrican con
+	// 3 bloques de su material (2 abajo y 1 encima de uno de ellos) y dan 2; tienen las texturas del muro de ese material
+	BWoodStairs;
+	BWoodStairsTurn1;
+	BWoodStairsTurn2;
+	BWoodStairsTurn3;
+	BRockStairs;
+	BRockStairsTurn1;
+	BRockStairsTurn2;
+	BRockStairsTurn3;
+	BHardRockStairs;
+	BHardRockStairsTurn1;
+	BHardRockStairsTurn2;
+	BHardRockStairsTurn3;
+	BShipHullStairs;
+	BShipHullStairsTurn1;
+	BShipHullStairsTurn2;
+	BShipHullStairsTurn3;
+	BWinterStairs;
+	BWinterStairsTurn1;
+	BWinterStairsTurn2;
+	BWinterStairsTurn3;
+	BAcidStairs;
+	BAcidStairsTurn1;
+	BAcidStairsTurn2;
+	BAcidStairsTurn3;
+	BMarsStairs;
+	BMarsStairsTurn1;
+	BMarsStairsTurn2;
+	BMarsStairsTurn3;
 }
 
 enum BlockModel {
@@ -498,6 +528,9 @@ enum BlockFlag {
 	// anadido del port: tableau colgado de una pared (Painting). Son 4 bloques seguidos, uno por pared; turn = cuartos de vuelta
 	// desde el primero, que tiene la pared detras en +y (0: pared en +y, 1: en -x, 2: en -y, 3: en +x). BFSize: la placa en la celda
 	BFOnWall( turn : Int );
+	// anadido del port: escalera (Stair). Son 4 bloques seguidos; turn = cuartos de vuelta desde el primero, que tiene la parte alta
+	// (el respaldo) en +y y el escalon en -y (0: respaldo en +y, 1: en -x, 2: en -y, 3: en +x, como BFOnWall)
+	BFStair( turn : Int );
 }
 
 typedef BlockData = {
@@ -585,6 +618,12 @@ typedef CraftRule = {
 	 * probabilidad, count veces; out es solo lo que ensena el sintetizador antes de fabricar (BKubeMystery). null = fijo
 	 */
 	@:optional var random : Null<Array<BlockKind>>;
+	/**
+	 * anadido del port (recetas de los kubes del editor, KubeRecipes): el bloque de cada capa de schema y el del resultado por su
+	 * indice en Block.all, porque todos los kubes del editor llevan el mismo BlockKind (BKubeEditor). null = el de su BlockKind
+	 */
+	@:optional var layerBlocks : Null<Array<Int>>;
+	@:optional var outBlock : Null<Int>;
 }
 
 class Data {
@@ -633,18 +672,45 @@ class Data {
 	 * lo que da una receta: su resultado y, si lo tiene, el segundo (extra), con cuantos de cada uno. Si es al azar, cada uno
 	 * de los que puede dar (cada vez sale uno solo: craftRoll)
 	 */
-	public static function craftOutputs( r : CraftRule ) : Array<{ k : BlockKind, n : Int }> {
-		if( r.random != null ) return [for( k in r.random ) { k : k, n : r.count == null ? 1 : r.count }];
-		var l = [{ k : r.out, n : r.count == null ? 1 : r.count }];
-		if( r.extra != null ) l.push({ k : r.extra, n : r.extraCount == null ? 1 : r.extraCount });
+	public static function craftOutputs( r : CraftRule ) : Array<{ b : Block, n : Int }> {
+		if( r.random != null ) return [for( k in r.random ) { b : Block.get(k), n : r.count == null ? 1 : r.count }];
+		var l = [{ b : craftOut(r), n : r.count == null ? 1 : r.count }];
+		if( r.extra != null ) l.push({ b : Block.get(r.extra), n : r.extraCount == null ? 1 : r.extraCount });
 		return l;
 	}
 
 	/** lo que sale al fabricar una vez la receta: craftOutputs o, si es al azar, uno de sus resultados */
-	public static function craftRoll( r : CraftRule ) : Array<{ k : BlockKind, n : Int }> {
+	public static function craftRoll( r : CraftRule ) : Array<{ b : Block, n : Int }> {
 		if( r.random == null ) return craftOutputs(r);
-		return [{ k : r.random[Std.random(r.random.length)], n : r.count == null ? 1 : r.count }];
+		return [{ b : Block.get(r.random[Std.random(r.random.length)]), n : r.count == null ? 1 : r.count }];
 	}
+
+	/**
+	 * Recetas de los kubes del editor cargados (anadido del port, KubeRecipes): van detras de las del juego, con numeros desde
+	 * KubeRecipes.ID_BASE. Cambian con los kubes de la partida (o del servidor).
+	 */
+	public static var EDITOR_CRAFT : Array<CraftRule> = [];
+
+	/** las recetas del juego y las de los kubes del editor */
+	public static function allCraft() : Array<CraftRule> return EDITOR_CRAFT.length == 0 ? CRAFT : CRAFT.concat(EDITOR_CRAFT);
+
+	/** el bloque de la capa i de la receta (el de su BlockKind, o el kube del editor de layerBlocks) */
+	public static function craftLayer( r : CraftRule, i : Int ) : Block {
+		if( r.layerBlocks != null ) return Block.all[r.layerBlocks[i]];
+		return Block.get(switch( r.schema[i] ) { case CSSingle(b), CSBase(b, _), CSLine(b, _): b; });
+	}
+
+	/** cuantos bloques pide la capa i y en que forma: 0 uno solo, 1 una linea, 2 un cuadrado; size = su lado */
+	public static function craftLayerShape( r : CraftRule, i : Int ) : { shape : Int, size : Int, n : Int } {
+		return switch( r.schema[i] ) {
+			case CSSingle(_): { shape : 0, size : 1, n : 1 };
+			case CSLine(_, l): { shape : 1, size : l, n : l };
+			case CSBase(_, s): { shape : 2, size : s, n : s * s };
+		}
+	}
+
+	/** el bloque que da la receta (el de out, o el kube del editor de outBlock) */
+	public static function craftOut( r : CraftRule ) : Block return r.outBlock != null ? Block.all[r.outBlock] : Block.get(r.out);
 }
 
 class Const {

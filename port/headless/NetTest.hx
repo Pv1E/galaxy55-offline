@@ -3,6 +3,7 @@ import Msg;
 import NetClient.NetEvent;
 import Transport;
 import EscorpUpgrades;
+import Common;
 
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
@@ -797,6 +798,7 @@ class NetTest {
 		check("objetos: romper la cantina suelta lo que tenia", until(() -> Lambda.exists([for( l in loots(p) ) l], l -> l.gi == rock.index && l.n == 6)));
 		variantsTest(p, ps, w, bx, by, bz);
 		laserTest(p, ps, inst, st, bx, by, bz);
+		bedrockTest(p, q, ps, inst, st, bx, by, bz);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -1041,6 +1043,57 @@ class NetTest {
 		p.client.send(CBreak(32, x, y, z, ice.index));
 		check("laser: con una carga rosa se rompe y se gasta una sola", until(() -> result(p, 32) != null) && result(p, 32) == true
 			&& w.block(x, y, z) == null && pinks() == 1, "rosas " + pinks());
+	}
+
+	/**
+	 * Roca madre puesta por un jugador (PortRules.operatorBreaks, cambio del port): la rompe un operador en creativo (propietario o
+	 * gestionnaire) y no suelta nada; no la rompe nadie en supervivencia ni un jugador con solo el derecho al creativo. La capa 0,
+	 * nadie. Al acabar, todos como antes (Pia en supervivencia, Quim jugador sin derechos).
+	 */
+	static function bedrockTest( p : TestClient, q : TestClient, ps : GameServer.Session, inst : PlanetInstance, st : NetState, bx : Int, by : Int, bz : Int ) {
+		var w = inst.world;
+		var x = (bx + 1) % w.size, y = (by + 1) % w.size, z = bz + 2;
+		var bed = Block.get(BBedrock);
+		var qs = @:privateAccess server.sessionById(q.id);
+		function breaks( c : TestClient, seq : Int, z : Int ) : Bool {
+			c.client.send(CBreak(seq, x, y, z, bed.index));
+			return until(() -> result(c, seq) != null) && result(c, seq) == true;
+		}
+		function bedLoot() return Lambda.exists([for( l in loots(p) ) l], l -> l.gi == bed.index);
+		p.client.send(CState(st));
+		q.client.send(CState(st));
+		until(() -> false, 0.2);
+		w.setBlock(x, y, z, bed);
+		check("roca madre puesta: el propietario en supervivencia no la rompe", !breaks(p, 40, z) && w.block(x, y, z) == bed);
+		p.client.send(CSetMode(true));
+		until(() -> ps.creative);
+		// junto a la capa 0, para que no la salve la distancia (ServerWorlds.near)
+		var low : NetState = Reflect.copy(st);
+		low.z = 1;
+		p.client.send(CState(low));
+		until(() -> false, 0.2);
+		check("roca madre: la capa 0 no la rompe ni el propietario en creativo", w.block(x, y, 0) == bed && !breaks(p, 41, 0) && w.block(x, y, 0) == bed);
+		p.client.send(CState(st));
+		until(() -> false, 0.2);
+		check("roca madre puesta: el propietario en creativo la rompe, sin soltar nada", breaks(p, 42, z) && w.block(x, y, z) == null && !bedLoot());
+		w.setBlock(x, y, z, bed);
+		p.client.send(CAdmin(ACreative, q.id, "1"));
+		until(() -> qs.has(GCreative));
+		q.client.send(CSetMode(true));
+		until(() -> qs.creative);
+		check("roca madre puesta: un jugador en creativo (solo el derecho) no la rompe", qs.role == Player && !breaks(q, 50, z) && w.block(x, y, z) == bed);
+		p.client.send(CAdmin(APromote, q.id, ""));
+		until(() -> qs.role == Manager);
+		check("roca madre puesta: un gestionnaire en creativo la rompe", breaks(q, 51, z) && w.block(x, y, z) == null && !bedLoot());
+		w.setBlock(x, y, z, bed);
+		q.client.send(CSetMode(false));
+		until(() -> !qs.creative);
+		check("roca madre puesta: un gestionnaire en supervivencia no la rompe", !breaks(q, 52, z) && w.block(x, y, z) == bed);
+		w.setBlock(x, y, z, null);
+		p.client.send(CAdmin(ADemote, q.id, ""));
+		p.client.send(CAdmin(ACreative, q.id, "0"));
+		p.client.send(CSetMode(false));
+		until(() -> !ps.creative && qs.role == Player && !qs.has(GCreative));
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -1509,6 +1562,53 @@ class NetTest {
 			&& shipPatch != null && NetSanitize.netShipData(shipPatch) == shipPatch);
 		g.client.send(CSaveShip(6, haxe.zip.Compress.run(haxe.io.Bytes.alloc(Hangar.SX * Hangar.SY * Hangar.SZ * 2 + 3), 9), back));
 		check("hangar: una nave que no vale no pasa", until(() -> g.has(m -> m.match(SInventory(6, _)))) && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)));
+		// cambio del port: hacen falta las 2x2 losas de ensamblaje; con una sola (las otras 3 cambiadas por casco) la nave no vale
+		// para el servidor aunque el inventario cuadre (3 cascos gastados, 3 losas devueltas)
+		var slab = Block.get(BCrafter);
+		var slabs = [for( k => id in cells ) if( id == slab.index ) k];
+		var oneSlab = [for( k => id in cells ) k => id];
+		for( k in slabs.slice(1) ) oneSlab.set(k, hull.index);
+		check("hangar: una sola losa de ensamblaje no vale (need_craft)", slabs.length == 4
+			&& Hangar.serverCheck(hangarBytes(oneSlab), NetZip.inflate) == "invalid (need_craft)");
+		// mas losas: valen si se tocan con las demas por un lado y tienen 2 bloques vacios encima (la nave de serie: casco en x0+2,
+		// y0+1 con aire encima; en x0+1, y0-1 con la pared encima; x0+2, y0-1 solo toca el cuadrado por una esquina)
+		var x0 = 255, y0 = 255, z0 = slabs[0] & 0xFF;
+		for( k in slabs ) {
+			if( k >> 16 < x0 ) x0 = k >> 16;
+			if( (k >> 8) & 0xFF < y0 ) y0 = (k >> 8) & 0xFF;
+		}
+		function withSlab( x : Int, y : Int ) {
+			var k = (x << 16) | (y << 8) | z0;
+			if( cells.get(k) != hull.index ) return "no es casco";
+			var m = [for( k => id in cells ) k => id];
+			m.set(k, slab.index);
+			return Hangar.serverCheck(hangarBytes(m), NetZip.inflate);
+		}
+		check("hangar: una 5a losa pegada al cuadrado con aire encima vale", withSlab(x0 + 2, y0 + 1) == null);
+		check("hangar: una 5a losa sin 2 bloques vacios encima no vale (access_craft)", withSlab(x0 + 1, y0 - 1) == "invalid (access_craft)");
+		check("hangar: una losa aislada no vale (craft_isolated)", withSlab(x0 + 2, y0 - 1) == "invalid (craft_isolated)");
+		// una nave guardada antes de la regla sigue volando igual: la velocidad (tiempo en las cometas) no depende de las losas
+		check("hangar: una nave de antes con una sola losa conserva su velocidad", Hangar.speedOf(hangarBytes(oneSlab)) > 0
+			&& Hangar.speedOf(hangarBytes(oneSlab)) == Hangar.speedOf(hangarBytes(cells)));
+		var h0 = count(lastInv(g), hull.index);
+		server.worlds.items.devGive(gs, hull, 3);
+		until(() -> count(lastInv(g), hull.index) == h0 + 3);
+		var inv3 = lastInv(g);
+		var swapped : NetInv = { t : [for( s in inv3.t ) s == null ? null : { k : s.k, n : s.n }], charges : inv3.charges };
+		var spend = 3;
+		for( i in 0...swapped.t.length ) {
+			var s = swapped.t[i];
+			if( s == null || s.k != hull.index || spend == 0 ) continue;
+			var n = s.n < spend ? s.n : spend;
+			spend -= n;
+			if( s.n == n ) swapped.t[i] = null else s.n -= n;
+		}
+		var slabDrop = slab.getDrop();
+		for( i in 0...swapped.t.length ) if( swapped.t[i] == null ) { swapped.t[i] = { k : slabDrop.b.index, n : slabDrop.count * 3 }; break; }
+		g.client.send(CSaveShip(7, hangarBytes(oneSlab), swapped));
+		check("hangar: el servidor no guarda una nave con una sola losa", until(() -> g.has(m -> m.match(SInventory(7, _))))
+			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), hull.index) == h0 + 3
+			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("invalid (need_craft)") >= 0);
 		server.stop();
 	}
 
@@ -1552,6 +1652,23 @@ class NetTest {
 		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
 		h.client.send(CBreak(1, bx, by, bz, w.block(bx, by, bz).index));
 		check("cometa: se rompe con tiempo", until(() -> h.has(m -> m.match(SSetResult(1, true, _)))));
+		// las 3 capas de roca madre de abajo son del terreno: la de z = 1 no la rompe ni un operador en creativo; la puesta encima,
+		// si (PortRules.operatorBreaks)
+		var bed = Block.get(BBedrock), cy = (by + 1) % w.size;
+		h.client.send(CSetMode(true));
+		until(() -> hs.creative);
+		h.client.send(CState({ id : 0, x : bx + 0.5, y : cy + 0.5, z : 2., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		w.setBlock(bx, cy, 3, bed);
+		h.client.send(CBreak(10, bx, cy, 1, bed.index));
+		h.client.send(CBreak(11, bx, cy, 3, bed.index));
+		check("cometa: su roca madre (z = 1) no la rompe un operador en creativo, la puesta (z = 3) si",
+			until(() -> result(h, 10) != null && result(h, 11) != null) && result(h, 10) == false && result(h, 11) == true
+			&& w.block(bx, cy, 1) == bed && w.block(bx, cy, 3) == null, "z1=" + result(h, 10) + " z3=" + result(h, 11));
+		h.client.send(CSetMode(false));
+		until(() -> !hs.creative);
+		h.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
 		hs.record.comet.left = 0;
 		var bz2 = w.topCollide(bx + 1, by) - 1;
 		h.client.send(CBreak(2, bx + 1, by, bz2, w.block(bx + 1, by, bz2).index));
@@ -2407,8 +2524,16 @@ class NetTest {
 		sys.FileSystem.createDirectory(kd);
 		var names = ["acier", "amethyste", "beton"];
 		for( n in names ) sys.io.File.copy("port/kubes/" + n + ".kube", kd + "/" + n + ".kube");
+		// beton: nombres en cada idioma y una receta (2 rocas en linea, una amethyste encima) que da 3; acier: receta sin craftable
+		patchKube(kd + "/beton.kube", function(j) {
+			j.names = { fr : "Béton armé", en : "Concrete", es : "" };
+			j.craftable = true;
+			j.recipe = { count : 3, layers : ([{ shape : "line", size : 2, block : "BRock" }, { shape : "single", kube : "amethyste" }] : Array<Dynamic>) };
+		});
+		patchKube(kd + "/acier.kube", function(j) j.recipe = { count : 1, layers : [{ shape : "single", block : "BRock" }] });
 		server = new GameServer(dir);
 		server.loadKubes(kd);
+		kubeRecipeTest(server);
 		server.listen("127.0.0.1", 55090);
 		clients = [];
 		var k = add(new TestClient("Kim", secret(90)));
@@ -2425,6 +2550,31 @@ class NetTest {
 		k.client.send(CEcon(2, EDeliver, "", 0));
 		until(() -> k.has(m -> m.match(SInventory(2, _))));
 		check("kubes: el creativo los tiene en la paleta del servidor", count(lastInv(k), b.index) > 0);
+		// el sintetizador del servidor fabrica la receta de beton: 2 rocas en linea y el kube amethyste encima, puestos en la zona
+		var ks = @:privateAccess server.sessionById(k.id);
+		var ship = server.worlds.shipOf(ks);
+		var c = ship.crafts[0];
+		var rock = Block.get(BRock), am = KubeCore.blocksFor(1)[0], bt = KubeCore.blocksFor(2)[0];
+		server.worlds.items.devGive(ks, rock, 2);
+		server.worlds.items.devGive(ks, am, 1);
+		until(() -> count(lastInv(k), rock.index) >= 2 && count(lastInv(k), am.index) >= 1);
+		function slotOf( gi : Int ) : Int {
+			var inv = lastInv(k);
+			for( i in 0...inv.t.length ) if( inv.t[i] != null && inv.t[i].k == gi ) return i + 1;
+			return -1;
+		}
+		var seq = 60;
+		for( p in [{ x : c.x, y : c.y, z : c.z, b : rock }, { x : c.x + 1, y : c.y, z : c.z, b : rock }, { x : c.x + 1, y : c.y, z : c.z + 1, b : am }] ) {
+			var here = ship.world.block(p.x, p.y, p.z), q = seq++;
+			k.client.send(CShipSet(q, p.x, p.y, p.z, here == null ? 0 : here.index, p.b.index, slotOf(p.b.index)));
+			until(() -> k.has(m -> switch( m ) { case SSetResult(sq, _, _): sq == q; default: false; }));
+			until(() -> lastInv(k) != null);
+		}
+		var r = c.engine.checkAll();
+		k.client.send(CShipCraft(c.out.x, c.out.y, c.out.z));
+		function made() return Lambda.count(loots(k), l -> l.gi == bt.index);
+		check("kubes: el servidor fabrica la receta de un kube del editor (con otro kube de ingrediente)", r != null && r.id == KubeRecipes.ID_BASE + 2
+			&& until(() -> made() == 3), (r == null ? "sin receta" : "receta " + r.id) + ", " + made() + " sueltos de beton");
 		server.stop();
 		// se quita el primero: los demas guardan su numero (kubes.json)
 		sys.FileSystem.deleteFile(kd + "/acier.kube");
@@ -2442,8 +2592,8 @@ class NetTest {
 			&& server.kubes.list[1] != null && server.kubes.list[1].id == "amethyste" && sys.FileSystem.exists(dir + "/kubes.json"),
 			[for( x in server.kubes.list ) x == null ? "-" : x.id].join(","));
 		server.stop();
-		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false,
-			faces : haxe.io.Bytes.alloc(100) }));
+		var bad = Msg.encodeServer(SKubeDef(0, { id : "x", name : "x", names : ["", "", ""], recipe : null, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32],
+			light : 0, reach : 0, noCollide : false, faces : haxe.io.Bytes.alloc(100) }));
 		check("kubes: uno malformado (caras de otro tamano) se rechaza", rejects(() -> Msg.decodeServer(bad)));
 	}
 
@@ -2467,8 +2617,8 @@ class NetTest {
 		check("textos: NetWriter.string cambia un sustituto suelto por U+FFFD", got == "ab\u{FFFD}|\u{FFFD}x|y\u{FFFD}z|ok" + emoji, got);
 		var kn = rep("K", 23) + emoji + "zz", kName = rep("K", 23) + emoji;
 		check("textos: nombre de kube cortado por caracteres", KubeCore.cleanName(kn) == kName && KubeCore.cleanName(rep("K", 24) + emoji) == rep("K", 24));
-		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, shape : 0, render : 0, box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0,
-			noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
+		var kd = Msg.decodeServer(Msg.encodeServer(SKubeDef(0, { id : "k", name : kn, names : ["", "", ""], recipe : null, shape : 0, render : 0,
+			box : [0, 0, 0, 32, 32, 32], light : 0, reach : 0, noCollide : false, faces : Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) })));
 		check("textos: SKubeDef con un emoji en el limite vale", switch( kd ) { case SKubeDef(_, k): k.name == kName && KubeCore.valid(k); default: false; });
 
 		deleteDir(dir);
@@ -2713,7 +2863,8 @@ class NetTest {
 			SAddLoot({ id : 1, x : 1.5, y : 2.5, z : 3.5, vx : 0.25, vy : -0.25, vz : 0, gi : 5, n : 2, delay : 0, container : true }),
 			SDeleteLoot(1), SLootCount(1, 2), SLootRest(1, 1.5, 2.5, 3.5), SChest(1, 2, 3, 4, [null, { k : 5, n : 1 }], "Bob"), SHit(20), SBomb(1.5, 2.5, 3.5),
 			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true), SShipMove(12, 34),
-			SKubeDef(3, { id : "acier", name : "Acier", shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
+			SKubeDef(3, { id : "acier", name : "Acier", names : ["Acero", "Steel", ""], recipe : { count : 2, layers : [{ shape : 1, size : 2, ref : "BRock" },
+				{ shape : 0, size : 1, ref : "kube:beton" }] }, shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
@@ -2772,6 +2923,78 @@ class NetTest {
 			try Msg.decodeServer(r) catch( e : NetReader.NetError ) {} catch( e : Dynamic ) crashes++;
 		}
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
+	}
+
+	/** cambia el kube.json de un .kube (patch recibe el json leido) */
+	static function patchKube( path : String, patch : Dynamic -> Void ) {
+		var entries = new List<haxe.zip.Entry>();
+		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes(path))) ) {
+			var data = haxe.zip.Reader.unzip(e);
+			if( e.fileName.split("/").pop().toLowerCase() == "kube.json" ) {
+				var j : Dynamic = haxe.Json.parse(data.toString());
+				patch(j);
+				data = Bytes.ofString(haxe.Json.stringify(j));
+			}
+			entries.add({ fileName : e.fileName, fileSize : data.length, fileTime : e.fileTime, compressed : false, dataSize : data.length, data : data,
+				crc32 : haxe.crypto.Crc32.make(data) });
+		}
+		var zo = new haxe.io.BytesOutput();
+		new haxe.zip.Writer(zo).write(entries);
+		sys.io.File.saveBytes(path, zo.getBytes());
+	}
+
+	/**
+	 * Recetas de los kubes del editor en el servidor (KubeRecipes): la de beton (craftable) vale con su numero, la de acier (sin
+	 * craftable) no; los nombres van en cada idioma; el sintetizador (CraftEngine) la reconoce con el kube amethyste y no con otro
+	 * kube del editor en su sitio (todos son BKubeEditor); sin amethyste, la receta deja de valer.
+	 */
+	static function kubeRecipeTest( server : GameServer ) {
+		var list = server.kubes.list;
+		var beton = list[2], acier = list[0];
+		check("kubes: nombres por idioma y receta leidos del .kube", beton != null && beton.names.join("|") == "|Concrete|Béton armé" && beton.recipe != null
+			&& beton.recipe.count == 3 && acier.recipe == null, beton == null ? "-" : beton.names.join("|") + " " + beton.recipe);
+		var rules = Data.EDITOR_CRAFT;
+		var r = rules.length == 1 ? rules[0] : null;
+		check("kubes: la receta de beton esta en el sintetizador del servidor", r != null && r.id == KubeRecipes.ID_BASE + 2 && Data.craftOut(r) == KubeCore.blocksFor(2)[0]
+			&& Data.craftLayer(r, 1) == KubeCore.blocksFor(1)[0] && Data.craftLayer(r, 0) == Block.get(BRock), Std.string(rules));
+		var e = new CraftEngine();
+		e.add(Block.get(BRock), 0, 0, 0);
+		e.add(Block.get(BRock), 1, 0, 0);
+		e.add(KubeCore.blocksFor(1)[0], 0, 0, 1);
+		var hit = e.checkAll();
+		e.remove(0, 0, 1);
+		e.add(KubeCore.blocksFor(0)[0], 0, 0, 1);
+		var wrong = e.checkAll();
+		check("kubes: el sintetizador reconoce la receta con su kube y no con otro", hit == r && wrong == null, hit + " / " + wrong);
+		var lang = Lang.cur;
+		Lang.setCode("en");
+		var en = KubeCore.blocksFor(2)[0].getName();
+		Lang.setCode("es");
+		var es = KubeCore.blocksFor(2)[0].getName();
+		Lang.setCode(Lang.CODES[lang]);
+		check("kubes: el nombre sigue al idioma (vacio: el principal)", en == "Concrete" && es == "Béton", en + " / " + es);
+		KubeRecipes.apply([{ i : 2, id : "beton", recipe : beton.recipe }]);
+		check("kubes: sin su kube ingrediente la receta no vale", Data.EDITOR_CRAFT.length == 0);
+		// la disposicion del editor (KubeRecipes.layout) es la que reconoce el motor; las imposibles no pasan a recetas
+		var combos = [[[0, 1]], [[1, 2], [1, 2]], [[2, 2], [0, 1]], [[2, 3], [2, 2]], [[0, 1], [2, 3]], [[1, 3], [0, 1], [1, 3]], [[2, 2], [1, 2], [0, 1]],
+			[[0, 1], [1, 2]], [[2, 2], [2, 3], [2, 2]], [[1, 4], [2, 2]], [[2, 3], [1, 3], [2, 3], [0, 1]]];
+		var ok = 0, impossible = [];
+		for( c in combos ) {
+			var kr : KubeCore.KubeRecipe = { count : 1, layers : [for( l in c ) { shape : l[0], size : l[1], ref : l[0] == 1 ? "BRock" : "BWood" }] };
+			var lay = KubeRecipes.layout(kr);
+			KubeRecipes.apply([{ i : 2, id : "beton", recipe : kr }]);
+			var rule = Data.EDITOR_CRAFT[0];
+			if( lay.bad >= 0 ) {
+				if( rule == null ) impossible.push(combos.indexOf(c));
+				continue;
+			}
+			var eng = new CraftEngine();
+			for( p in lay.cells ) eng.add(Block.get(kr.layers[p.z].ref == "BRock" ? BRock : BWood), p.x, p.y, p.z);
+			if( rule != null && eng.check(rule) ) ok++;
+		}
+		check("kubes: el sintetizador reconoce la disposicion del editor; las imposibles no son recetas", ok == 7 && impossible.join(",") == "3,7,8,9",
+			ok + " reconocidas, imposibles " + impossible.join(","));
+		KubeRecipes.apply([for( i in 0...list.length ) if( list[i] != null ) { i : i, id : list[i].id, recipe : list[i].recipe }]);
 	}
 
 	static function rejects( f : Void -> Dynamic ) : Bool {

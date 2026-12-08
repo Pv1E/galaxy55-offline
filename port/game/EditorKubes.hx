@@ -159,9 +159,11 @@ class EditorKubes {
 			SaveNames.mapBlocks(info, function(k, _) return isEditor(Block.all[k]) ? SaveNames.placeholderFor(SaveNames.nameOfIndex(k)).index : k);
 			for( s in slots ) s.active = false;
 			skipped = 0;
+			applyRecipes();
 			return;
 		}
 		refresh(usedIds(info));
+		applyRecipes();
 		// otra vez por su nombre, ahora que estan cargados los de la partida: los que esperaban en un bloque de remplazo pasan a su
 		// bloque si su archivo se ha podido cargar, y los de un archivo que ya no esta (leidos antes de refresh) a uno de remplazo
 		SaveNames.mapBlocks(info, function(k, _) {
@@ -223,6 +225,15 @@ class EditorKubes {
 
 	/** casillas, bloques e iconos de todos los kubes cargados */
 	static function rebuild() {
+		// sin atlas (las pruebas sin ventana: SaveTest con un .kube en la carpeta de datos): los bloques sin casillas, como en el
+		// servidor (KubeCore.setup con 0xFFF); antes freeTiles leia Atlas.pixels, null, y attach lanzaba Null access
+		if( Atlas.pixels == null ) {
+			for( s in slots ) {
+				for( f in 0...s.tiles.length ) s.tiles[f] = -1;
+				setup(s);
+			}
+			return;
+		}
 		if( free == null ) free = freeTiles();
 		var used = [], next = 0;
 		for( s in slots ) {
@@ -259,6 +270,23 @@ class EditorKubes {
 		}
 		drawn = used;
 		Atlas.updateTiles(touched);
+		applyRecipes();
+	}
+
+	/**
+	 * Las recetas de los kubes cargados pasan al sintetizador y sus fichas a la base de datos ESCorp (KubeRecipes); ninguna si la
+	 * partida no los usa. Un ingrediente que es otro kube va por su archivo (el del servidor sin "srv:").
+	 */
+	static function applyRecipes() {
+		if( !enabled ) {
+			KubeRecipes.clear();
+			return;
+		}
+		KubeRecipes.apply([for( i in 0...slots.length ) if( slots[i].active ) {
+			i : i,
+			id : serverMode ? slots[i].id.substr(4) : slots[i].id,
+			recipe : slots[i].kube.activeRecipe(),
+		}]);
 	}
 
 	static function fillTile( pix : hxd.Pixels, t : Int, face : haxe.ds.Vector<Int> ) {
@@ -300,11 +328,14 @@ class EditorKubes {
 	static function setup( s : Slot ) {
 		if( !s.active || s.kube == null ) {
 			for( b in s.blocks ) KubeCore.reset(b, s.kube == null ? "-" : s.kube.name);
+			KubeCore.forgetNames(s.blocks);
 			return;
 		}
 		var k = s.kube;
 		// lo que no es dibujo esta en KubeCore (el servidor configura los mismos bloques, sin casillas)
 		KubeCore.setup(s.blocks, k.name, k.shape, k.render, k.box, k.light, k.noCollide, function( f ) return s.tiles[f] < 0 ? 0xFFF : s.tiles[f]);
+		// el nombre en el idioma del juego, que cambia con el (Lang.setCode)
+		KubeCore.setNames(s.blocks, k.name, k.names);
 	}
 
 	/** un bloque del kube sin forma (KubeCore.reset) */
@@ -461,11 +492,12 @@ class EditorKubes {
 				if( s.active ) lots++;
 				continue;
 			}
-			l.push(s.id + (s.active ? "" : " (no cargado)") + (s.kube == null ? "" : " '" + s.kube.name + "' " + s.kube.shape.id + " " + s.kube.blockType())
+			l.push(s.id + (s.active ? "" : " (no cargado)") + (s.kube == null ? "" : " '" + s.kube.name + "' " + s.kube.shape.id + " " + s.kube.blockType()
+				+ " nombres " + s.blocks[0].getName() + "/" + s.kube.names.join("|") + (s.kube.activeRecipe() != null ? " receta " + s.kube.recipe.layers.length + " capas x" + s.kube.recipe.count : ""))
 				+ " #" + s.blocks[0].index + " casillas " + [for( t in s.tiles ) if( t >= 0 ) t].join(","));
 		}
 		return "kubes del editor: " + (enabled ? "activos" : "inactivos") + ", " + [for( s in slots ) if( s.active ) s].length + " cargados, " + skipped
-			+ " de mas, paleta " + palette().length + (lots > 0 ? ", " + lots + " lot-N cargados" : "") + (l.length > 0 ? "\n  " + l.join("\n  ") : "");
+			+ " de mas, paleta " + palette().length + ", recetas en el sintetizador " + Data.EDITOR_CRAFT.length + (lots > 0 ? ", " + lots + " lot-N cargados" : "") + (l.length > 0 ? "\n  " + l.join("\n  ") : "");
 	}
 
 	/** un kube del editor con su nombre de archivo: `print block` y los inventarios de Dev */

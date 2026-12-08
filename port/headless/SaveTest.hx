@@ -18,6 +18,8 @@ import SaveArchive.SaveError;
  * - eventos del calendario (CalendarEvents): un planeta descubierto en diciembre sigue con el Sapin de Noel al cargarlo en enero,
  *   uno de antes (sin eventos guardados) no lo tiene ni en diciembre; el sitio de la nave; un generador mas reciente que este
  * - bloques de remplazo en el terreno: la celda tiene el suyo, y al romperlo suelta el suyo con su nombre (WorldData.localId)
+ * - bioma desconocido (quitado, o de una version con mas biomas): Terres Rouges en la partida, el universo, la lista y las filas
+ *   de planetas del servidor, con los cambios en su sitio
  * La poda de los cambios (World.prune) necesita el mundo: la prueba "print prune" de devrun (port/dev/poda.txt).
  * Solo corre con GALAXY55_DATA: sin ella escribiria en las partidas de verdad (%APPDATA%). Sale con 1 si algo falla.
  */
@@ -44,7 +46,8 @@ class SaveTest {
 		var t0 = haxe.Timer.stamp(), times = [];
 		for( f in [{ n : "tablas", f : tables }, { n : "ida y vuelta", f : roundTrip }, { n : "desconocidos", f : unknownNames },
 			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }, { n : "mejoras", f : upgrades },
-			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "servidor", f : serverRecord }] ) {
+			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "bioma desconocido", f : unknownBiome },
+			{ n : "servidor", f : serverRecord }] ) {
 			var t = haxe.Timer.stamp();
 			try f.f() catch( e : Dynamic ) check(f.n + ": sin excepciones", false, Std.string(e) + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
 			times.push(f.n + " " + Std.int((haxe.Timer.stamp() - t) * 1000));
@@ -579,6 +582,43 @@ class SaveTest {
 	// ---------------------------------------------------------------- multijugador
 
 	/** la partida que manda el servidor (SRecord) con bloques y cargas que este juego no tiene: NetSanitize.sanitizeRecord */
+	// ---------------------------------------------------------------- bioma desconocido
+
+	static function unknownBiome() {
+		var info = rich("Bioma desconocido"), future = "BIBiomaFuturo", def = SaveNames.DEFAULT_BIOME;
+		info.biome = future;
+		info.uni.start.biome = future;
+		info.uni.planets[1].biome = future;
+		var back = SaveArchive.decode(SaveArchive.encode(info, THUMB), info.id);
+		check("bioma desconocido: el planeta actual pasa a Terres Rouges", back.biome == def, back.biome);
+		check("bioma desconocido: el de salida y el visitado tambien", back.uni.start.biome == def && back.uni.planets[1].biome == def);
+		check("bioma desconocido: los conocidos no cambian", back.uni.planets[0].biome == "BIAutumn" && SaveNames.biome("BIMoon") == "BIMoon"
+			&& SaveNames.biome(null) == null);
+		check("bioma desconocido: los cambios de los planetas siguen", cellList(back.edits).join(",") == cellList(info.edits).join(",")
+			&& cellList(back.uni.planets[1].edits).join(",") == cellList(info.uni.planets[1].edits).join(","));
+		check("guardar", SaveData.write(info, THUMB), SaveData.lastError);
+		var l = [for( x in SaveData.list() ) if( x.id == info.id ) x];
+		check("bioma desconocido: Terres Rouges en la lista", l.length == 1 && l[0].biome == def, l.length == 1 ? l[0].biome : null);
+		var p = SaveData.peek(info.id);
+		check("bioma desconocido: Terres Rouges al abrirla", p != null && p.biome == def && p.uni.start.biome == def, SaveData.lastError);
+		SaveData.delete(info.id);
+		// servidor: las filas de planetas (SqliteStore aqui, PgStore en Node)
+		var path = Sys.getEnv("GALAXY55_DATA") + "/savetest_bioma.db";
+		if( exists(path) ) sys.FileSystem.deleteFile(path);
+		var db = new ServerDb(path);
+		inline function row( gkey : String, pid : Int, biome : String ) : ServerDb.PlanetRow
+			return { gkey : gkey, owner : "u", galaxy : "g", pid : pid, seed : 5, biome : biome, size : 1, gen : 1, shipAt : "", access : "", events : "" };
+		db.putPlanet(row("g:1", 1, future));
+		db.putPlanet(row("g:2", 2, "BIMoon"));
+		var r = db.getPlanet("g:1");
+		check("servidor: planeta con un bioma que no conoce: Terres Rouges", r != null && r.biome == def, r == null ? null : r.biome);
+		var all = [for( p in db.allPlanets() ) p.gkey + "=" + p.biome];
+		all.sort(Reflect.compare);
+		check("servidor: y en la lista de planetas", all.join(",") == "g:1=" + def + ",g:2=BIMoon", all.join(","));
+		db.close();
+		sys.FileSystem.deleteFile(path);
+	}
+
 	static function serverRecord() {
 		var r = SaveData.create("Servidor", 1, "BIAutumn", 1);
 		var rock = Block.get(BRock).index, kube = KubeCore.blocksFor(KubeCore.MAX - 1)[0].index;
