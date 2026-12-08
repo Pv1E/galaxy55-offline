@@ -226,8 +226,6 @@ class GalaxyApp extends hxd.App {
 	/** color de fx.Load */
 	static inline var LOAD_COLOR = 0xC93814;
 	static var BIOMES = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest"];
-	/** se pueden elegir pero no salen al azar: en el original la Ciudad Muerta tenia probabilidad 0 */
-	static var EXTRA_BIOMES = ["BIDeadCity"];
 
 	var state : State = Boot;
 	var atlas : h3d.mat.Texture;
@@ -1608,7 +1606,7 @@ class GalaxyApp extends hxd.App {
 		refreshCustom();
 		nMode = new Selector(s, Lang.t("mode"), [Lang.t("mode.adventure"), Lang.t("mode.creative")]);
 		var names = [Lang.t("biome.random")];
-		for( b in BIOMES.concat(EXTRA_BIOMES) ) names.push(Lang.t("biome." + b));
+		for( b in BIOMES ) names.push(Lang.t("biome." + b));
 		nBiome = new Selector(s, Lang.t("biome"), names);
 		nSize = new Selector(s, Lang.t("size"), [Lang.t("size.small"), Lang.t("size.normal"), Lang.t("size.large")]);
 		nSize.index = 0;
@@ -1634,7 +1632,7 @@ class GalaxyApp extends hxd.App {
 		create.onActivate = function() {
 			var seed = Std.parseInt(nSeed);
 			if( seed == null || seed <= 0 ) seed = randomSeed();
-			var biome = nBiome.index == 0 ? BIOMES[seed % BIOMES.length] : BIOMES.concat(EXTRA_BIOMES)[nBiome.index - 1];
+			var biome = nBiome.index == 0 ? BIOMES[seed % BIOMES.length] : BIOMES[nBiome.index - 1];
 			var name = StringTools.trim(nName.text);
 			if( name == "" ) name = defName;
 			var creative = nMode.index == 1;
@@ -4587,7 +4585,7 @@ class GalaxyApp extends hxd.App {
 	    adelante, una de cada cuatro es creativa, otra se creo con la 0.7 y otra es de antes de que se apuntaran las versiones */
 	function makeDemoSaves( n = 3 ) {
 		var names = ["Base Alfa", "Cráter del Norte", "Mundo helado", "Colonia Beta", "Dunas rojas", "Bosque de ácido", "Mina lunar", "Ciudad perdida", "Puesto Gamma", "Valle oculto"];
-		var biomes = ["BIAutumn", "BIMoon", "BIWinterPeaks", "BIMars", "BIMars", "BIAcidForest", "BIMoon", "BIDeadCity", "BIAutumn", "BIWinterPeaks"];
+		var biomes = ["BIAutumn", "BIMoon", "BIWinterPeaks", "BIMars", "BIMars", "BIAcidForest", "BIMoon", "BIAcidForest", "BIAutumn", "BIWinterPeaks"];
 		for( i in 0...n ) {
 			var k = i % names.length;
 			var info = SaveData.create(names[k] + (i < names.length ? "" : " " + (1 + Std.int(i / names.length))), 1000 + i * 77, biomes[k], 1 + (i % 2), i % 4 == 3);

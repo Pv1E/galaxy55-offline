@@ -231,11 +231,6 @@ enum BlockKind {
 	BShiningWoodPlank;
 	BHealBox;
 	BCircuit;
-	BDeadRock;
-	BDeadSoil;
-	BDeadSwamp;
-	BDeadTree;
-	BDarkLeaves;
 	// anadidos del port: bloques de la nave nodriza (texturas generadas en port/game/Atlas.hx)
 	BMotherHull;
 	BMotherPanel;
@@ -566,7 +561,6 @@ enum BiomeKind {
 	BIAcidForest;
 	BIWinterPeaks;
 	BIMars;
-	BIDeadCity;
 	// añadidos del port: un bioma por tipo de cometa (Comets, CometGenerator); nunca salen al azar como planeta
 	BICometCinder;
 }

@@ -75,7 +75,7 @@ class ExpOffline {
 	public static function systemName( names : StarNames, id : Int ) : String {
 		return SYS + " " + names.star(id);
 	}
-	/** nombre del bioma en el idioma actual; tambien los que no salen al azar (la Ciudad muerta puede ser el planeta de salida) */
+	/** nombre del bioma en el idioma actual; tambien los que no salen al azar (las cometas) */
 	public static function biomeName( biome : String ) : String {
 		var n = Lang.t("biome." + biome);
 		return n != "biome." + biome ? n : Lang.t("biome." + BIOMES[biomeIndex(biome)]);

@@ -626,9 +626,7 @@ class ExpRoom {
 	function planetBmp( biomeName : String, frame : Int ) : BitmapData {
 		var bd = frameBmp(frame * 64, 5 * 32, 64, 64, 16);
 		var biome = Common.Data.getBiome(Type.createEnum(Common.BiomeKind, biomeName));
-		// la Ciudad muerta no salia en el mapa del original y no tiene exploreColors: como planeta de salida (Nueva partida) se
-		// pinta con los colores de su niebla en vez de negro
-		var cols = biome.exploreColors.length > 0 ? biome.exploreColors : biome.fog.slice(1);
+		var cols = biome.exploreColors;
 		var c0 = cols.length >= 1 ? cols[0] : 0x0;
 		var c1 = cols.length >= 2 ? cols[1] : c0;
 		var c2 = cols.length >= 3 ? cols[2] : c1;
