@@ -778,7 +778,7 @@ class ServerWorlds {
 		}
 		var seed = Std.int(uni.seed), st : Dynamic = uni.start;
 		var gone : Array<Int> = uni.gone == null ? [] : [for( v in (uni.gone : Array<Dynamic>) ) Std.int(v)];
-		var start = st == null ? null : { seed : Std.int(st.seed), biome : Std.string(st.biome), size : Std.int(st.size) };
+		var start = st == null ? null : { seed : Std.int(st.seed), biome : SaveNames.biome(Std.string(st.biome)), size : Std.int(st.size) };
 		var key = seed + "|" + (start == null ? "" : start.seed + "," + start.biome + "," + start.size) + "|" + gone.join(",");
 		var d = galaxyMaps.get(key);
 		if( d == null ) {
