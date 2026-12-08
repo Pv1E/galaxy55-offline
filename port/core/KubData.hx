@@ -41,7 +41,10 @@ enum abstract KubCat(Int) to Int {
  *   ("BICometCinder", ver Comets.KINDS) o una anomalia ("a:volcano");
  * - "hidden": bloques con nombre que no son fichas (pruebas, los de la Ciudad muerta);
  * - "hiddenBiomes": biomas que no estan en la base de datos (la Ciudad muerta: nunca sale en el mapa);
- * - "special": bloques que son especiales aunque salgan en una anomalia (el motor espacial de la capsula estrellada).
+ * - "special": bloques que son especiales aunque salgan en una anomalia (el motor espacial de la capsula estrellada);
+ * - "descriptions": por ficha, un texto corto que cuenta su historia, por idioma ("fr", "en", "es", como Lang.CODES). Sale en
+ *   la ficha del Kubindex; si falta en el idioma del juego, en otro (DESCRIPTION_FALLBACK). Lo escriben los redactores en el
+ *   JSON de KubDescTool (--export) y se mete aqui con --import.
  * Las fichas son los bloques con nombre (BlockNames.entry) que se pueden apuntar. Categorias: planeta, cometa y fabricado si
  * sale en un terreno, en una cometa o en una receta; anomalia solo si no sale en ninguno de ellos (la phosphomousse de las
  * ruinas es de planeta, el blindaje fabricado); especial lo que no esta en ningun sitio (nave, nave nodriza) y "special".
@@ -72,6 +75,14 @@ class KubData {
 	/** posicion de cada resultado en kubindex.json recipeOrder (madera, piedra, nave...), para el orden de las recetas */
 	var outOrder = new Map<Int, Int>();
 	var recipeKeys = new Map<Int, Float>();
+	/** descripcion de cada ficha (o carga) por idioma: indice del bloque => codigo del idioma => texto */
+	var descriptions = new Map<Int, Map<String, String>>();
+
+	/**
+	 * idiomas en los que se busca la descripcion si no la hay en el del juego: ingles (el que mas jugadores entienden), luego
+	 * frances (el de los redactores: siempre esta) y espanol
+	 */
+	public static var DESCRIPTION_FALLBACK = ["en", "fr", "es"];
 
 	/** planetas en el orden de la pestana Espacio, que tambien ordena las fichas */
 	public static var PLANETS = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest"];
@@ -107,6 +118,23 @@ class KubData {
 			isEntry.set(b.index, true);
 		}
 		for( b in Block.all ) if( b != null && b.charge != null && b.charge != CBonus && BlockNames.entry(b) == b ) charges.push(b);
+		if( o.descriptions != null )
+			for( f in Reflect.fields(o.descriptions) ) {
+				var b = try Block.get(Type.createEnum(BlockKind, f)) catch( e : Dynamic ) null;
+				var e = b == null ? null : entryOrCharge(b);
+				if( e == null ) {
+					Sys.stderr().writeString(path + ": descriptions: " + f + " no es una ficha del Kubindex\n");
+					continue;
+				}
+				var v : Dynamic = Reflect.field(o.descriptions, f);
+				for( l in Reflect.fields(v) ) {
+					if( Lang.CODES.indexOf(l) < 0 ) {
+						Sys.stderr().writeString(path + ": descriptions: " + f + ": idioma desconocido " + l + "\n");
+						continue;
+					}
+					setDescription(e, l, Std.string(Reflect.field(v, l)));
+				}
+			}
 		if( o.places != null )
 			for( f in Reflect.fields(o.places) ) {
 				var b = try Block.get(Type.createEnum(BlockKind, f)) catch( e : Dynamic ) null;
@@ -265,6 +293,38 @@ class KubData {
 		var p = places.get(e.index);
 		if( p == null ) places.set(e.index, p = { biomes : [], anomalies : [], comets : [] });
 		return p;
+	}
+
+	/**
+	 * descripcion de la ficha en el idioma del juego o, si no la tiene en el, en el primero de DESCRIPTION_FALLBACK que tenga;
+	 * null = ninguna (la ficha no muestra nada)
+	 */
+	public function description( e : Block ) : String {
+		var d = e == null ? null : descriptions.get(e.index);
+		if( d == null ) return null;
+		if( d.exists(Lang.code()) ) return d.get(Lang.code());
+		for( l in DESCRIPTION_FALLBACK ) if( d.exists(l) ) return d.get(l);
+		return null;
+	}
+
+	/** descripcion en ese idioma, sin buscar en otro (null = no la tiene) */
+	public function descriptionIn( e : Block, lang : String ) : String {
+		var d = e == null ? null : descriptions.get(e.index);
+		return d == null ? null : d.get(lang);
+	}
+
+	/** pone la descripcion de la ficha en un idioma; un texto vacio (o solo espacios) la quita */
+	public function setDescription( e : Block, lang : String, text : String ) {
+		if( e == null ) return;
+		var d = descriptions.get(e.index);
+		if( text == null || StringTools.trim(text) == "" ) {
+			if( d == null ) return;
+			d.remove(lang);
+			if( !d.keys().hasNext() ) descriptions.remove(e.index);
+			return;
+		}
+		if( d == null ) descriptions.set(e.index, d = new Map());
+		d.set(lang, StringTools.trim(text));
 	}
 
 	public function anomaly( id : String ) : KubAnomaly {
