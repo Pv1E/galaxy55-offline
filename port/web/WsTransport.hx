@@ -90,4 +90,6 @@ class WsTransport implements Transport {
 	public function setReadMax( n : Int ) readMax = n;
 
 	public function account() : Null<Transport.TransportAccount> return null;
+
+	public function heardAt() : Float return 0;
 }

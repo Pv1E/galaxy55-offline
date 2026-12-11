@@ -25,6 +25,11 @@ interface Transport {
 	function setReadMax( n : Int ) : Void;
 	/** la cuenta de Eternaltwin de la conexion (WebSocket con su sesion); null en TCP y en memoria */
 	function account() : Null<TransportAccount>;
+	/**
+	 * la ultima vez (haxe.Timer.stamp) que el otro lado dio senales de vida por debajo de los mensajes del juego: el pong del
+	 * WebSocket, que el navegador manda aunque su pestana este oculta y el juego parado. 0: este transporte no lo sabe
+	 */
+	function heardAt() : Float;
 }
 
 #if nodejs
@@ -136,6 +141,8 @@ class TcpTransport implements Transport {
 	public function setReadMax( n : Int ) readMax = n;
 
 	public function account() : Null<TransportAccount> return null;
+
+	public function heardAt() : Float return 0;
 }
 #end
 
@@ -202,4 +209,6 @@ class LocalTransport implements Transport {
 	public function setReadMax( n : Int ) {}
 
 	public function account() : Null<TransportAccount> return null;
+
+	public function heardAt() : Float return 0;
 }
