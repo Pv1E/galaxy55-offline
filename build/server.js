@@ -30387,6 +30387,7 @@ var GameServer = function(dir,store,name) {
 	this.closing = null;
 	this.sources = [];
 	this.listenHost = "0.0.0.0";
+	this.operators = new haxe_ds_StringMap();
 	this.requireAccount = false;
 	this.firstPlayerOwns = true;
 	this.errorsHidden = 0;
@@ -30804,7 +30805,7 @@ GameServer.prototype = {
 		if(s.state == _$GameServer_SessionState.SPlay && s.pendingRecord != null && s.recordRate.take()) {
 			this.applyRecord(s);
 		}
-		if(s.state != _$GameServer_SessionState.SClosed && !s.local && (s.state == _$GameServer_SessionState.SPlay ? now - s.lastSeen > 30. : now - s.created > this.loginTimeout)) {
+		if(s.state != _$GameServer_SessionState.SClosed && !s.local && (s.state == _$GameServer_SessionState.SPlay ? now - Math.max(s.lastSeen,s.channel.transport.heardAt()) > 30. : now - s.created > this.loginTimeout)) {
 			this.drop(s,9,"timed out");
 		}
 		if(s.state != _$GameServer_SessionState.SClosed && s.channel.transport.get_closed()) {
@@ -31163,7 +31164,7 @@ GameServer.prototype = {
 			pseudo = acc.name;
 		}
 		var uid = acc != null ? this.db.findIdentity("etwin",acc.id) : this.db.findIdentity("ed25519",key);
-		if(uid != null && Object.prototype.hasOwnProperty.call(this.files.banned.h,uid)) {
+		if(uid != null && Object.prototype.hasOwnProperty.call(this.files.banned.h,uid) && !this.isOperator(s)) {
 			this.refuse(s,1,"");
 			return;
 		}
@@ -31216,8 +31217,8 @@ GameServer.prototype = {
 			owner = true;
 			this.files.log(s.display + " (" + uid + ") is the server owner (first player)");
 		}
-		s.role = uid == this.files.ownerUid ? 2 : Object.prototype.hasOwnProperty.call(this.files.managers.h,uid) ? 1 : 0;
-		s.grants = this.grantsOf(uid);
+		s.role = this.roleOf(s);
+		s.grants = this.grantsFor(s);
 		if(this.hostSave != null && uid == this.files.ownerUid) {
 			var r = this.db.getPlayer(uid);
 			if(r == null || r.record == "") {
@@ -31253,7 +31254,10 @@ GameServer.prototype = {
 				o.send(ServerMsg.SUserJoin(this.netPlayer(s,o)));
 			}
 		}
-		this.files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : ""));
+		var tmp = this.files;
+		var tmp1 = s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")";
+		var tmp2 = this.isOperator(s) ? " (operator)" : "";
+		tmp.log(tmp1 + (first ? " for the first time" : "") + tmp2);
 		this.files.chat("--- " + s.display + " (" + uid + ") joins");
 		if(!needGame) {
 			this.worlds.onLogin(s);
@@ -31301,6 +31305,30 @@ GameServer.prototype = {
 		var n = 2;
 		while(this.db.displayTaken(name + "#" + n,uid)) ++n;
 		return name + "#" + n;
+	}
+	,isOperator: function(s) {
+		var acc = s.channel.transport.account();
+		if(acc != null) {
+			return Object.prototype.hasOwnProperty.call(this.operators.h,acc.id);
+		} else {
+			return false;
+		}
+	}
+	,roleOf: function(s) {
+		if(s.uid == this.files.ownerUid || this.isOperator(s)) {
+			return 2;
+		} else if(Object.prototype.hasOwnProperty.call(this.files.managers.h,s.uid)) {
+			return 1;
+		} else {
+			return 0;
+		}
+	}
+	,grantsFor: function(s) {
+		if(this.isOperator(s)) {
+			return 3;
+		} else {
+			return this.grantsOf(s.uid);
+		}
 	}
 	,grantsOf: function(uid) {
 		if(this.adventureWorld) {
@@ -31508,12 +31536,12 @@ GameServer.prototype = {
 			if(o.state != _$GameServer_SessionState.SPlay) {
 				continue;
 			}
-			if(Object.prototype.hasOwnProperty.call(this.files.banned.h,o.uid) && o.uid != this.files.ownerUid) {
+			if(Object.prototype.hasOwnProperty.call(this.files.banned.h,o.uid) && o.uid != this.files.ownerUid && !this.isOperator(o)) {
 				this.drop(o,1,"");
 				continue;
 			}
-			var r = o.uid == this.files.ownerUid ? 2 : Object.prototype.hasOwnProperty.call(this.files.managers.h,o.uid) ? 1 : 0;
-			var g = this.grantsOf(o.uid);
+			var r = this.roleOf(o);
+			var g = this.grantsFor(o);
 			if(r != o.role || g != o.grants) {
 				o.role = r;
 				o.grants = g;
@@ -31614,6 +31642,9 @@ GameServer.prototype = {
 		}
 		if(uid == this.files.ownerUid) {
 			return "the owner can only be changed in gestionnaires.txt";
+		}
+		if(t != null && this.isOperator(t)) {
+			return "an operator can only be changed in GALAXY55_OPERATORS";
 		}
 		var name = t != null ? t.display : pseudo;
 		switch(cmd) {
@@ -35348,6 +35379,22 @@ Lambda.exists = function(it,f) {
 		return true;
 	}
 	return false;
+};
+Lambda.count = function(it,pred) {
+	var n = 0;
+	if(pred == null) {
+		var _ = $getIterator(it);
+		while(_.hasNext()) {
+			_.next();
+			++n;
+		}
+	} else {
+		var x = $getIterator(it);
+		while(x.hasNext()) if(pred(x.next())) {
+			++n;
+		}
+	}
+	return n;
 };
 Lambda.find = function(it,f) {
 	var v = $getIterator(it);
@@ -42450,6 +42497,25 @@ NodeServer.run = function(host,port,webPort) {
 			files.log("owner set by GALAXY55_OWNER: " + owner);
 		}
 	}
+	var ops = NodeServer.env("GALAXY55_OPERATORS");
+	if(ops != null) {
+		var _g = 0;
+		var _g1 = new EReg("[\\s,;]+","g").split(ops.toLowerCase());
+		while(_g < _g1.length) {
+			var id = _g1[_g];
+			++_g;
+			if(id == "") {
+				continue;
+			}
+			if(new EReg("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$","").match(id)) {
+				NodeServer.server.operators.h[id] = true;
+			} else {
+				process.stdout.write(Std.string("GALAXY55_OPERATORS: not an Eternaltwin account id: " + id));
+				process.stdout.write("\n");
+			}
+		}
+		files.log("operators (GALAXY55_OPERATORS): " + Lambda.count(NodeServer.server.operators) + " Eternaltwin accounts");
+	}
 	var changed = false;
 	var tcpPort = port == null ? 0 : port;
 	if(files.options.lanVisible || files.options.upnp || files.options.port != tcpPort) {
@@ -42792,6 +42858,9 @@ NodeTransport.prototype = {
 	,account: function() {
 		return null;
 	}
+	,heardAt: function() {
+		return 0;
+	}
 	,__class__: NodeTransport
 };
 var NodeWsListener = function() {
@@ -42895,6 +42964,7 @@ NodeWsListener.prototype = {
 	,__class__: NodeWsListener
 };
 var NodeWsTransport = function(ws,acc,ip) {
+	this.heard = 0.;
 	this.paused = false;
 	this.readMax = 4194304;
 	this.outBytes = 0;
@@ -42929,6 +42999,20 @@ var NodeWsTransport = function(ws,acc,ip) {
 			}
 		}
 	});
+	ws.on("pong",function(_) {
+		var hrtime = process.hrtime();
+		_gthis.heard = hrtime[0] + hrtime[1] / 1e9;
+	});
+	this.pinger = global.setInterval(function() {
+		if(_gthis.reason == null) {
+			try {
+				ws.ping();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+			}
+		}
+	},10000);
+	this.pinger.unref();
 	ws.on("close",function(code,why) {
 		_gthis.close("closed by the other side");
 	});
@@ -43011,6 +43095,7 @@ NodeWsTransport.prototype = {
 		}
 		this.flush();
 		this.reason = r;
+		global.clearInterval(this.pinger);
 		this.inbox = [];
 		this.inboxBytes = 0;
 		var w = this.ws;
@@ -43033,6 +43118,9 @@ NodeWsTransport.prototype = {
 	}
 	,account: function() {
 		return this.acc;
+	}
+	,heardAt: function() {
+		return this.heard;
 	}
 	,__class__: NodeWsTransport
 };
@@ -54291,6 +54379,9 @@ LocalTransport.prototype = {
 	,account: function() {
 		return null;
 	}
+	,heardAt: function() {
+		return 0;
+	}
 	,__class__: LocalTransport
 };
 var TutoSetup = function() { };
@@ -61449,6 +61540,9 @@ haxe_ds_StringMap.prototype = {
 	,keys: function() {
 		return new haxe_ds__$StringMap_StringMapKeyIterator(this.h);
 	}
+	,iterator: function() {
+		return new haxe_ds__$StringMap_StringMapValueIterator(this.h);
+	}
 	,__class__: haxe_ds_StringMap
 };
 var haxe_ds__$StringMap_StringMapKeyIterator = function(h) {
@@ -61467,6 +61561,23 @@ haxe_ds__$StringMap_StringMapKeyIterator.prototype = {
 		return this.keys[this.current++];
 	}
 	,__class__: haxe_ds__$StringMap_StringMapKeyIterator
+};
+var haxe_ds__$StringMap_StringMapValueIterator = function(h) {
+	this.h = h;
+	this.keys = Object.keys(h);
+	this.length = this.keys.length;
+	this.current = 0;
+};
+$hxClasses["haxe.ds._StringMap.StringMapValueIterator"] = haxe_ds__$StringMap_StringMapValueIterator;
+haxe_ds__$StringMap_StringMapValueIterator.__name__ = true;
+haxe_ds__$StringMap_StringMapValueIterator.prototype = {
+	hasNext: function() {
+		return this.current < this.length;
+	}
+	,next: function() {
+		return this.h[this.keys[this.current++]];
+	}
+	,__class__: haxe_ds__$StringMap_StringMapValueIterator
 };
 var haxe_ds_Vector = {};
 haxe_ds_Vector.blit = function(src,srcPos,dest,destPos,len) {
@@ -64808,6 +64919,7 @@ NodeWsListener.WAITING_MAX = 256;
 NodeWsListener.MAX_PAYLOAD = 4194304;
 NodeWsTransport.INBOX_MAX = 8388608;
 NodeWsTransport.INBOX_HARD = 16777216;
+NodeWsTransport.PING_MS = 10000;
 Painting.TE = 0.999;
 Painting.S = 32;
 Painting.cache = new haxe_ds_IntMap();
