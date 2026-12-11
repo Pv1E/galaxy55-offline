@@ -26,6 +26,13 @@ class NodeWsTransport implements Transport {
 	/** si aun asi llega mas (lo que ws ya tenia leido), la conexion se corta */
 	static inline var INBOX_HARD = 16 << 20;
 	var paused = false;
+	/**
+	 * ping del WebSocket cada PING_MS: el navegador contesta (pong) aunque su pestana este oculta, cuando el juego esta parado y
+	 * no manda nada. Sin el, GameServer cortaba a los 30 s a quien cambiaba de pestana ("erreur de communication")
+	 */
+	static inline var PING_MS = 10000;
+	var pinger : Dynamic;
+	var heard = 0.;
 
 	public function new( ws : Dynamic, acc : Transport.TransportAccount, ip : String ) {
 		this.ws = ws;
@@ -50,6 +57,9 @@ class NodeWsTransport implements Transport {
 				try ws.pause() catch( e : Dynamic ) {}
 			}
 		});
+		ws.on("pong", function( _ ) heard = haxe.Timer.stamp());
+		pinger = js.Node.setInterval(function() if( reason == null ) try ws.ping() catch( e : Dynamic ) {}, PING_MS);
+		pinger.unref();
 		ws.on("close", function( code : Int, why : Dynamic ) close("closed by the other side"));
 		ws.on("error", function( e : Dynamic ) close("websocket: " + (e != null && e.code != null ? e.code : Std.string(e))));
 	}
@@ -108,6 +118,7 @@ class NodeWsTransport implements Transport {
 		if( reason != null ) return;
 		flush();
 		reason = r;
+		js.Node.clearInterval(pinger);
 		inbox = [];
 		inboxBytes = 0;
 		var w = ws;
@@ -119,4 +130,6 @@ class NodeWsTransport implements Transport {
 	public function setReadMax( n : Int ) readMax = n;
 
 	public function account() : Null<Transport.TransportAccount> return acc;
+
+	public function heardAt() : Float return heard;
 }
