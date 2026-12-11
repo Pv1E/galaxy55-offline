@@ -31068,7 +31068,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 14 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
+				if(_g != 15 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.0"));
 					this.files.log("connection " + s.id + " refused: version " + _g1 + " (protocol " + _g + ", content " + _g2 + ")");
 					this.close(s);
@@ -31267,7 +31267,7 @@ GameServer.prototype = {
 		}
 	}
 	,netPlayer: function(p,viewer) {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : this.placeFor(p,viewer)};
+		return { id : p.id, name : p.display, role : p.role, grants : p.grants, bonus : p.record == null ? 0 : Licenses.bonus(p.record.uni), place : this.placeFor(p,viewer)};
 	}
 	,placeFor: function(p,viewer) {
 		var inst = p.instance;
@@ -31415,6 +31415,47 @@ GameServer.prototype = {
 		default:
 		}
 	}
+	,licenseBonus: function(s,t,arg) {
+		if(t == null) {
+			return;
+		}
+		if(t == s) {
+			s.send(ServerMsg.SNotice("mp.bonus.self",[]));
+			return;
+		}
+		if(t.role == 2) {
+			s.send(ServerMsg.SNotice("mp.admin.owner",[]));
+			return;
+		}
+		var n = Std.parseInt(arg);
+		if(n == null) {
+			return;
+		}
+		n = Licenses.clampBonus(n);
+		var uni = t.record == null ? null : t.record.uni;
+		if(uni == null) {
+			s.send(ServerMsg.SNotice("mp.bonus.nogame",[t.display]));
+			return;
+		}
+		var before = Licenses.bonus(uni);
+		if(n == before) {
+			return;
+		}
+		uni.licenseBonus = n == 0 ? null : n;
+		this.worlds.recordChanged(t);
+		t.send(ServerMsg.SPatch("licenseBonus",JSON.stringify(n)));
+		t.send(ServerMsg.SNotice("mp.bonus.got",[s.display,"" + n]));
+		this.files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay) {
+				o.send(ServerMsg.SUserJoin(this.netPlayer(t,o)));
+			}
+		}
+	}
 	,serverInfo: function() {
 		var o = this.files.options;
 		return ServerMsg.SServerInfo(o.name,o.lanVisible,o.deathDrop,this.files.options.passwordHash != "");
@@ -31514,6 +31555,9 @@ GameServer.prototype = {
 			this.files.setGrant(t.uid,g,on);
 			this.files.log(s.display + (on ? " gives " : " takes ") + (g == 1 ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
 			this.applyFiles();
+			break;
+		case 10:
+			this.licenseBonus(s,t,arg);
 			break;
 		}
 		var _g = 0;
@@ -35511,7 +35555,23 @@ Licenses.releasable = function(uni) {
 	return _g;
 };
 Licenses.max = function(info) {
-	return 4 + EscorpUpgrades.level(info,"licenses");
+	return 4 + EscorpUpgrades.level(info,"licenses") + Licenses.bonus(info.uni);
+};
+Licenses.bonus = function(uni) {
+	if(uni == null || uni.licenseBonus == null) {
+		return 0;
+	} else {
+		return Licenses.clampBonus(uni.licenseBonus);
+	}
+};
+Licenses.clampBonus = function(n) {
+	if(n < 0) {
+		return 0;
+	} else if(n > 10) {
+		return 10;
+	} else {
+		return n;
+	}
 };
 Licenses.canClaim = function(info) {
 	if(info.creative != true) {
@@ -36741,10 +36801,11 @@ Msg.writePlayer = function(w,p) {
 	w.string(p.name);
 	w.uint(p.role);
 	w.uint(p.grants);
+	w.uint(p.bonus);
 	w.string(p.place);
 };
 Msg.readPlayer = function(r) {
-	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), place : r.string(64)};
+	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,10), place : r.string(64)};
 };
 Msg.encodeClient = function(m) {
 	var w = Msg.writer;
@@ -37012,7 +37073,7 @@ Msg.decodeClient = function(b) {
 		m = ClientMsg.CTalk(r.uintIn(0,3),r.int(),r.string(200));
 		break;
 	case 4:
-		m = ClientMsg.CAdmin(r.uintIn(0,9),r.int(),r.string(64));
+		m = ClientMsg.CAdmin(r.uintIn(0,10),r.int(),r.string(64));
 		break;
 	case 5:
 		m = ClientMsg.CSetMode(r.bool());
@@ -46844,7 +46905,27 @@ SaveData.readUni = function(o) {
 	} else {
 		tmp11 = 0;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	var tmp12;
+	var tmp13;
+	if(o.licenseBonus != null) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp13 = Licenses.clampBonus(v | 0) > 0;
+	} else {
+		tmp13 = false;
+	}
+	if(tmp13) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp12 = Licenses.clampBonus(v | 0);
+	} else {
+		tmp12 = null;
+	}
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMotherPos = function(o) {
 	if(o == null) {
@@ -51764,6 +51845,9 @@ ServerWorlds.prototype = {
 			return;
 		}
 		this.dirtyRecords.h[s.uid] = s;
+	}
+	,recordChanged: function(s) {
+		this.saveRecord(s);
 	}
 	,clientRecord: function(s,data) {
 		var o;
@@ -64214,6 +64298,7 @@ Lang.T = (function($this) {
 	_g.h["computer.licenses"] = ["Licencias de exploración","Exploration licenses","Licences d'exploration"];
 	_g.h["licenses.title"] = ["LICENCIAS DE EXPLORACIÓN","EXPLORATION LICENSES","LICENCES D'EXPLORATION"];
 	_g.h["licenses.count"] = ["Licencias en uso: %n% / %max%","Licenses in use: %n% / %max%","Licences utilisées : %n% / %max%"];
+	_g.h["licenses.bonus"] = ["%b% de ellas son licencias extra del servidor.","%b% of them are bonus licenses from the server.","Dont %b% licences bonus du serveur."];
 	_g.h["licenses.unlimited"] = ["Licencias en uso: %n% (sin límite en creativo)","Licenses in use: %n% (unlimited in creative)","Licences utilisées : %n% (illimitées en créatif)"];
 	_g.h["licenses.unlimited.grant"] = ["Licencias en uso: %n% (sin límite, derecho del servidor)","Licenses in use: %n% (unlimited, server right)","Licences utilisées : %n% (illimitées, droit du serveur)"];
 	_g.h["licenses.main"] = ["Planeta principal: %name%","Main planet: %name%","Planète principale : %name%"];
@@ -64386,6 +64471,12 @@ Lang.T = (function($this) {
 	_g.h["mp.rights.title"] = ["Derechos de %n%","%n%'s rights","Droits de %n%"];
 	_g.h["mp.grant.creative"] = ["Modo creativo","Creative mode","Mode créatif"];
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
+	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
+	_g.h["mp.bonus.none"] = ["Ninguna","None","Aucune"];
+	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
+	_g.h["mp.bonus.got"] = ["%n% ha puesto tus licencias extra en %b%.","%n% set your bonus licenses to %b%.","%n% a mis tes licences bonus à %b%."];
+	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
+	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
 	_g.h["mp.admin.ban.ask"] = ["¿Prohibir a %n% en este servidor?","Ban %n% from this server?","Bannir %n% de ce serveur ?"];
 	_g.h["mp.mode.tocreative"] = ["Pasar a creativo","Switch to creative","Passer en créatif"];
@@ -64579,6 +64670,7 @@ Lang.T = (function($this) {
 	return $r;
 }(this));
 Licenses.MAX = 4;
+Licenses.BONUS_MAX = 10;
 Licenses.MAIN_COST = 1000;
 Licenses.MAIN_COOLDOWN = 86400;
 Licenses.devShift = 0.;
@@ -64780,7 +64872,8 @@ AdminOp.ALanVisible = 6;
 AdminOp.ADeathDrop = 7;
 AdminOp.ACreative = 8;
 AdminOp.ALicenses = 9;
-AdminOp.MAX = 9;
+AdminOp.ALicenseBonus = 10;
+AdminOp.MAX = 10;
 Grant.GCreative = 1;
 Grant.GLicenses = 2;
 Grant.ALL = 3;
@@ -64804,7 +64897,7 @@ Rights.ROwner = 32;
 Rights.RVisitor = 64;
 Rights.ALL = 63;
 Rights.EXPLORER = 31;
-Msg.PROTOCOL = 14;
+Msg.PROTOCOL = 15;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;

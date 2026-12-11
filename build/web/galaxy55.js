@@ -46736,7 +46736,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		while(this.mp.notices.length > 0) {
 			var n = this.mp.notices.shift();
-			this.showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : ""),5);
+			var tmp = n.args.length > 1 ? n.args[1] : "";
+			this.showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(tmp),5);
 		}
 		if(this.chatShown < this.mp.chatBase) {
 			this.chatShown = this.mp.chatBase;
@@ -46921,7 +46922,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			++_g1;
 			var me = p.id == this.mp.myId;
 			var acts = !manager || me || p.role == 2 ? [] : [p.role == 1 ? "demote" : "promote","kick","ban"];
-			if(acts.length > 0 && this.mp.grants != 0) {
+			if(acts.length > 0) {
 				acts.splice(1,0,"rights");
 			}
 			var tags = [p.role == 2 ? Lang.t("mp.role.owner") : p.role == 1 ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
@@ -46931,11 +46932,14 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			if((p.grants & 2) != 0) {
 				tags.push(Lang.t("mp.grant.licenses"));
 			}
+			if(p.bonus > 0) {
+				tags.push(Lang.t("mp.bonus.tag").split("%b%").join("" + p.bonus));
+			}
 			var row = new ServerRow(s,p.name + (me ? "  " + Lang.t("mp.you") : ""),tags.join("  ·  "),acts,false);
 			row.setInfo(PlayerList.placeName(p.place),8819635);
 			s.rows.push(row);
 			s.add(row,s.listX,s.listY);
-			row.onAction = (function(grants,name,id) {
+			row.onAction = (function(bonus,grants,name,id) {
 				return function(a) {
 					var tmp;
 					if(_gthis.mp != null) {
@@ -46963,12 +46967,12 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 						haxe_Timer.delay($bind(_gthis,_gthis.reopenMpOptions),400);
 						break;
 					case "rights":
-						_gthis.askRights(s,id[0],name[0],grants[0]);
+						_gthis.askRights(s,id[0],name[0],grants[0],bonus[0]);
 						break;
 					default:
 					}
 				};
-			})([p.grants],[p.name],[p.id]);
+			})([p.bonus],[p.grants],[p.name],[p.id]);
 		}
 		s.layout();
 		if((this.mp.grants & 1) != 0) {
@@ -47007,7 +47011,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		return s;
 	}
-	,askRights: function(parent,id,name,grants) {
+	,askRights: function(parent,id,name,grants,bonus) {
 		var _gthis = this;
 		if(this.modal != null && this.modal.parent != null || this.mp == null) {
 			return;
@@ -47015,8 +47019,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		parent.set_active(false);
 		var m = new Screen(this.ui);
 		var bg = new h2d_Graphics(m);
+		var backY = Math.max(420,290 + (((this.mp.grants & 1) != 0 ? 1 : 0) + ((this.mp.grants & 2) != 0 ? 1 : 0) + 1) * 56 + 18) | 0;
 		Theme.fullRect(bg,0,0.55);
-		Theme.rect(bg,290,200,700,300,922918,1);
+		Theme.rect(bg,290,200,700,backY + 80 - 200,922918,1);
 		Theme.rect(bg,290,200,700,4,16751135);
 		var t = Theme.text(m,Lang.t("mp.rights.title").split("%n%").join(name),2.2,15265529,0,226);
 		var v = (1280 - t.get_textWidth() * t.scaleX) * 0.5;
@@ -47038,8 +47043,25 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		box(1,"mp.grant.creative",8);
 		box(2,"mp.grant.licenses",9);
+		var m1 = m;
+		var sel = Lang.t("mp.bonus.label");
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < 11) {
+			var i = _g1++;
+			_g.push(i == 0 ? Lang.t("mp.bonus.none") : "+" + i);
+		}
+		var sel1 = new Selector(m1,sel,_g,620,48);
+		sel1.wrap = false;
+		sel1.set_index(Licenses.clampBonus(bonus));
+		m.add(sel1,330,y);
+		sel1.onChange = function(i) {
+			if(_gthis.mp != null) {
+				_gthis.mp.client.send(ClientMsg.CAdmin(10,id,"" + i));
+			}
+		};
 		var back = new Button(m,Lang.t("back"),250,52);
-		m.add(back,515.,420);
+		m.add(back,515.,backY);
 		var close = function() {
 			if(m != null && m.parent != null) {
 				m.parent.removeChild(m);
@@ -48541,6 +48563,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		var count = info.creative == true ? Lang.t("licenses.unlimited") : this.grantedLicenses() ? Lang.t("licenses.unlimited.grant") : Lang.t("licenses.count").split("%max%").join("" + Licenses.max(info));
 		line(count.split("%n%").join("" + uni.licenses.length),1.8,15265529);
+		if(Licenses.bonus(uni) > 0 && info.creative != true && !this.grantedLicenses()) {
+			line(Lang.t("licenses.bonus").split("%b%").join("" + Licenses.bonus(uni)),1.6,5032432);
+		}
 		line(Lang.t("shop.credits") + " " + (info.credits == null ? 200 : info.credits),1.8,16751135);
 		if(Licenses.isMain(uni,here)) {
 			line(Lang.t("licenses.here"),1.8,5032432);
@@ -50950,6 +50975,11 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.onUpgradeChanged();
 			}
 			break;
+		case "licenseBonus":
+			if(info.uni != null && (typeof(v) == "number" && ((v | 0) === v))) {
+				info.uni.licenseBonus = Licenses.clampBonus(v) == 0 ? null : Licenses.clampBonus(v);
+			}
+			break;
 		case "licenses":
 			if(info.uni != null && v != null) {
 				if(v.licenses != null) {
@@ -53327,7 +53357,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 14 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
+				if(_g != 15 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.0"));
 					this.files.log("connection " + s.id + " refused: version " + _g1 + " (protocol " + _g + ", content " + _g2 + ")");
 					this.close(s);
@@ -53526,7 +53556,7 @@ GameServer.prototype = {
 		}
 	}
 	,netPlayer: function(p,viewer) {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : this.placeFor(p,viewer)};
+		return { id : p.id, name : p.display, role : p.role, grants : p.grants, bonus : p.record == null ? 0 : Licenses.bonus(p.record.uni), place : this.placeFor(p,viewer)};
 	}
 	,placeFor: function(p,viewer) {
 		var inst = p.instance;
@@ -53674,6 +53704,47 @@ GameServer.prototype = {
 		default:
 		}
 	}
+	,licenseBonus: function(s,t,arg) {
+		if(t == null) {
+			return;
+		}
+		if(t == s) {
+			s.send(ServerMsg.SNotice("mp.bonus.self",[]));
+			return;
+		}
+		if(t.role == 2) {
+			s.send(ServerMsg.SNotice("mp.admin.owner",[]));
+			return;
+		}
+		var n = Std.parseInt(arg);
+		if(n == null) {
+			return;
+		}
+		n = Licenses.clampBonus(n);
+		var uni = t.record == null ? null : t.record.uni;
+		if(uni == null) {
+			s.send(ServerMsg.SNotice("mp.bonus.nogame",[t.display]));
+			return;
+		}
+		var before = Licenses.bonus(uni);
+		if(n == before) {
+			return;
+		}
+		uni.licenseBonus = n == 0 ? null : n;
+		this.worlds.recordChanged(t);
+		t.send(ServerMsg.SPatch("licenseBonus",JSON.stringify(n)));
+		t.send(ServerMsg.SNotice("mp.bonus.got",[s.display,"" + n]));
+		this.files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay) {
+				o.send(ServerMsg.SUserJoin(this.netPlayer(t,o)));
+			}
+		}
+	}
 	,serverInfo: function() {
 		var o = this.files.options;
 		return ServerMsg.SServerInfo(o.name,o.lanVisible,o.deathDrop,this.files.options.passwordHash != "");
@@ -53773,6 +53844,9 @@ GameServer.prototype = {
 			this.files.setGrant(t.uid,g,on);
 			this.files.log(s.display + (on ? " gives " : " takes ") + (g == 1 ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
 			this.applyFiles();
+			break;
+		case 10:
+			this.licenseBonus(s,t,arg);
 			break;
 		}
 		var _g = 0;
@@ -70227,7 +70301,23 @@ Licenses.releasable = function(uni) {
 	return _g;
 };
 Licenses.max = function(info) {
-	return 4 + EscorpUpgrades.level(info,"licenses");
+	return 4 + EscorpUpgrades.level(info,"licenses") + Licenses.bonus(info.uni);
+};
+Licenses.bonus = function(uni) {
+	if(uni == null || uni.licenseBonus == null) {
+		return 0;
+	} else {
+		return Licenses.clampBonus(uni.licenseBonus);
+	}
+};
+Licenses.clampBonus = function(n) {
+	if(n < 0) {
+		return 0;
+	} else if(n > 10) {
+		return 10;
+	} else {
+		return n;
+	}
 };
 Licenses.canClaim = function(info) {
 	if(info.creative != true) {
@@ -72139,10 +72229,11 @@ Msg.writePlayer = function(w,p) {
 	w.string(p.name);
 	w.uint(p.role);
 	w.uint(p.grants);
+	w.uint(p.bonus);
 	w.string(p.place);
 };
 Msg.readPlayer = function(r) {
-	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), place : r.string(64)};
+	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,10), place : r.string(64)};
 };
 Msg.encodeClient = function(m) {
 	var w = Msg.writer;
@@ -72410,7 +72501,7 @@ Msg.decodeClient = function(b) {
 		m = ClientMsg.CTalk(r.uintIn(0,3),r.int(),r.string(200));
 		break;
 	case 4:
-		m = ClientMsg.CAdmin(r.uintIn(0,9),r.int(),r.string(64));
+		m = ClientMsg.CAdmin(r.uintIn(0,10),r.int(),r.string(64));
 		break;
 	case 5:
 		m = ClientMsg.CSetMode(r.bool());
@@ -77512,7 +77603,7 @@ NetClient.prototype = {
 	,start: function(t) {
 		this.channel = new Channel(t);
 		this.eph = Handshake.ephemeral();
-		this.channel.send(Msg.encodeClient(ClientMsg.CHello(14,"1.0",GameVersion.contentHash(),this.eph.pk)));
+		this.channel.send(Msg.encodeClient(ClientMsg.CHello(15,"1.0",GameVersion.contentHash(),this.eph.pk)));
 		this.channel.flush();
 		this.state = _$NetClient_ClientState.CHelloSent;
 	}
@@ -83685,7 +83776,27 @@ SaveData.readUni = function(o) {
 	} else {
 		tmp11 = 0;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	var tmp12;
+	var tmp13;
+	if(o.licenseBonus != null) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp13 = Licenses.clampBonus(v | 0) > 0;
+	} else {
+		tmp13 = false;
+	}
+	if(tmp13) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp12 = Licenses.clampBonus(v | 0);
+	} else {
+		tmp12 = null;
+	}
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMotherPos = function(o) {
 	if(o == null) {
@@ -88636,6 +88747,9 @@ ServerWorlds.prototype = {
 			return;
 		}
 		this.dirtyRecords.h[s.uid] = s;
+	}
+	,recordChanged: function(s) {
+		this.saveRecord(s);
 	}
 	,clientRecord: function(s,data) {
 		var o;
@@ -97151,6 +97265,7 @@ var Selector = function(parent,title,choices,w,h) {
 	if(w == null) {
 		w = 560;
 	}
+	this.wrap = true;
 	this.index = 0;
 	var _gthis = this;
 	Widget.call(this,parent,w,h);
@@ -97187,6 +97302,9 @@ Selector.__super__ = Widget;
 Selector.prototype = $extend(Widget.prototype,{
 	step: function(d) {
 		if(!this.enabled || this.choices.length == 0) {
+			return;
+		}
+		if(!this.wrap && (this.index + d < 0 || this.index + d >= this.choices.length)) {
 			return;
 		}
 		this.set_index((this.index + d + this.choices.length) % this.choices.length);
@@ -236192,6 +236310,7 @@ Lang.T = (function($this) {
 	_g.h["computer.licenses"] = ["Licencias de exploración","Exploration licenses","Licences d'exploration"];
 	_g.h["licenses.title"] = ["LICENCIAS DE EXPLORACIÓN","EXPLORATION LICENSES","LICENCES D'EXPLORATION"];
 	_g.h["licenses.count"] = ["Licencias en uso: %n% / %max%","Licenses in use: %n% / %max%","Licences utilisées : %n% / %max%"];
+	_g.h["licenses.bonus"] = ["%b% de ellas son licencias extra del servidor.","%b% of them are bonus licenses from the server.","Dont %b% licences bonus du serveur."];
 	_g.h["licenses.unlimited"] = ["Licencias en uso: %n% (sin límite en creativo)","Licenses in use: %n% (unlimited in creative)","Licences utilisées : %n% (illimitées en créatif)"];
 	_g.h["licenses.unlimited.grant"] = ["Licencias en uso: %n% (sin límite, derecho del servidor)","Licenses in use: %n% (unlimited, server right)","Licences utilisées : %n% (illimitées, droit du serveur)"];
 	_g.h["licenses.main"] = ["Planeta principal: %name%","Main planet: %name%","Planète principale : %name%"];
@@ -236364,6 +236483,12 @@ Lang.T = (function($this) {
 	_g.h["mp.rights.title"] = ["Derechos de %n%","%n%'s rights","Droits de %n%"];
 	_g.h["mp.grant.creative"] = ["Modo creativo","Creative mode","Mode créatif"];
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
+	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
+	_g.h["mp.bonus.none"] = ["Ninguna","None","Aucune"];
+	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
+	_g.h["mp.bonus.got"] = ["%n% ha puesto tus licencias extra en %b%.","%n% set your bonus licenses to %b%.","%n% a mis tes licences bonus à %b%."];
+	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
+	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
 	_g.h["mp.admin.ban.ask"] = ["¿Prohibir a %n% en este servidor?","Ban %n% from this server?","Bannir %n% de ce serveur ?"];
 	_g.h["mp.mode.tocreative"] = ["Pasar a creativo","Switch to creative","Passer en créatif"];
@@ -236557,6 +236682,7 @@ Lang.T = (function($this) {
 	return $r;
 }(this));
 Licenses.MAX = 4;
+Licenses.BONUS_MAX = 10;
 Licenses.MAIN_COST = 1000;
 Licenses.MAIN_COOLDOWN = 86400;
 Licenses.devShift = 0.;
@@ -236780,7 +236906,8 @@ AdminOp.ALanVisible = 6;
 AdminOp.ADeathDrop = 7;
 AdminOp.ACreative = 8;
 AdminOp.ALicenses = 9;
-AdminOp.MAX = 9;
+AdminOp.ALicenseBonus = 10;
+AdminOp.MAX = 10;
 Grant.GCreative = 1;
 Grant.GLicenses = 2;
 Grant.ALL = 3;
@@ -236804,7 +236931,7 @@ Rights.ROwner = 32;
 Rights.RVisitor = 64;
 Rights.ALL = 63;
 Rights.EXPLORER = 31;
-Msg.PROTOCOL = 14;
+Msg.PROTOCOL = 15;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
