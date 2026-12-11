@@ -31444,7 +31444,7 @@ GameServer.prototype = {
 		uni.licenseBonus = n == 0 ? null : n;
 		this.worlds.recordChanged(t);
 		t.send(ServerMsg.SPatch("licenseBonus",JSON.stringify(n)));
-		t.send(ServerMsg.SNotice("mp.bonus.got",[s.display,"" + n]));
+		t.send(ServerMsg.SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost",[s.display,"" + n]));
 		this.files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
 		var _g = 0;
 		var _g1 = this.sessions;
@@ -35567,8 +35567,8 @@ Licenses.bonus = function(uni) {
 Licenses.clampBonus = function(n) {
 	if(n < 0) {
 		return 0;
-	} else if(n > 10) {
-		return 10;
+	} else if(n > 9999) {
+		return 9999;
 	} else {
 		return n;
 	}
@@ -36805,7 +36805,7 @@ Msg.writePlayer = function(w,p) {
 	w.string(p.place);
 };
 Msg.readPlayer = function(r) {
-	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,10), place : r.string(64)};
+	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,9999), place : r.string(64)};
 };
 Msg.encodeClient = function(m) {
 	var w = Msg.writer;
@@ -64472,9 +64472,9 @@ Lang.T = (function($this) {
 	_g.h["mp.grant.creative"] = ["Modo creativo","Creative mode","Mode créatif"];
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
 	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
-	_g.h["mp.bonus.none"] = ["Ninguna","None","Aucune"];
 	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
-	_g.h["mp.bonus.got"] = ["%n% ha puesto tus licencias extra en %b%.","%n% set your bonus licenses to %b%.","%n% a mis tes licences bonus à %b%."];
+	_g.h["mp.bonus.got"] = ["%n% te ha dado licencias extra: ahora tienes %b%.","%n% gave you bonus licenses: you now have %b%.","%n% t'a donné des licences bonus : tu en as maintenant %b%."];
+	_g.h["mp.bonus.lost"] = ["%n% te ha quitado licencias extra: te quedan %b%.","%n% took back bonus licenses: you have %b% left.","%n% t'a retiré des licences bonus : il t'en reste %b%."];
 	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
 	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
@@ -64670,7 +64670,7 @@ Lang.T = (function($this) {
 	return $r;
 }(this));
 Licenses.MAX = 4;
-Licenses.BONUS_MAX = 10;
+Licenses.BONUS_MAX = 9999;
 Licenses.MAIN_COST = 1000;
 Licenses.MAIN_COOLDOWN = 86400;
 Licenses.devShift = 0.;

@@ -47043,26 +47043,29 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		box(1,"mp.grant.creative",8);
 		box(2,"mp.grant.licenses",9);
-		var m1 = m;
-		var sel = Lang.t("mp.bonus.label");
-		var _g = [];
-		var _g1 = 0;
-		while(_g1 < 11) {
-			var i = _g1++;
-			_g.push(i == 0 ? Lang.t("mp.bonus.none") : "+" + i);
-		}
-		var sel1 = new Selector(m1,sel,_g,620,48);
-		sel1.wrap = false;
-		sel1.set_index(Licenses.clampBonus(bonus));
-		m.add(sel1,330,y);
-		sel1.onChange = function(i) {
-			if(_gthis.mp != null) {
-				_gthis.mp.client.send(ClientMsg.CAdmin(10,id,"" + i));
+		var field = new TextField(m,Lang.t("mp.bonus.label"),"" + bonus,620,48,160);
+		field.numeric = true;
+		field.maxLen = "9999".length;
+		m.add(field,330,y);
+		var sent = bonus;
+		var apply = function() {
+			var t = StringTools.trim(field.get_text());
+			if(t == "" || _gthis.mp == null) {
+				return;
 			}
+			var n = Licenses.clampBonus(Std.parseInt(t));
+			field.set_text("" + n);
+			if(n == sent) {
+				return;
+			}
+			sent = n;
+			_gthis.mp.client.send(ClientMsg.CAdmin(10,id,"" + n));
 		};
+		field.onEnter = apply;
 		var back = new Button(m,Lang.t("back"),250,52);
 		m.add(back,515.,backY);
 		var close = function() {
+			apply();
 			if(m != null && m.parent != null) {
 				m.parent.removeChild(m);
 			}
@@ -53733,7 +53736,7 @@ GameServer.prototype = {
 		uni.licenseBonus = n == 0 ? null : n;
 		this.worlds.recordChanged(t);
 		t.send(ServerMsg.SPatch("licenseBonus",JSON.stringify(n)));
-		t.send(ServerMsg.SNotice("mp.bonus.got",[s.display,"" + n]));
+		t.send(ServerMsg.SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost",[s.display,"" + n]));
 		this.files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
 		var _g = 0;
 		var _g1 = this.sessions;
@@ -70313,8 +70316,8 @@ Licenses.bonus = function(uni) {
 Licenses.clampBonus = function(n) {
 	if(n < 0) {
 		return 0;
-	} else if(n > 10) {
-		return 10;
+	} else if(n > 9999) {
+		return 9999;
 	} else {
 		return n;
 	}
@@ -72233,7 +72236,7 @@ Msg.writePlayer = function(w,p) {
 	w.string(p.place);
 };
 Msg.readPlayer = function(r) {
-	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,10), place : r.string(64)};
+	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,9999), place : r.string(64)};
 };
 Msg.encodeClient = function(m) {
 	var w = Msg.writer;
@@ -97265,7 +97268,6 @@ var Selector = function(parent,title,choices,w,h) {
 	if(w == null) {
 		w = 560;
 	}
-	this.wrap = true;
 	this.index = 0;
 	var _gthis = this;
 	Widget.call(this,parent,w,h);
@@ -97302,9 +97304,6 @@ Selector.__super__ = Widget;
 Selector.prototype = $extend(Widget.prototype,{
 	step: function(d) {
 		if(!this.enabled || this.choices.length == 0) {
-			return;
-		}
-		if(!this.wrap && (this.index + d < 0 || this.index + d >= this.choices.length)) {
 			return;
 		}
 		this.set_index((this.index + d + this.choices.length) % this.choices.length);
@@ -236484,9 +236483,9 @@ Lang.T = (function($this) {
 	_g.h["mp.grant.creative"] = ["Modo creativo","Creative mode","Mode créatif"];
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
 	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
-	_g.h["mp.bonus.none"] = ["Ninguna","None","Aucune"];
 	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
-	_g.h["mp.bonus.got"] = ["%n% ha puesto tus licencias extra en %b%.","%n% set your bonus licenses to %b%.","%n% a mis tes licences bonus à %b%."];
+	_g.h["mp.bonus.got"] = ["%n% te ha dado licencias extra: ahora tienes %b%.","%n% gave you bonus licenses: you now have %b%.","%n% t'a donné des licences bonus : tu en as maintenant %b%."];
+	_g.h["mp.bonus.lost"] = ["%n% te ha quitado licencias extra: te quedan %b%.","%n% took back bonus licenses: you have %b% left.","%n% t'a retiré des licences bonus : il t'en reste %b%."];
 	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
 	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
@@ -236682,7 +236681,7 @@ Lang.T = (function($this) {
 	return $r;
 }(this));
 Licenses.MAX = 4;
-Licenses.BONUS_MAX = 10;
+Licenses.BONUS_MAX = 9999;
 Licenses.MAIN_COST = 1000;
 Licenses.MAIN_COOLDOWN = 86400;
 Licenses.devShift = 0.;
