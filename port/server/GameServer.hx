@@ -104,6 +104,9 @@ class GameServer {
 	public var fingerprint(default, null) : String;
 	#if nodejs
 	var listener : NodeListener;
+	#elseif web
+	/** navegador: no escucha nunca (no hay hospedaje en el juego web) */
+	var listener : NoListener;
 	#else
 	var listener : sys.net.Socket;
 	var upnp : Upnp;
@@ -112,7 +115,7 @@ class GameServer {
 	/** escucha en la red (false: solo el juego del anfitrion, una partida guardada jugada sin red) */
 	public var listening(get, never) : Bool;
 	inline function get_listening() return listener != null;
-	#if !nodejs
+	#if !(nodejs || web)
 	var udps = new Array<sys.net.UdpSocket>();
 	var udpBuf = Bytes.alloc(64);
 	var udpFrom = new sys.net.Address();
@@ -135,6 +138,9 @@ class GameServer {
 	var dir : String;
 
 	/** los .kube de kubesDir pasan a ser los del servidor (el anfitrion: su carpeta; el dedicado: <datos>/kubes) */
+	/** sin kubes del editor (anadido del port): en el servidor de Eternaltwin solo hay los bloques oficiales del juego */
+	public function officialKubesOnly() kubes.officialOnly = true;
+
 	public function loadKubes( kubesDir : String ) {
 		kubes.load(kubesDir, dir + "/kubes.json");
 		syncNames();
@@ -187,6 +193,8 @@ class GameServer {
 	 * abierto a todos desde el principio, el propietario lo da GALAXY55_OWNER (NodeServer)
 	 */
 	public var firstPlayerOwns = true;
+	/** solo se entra con una cuenta de Eternaltwin (Transport.account): el servidor de Eternaltwin (NodeServer) */
+	public var requireAccount = false;
 
 	/**
 	 * dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node);
@@ -266,6 +274,8 @@ class GameServer {
 			if( onListenError != null ) onListenError(e);
 		});
 	}
+	#elseif web
+	static function openListener( host : String, port : Int ) : NoListener throw "no server in a browser";
 	#else
 	static function openListener( host : String, port : Int ) : sys.net.Socket {
 		var l = new sys.net.Socket();
@@ -283,7 +293,7 @@ class GameServer {
 
 	/** abrir el puerto en el router (UPnP), en un hilo: el resultado lo recoge pump */
 	function openUpnp() {
-		#if !nodejs
+		#if !(nodejs || web)
 		if( !files.options.upnp ) return;
 		upnp = new Upnp();
 		upnp.start(port, files.options.name);
@@ -291,7 +301,7 @@ class GameServer {
 	}
 
 	function closeUpnp() {
-		#if !nodejs
+		#if !(nodejs || web)
 		if( upnp != null ) upnp.close();
 		upnp = null;
 		#end
@@ -302,7 +312,7 @@ class GameServer {
 	 * buscan los juegos (la respuesta lleva el puerto de verdad). Si el de siempre lo tiene otro servidor de este PC, solo el suyo.
 	 */
 	function openLan() {
-		#if !nodejs
+		#if !(nodejs || web)
 		if( !files.options.lanVisible || listener == null ) return;
 		for( p in (port == DEFAULT_PORT ? [port] : [port, DEFAULT_PORT]) ) {
 			try {
@@ -316,7 +326,7 @@ class GameServer {
 	}
 
 	function closeLan() {
-		#if !nodejs
+		#if !(nodejs || web)
 		for( u in udps ) try u.close() catch( e : Dynamic ) {}
 		udps = [];
 		#end
@@ -378,7 +388,7 @@ class GameServer {
 	}
 
 	function pumpUpnp() {
-		#if !nodejs
+		#if !(nodejs || web)
 		if( upnp != null ) {
 			var r = upnp.poll();
 			if( r != null ) {
@@ -397,9 +407,8 @@ class GameServer {
 
 	/** conexiones nuevas: unas pocas por vuelta; con demasiadas a medias (en total o de esa IP), RFull y fuera */
 	function accept() {
-		if( listener == null ) return;
-		for( _ in 0...ACCEPTS_PER_PUMP ) {
-			#if nodejs
+		if( listener != null ) for( _ in 0...ACCEPTS_PER_PUMP ) {
+			#if (nodejs || web)
 			var t = listener.accept();
 			if( t == null ) break;
 			#else
@@ -408,8 +417,30 @@ class GameServer {
 			if( c == null ) break;
 			var t = new TcpTransport(c);
 			#end
+			acceptOne(t);
+		}
+		// las demas entradas (el WebSocket del servidor web de Eternaltwin: addSource)
+		for( src in sources )
+			for( _ in 0...ACCEPTS_PER_PUMP ) {
+				var t = src();
+				if( t == null ) break;
+				acceptOne(t);
+			}
+	}
+
+	/**
+	 * otra entrada de conexiones ademas del puerto (anadido del port): el servidor web de Eternaltwin da las de su WebSocket
+	 * (NodeWsListener), ya con la cuenta de la sesion. Se recogen en pump, como las del puerto
+	 */
+	public function addSource( next : Void -> Null<Transport> ) sources.push(next);
+
+	var sources = new Array<Void -> Null<Transport>>();
+
+	/** una conexion nueva (del puerto o de addSource): con demasiadas a medias (en total o de esa IP), RFull y fuera */
+	function acceptOne( t : Transport ) {
+		{
 			// hasta entrar lee poco cada vez (sus tramas son de Channel.HELLO_FRAME como mucho)
-			t.readMax = 16 << 10;
+			t.setReadMax(16 << 10);
 			var s = addSession(t);
 			var pending = 0, fromIp = 0;
 			for( o in sessions ) if( o.state != SPlay && !o.local ) {
@@ -427,7 +458,7 @@ class GameServer {
 					refusedFull = 0;
 					refusedAt = now;
 				}
-				continue;
+				return;
 			}
 			files.log("connection " + s.id + " from " + t.peerName());
 		}
@@ -619,7 +650,7 @@ class GameServer {
 		// el aviso de parada sale antes de cerrar: hasta 1 s mientras quede algo por mandar (antes se cerraba tras un solo intento
 		// sin esperar y, con un cliente lento, el aviso se perdia)
 		// (en Node lo manda el propio socket despues de cerrarlo: NodeTransport.close)
-		#if !nodejs
+		#if !(nodejs || web)
 		var t0 = haxe.Timer.stamp();
 		while( true ) {
 			var left = false;
@@ -687,7 +718,15 @@ class GameServer {
 			return;
 		}
 		var key = pk.toHex();
-		var uid = db.findIdentity("ed25519", key);
+		// servidor de Eternaltwin: la conexion llega con su cuenta (WebSocket con sesion); la cuenta es la identidad y su nombre el
+		// pseudo. La clave del juego (pk) solo firma la entrada
+		var acc = s.channel.transport.account();
+		if( acc == null && requireAccount ) {
+			refuse(s, RBadLogin, "an Eternaltwin account is needed");
+			return;
+		}
+		if( acc != null ) pseudo = acc.name;
+		var uid = acc != null ? db.findIdentity("etwin", acc.id) : db.findIdentity("ed25519", key);
 		if( uid != null && files.banned.exists(uid) ) {
 			refuse(s, RBanned, "");
 			return;
@@ -709,7 +748,7 @@ class GameServer {
 		var first = uid == null;
 		if( first ) {
 			uid = db.createPlayer(name, uniqueDisplay(name, null));
-			db.addIdentity("ed25519", key, uid);
+			if( acc != null ) db.addIdentity("etwin", acc.id, uid) else db.addIdentity("ed25519", key, uid);
 		} else {
 			var row = db.getPlayer(uid);
 			var display = row.pseudo == name ? row.display : uniqueDisplay(name, uid);
@@ -739,8 +778,7 @@ class GameServer {
 		s.state = SPlay;
 		// ya dentro: sus mensajes pueden ser mayores (CSaveRecord) y se lee como siempre
 		s.channel.maxIn = Msg.CLIENT_FRAME;
-		var tcp = Std.downcast(s.channel.transport, SocketTransport);
-		if( tcp != null ) tcp.readMax = 1 << 22;
+		s.channel.transport.setReadMax(1 << 22);
 		// "primera vez" = sin partida en este servidor: el cliente pregunta lo del tutorial y manda CNewGame
 		var row = db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
@@ -1079,7 +1117,7 @@ class GameServer {
 
 	/** responde a las sondas "G55?" de los clientes que buscan partidas en la red local */
 	function pumpUdp() {
-		#if !nodejs
+		#if !(nodejs || web)
 		var now = haxe.Timer.stamp();
 		for( u in udps ) for( _ in 0...16 ) {
 			var n = -1;
@@ -1102,7 +1140,7 @@ class GameServer {
 	 * total. La direccion de origen de UDP se puede falsear: sin esto, el servidor multiplicaba ~37 veces lo que otro mandara
 	 * hacia una victima
 	 */
-	#if !nodejs
+	#if !(nodejs || web)
 	function udpAllowed( now : Float ) : Bool {
 		var ip = try udpFrom.getHost().toString() catch( e : Dynamic ) "";
 		if( lanAddress(ip) ) return true;
@@ -1127,3 +1165,11 @@ class GameServer {
 		return a == 10 || a == 127 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
 	}
 }
+
+#if web
+/** navegador: el GameServer se compila (lo nombra MultiSession) pero no escucha nunca */
+private class NoListener {
+	public function accept() : Null<WsTransport> return null;
+	public function close() {}
+}
+#end

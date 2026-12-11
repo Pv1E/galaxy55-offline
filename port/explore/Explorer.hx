@@ -343,26 +343,56 @@ class Explorer extends h2d.Object {
 		if( si != null ) jobs.set(si.id, sysJob);
 		startParts = si != null ? 4 : 3;
 		var job = startJob;
-		sys.thread.Thread.create(function() {
-			try {
+		var parts : Array<Void -> Void> = [
+			function() {
 				if( shipBmp != null ) {
 					if( finishFrame != null ) for( bd in frames ) finishFrame(bd);
 					job.ship = [for( bd in frames ) toPixels(bd)];
 				}
 				job.parts++;
+			},
+			function() {
 				c.generateCommon();
 				job.common = convertLayers(c);
 				job.parts++;
+			},
+			function() {
 				s.generateSectorBackground(w, h);
 				job.sector = convertLayers(s);
 				job.parts++;
+			},
+			function() {
 				if( si != null ) {
 					generateSystem(si, sysJob);
 					job.parts++;
 				}
+			},
+		];
+		#if web
+		// navegador: una parte por vuelta (la pantalla de carga avanza entre una y otra en vez de quedarse parada todo el rato)
+		function next( i : Int ) {
+			if( i >= parts.length ) {
+				job.done = true;
+				return;
+			}
+			var t0 = haxe.Timer.stamp();
+			try parts[i]() catch( e : Dynamic ) {
+				job.error = e;
+				job.done = true;
+				return;
+			}
+			if( Dev.trace ) Sys.println("web: fondo " + i + " del mapa en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
+			haxe.Timer.delay(next.bind(i + 1), 0);
+		}
+		haxe.Timer.delay(next.bind(0), 0);
+		#else
+		background(function() {
+			try {
+				for( p in parts ) p();
 			} catch( e : Dynamic ) job.error = e;
 			job.done = true;
 		});
+		#end
 	}
 
 	/** el hilo que prepara el mapa al abrirlo: parts = partes ya hechas (nave, fondo comun, sector y sistema de la nave); ship,
@@ -1079,6 +1109,18 @@ class Explorer extends h2d.Object {
 		job.done = true;
 	}
 
+	/**
+	 * trabajo de fondo: otro hilo en HashLink; en el navegador (sin hilos que compartan memoria) va en el hilo principal en
+	 * cuanto acaba la imagen actual (los fondos congelan entonces la pantalla de carga mientras se calculan)
+	 */
+	static function background( f : Void -> Void ) {
+		#if web
+		haxe.Timer.delay(f, 0);
+		#else
+		sys.thread.Thread.create(f);
+		#end
+	}
+
 	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false };
 
 	/** empieza a generar un sistema en segundo plano (mientras la nave vuela hacia el) */
@@ -1086,7 +1128,7 @@ class Explorer extends h2d.Object {
 		if( jobs.exists(si.id) ) return;
 		var job = newSystemJob();
 		jobs.set(si.id, job);
-		sys.thread.Thread.create(function() {
+		background(function() {
 			var t0 = haxe.Timer.stamp();
 			generateSystem(si, job);
 			if( Dev.trace ) Sys.println("tiempos: sistema generado en segundo plano en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");

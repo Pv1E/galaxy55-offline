@@ -1,5 +1,8 @@
 import haxe.io.Bytes;
 
+/** la cuenta ya comprobada con la que llega una conexion (anadido del port): la de Eternaltwin, por el WebSocket del servidor web */
+typedef TransportAccount = { id : String, name : String };
+
 /**
  * Transporte de bytes del multijugador (anadido del port): TCP (TcpTransport) o en memoria (LocalTransport: el servidor dentro
  * del juego y su propio jugador). Sin hilos: send apunta, flush manda lo que se pueda y read devuelve lo que haya llegado.
@@ -18,11 +21,18 @@ interface Transport {
 	/** bytes aun por mandar */
 	function pending() : Int;
 	function close( reason : String ) : Void;
+	/** bytes que lee como mucho cada read (el servidor lo baja para las conexiones que aun no han entrado) */
+	function setReadMax( n : Int ) : Void;
+	/** la cuenta de Eternaltwin de la conexion (WebSocket con su sesion); null en TCP y en memoria */
+	function account() : Null<TransportAccount>;
 }
 
 #if nodejs
 /** el TCP del servidor: NodeTransport en Node (servidor de Eternaltwin), TcpTransport en HashLink */
 typedef SocketTransport = NodeTransport;
+#elseif web
+/** navegador: no hay TCP, solo el WebSocket hacia el servidor de Eternaltwin */
+typedef SocketTransport = WsTransport;
 #else
 typedef SocketTransport = TcpTransport;
 
@@ -122,6 +132,10 @@ class TcpTransport implements Transport {
 
 	/** el socket, para Socket.select (servidor dedicado) */
 	public function socket() return sock;
+
+	public function setReadMax( n : Int ) readMax = n;
+
+	public function account() : Null<TransportAccount> return null;
 }
 #end
 
@@ -184,4 +198,8 @@ class LocalTransport implements Transport {
 		reason = r;
 		inbox = [];
 	}
+
+	public function setReadMax( n : Int ) {}
+
+	public function account() : Null<TransportAccount> return null;
 }

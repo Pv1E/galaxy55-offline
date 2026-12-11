@@ -63,6 +63,19 @@ class MultiServers {
  * ella, y una sonda directa a cada servidor guardado dice si esta en linea, cuantos juegan y si tiene la misma version. La
  * respuesta es un JSON corto que solo se lee (ningun campo se escribe en disco) y se acota.
  */
+#if web
+/** navegador: sin UDP no hay sondas ni red local (el multijugador web es el servidor de Eternaltwin) */
+class ServerProbe {
+	public var results(default, null) = new Map<String, ServerStatus>();
+	public var lan(default, null) = new Map<String, Bool>();
+	public function new() {}
+	public function dispose() {}
+	public function probe( host : String, port : Int ) {}
+	public function broadcast() {}
+	public function fresh( k : String ) : ServerStatus return null;
+	public function pump() {}
+}
+#else
 class ServerProbe {
 
 	var udp : sys.net.UdpSocket;
@@ -187,6 +200,8 @@ class ServerProbe {
 		}
 	}
 }
+
+#end
 
 /**
  * Fila de un servidor en Multijugador (como SaveRow): nombre, direccion y estado; con el foco, sus acciones arriba a la

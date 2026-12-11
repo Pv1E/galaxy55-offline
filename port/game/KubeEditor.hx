@@ -744,12 +744,25 @@ class KubeEditor extends Screen {
 			spinButton.selected = spin;
 		};
 
+		#if web
+		// navegador: sin carpeta, los kubes se descargan y se importan (se quedan en este navegador, nunca en el servidor)
+		var save = new KButton(this, Lang.t("kube.save"), 114, 30, 1.4);
+		save.setPosition(RX, 634);
+		save.onClick = saveKube;
+		var download = new KButton(this, Lang.t("kube.download"), 114, 30, 1.4);
+		download.setPosition(RX + 123, 634);
+		download.onClick = downloadKube;
+		var imp = new KButton(this, Lang.t("kube.import"), 114, 30, 1.4);
+		imp.setPosition(RX + RW - 114, 634);
+		imp.onClick = importKube;
+		#else
 		var save = new KButton(this, Lang.t("kube.save"), 176, 30, 1.4);
 		save.setPosition(RX, 634);
 		save.onClick = saveKube;
 		var folder = new KButton(this, Lang.t("kube.folder"), 176, 30, 1.4);
 		folder.setPosition(RX + RW - 176, 634);
 		folder.onClick = openFolder;
+		#end
 		var nw = new KButton(this, Lang.t("kube.new"), 114, 30, 1.4);
 		nw.setPosition(RX, 670);
 		nw.onClick = newKube;
@@ -1895,11 +1908,40 @@ class KubeEditor extends Screen {
 			deleteButton.enabled = true;
 			if( mine != null ) loadMine();
 			if( page == BLOCK ) blockPage.setKube();
-			message(StringTools.replace(Lang.t("kube.saved"), "%p%", new haxe.io.Path(path).file + ".kube"));
+			message(StringTools.replace(Lang.t(#if web "kube.saved.web" #else "kube.saved" #end), "%p%", new haxe.io.Path(path).file + ".kube"));
 		} catch( e : Dynamic ) {
 			message(StringTools.replace(Lang.t("kube.savefail"), "%e%", Std.string(e)), true);
 		}
 	}
+
+	#if web
+	/** el .kube del kube abierto, al navegador (se guarda antes si tiene cambios) */
+	function downloadKube() {
+		if( kube.file == null || dirty ) saveKube();
+		if( kube.file == null || !sys.FileSystem.exists(kube.file) ) return;
+		var name = new haxe.io.Path(kube.file).file + ".kube";
+		WebPage.download(name, sys.io.File.getBytes(kube.file), "application/zip");
+		message(StringTools.replace(Lang.t("kube.downloaded"), "%p%", name));
+	}
+
+	/** un .kube del PC a la carpeta de kubes de este navegador, si se lee como kube (si no, no se queda) */
+	function importKube() {
+		WebPage.pickFile(".kube", 1 << 20, function( name : String, bytes : haxe.io.Bytes ) {
+			var base = KubeData.slug(new haxe.io.Path(name).file), d = KubeData.dir();
+			var p = d + "/" + base + ".kube", n = 2;
+			while( sys.FileSystem.exists(p) ) p = d + "/" + base + "-" + n++ + ".kube";
+			sys.io.File.saveBytes(p, bytes);
+			var k = KubeData.load(p);
+			if( k == null ) {
+				try sys.FileSystem.deleteFile(p) catch( e : Dynamic ) {}
+				message(Lang.t("kube.importfail"), true);
+				return;
+			}
+			if( mine != null ) loadMine();
+			message(StringTools.replace(Lang.t("kube.imported"), "%p%", k.name));
+		}, function() message(Lang.t("kube.toobig"), true));
+	}
+	#end
 
 	static function winPath( p : String ) return Sys.systemName() == "Windows" ? StringTools.replace(p, "/", "\\") : p;
 

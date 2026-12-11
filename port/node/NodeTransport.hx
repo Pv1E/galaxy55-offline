@@ -102,4 +102,8 @@ class NodeTransport implements Transport {
 		var t : Dynamic = js.Node.setTimeout(function() try s.destroy() catch( e : Dynamic ) {}, 5000);
 		t.unref();
 	}
+
+	public function setReadMax( n : Int ) readMax = n;
+
+	public function account() : Null<Transport.TransportAccount> return null;
 }

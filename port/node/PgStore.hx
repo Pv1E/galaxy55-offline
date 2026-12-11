@@ -18,6 +18,7 @@ private typedef PlayerFull = { row : PlayerRow, pub : String };
  * Tambien guarda lo que el servidor de HashLink tiene en su carpeta (ServerFiles: opciones, clave del servidor, gestionnaires,
  * prohibidos, derechos, numeros de los kubes) en la tabla server_files, y los .kube del editor en la tabla kubes. server_files se
  * vuelve a leer cada 2 s: se puede editar a mano (UPDATE) como los archivos de la carpeta del servidor dedicado.
+ * Crea tambien las tablas del juego web (WebStore: sesiones y archivos de las cuentas), que no se leen a memoria.
  */
 class PgStore implements ServerStore {
 
@@ -39,7 +40,8 @@ class PgStore implements ServerStore {
 	/** las tablas e indices que crea SCHEMA */
 	static var OBJECTS = ["meta", "players", "identities", "identities_uid", "planets", "planet_edits", "planet_chests", "planet_loot", "server_files", "kubes"];
 
-	var pool : PgPool;
+	/** el grupo de conexiones (WebStore consulta con el sus tablas, sin pasar por la memoria) */
+	public var pool(default, null) : PgPool;
 	var log : String -> Void;
 
 	var metas = new Map<String, String>();
@@ -122,12 +124,12 @@ class PgStore implements ServerStore {
 			var found = new Map<String, Bool>();
 			for( o in r.rows ) if( o.relname != null ) found.set(o.relname, true);
 			schemaMissing = r.rows.length == 0;
-			missing = [for( n in OBJECTS ) if( !found.exists(n) ) n];
+			missing = [for( n in OBJECTS.concat(WebStore.OBJECTS) ) if( !found.exists(n) ) n];
 			if( missing.length == 0 ) return Promise.resolve(null);
 			log("database: creating " + (schemaMissing && schema != null ? "the schema " + schema + ", " : "") + missing.join(", "));
 			var p : Promise<Dynamic> = Promise.resolve(null);
 			if( schemaMissing && schema != null ) p = p.then(_ -> pool.query("CREATE SCHEMA IF NOT EXISTS " + schema));
-			for( sql in SCHEMA ) p = p.then(_ -> pool.query(sql));
+			for( sql in SCHEMA.concat(WebStore.SCHEMA) ) p = p.then(_ -> pool.query(sql));
 			return p;
 		}).then(_ -> missing.length > 0, function( e : Dynamic ) : Promise<Bool> {
 			// 42501: sin derecho a crear (el rol main de Katal)
@@ -400,14 +402,6 @@ class PgStore implements ServerStore {
 		files.set(name, content);
 		filesPending.set(name, (filesPending.exists(name) ? filesPending.get(name) : 0) + 1);
 		enqueue({ ops : [{ sql : "INSERT INTO server_files (name, content) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET content = EXCLUDED.content", values : [name, content] }], files : [name] });
-	}
-
-	/** un .kube del editor en la tabla kubes (node server.js --import-kubes); el servidor los lee al arrancar */
-	public function setKube( id : String, data : Bytes ) {
-		kubes = kubes.filter(k -> k.id != id);
-		kubes.push({ id : id, data : data });
-		kubes.sort((a, b) -> a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-		enqueue({ ops : [{ sql : "INSERT INTO kubes (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", values : [id, Buffer.hxFromBytes(data)] }], files : [] });
 	}
 
 	/** server_files otra vez (editada a mano): lo que el servidor aun no ha escrito no cambia */

@@ -1,0 +1,192 @@
+import haxe.io.Bytes;
+import js.lib.Promise;
+
+/**
+ * Arranque del juego en el navegador (anadido del port, -main de port/web.hxml), en la pagina Jouer (port/web/play.html, con el
+ * site.js del sitio: textos en fr, en y es, sesion, menu). Antes de GalaxyApp, que lee sus archivos sin esperar:
+ * 1. la sesion de Eternaltwin (GET /api/session): sin cuenta no se juega, el marco del juego ofrece entrar (/oauth/login);
+ * 2. los recursos en WebFs (res/, lista en res/manifest.json, la hace port/tools/web.ps1);
+ * 3. los datos: la copia del navegador (IndexedDB, una base por cuenta: WebIdbStore) y despues los archivos de la cuenta en el
+ *    servidor (WebAccountStore: partidas, ajustes, identidad; los kubes se quedan en el navegador).
+ * Sin cuenta no se juega nunca, tampoco en solitario. Solo para pruebas: en localhost y con ?--nologin en la direccion, si no
+ * contesta ningun servidor (la pagina servida tal cual), se juega sin cuenta con la copia local.
+ */
+class WebMain {
+
+	public static var store(default, null) : WebIdbStore;
+	public static var account(default, null) : WebAccountStore;
+	/** la cuenta ya tiene partida en el mundo de Eternaltwin (GET /api/session: played); null si no se sabe */
+	public static var played(default, null) : Null<Bool>;
+
+	/** el servidor ha mandado su partida (GalaxyApp, SRecord) */
+	public static function markPlayed() played = true;
+
+	/** la partida ya se guardo al ocultarse la pagina (visibilitychange y despues pagehide: una sola vez) */
+	static var hiddenSaved = false;
+	/** el idioma de la pagina (site.js): el del juego la primera vez */
+	public static var lang(default, null) : Null<String>;
+	/** al ocultar la pagina, antes de escribir lo pendiente: GalaxyApp guarda la partida */
+	public static var onHide : Void -> Void;
+
+	static var site : Dynamic;
+	/** sin sesion: el marco del juego ensena la conexion y ya no el avance de la carga */
+	static var loginShown = false;
+
+	static function main() {
+		site = js.Lib.global.G55;
+		lang = site != null ? site.lang() : null;
+		if( site != null ) site.beforeLogout = beforeLogout;
+		var t0 = haxe.Timer.stamp();
+		status(t("play.loading"));
+		var res = loadResources();
+		session().then(function( s : Null<{ id : String, name : String }> ) {
+			if( s == null ) return Promise.resolve(false);
+			return res.then(function( _ ) {
+				status(t("play.loadingdata"));
+				return WebIdbStore.open("galaxy55-" + s.id, "/data");
+			}).then(function( st ) {
+				store = st;
+				return s.id == "" ? Promise.resolve(null) : WebAccountStore.open();
+			}).then(function( acc : WebAccountStore ) {
+				account = acc;
+				if( acc != null ) acc.onBusy = function( b ) setText("saving", b ? t("play.saving") : "");
+				return true;
+			});
+		}).then(function( ok : Bool ) {
+			if( !ok ) return;
+			// lo pendiente sale al ocultar la pagina (cambio de pestana, cierre): despues puede que ya no haya ocasion
+			js.Browser.document.addEventListener("visibilitychange", function() {
+				if( js.Browser.document.visibilityState == HIDDEN ) hidden() else hiddenSaved = false;
+			});
+			js.Browser.window.addEventListener("pagehide", hidden);
+			status("");
+			Sys.println("web: recursos y datos en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
+			@:privateAccess GalaxyApp.main();
+			// el juego esta dentro de la pagina: al bajarla, Heaps tiene que saber donde queda el canvas (si no, los clics caen
+			// donde estaba antes)
+			js.Browser.window.addEventListener("scroll", function() @:privateAccess hxd.Window.getInstance().checkResize(), { passive : true });
+			// pruebas en localhost: galaxy55Frames(n) hace n vueltas del juego ya (una pagina oculta casi no recibe imagenes)
+			if( localhost() ) js.Lib.global.galaxy55Frames = function( n : Int ) {
+				var f = hxd.System.getCurrentLoop();
+				for( _ in 0...n ) if( f != null ) f();
+			};
+		}).catchError(function( e : Dynamic ) {
+			status(t("error") + Std.string(e));
+			js.Browser.console.error(e);
+		});
+	}
+
+	/** un texto de la pagina en su idioma (site.js); la clave si no hay site.js */
+	static function t( key : String ) : String return site != null ? site.t(key) : key;
+
+	/**
+	 * la cuenta de Eternaltwin de esta pagina; null si no ha entrado (se ensena el boton de entrar). Sin servidor (404 o sin
+	 * respuesta): error, salvo en localhost con ?--nologin (pruebas), una cuenta local (id "")
+	 */
+	static function session() : Promise<Null<{ id : String, name : String }>> {
+		var p : Promise<Dynamic> = site != null ? site.session() : js.Browser.window.fetch("/api/session", { credentials : SAME_ORIGIN, cache : NO_STORE }).then(function( r ) return r.ok ? r.json() : null);
+		return p.then(function( o : Dynamic ) {
+			if( o == null ) {
+				if( localhost() && Sys.args().indexOf("--nologin") >= 0 ) return { id : "", name : "local" };
+				showLogin(null, false);
+				return null;
+			}
+			if( o.user == null ) {
+				showLogin(o.login, true);
+				return null;
+			}
+			played = o.played == true ? true : o.played == false ? false : null;
+			return { id : "" + o.user.id, name : "" + o.user.name };
+		});
+	}
+
+	static function localhost() : Bool {
+		var h = js.Browser.location.hostname;
+		return h == "localhost" || h == "127.0.0.1" || h == "[::1]";
+	}
+
+	/**
+	 * sin sesion: el aviso de arriba y el boton de Eternaltwin en el marco del juego (y por que no se pudo, si se vuelve con
+	 * ?login=). answered: el servidor ha contestado; sin login, la conexion no esta abierta en el (sin boton)
+	 */
+	static function showLogin( login : Null<String>, answered : Bool ) {
+		status("");
+		loginShown = true;
+		var d = js.Browser.document;
+		var warn = d.getElementById("warn-login");
+		if( warn != null ) warn.style.display = "block";
+		var box = d.getElementById("login");
+		if( box == null ) return;
+		box.style.display = "block";
+		// le bouton reste toujours la (sans reponse du serveur, il garde le lien de la page vers /oauth/login)
+		var a : js.html.AnchorElement = cast d.getElementById("login-button");
+		if( login != null ) a.href = login + "?next=" + StringTools.urlEncode("/play.html");
+		else if( answered ) {
+			a.style.display = "none";
+			setKey("login-message", "login.disabled");
+			return;
+		}
+		var why = new js.html.URLSearchParams(js.Browser.location.search).get("login");
+		if( why == "denied" || why == "expired" || why == "error" || why == "disabled" ) setKey("login-message", "login." + why);
+	}
+
+	static function loadResources() : Promise<Dynamic> {
+		return fetchBytes("res/manifest.json").then(function( b ) {
+			var names : Array<String> = haxe.Json.parse(b.toString());
+			var done = 0;
+			return Promise.all([for( n in names ) fetchBytes("res/" + n).then(function( data ) {
+				WebFs.load("/res/" + n, data);
+				status(t("play.loading") + " " + Std.int(++done * 100 / names.length) + " %");
+				return null;
+			})]);
+		});
+	}
+
+	static function hidden() {
+		if( onHide != null && !hiddenSaved ) {
+			hiddenSaved = true;
+			try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		}
+		if( store != null ) store.flush();
+		if( account != null ) account.flush();
+	}
+
+	/** Deconnexion (site.js): la partida se guarda y lo pendiente sube a la cuenta antes de cerrar la sesion */
+	static function beforeLogout() : Promise<Dynamic> {
+		if( onHide != null ) try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		if( store != null ) store.flush();
+		return account != null ? account.flush(false) : Promise.resolve(null);
+	}
+
+	static function fetchBytes( url : String ) : Promise<Bytes> {
+		// no-cache: el navegador pregunta si el archivo ha cambiado (una version nueva del juego no usa recursos viejos)
+		return js.Browser.window.fetch(url, { cache : NO_CACHE }).then(function( r ) {
+			if( !r.ok ) throw url + ": " + r.status;
+			return r.arrayBuffer();
+		}).then(function( a ) return Bytes.ofData(a));
+	}
+
+	/** un texto del sitio en un elemento, que cambia con el idioma de la pagina (data-t de site.js) */
+	static function setKey( id : String, key : String ) {
+		var el = js.Browser.document.getElementById(id);
+		if( el == null ) return;
+		el.setAttribute("data-t", key);
+		el.textContent = t(key);
+	}
+
+	static function setText( id : String, s : String ) {
+		var el = js.Browser.document.getElementById(id);
+		if( el != null ) el.textContent = s;
+	}
+
+	public static function status( s : String ) {
+		if( loginShown ) s = "";
+		var el = js.Browser.document.getElementById("status");
+		if( el != null ) {
+			// un texto ya en su idioma: el cambio de idioma de la pagina no lo sustituye (un error se quedaria en "Chargement...")
+			el.removeAttribute("data-t");
+			el.textContent = s;
+			el.style.display = s == "" ? "none" : "block";
+		}
+	}
+}

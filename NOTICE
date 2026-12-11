@@ -23,3 +23,12 @@ locked.gif and photo.gif, the reward icons also shown on Twinpedia), unmodified,
 
 Life buoy icon of the ESCorp upgrades (src/G55/fla/client/gfx/bouee.png): the buoy of Kube, (c) Motion Twin,
 CC BY-NC-SA 4.0, https://github.com/motion-twin/WebGamesArchives (Muxxu/Kube/www/img/icons/bouee.png), unmodified.
+
+Web game deflate/inflate (port/web/vendor/fflate.js): fflate 0.8.2 by Arjun Barrett, MIT license
+(port/web/vendor/fflate.LICENSE), https://github.com/101arrowz/fflate, the unmodified umd/index.js of the npm package.
+
+Web game site (port/web/index.html, play.html, port/web/site): page layout after the 2012 galaxy55.com site of Motion Twin
+(seen on the Web Archive). Its design images in port/web/site/img (banner with the GALAXY55 logo, "ALPHA" removed;
+background, boxes, warning bar, timeline pieces, icons) come from that site, (c) Motion Twin. The screenshots in
+port/web/site/img/shots are taken from this game. Font: Open Sans Condensed (Open Sans, (c) The Open Sans Project Authors),
+SIL Open Font License 1.1 (port/web/site/fonts/OFL.txt), woff2 files from the npm package @fontsource/open-sans-condensed 4.5.5.

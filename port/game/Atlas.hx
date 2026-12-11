@@ -68,7 +68,7 @@ class Atlas {
 	/** niveles de una casilla desde pixels: halve, y fillClear y keepCoverage si la casilla es mixta (como buildMips) */
 	static function retile( t : Int ) {
 		var tx = t & 63, ty = t >> 6;
-		var src = hl.Bytes.fromBytes(pixels.bytes), dst = hl.Bytes.fromBytes(levels[0].bytes);
+		var src = RawBytes.fromBytes(pixels.bytes), dst = RawBytes.fromBytes(levels[0].bytes);
 		for( y in ty << 5...(ty + 1) << 5 )
 			dst.blit(pos(levels[0], tx << 5, y), src, pos(pixels, tx << 5, y), 32 << 2);
 		var kinds = new haxe.ds.Vector<Int>((pixels.width >> 5) * (pixels.height >> 5));
@@ -119,7 +119,7 @@ class Atlas {
 	static function halveRect( src : hxd.Pixels, dst : hxd.Pixels, x0 : Int, y0 : Int, x1 : Int, y1 : Int, kinds : haxe.ds.Vector<Int> ) {
 		var w = dst.width;
 		// hl.Bytes: sin comprobar los limites en cada acceso (haxe.io.Bytes hacia que tardase varias veces mas)
-		var sb = hl.Bytes.fromBytes(src.bytes), db = hl.Bytes.fromBytes(dst.bytes), row = src.width << 2;
+		var sb = RawBytes.fromBytes(src.bytes), db = RawBytes.fromBytes(dst.bytes), row = src.width << 2;
 		for( y in y0...y1 ) {
 			var sp = src.offset + y * 2 * row + (x0 << 3), dp = pos(dst, x0, y);
 			for( x in x0...x1 ) {
@@ -157,7 +157,7 @@ class Atlas {
 		var l = levels.length - 2;
 		while( l >= 0 ) {
 			var p = levels[l], q = levels[l + 1], s = 32 >> l;
-			var pb = hl.Bytes.fromBytes(p.bytes), qb = hl.Bytes.fromBytes(q.bytes);
+			var pb = RawBytes.fromBytes(p.bytes), qb = RawBytes.fromBytes(q.bytes);
 			for( y in ty * s...(ty + 1) * s )
 				for( x in tx * s...(tx + 1) * s ) {
 					var i = pos(p, x, y);
@@ -173,7 +173,7 @@ class Atlas {
 	 * En cada nivel se escala el alfa de la casilla para que pase el corte la misma parte que en el nivel 0.
 	 */
 	static function keepCoverage( levels : Array<hxd.Pixels>, tx : Int, ty : Int ) {
-		var base = levels[0], bb = hl.Bytes.fromBytes(base.bytes), full = 0;
+		var base = levels[0], bb = RawBytes.fromBytes(base.bytes), full = 0;
 		for( y in ty << 5...(ty + 1) << 5 )
 			for( x in tx << 5...(tx + 1) << 5 )
 				if( bb[pos(base, x, y) + 3] >= 128 ) full++;
@@ -181,7 +181,7 @@ class Atlas {
 		if( full == 0 || full == 1024 ) return;
 		var hist = new haxe.ds.Vector<Int>(256);
 		for( l in 1...levels.length ) {
-			var p = levels[l], pb = hl.Bytes.fromBytes(p.bytes), s = 32 >> l;
+			var p = levels[l], pb = RawBytes.fromBytes(p.bytes), s = 32 >> l;
 			for( i in 0...256 ) hist[i] = 0;
 			for( y in ty * s...(ty + 1) * s )
 				for( x in tx * s...(tx + 1) * s )
@@ -351,3 +351,21 @@ class Atlas {
 				}
 	}
 }
+
+#if hl
+private typedef RawBytes = hl.Bytes;
+#else
+/** fuera de HashLink (el navegador): lo mismo que hl.Bytes sobre haxe.io.Bytes */
+private abstract RawBytes(haxe.io.Bytes) {
+	inline function new( b : haxe.io.Bytes ) this = b;
+	public static inline function fromBytes( b : haxe.io.Bytes ) : RawBytes return new RawBytes(b);
+	public inline function getI32( p : Int ) : Int return this.getInt32(p);
+	public inline function setI32( p : Int, v : Int ) : Void this.setInt32(p, v);
+	public inline function blit( p : Int, src : RawBytes, srcPos : Int, len : Int ) : Void this.blit(p, (cast src : haxe.io.Bytes), srcPos, len);
+	@:arrayAccess inline function get( i : Int ) : Int return this.get(i);
+	@:arrayAccess inline function set( i : Int, v : Int ) : Int {
+		this.set(i, v);
+		return v;
+	}
+}
+#end

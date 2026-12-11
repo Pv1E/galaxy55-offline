@@ -16,6 +16,11 @@ class ServerKubes {
 	var files : ServerFiles;
 	/** los numeros de la ultima lectura de kubes.json (el archivo de cada numero) */
 	var known : Array<String>;
+	/**
+	 * sin kubes del editor: los que habia en kubes.json quedan como aire (GameServer.officialKubesOnly, servidor de Eternaltwin,
+	 * donde solo estan los bloques oficiales del juego)
+	 */
+	public var officialOnly = false;
 
 	public function new( files : ServerFiles ) {
 		this.files = files;
@@ -50,7 +55,7 @@ class ServerKubes {
 		#if nodejs
 		// servidor de Eternaltwin: los .kube son filas de la tabla kubes (PgStore), id = nombre del archivo sin .kube
 		var data = new Map<String, haxe.io.Bytes>();
-		for( k in PgStore.current.kubes ) {
+		if( !officialOnly ) for( k in PgStore.current.kubes ) {
 			var id = k.id.toLowerCase();
 			if( !~/^[a-z0-9_.-]{1,40}$/.match(id) || found.exists(id) ) continue;
 			found.set(id, id);
@@ -60,7 +65,7 @@ class ServerKubes {
 		inline function kubeBytes( id : String ) return data.get(id);
 		#else
 		inline function kubeBytes( id : String ) return sys.io.File.getBytes(found.get(id));
-		if( dir != null && sys.FileSystem.exists(dir) && sys.FileSystem.isDirectory(dir) ) {
+		if( !officialOnly && dir != null && sys.FileSystem.exists(dir) && sys.FileSystem.isDirectory(dir) ) {
 			var names = sys.FileSystem.readDirectory(dir);
 			names.sort(Reflect.compare);
 			for( n in names ) {

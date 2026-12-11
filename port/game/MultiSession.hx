@@ -79,7 +79,12 @@ class MultiSession {
 	public static function join( host : String, port : Int, password : String, expectedFp : Null<String>, tuto = -1 ) : MultiSession {
 		var m = new MultiSession();
 		m.client = new NetClient(identity(), Settings.myPseudo(), password, tuto, expectedFp);
+		#if web
+		// navegador: siempre el servidor de Eternaltwin de la pagina (WebPage.wsUrl), por WebSocket
+		m.client.connectWs(WebPage.wsUrl());
+		#else
 		m.client.connectTcp(host, port);
+		#end
 		return m;
 	}
 
@@ -126,6 +131,8 @@ class MultiSession {
 			firstTime = first;
 			if( first && autoNewGame != null ) client.send(CNewGame(autoNewGame));
 		case ERefused(r, detail):
+			// navegador: el juego de la cache es de otra version que el servidor: la pagina se recarga (una vez)
+			#if web if( r == RVersion && WebPage.reloadOnce("version") ) return; #end
 			end("mp.refuse." + r, r);
 		case EKicked(r, detail):
 			end("mp.refuse." + r, r);

@@ -29,7 +29,8 @@ class SecureRandom {
 		// lo ya mezclado (otra carpeta: el juego y luego su servidor) sigue en la mezcla
 		if( key != null ) pool.add(key);
 		// en Node (servidor de Eternaltwin) sin archivo: el azar del sistema esta siempre (crypto.randomBytes)
-		var seedFile = #if nodejs null #else dir == null ? null : dir + "/alea.bin" #end;
+		// en el navegador tampoco: crypto.getRandomValues esta siempre
+		var seedFile = #if (nodejs || web) null #else dir == null ? null : dir + "/alea.bin" #end;
 		var hadSeed = false;
 		if( seedFile != null && sys.FileSystem.exists(seedFile) ) {
 			try {
@@ -153,6 +154,11 @@ class SecureRandom {
 	static function osEntropy( force : Bool ) : Null<Bytes> {
 		#if nodejs
 		return js.node.Crypto.randomBytes(SEED).hxToBytes();
+		#elseif web
+		// navegador: el azar del sistema de la Web Crypto API
+		var a = new js.lib.Uint8Array(SEED);
+		js.Lib.global.crypto.getRandomValues(a);
+		return Bytes.ofData(a.buffer);
 		#else
 		if( Sys.systemName() != "Windows" ) {
 			try {
