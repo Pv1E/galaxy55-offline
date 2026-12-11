@@ -912,7 +912,8 @@ class GameServer {
 
 	/**
 	 * ALicenseBonus: un gestor pone las licencias de mas de otro jugador conectado (Licenses.bonus), de 0 a Licenses.BONUS_MAX:
-	 * las da y las quita, sin bajar de 0. Van en su partida del servidor; su juego las recibe (SPatch) y le sale quien lo ha hecho
+	 * las da y las quita, sin bajar de 0. Van en su partida del servidor; su juego las recibe (SPatch) y un solo aviso por cambio
+	 * le dice quien se las ha dado o quitado y cuantas tiene
 	 */
 	function licenseBonus( s : Session, t : Session, arg : String ) {
 		if( t == null ) return;
@@ -937,7 +938,7 @@ class GameServer {
 		uni.licenseBonus = n == 0 ? null : n;
 		worlds.recordChanged(t);
 		t.send(SPatch("licenseBonus", haxe.Json.stringify(n)));
-		t.send(SNotice("mp.bonus.got", [s.display, "" + n]));
+		t.send(SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost", [s.display, "" + n]));
 		files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
 		for( o in sessions ) if( o.state == SPlay ) o.send(SUserJoin(netPlayer(t, o)));
 	}
