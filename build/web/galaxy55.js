@@ -47046,6 +47046,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var field = new TextField(m,Lang.t("mp.bonus.label"),"" + bonus,620,48,160);
 		field.numeric = true;
 		field.maxLen = "9999".length;
+		field.onActivate = $bind(field,field.startTyping);
 		m.add(field,330,y);
 		var sent = bonus;
 		var apply = function() {
