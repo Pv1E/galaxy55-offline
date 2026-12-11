@@ -27,7 +27,9 @@ The repository is laid out for Katal's automatic deployment of Node applications
 - `katal:db:sync` (`node build/server.js --db-sync`) creates the missing tables with the admin role. The server itself runs with
   the main role and only reads and writes rows: if the tables are missing, it stops and says to run `--db-sync`.
 
-The game port is the channel's `main_port`, and it must be open to the Internet. Proposed configuration in `eternaltwin/config`
+The game port is `GALAXY55_PORT` (55055 by default), and it must be open to the Internet. The channel's `main_port` is the
+HTTP port of the server (`PORT`): Eternaltwin login and the files of the accounts, for the browser version of the game (in
+progress). Proposed configuration in `eternaltwin/config`
 (`5050x` looked free in the list of internal ports):
 
 `pousty/apps/galaxy55/.json`
@@ -77,7 +79,11 @@ They can also be in a `.env` file in the working directory (`KEY=value` lines); 
 
 | Variable | Default | |
 | --- | --- | --- |
-| `GALAXY55_PORT` | `PORT`, else `55055` | TCP port of the game |
+| `GALAXY55_PORT` | `55055` | TCP port of the game |
+| `PORT` | `8080` | HTTP port (Katal's `main_port`): `/oauth` (Eternaltwin login) and `/api` (session, status, files of the accounts) |
+| `GALAXY55_HTTP_HOST` | `::` | where the HTTP server listens (IPv6 and IPv4; `0.0.0.0` if the system has no IPv6) |
+| `SELF_URL`, `ETERNALTWIN_URL`, `ETERNALTWIN_CLIENT_ID`, `ETERNALTWIN_CLIENT_SECRET` | | written by Katal: public address of the game, Eternaltwin and its OAuth client. Without them, Eternaltwin login is off |
+| `GALAXY55_WEB_DIR` | | development only: folder served by the HTTP server for the other paths (in production nginx serves `public/`) |
 | `GALAXY55_HOST` | `0.0.0.0` | where to listen |
 | `GALAXY55_DATABASE_URL` | `DATABASE_URL` | `postgres://user:password@host:port/database`. Without either, the usual `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` |
 | `GALAXY55_DATABASE_SCHEMA` | `public` | schema of the tables |
@@ -91,7 +97,10 @@ Commands: `node build/server.js --db-sync` (create the missing tables and exit),
 
 ## Database
 
-Tables: `players`, `identities`, `planets`, `planet_edits`, `planet_chests`, `planet_loot`, `meta`, `server_files` and `kubes`.
+Tables: `players`, `identities`, `planets`, `planet_edits`, `planet_chests`, `planet_loot`, `meta`, `server_files` and `kubes`;
+for the browser version, `web_sessions` (Eternaltwin sessions: the SHA-256 of the cookie, never the cookie itself; 30 days) and
+`web_files` (solo games, settings and identity of each account, with the previous version of each file). These two are not
+read into memory: each HTTP request queries them.
 
 At start the server reads everything into memory and then never waits for the database: each step of the game is written
 after, in order, as one transaction. If PostgreSQL is unreachable, the transactions are kept in memory and written when it comes

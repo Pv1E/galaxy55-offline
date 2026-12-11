@@ -4,8 +4,11 @@ import Msg;
  * El servidor dedicado en Node, para Eternaltwin (anadido del port): `node build/server.js`. Lo mismo que `hl server.hl`, pero
  * todo lo guardado va a PostgreSQL (PgStore) y nada a una carpeta; se configura con variables de entorno (o un archivo .env en
  * la carpeta de trabajo, el que escribe Katal, el desplegador de Eternaltwin; las variables ya puestas mandan):
- * - GALAXY55_PORT: puerto TCP del juego (si no, PORT, el main_port de Katal; si no, 55055); GALAXY55_HOST: donde escucha
- *   (0.0.0.0, todas las interfaces);
+ * - GALAXY55_PORT: puerto TCP del juego (si no, 55055); GALAXY55_HOST: donde escucha (0.0.0.0, todas las interfaces);
+ * - PORT: puerto HTTP del juego web (NodeHttp: cuentas de Eternaltwin, archivos de las cuentas), el main_port de Katal (si no,
+ *   8080); GALAXY55_HTTP_HOST: donde escucha (::, todas las interfaces, IPv6 e IPv4: los upstream de nginx son [::1]);
+ * - SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID y ETERNALTWIN_CLIENT_SECRET (los pone Katal): entrar con Eternaltwin;
+ *   GALAXY55_WEB_DIR: carpeta del juego web que sirve el HTTP (solo desarrollo: en produccion la sirve nginx);
  * - GALAXY55_DATABASE_URL: postgres://usuario:contrasena@host:puerto/base (si no, DATABASE_URL, la de Katal; si no, las PGHOST,
  *   PGPORT, PGDATABASE, PGUSER y PGPASSWORD de PostgreSQL); GALAXY55_DATABASE_SCHEMA: esquema de las tablas (si no, public);
  * - GALAXY55_NAME: nombre del servidor en el juego (si no, el guardado; "Galaxy 55" la primera vez);
@@ -18,6 +21,8 @@ class NodeServer {
 
 	static var server : GameServer;
 	static var store : PgStore;
+	/** el HTTP del juego web (sessionOf: la sesion de Eternaltwin de una peticion) */
+	public static var http(default, null) : NodeHttp;
 	static var loop : js.node.Timers.Timeout;
 	static var stopping = false;
 
@@ -46,7 +51,13 @@ class NodeServer {
 	}
 
 	static function gamePort() : Int {
-		return env("GALAXY55_PORT") != null ? intEnv("GALAXY55_PORT", 0) : intEnv("PORT", GameServer.DEFAULT_PORT);
+		return intEnv("GALAXY55_PORT", GameServer.DEFAULT_PORT);
+	}
+
+	public static inline var HTTP_DEFAULT_PORT = 8080;
+
+	static function httpPort() : Int {
+		return intEnv("PORT", HTTP_DEFAULT_PORT);
 	}
 
 	static function errorText( e : Dynamic ) : String {
@@ -163,12 +174,17 @@ class NodeServer {
 		var port = gamePort();
 		var host = env("GALAXY55_HOST");
 		if( host == null ) host = "0.0.0.0";
+		var webPort = httpPort();
+		if( webPort == port ) {
+			Sys.println("PORT and GALAXY55_PORT are the same (" + port + "): the web server and the game need one port each");
+			js.Node.process.exit(1);
+		}
 		var config = dbConfig();
 		Sys.println("Galaxy 55 - server v" + GameVersion.VERSION + " (Node " + js.Node.process.version + "): opening the database");
 		PgStore.open(config, env("GALAXY55_DATABASE_SCHEMA"), s -> Sys.println(s)).then(function( s : PgStore ) {
 			store = s;
 			Sys.println("database: " + store.summary());
-			try run(host, port) catch( e : Dynamic ) {
+			try run(host, port, webPort) catch( e : Dynamic ) {
 				Sys.println("server stopped: " + e);
 				shutdown(1);
 			}
@@ -180,7 +196,7 @@ class NodeServer {
 		});
 	}
 
-	static function run( host : String, port : Int ) {
+	static function run( host : String, port : Int, webPort : Int ) {
 		server = new GameServer("serveur", store, env("GALAXY55_NAME"));
 		var files = server.files;
 		server.firstPlayerOwns = env("GALAXY55_FIRST_PLAYER_OWNER") == "1";
@@ -207,6 +223,7 @@ class NodeServer {
 		server.onListenError = function(_) shutdown(1);
 		server.listen(host, port);
 		Sys.println("Galaxy 55 - server \"" + files.options.name + "\" on " + host + ":" + port + " (fingerprint " + server.fingerprint + ")");
+		openHttp(webPort);
 		var last = haxe.Timer.stamp();
 		loop = js.Node.setInterval(function() {
 			var now = haxe.Timer.stamp();
@@ -230,11 +247,47 @@ class NodeServer {
 		rl.on("close", function() {});
 	}
 
+	/**
+	 * El HTTP del juego web en PORT. Sin GALAXY55_HTTP_HOST escucha en :: (IPv6 e IPv4); si el sistema no tiene IPv6, en 0.0.0.0
+	 */
+	static function openHttp( port : Int ) {
+		var host = env("GALAXY55_HTTP_HOST");
+		var fallback = host == null;
+		if( host == null ) host = "::";
+		var webDir = env("GALAXY55_WEB_DIR");
+		var config : NodeHttp.NodeHttpConfig = {
+			selfUrl : env("SELF_URL"),
+			etwinUrl : env("ETERNALTWIN_URL"),
+			clientId : env("ETERNALTWIN_CLIENT_ID"),
+			clientSecret : env("ETERNALTWIN_CLIENT_SECRET"),
+			webDir : webDir,
+			status : () -> { name : server.files.options.name, version : GameVersion.VERSION, online : server.playersOnline() },
+			log : s -> server.files.log(s),
+		};
+		var web = new WebStore(store.pool);
+		function listen( h : String ) {
+			http = NodeHttp.open(h, port, web, config, function() {
+				server.files.log("web: HTTP on [" + h + "]:" + port + (webDir != null ? " (serving " + webDir + ")" : ""));
+			}, function( e : Dynamic ) {
+				var code : String = e == null ? null : e.code;
+				if( fallback && h == "::" && (code == "EAFNOSUPPORT" || code == "EADDRNOTAVAIL") ) {
+					try http.close() catch( _ : Dynamic ) {}
+					listen("0.0.0.0");
+					return;
+				}
+				server.files.log("web: cannot listen on [" + h + "]:" + port + " (" + errorText(e) + ")");
+				shutdown(1);
+			});
+		}
+		listen(host);
+	}
+
 	/** para el servidor: los jugadores lo saben, se guarda todo y se espera a PostgreSQL */
 	static function shutdown( code : Int ) {
 		if( stopping ) return;
 		stopping = true;
 		if( loop != null ) js.Node.clearInterval(loop);
+		if( http != null ) try http.close() catch( e : Dynamic ) {}
 		if( server != null ) try server.stop() catch( e : Dynamic ) Sys.println("server error [stop]: " + e);
 		if( store == null ) {
 			js.Node.process.exit(code);

@@ -36,7 +36,7 @@ class ServerMain {
 		#if nodejs
 		for( a in args ) if( a == "--help" || a == "-h" ) {
 			Sys.println("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync | --import-kubes FOLDER | --web-page FILE");
-			Sys.println("settings (environment or .env): GALAXY55_PORT (or PORT), GALAXY55_HOST, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
+			Sys.println("settings (environment or .env): GALAXY55_PORT, GALAXY55_HOST, PORT (web), GALAXY55_HTTP_HOST, SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID, ETERNALTWIN_CLIENT_SECRET, GALAXY55_WEB_DIR, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
 			return;
 		}
 		NodeServer.loadEnvFile();
