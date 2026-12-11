@@ -500,8 +500,9 @@ class GameServer {
 		}
 		if( s.state == SPlay && s.pendingRecord != null && s.recordRate.take() ) applyRecord(s);
 		// sin noticias: 30 s jugando, loginTimeout desde que se conecto si aun no ha entrado. El jugador del anfitrion nunca: va en
-		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor
-		if( s.state != SClosed && !s.local && (s.state == SPlay ? now - s.lastSeen > TIMEOUT : now - s.created > loginTimeout) ) drop(s, RProtocol, "timed out");
+		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor. Un navegador con la pestana
+		// oculta no manda nada (el juego esta parado), pero su WebSocket contesta a los ping (heardAt): sigue dentro
+		if( s.state != SClosed && !s.local && (s.state == SPlay ? now - Math.max(s.lastSeen, s.channel.transport.heardAt()) > TIMEOUT : now - s.created > loginTimeout) ) drop(s, RProtocol, "timed out");
 		if( s.state != SClosed && s.channel.transport.closed ) leave(s, s.channel.transport.closeReason);
 		s.channel.flush();
 		if( s.state != SClosed ) checkOutput(s, now);
