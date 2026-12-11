@@ -340,6 +340,22 @@ class Icons {
 	static var warmed = 0;
 
 	/**
+	 * navegador sin dibujo en texturas de coma flotante (EXT_color_buffer_float: moviles, tarjetas modestas): las sumas de
+	 * IconAlphaSum (hasta 15 x 255) van en una RGBA normal, repartidas en dos canales (R = suma / 256, G = el resto), exactas
+	 */
+	static var packedSums(get, never) : Bool;
+	static function get_packedSums() : Bool {
+		#if web
+		// --packedicons (pruebas en localhost): el mismo camino en un navegador que si tiene texturas flotantes
+		return !h3d.Engine.getCurrent().driver.hasFeature(FloatTextures) || Sys.args().indexOf("--packedicons") >= 0;
+		#else
+		return false;
+		#end
+	}
+
+	static function sumFormat() : h3d.mat.Data.TextureFormat return packedSums ? RGBA : R32F;
+
+	/**
 	 * La primera vez, pump compila los tres shaders de los iconos (el del bloque, IconAlphaSum, IconOutline) uno por llamada,
 	 * con un icono de prueba por partes: los tres en la misma imagen paraban la pantalla de carga ~140 ms
 	 */
@@ -347,7 +363,7 @@ class Icons {
 		var src = drawTex.get(HIRES);
 		if( src == null ) {
 			drawTex.set(HIRES, src = new h3d.mat.Texture(HIRES, HIRES, [Target]));
-			sumTex.set(HIRES, new h3d.mat.Texture(HIRES, HIRES, [Target], R32F));
+			sumTex.set(HIRES, new h3d.mat.Texture(HIRES, HIRES, [Target], sumFormat()));
 		}
 		if( sumFx == null ) {
 			sumFx = new h3d.pass.ScreenFx(new IconAlphaSum());
@@ -404,7 +420,7 @@ class Icons {
 		var src = drawTex.get(size);
 		if( src == null ) {
 			drawTex.set(size, src = new h3d.mat.Texture(size, size, [Target]));
-			sumTex.set(size, new h3d.mat.Texture(size, size, [Target], R32F));
+			sumTex.set(size, new h3d.mat.Texture(size, size, [Target], sumFormat()));
 		}
 		if( !draw(b, atlas, src) ) {
 			// sin malla (bloques invisibles): vacio
@@ -423,6 +439,7 @@ class Icons {
 		var sum = sumTex.get(size);
 		sumFx.shader.src = src;
 		sumFx.shader.size = size;
+		sumFx.shader.packed = packedSums ? 1 : 0;
 		sumFx.shader.radius = blur >> 1;
 		engine.pushTarget(sum);
 		sumFx.render();
@@ -430,6 +447,7 @@ class Icons {
 		var s = outlineFx.shader;
 		s.src = src;
 		s.sums = sum;
+		s.packed = packedSums ? 1 : 0;
 		s.size = size;
 		s.radius = blur >> 1;
 		s.blur = blur;
@@ -516,6 +534,7 @@ private class IconAlphaSum extends h3d.shader.ScreenShader {
 		@param var src : Sampler2D;
 		@param var size : Float;
 		@param var radius : Float;
+		@param var packed : Float;
 
 		function fragment() {
 			var p = floor(fragCoord.xy);
@@ -525,7 +544,9 @@ private class IconAlphaSum extends h3d.shader.ScreenShader {
 				var x = p.x + float(i) - 7.;
 				if( abs(float(i) - 7.) <= radius && x >= 0. && x < size ) sum += floor(src.fetch(ivec2(vec2(x, p.y))).a * 255. + 0.5);
 			}
-			pixelColor = vec4(sum, 0., 0., 0.);
+			// en una RGBA (packed, navegador sin texturas flotantes): dos bytes, la suma cabe en 12 bits
+			if( packed > 0. ) pixelColor = vec4(floor(sum / 256.) / 255., mod(sum, 256.) / 255., 0., 1.);
+			else pixelColor = vec4(sum, 0., 0., 0.);
 		}
 	};
 }
@@ -546,13 +567,17 @@ private class IconOutline extends h3d.shader.ScreenShader {
 		@param var radius : Float;
 		@param var blur : Float;
 		@param var translucent : Float;
+		@param var packed : Float;
 
 		function fragment() {
 			var p = floor(fragCoord.xy);
 			var sum = 0.;
 			for( i in 0...15 ) {
 				var y = p.y + float(i) - 7.;
-				if( abs(float(i) - 7.) <= radius && y >= 0. && y < size ) sum += sums.fetch(ivec2(vec2(p.x, y))).r;
+				if( abs(float(i) - 7.) <= radius && y >= 0. && y < size ) {
+					var t = sums.fetch(ivec2(vec2(p.x, y)));
+					sum += packed > 0. ? floor(t.r * 255. + 0.5) * 256. + floor(t.g * 255. + 0.5) : t.r;
+				}
 			}
 			// alfa del contorno: round(sum / blur^2), como clamp255(ga * 255 + 0.5) en el shim
 			var k = blur * blur;
