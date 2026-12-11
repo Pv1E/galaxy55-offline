@@ -1,0 +1,393 @@
+// Site de Galaxy55 (version web) : langue (fr, en, es), menu selon la session Eternaltwin, galerie. Commun a index.html y play.html.
+(function() {
+	"use strict";
+
+	var T = {
+		fr: {
+			"nav.about": "Le jeu",
+			"nav.play": "Jouer !",
+			"nav.login": "Se connecter",
+			"account.as": "Connecté : ",
+			"account.logout": "Déconnexion",
+			"home.title": "Galaxy55 – Une aventure dans l'espace",
+			"home.playnow": "Jouer maintenant !",
+			"home.follow": "Suivre :",
+			"home.source": "Code source",
+			"shot.autumn": "Terres Rouges",
+			"shot.acidforest": "Forêt acide",
+			"shot.mars": "Sables arides",
+			"shot.winterpeaks": "Sommets enneigés",
+			"shot.canyon": "Terres Rouges",
+			"shot.acidforest2": "Forêt acide",
+			"future.title": "L'aventure Galaxy55",
+			"step1.tag": "Explorer",
+			"step1.title": "Ta première planète",
+			"step1.b1": "atterris sur une planète",
+			"step1.b2": "creuse et pose des kubes",
+			"step1.b3": "monte avec le jetpack",
+			"step2.tag": "Miner",
+			"step2.title": "Le laser de minage",
+			"step2.b1": "charge ton laser",
+			"step2.b2": "mine les roches dures",
+			"step2.b3": "vends tes minerais à l'ESCorp",
+			"step3.tag": "Construire",
+			"step3.title": "Ton vaisseau",
+			"step3.b1": "construis ton propre vaisseau",
+			"step3.b2": "fabrique des kubes au synthétiseur",
+			"step3.b3": "range tes blocs dans le stockage",
+			"step4.tag": "Voyager",
+			"step4.title": "La carte stellaire",
+			"step4.b1": "décolle depuis l'ordinateur de bord",
+			"step4.b2": "visite d'autres systèmes",
+			"step4.b3": "pose-toi sur les comètes",
+			"step5.tag": "En ligne",
+			"step5.title": "Le monde Eternaltwin",
+			"step5.b1": "chaque joueur a ses propres planètes",
+			"step5.b2": "joue en multijoueur ou en solitaire",
+			"step5.b3": "discute avec les autres joueurs",
+			"step6.tag": "Nouveau",
+			"step6.title": "Nouveautés",
+			"step6.b1": "un monde créatif avec tous les blocs à volonté",
+			"step6.b2": "jusqu'à trois mondes solitaires, en aventure ou en créatif",
+			"step6.b3": "dessine tes kubes dans l'éditeur",
+			"about.title": "Une aventure dans l'espace",
+			"about.h1": "Explore Galaxy55",
+			"about.p1": "Le climat de la Terre s'est effondré. Sous les glaces de l'Antarctique, on a fini par trouver un portail laissé par les Anciens, et il s'ouvre sur une autre galaxie : Galaxy55.",
+			"about.p2": "Des explorateurs s'y lancent, chacun pour ses raisons : la fortune, la gloire, l'aventure, ou les secrets des Anciens.",
+			"about.h2": "Seul ou à plusieurs",
+			"about.p3": "Tes planètes sont enregistrées sur le serveur Eternaltwin. Joue seul, ou ouvre-les à tes amis pour construire avec eux.",
+			"about.p4": "Tu peux aussi créer jusqu'à trois mondes solitaires, en aventure ou en créatif.",
+			"news.title": "Nouveautés",
+			"news1.date": "Décembre 2026",
+			"news1.title": "Galaxy55 revient dans ton navigateur",
+			"news1.text": "Plus besoin de Flash ni d'installation : connecte-toi avec ton compte Eternaltwin, ta partie est enregistrée sur le serveur.",
+			"news2.date": "Version 1.0",
+			"news2.title": "Le jeu existe aussi sur PC",
+			"news2.text": "Une version à télécharger pour Windows, Linux et macOS, avec un serveur pour héberger tes propres parties.",
+			"news2.link": "Voir sur GitHub",
+			"footer.credits": "Galaxy55 © Motion Twin, sous licence CC BY-NC-SA 4.0. Remis en ligne par la communauté Eternaltwin.",
+			"play.title": "Jouer à Galaxy55",
+			"play.warn": "Connexion à Eternaltwin requise pour jouer.",
+			"play.login": "Se connecter avec Eternaltwin",
+			"play.loginbox": "Un compte Eternaltwin est nécessaire pour jouer",
+			"play.fullscreen": "[+] Plein écran",
+			"play.loading": "Chargement…",
+			"play.loadingdata": "Chargement de tes sauvegardes…",
+			"play.saving": "Sauvegarde…",
+			"login.denied": "Connexion refusée sur Eternaltwin.",
+			"login.expired": "La connexion a expiré, merci de réessayer.",
+			"login.error": "La connexion à Eternaltwin a échoué. Merci de réessayer plus tard.",
+			"error": "Erreur : ",
+			"controls.title": "Commandes",
+			"c.move": "se déplacer",
+			"c.or": "ou",
+			"c.jump": "sauter ; maintenu en l'air, le jetpack",
+			"c.action": "creuser ou poser",
+			"c.synth": "synthétiseur",
+			"c.wheel": "molette",
+			"c.slots": "choisir une case",
+			"c.digger": "le laser ; maintenu, la liste des joueurs",
+			"c.inv": "inventaire",
+			"c.drop": "jeter",
+			"c.chat": "discuter",
+			"c.helmet": "casque",
+			"c.coords": "coordonnées",
+			"c.shot": "capture d'écran",
+			"c.save": "sauvegarder",
+			"c.pause": "pause",
+			"k.space": "Espace",
+			"k.esc": "Échap",
+			"c.left": "clic gauche",
+			"c.right": "clic droit",
+			"c.change": "Les touches se changent dans Options > Commandes.",
+			"tips.title": "Bon à savoir",
+			"tips.3": "Les parties, en ligne comme en solitaire, sont enregistrées sur le compte Eternaltwin.",
+			"tips.4": "Les kubes de l'éditeur sont enregistrés dans le navigateur. Le bouton Télécharger de l'éditeur permet d'en garder une copie.",
+			"tips.5": "Le jeu demande un navigateur récent avec WebGL 2 (Firefox, Chrome, Edge, Safari)."
+		},
+		en: {
+			"nav.about": "The game",
+			"nav.play": "Play!",
+			"nav.login": "Log in",
+			"account.as": "Logged in: ",
+			"account.logout": "Log out",
+			"home.title": "Galaxy55 – An adventure in space",
+			"home.playnow": "Play now!",
+			"home.follow": "Follow:",
+			"home.source": "Source code",
+			"shot.autumn": "Autumn",
+			"shot.acidforest": "Acid forest",
+			"shot.mars": "Mars",
+			"shot.winterpeaks": "Winter peaks",
+			"shot.canyon": "Autumn",
+			"shot.acidforest2": "Acid forest",
+			"future.title": "The Galaxy55 adventure",
+			"step1.tag": "Explore",
+			"step1.title": "Your first planet",
+			"step1.b1": "land on a planet",
+			"step1.b2": "dig and place kubes",
+			"step1.b3": "fly up with the jetpack",
+			"step2.tag": "Mine",
+			"step2.title": "The mining laser",
+			"step2.b1": "charge your laser",
+			"step2.b2": "mine hard rocks",
+			"step2.b3": "sell your minerals to ESCorp",
+			"step3.tag": "Build",
+			"step3.title": "Your ship",
+			"step3.b1": "build your own ship",
+			"step3.b2": "make kubes with the synthesizer",
+			"step3.b3": "keep your blocks in the storage",
+			"step4.tag": "Travel",
+			"step4.title": "The star map",
+			"step4.b1": "take off from the on-board computer",
+			"step4.b2": "visit other systems",
+			"step4.b3": "land on comets",
+			"step5.tag": "Online",
+			"step5.title": "The Eternaltwin world",
+			"step5.b1": "every player has their own planets",
+			"step5.b2": "play in multiplayer or alone",
+			"step5.b3": "chat with the other players",
+			"step6.tag": "New",
+			"step6.title": "What's new",
+			"step6.b1": "a creative world with every block you want",
+			"step6.b2": "up to three solo worlds, adventure or creative",
+			"step6.b3": "draw your kubes in the editor",
+			"about.title": "An adventure in space",
+			"about.h1": "Explore Galaxy55",
+			"about.p1": "Earth's climate has collapsed. Under the Antarctic ice, a portal left by the Ancients was finally found, and it opens onto another galaxy: Galaxy55.",
+			"about.p2": "Explorers are heading out there, each for their own reasons: fortune, fame, adventure, or the secrets of the Ancients.",
+			"about.h2": "Alone or together",
+			"about.p3": "Your planets are saved on the Eternaltwin server. Play alone, or open them to your friends and build with them.",
+			"about.p4": "You can also create up to three solo worlds, adventure or creative.",
+			"news.title": "News",
+			"news1.date": "December 2026",
+			"news1.title": "Galaxy55 is back in your browser",
+			"news1.text": "No Flash, nothing to install: log in with your Eternaltwin account and your game is saved on the server.",
+			"news2.date": "Version 1.0",
+			"news2.title": "The game is also on PC",
+			"news2.text": "A download for Windows, Linux and macOS, with a server to host your own games.",
+			"news2.link": "See it on GitHub",
+			"footer.credits": "Galaxy55 © Motion Twin, under the CC BY-NC-SA 4.0 license. Brought back online by the Eternaltwin community.",
+			"play.title": "Play Galaxy55",
+			"play.warn": "An Eternaltwin login is required to play.",
+			"play.login": "Log in with Eternaltwin",
+			"play.loginbox": "You need an Eternaltwin account to play",
+			"play.fullscreen": "[+] Full screen",
+			"play.loading": "Loading…",
+			"play.loadingdata": "Loading your saves…",
+			"play.saving": "Saving…",
+			"login.denied": "Login declined on Eternaltwin.",
+			"login.expired": "The login expired, please try again.",
+			"login.error": "Logging in with Eternaltwin failed. Please try again later.",
+			"error": "Error: ",
+			"controls.title": "Controls",
+			"c.move": "move",
+			"c.or": "or",
+			"c.jump": "jump; held in the air, the jetpack",
+			"c.action": "dig or place",
+			"c.synth": "synthesizer",
+			"c.wheel": "wheel",
+			"c.slots": "pick a slot",
+			"c.digger": "the laser; held, the player list",
+			"c.inv": "inventory",
+			"c.drop": "drop",
+			"c.chat": "chat",
+			"c.helmet": "helmet",
+			"c.coords": "coordinates",
+			"c.shot": "screenshot",
+			"c.save": "save",
+			"c.pause": "pause",
+			"k.space": "Space",
+			"k.esc": "Esc",
+			"c.left": "left click",
+			"c.right": "right click",
+			"c.change": "Keys can be changed in Options > Controls.",
+			"tips.title": "Good to know",
+			"tips.3": "Games, online and solo, are saved on the Eternaltwin account.",
+			"tips.4": "Editor kubes are stored in the browser. The editor's Download button keeps a copy.",
+			"tips.5": "The game needs a recent browser with WebGL 2 (Firefox, Chrome, Edge, Safari)."
+		},
+		es: {
+			"nav.about": "El juego",
+			"nav.play": "¡Jugar!",
+			"nav.login": "Conectarse",
+			"account.as": "Conectado: ",
+			"account.logout": "Salir",
+			"home.title": "Galaxy55 – Una aventura en el espacio",
+			"home.playnow": "¡Jugar ahora!",
+			"home.follow": "Síguenos:",
+			"home.source": "Código fuente",
+			"shot.autumn": "Otoño",
+			"shot.acidforest": "Bosque ácido",
+			"shot.mars": "Marte",
+			"shot.winterpeaks": "Cumbres nevadas",
+			"shot.canyon": "Otoño",
+			"shot.acidforest2": "Bosque ácido",
+			"future.title": "La aventura Galaxy55",
+			"step1.tag": "Explorar",
+			"step1.title": "Tu primer planeta",
+			"step1.b1": "aterriza en un planeta",
+			"step1.b2": "excava y pon kubes",
+			"step1.b3": "sube con el jetpack",
+			"step2.tag": "Minar",
+			"step2.title": "El láser de minería",
+			"step2.b1": "carga tu láser",
+			"step2.b2": "mina las rocas duras",
+			"step2.b3": "vende tus minerales a la ESCorp",
+			"step3.tag": "Construir",
+			"step3.title": "Tu nave",
+			"step3.b1": "construye tu propia nave",
+			"step3.b2": "fabrica kubes con el sintetizador",
+			"step3.b3": "guarda tus bloques en el almacén",
+			"step4.tag": "Viajar",
+			"step4.title": "El mapa estelar",
+			"step4.b1": "despega desde el ordenador de a bordo",
+			"step4.b2": "visita otros sistemas",
+			"step4.b3": "aterriza en los cometas",
+			"step5.tag": "En línea",
+			"step5.title": "El mundo de Eternaltwin",
+			"step5.b1": "cada jugador tiene sus propios planetas",
+			"step5.b2": "juega en multijugador o en solitario",
+			"step5.b3": "habla con los demás jugadores",
+			"step6.tag": "Nuevo",
+			"step6.title": "Novedades",
+			"step6.b1": "un mundo creativo con todos los bloques que quieras",
+			"step6.b2": "hasta tres mundos solitarios, en aventura o en creativo",
+			"step6.b3": "dibuja tus kubes en el editor",
+			"about.title": "Una aventura en el espacio",
+			"about.h1": "Explora Galaxy55",
+			"about.p1": "El clima de la Tierra se ha hundido. Bajo el hielo de la Antártida apareció por fin un portal dejado por los Antiguos, y se abre a otra galaxia: Galaxy55.",
+			"about.p2": "Los exploradores se lanzan a ella, cada uno por sus motivos: la fortuna, la fama, la aventura o los secretos de los Antiguos.",
+			"about.h2": "Solo o con otros",
+			"about.p3": "Tus planetas se guardan en el servidor de Eternaltwin. Juega solo, o ábrelos a tus amigos para construir con ellos.",
+			"about.p4": "También puedes crear hasta tres mundos solitarios, en aventura o en creativo.",
+			"news.title": "Novedades",
+			"news1.date": "Diciembre de 2026",
+			"news1.title": "Galaxy55 vuelve a tu navegador",
+			"news1.text": "Sin Flash y sin instalar nada: conéctate con tu cuenta de Eternaltwin y tu partida se guarda en el servidor.",
+			"news2.date": "Versión 1.0",
+			"news2.title": "El juego también está en PC",
+			"news2.text": "Una versión descargable para Windows, Linux y macOS, con un servidor para alojar tus propias partidas.",
+			"news2.link": "Verlo en GitHub",
+			"footer.credits": "Galaxy55 © Motion Twin, con licencia CC BY-NC-SA 4.0. Vuelve a estar en línea gracias a la comunidad de Eternaltwin.",
+			"play.title": "Jugar a Galaxy55",
+			"play.warn": "Hace falta conectarse a Eternaltwin para jugar.",
+			"play.login": "Conectarse con Eternaltwin",
+			"play.loginbox": "Hace falta una cuenta de Eternaltwin para jugar",
+			"play.fullscreen": "[+] Pantalla completa",
+			"play.loading": "Cargando…",
+			"play.loadingdata": "Cargando tus partidas…",
+			"play.saving": "Guardando…",
+			"login.denied": "Conexión rechazada en Eternaltwin.",
+			"login.expired": "La conexión ha caducado, hay que volver a intentarlo.",
+			"login.error": "La conexión con Eternaltwin ha fallado. Hay que intentarlo más tarde.",
+			"error": "Error: ",
+			"controls.title": "Controles",
+			"c.move": "moverse",
+			"c.or": "o",
+			"c.jump": "saltar; mantenido en el aire, el jetpack",
+			"c.action": "excavar o colocar",
+			"c.synth": "sintetizador",
+			"c.wheel": "rueda",
+			"c.slots": "elegir una casilla",
+			"c.digger": "el láser; mantenido, la lista de jugadores",
+			"c.inv": "inventario",
+			"c.drop": "tirar",
+			"c.chat": "hablar",
+			"c.helmet": "casco",
+			"c.coords": "coordenadas",
+			"c.shot": "captura de pantalla",
+			"c.save": "guardar",
+			"c.pause": "pausa",
+			"k.space": "Espacio",
+			"k.esc": "Esc",
+			"c.left": "clic izquierdo",
+			"c.right": "clic derecho",
+			"c.change": "Las teclas se cambian en Opciones > Controles.",
+			"tips.title": "Conviene saber",
+			"tips.3": "Las partidas, en línea y en solitario, se guardan en la cuenta de Eternaltwin.",
+			"tips.4": "Los kubes del editor se guardan en el navegador. El botón Descargar del editor permite conservar una copia.",
+			"tips.5": "El juego necesita un navegador reciente con WebGL 2 (Firefox, Chrome, Edge, Safari)."
+		}
+	};
+
+	function pickLang() {
+		var saved = null;
+		try { saved = localStorage.getItem("g55.lang"); } catch( e ) {}
+		if( saved && T[saved] ) return saved;
+		var nav = (navigator.language || "en").slice(0, 2).toLowerCase();
+		return T[nav] ? nav : "en";
+	}
+
+	var lang = pickLang();
+	function t( k ) { return T[lang][k] != null ? T[lang][k] : (T.en[k] != null ? T.en[k] : k); }
+
+	function apply() {
+		document.documentElement.lang = lang;
+		var els = document.querySelectorAll("[data-t]");
+		for( var i = 0; i < els.length; i++ ) els[i].textContent = t(els[i].getAttribute("data-t"));
+		var titled = document.querySelector("[data-title]");
+		if( titled ) document.title = t(titled.getAttribute("data-title"));
+		var langs = document.querySelectorAll("[data-lang]");
+		for( var j = 0; j < langs.length; j++ ) langs[j].classList.toggle("on", langs[j].getAttribute("data-lang") === lang);
+	}
+
+	function setLang( l ) {
+		if( !T[l] ) return;
+		lang = l;
+		try { localStorage.setItem("g55.lang", l); } catch( e ) {}
+		apply();
+		if( window.G55.onLang ) window.G55.onLang(l);
+	}
+
+	// la session de Eternaltwin (GET /api/session): el menu ensena Se connecter o la cuenta con Deconnexion
+	var session = null;
+	var sessionReady = fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+		if( !r.ok ) return null;
+		return r.json();
+	}).catch(function() { return null; }).then(function( o ) {
+		session = o;
+		var user = o && o.user;
+		var login = document.getElementById("nav-login");
+		var acc = document.getElementById("account");
+		if( login ) login.style.display = user ? "none" : "";
+		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play.html");
+		if( acc ) {
+			acc.style.display = user ? "" : "none";
+			if( user ) document.getElementById("account-name").textContent = user.name;
+		}
+		return o;
+	});
+
+	function logout() {
+		if( window.G55.beforeLogout ) try { window.G55.beforeLogout(); } catch( e ) {}
+		fetch("/api/logout", { method: "POST", credentials: "same-origin" }).then(function() { location.href = "/"; });
+	}
+
+	// galeria: la miniatura elegida pasa a la imagen grande, con su leyenda
+	function gallery() {
+		var main = document.getElementById("shot-main");
+		if( !main ) return;
+		var cap = document.getElementById("shot-caption");
+		var thumbs = document.querySelectorAll(".media .thumbs button");
+		function show( b ) {
+			for( var i = 0; i < thumbs.length; i++ ) thumbs[i].classList.toggle("on", thumbs[i] === b);
+			main.src = "site/img/shots/" + b.getAttribute("data-shot") + ".jpg";
+			cap.setAttribute("data-t", "shot." + b.getAttribute("data-shot"));
+			cap.textContent = t("shot." + b.getAttribute("data-shot"));
+		}
+		for( var i = 0; i < thumbs.length; i++ ) thumbs[i].onclick = function() { show(this); };
+		if( thumbs.length ) show(thumbs[0]);
+	}
+
+	window.G55 = { t: t, lang: function() { return lang; }, setLang: setLang, session: function() { return sessionReady; }, onLang: null, beforeLogout: null };
+
+	document.addEventListener("DOMContentLoaded", function() {
+		apply();
+		gallery();
+		var langs = document.querySelectorAll("[data-lang]");
+		for( var i = 0; i < langs.length; i++ ) langs[i].onclick = function( e ) { e.preventDefault(); setLang(this.getAttribute("data-lang")); };
+		var out = document.getElementById("logout");
+		if( out ) out.onclick = logout;
+	});
+})();

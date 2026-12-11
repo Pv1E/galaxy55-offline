@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galaxy55</title>
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body data-title="home.title">
+<div id="siteHeader"><div class="banner">
+	<a class="logo" href="/" aria-label="Galaxy55"></a>
+	<div class="account" id="account" style="display: none"><span data-t="account.as"></span><b id="account-name"></b><button id="logout" type="button" data-t="account.logout"></button></div>
+	<div class="tools"><a href="#" data-lang="fr">FR</a> <a href="#" data-lang="en">EN</a> <a href="#" data-lang="es">ES</a></div>
+	<nav>
+		<a href="/" class="current" data-t="nav.about"></a><a href="play.html" data-t="nav.play"></a><a href="/oauth/login?next=%2Fplay.html" id="nav-login" data-t="nav.login"></a>
+	</nav>
+</div></div>
+
+<div id="siteBg"><div class="page">
+
+	<div class="sbox">
+		<div class="media">
+			<div class="main"><img id="shot-main" alt=""><div class="caption" id="shot-caption"></div></div>
+			<div class="thumbs">
+				<button type="button" data-shot="autumn"><img src="site/img/shots/autumn_s.jpg" alt=""></button>
+				<button type="button" data-shot="acidforest"><img src="site/img/shots/acidforest_s.jpg" alt=""></button>
+				<button type="button" data-shot="mars"><img src="site/img/shots/mars_s.jpg" alt=""></button>
+				<button type="button" data-shot="winterpeaks"><img src="site/img/shots/winterpeaks_s.jpg" alt=""></button>
+				<button type="button" data-shot="canyon"><img src="site/img/shots/canyon_s.jpg" alt=""></button>
+				<button type="button" data-shot="acidforest2"><img src="site/img/shots/acidforest2_s.jpg" alt=""></button>
+			</div>
+		</div>
+		<p style="margin: 8px 0 0"><a class="bigButton gold" href="play.html" data-t="home.playnow"></a></p>
+		<div class="follow">
+			<span class="label" data-t="home.follow"></span>
+			<a class="smallButton" href="https://eternaltwin.org/">Eternaltwin</a>
+			<a class="smallButton" href="https://github.com/eternaltwin/galaxy55" data-t="home.source"></a>
+		</div>
+	</div>
+
+	<div class="cols">
+		<div class="sbox">
+			<h2 data-t="future.title"></h2>
+			<div class="timeline">
+				<div class="start"></div>
+				<div class="step"><div class="tag" data-t="step1.tag"></div><div class="box"><h4 data-t="step1.title"></h4><ul>
+					<li data-t="step1.b1"></li><li data-t="step1.b2"></li><li data-t="step1.b3"></li></ul></div></div>
+				<div class="step"><div class="tag" data-t="step2.tag"></div><div class="box"><h4 data-t="step2.title"></h4><ul>
+					<li data-t="step2.b1"></li><li data-t="step2.b2"></li><li data-t="step2.b3"></li></ul></div></div>
+				<div class="step"><div class="tag" data-t="step3.tag"></div><div class="box"><h4 data-t="step3.title"></h4><ul>
+					<li data-t="step3.b1"></li><li data-t="step3.b2"></li><li data-t="step3.b3"></li></ul></div></div>
+				<div class="step"><div class="tag" data-t="step4.tag"></div><div class="box"><h4 data-t="step4.title"></h4><ul>
+					<li data-t="step4.b1"></li><li data-t="step4.b2"></li><li data-t="step4.b3"></li></ul></div></div>
+				<div class="step here"><div class="tag" data-t="step5.tag"></div><div class="box"><h4 data-t="step5.title"></h4><ul>
+					<li data-t="step5.b1"></li><li data-t="step5.b2"></li><li data-t="step5.b3"></li></ul></div></div>
+				<div class="step new"><div class="tag" data-t="step6.tag"></div><div class="box"><h4 data-t="step6.title"></h4><ul>
+					<li data-t="step6.b1"></li><li data-t="step6.b2"></li><li data-t="step6.b3"></li></ul></div></div>
+				<div class="end"></div>
+			</div>
+		</div>
+		<div>
+			<div class="sbox">
+				<h2 data-t="about.title"></h2>
+				<h3 data-t="about.h1"></h3>
+				<p class="story" data-t="about.p1"></p>
+				<p class="story" data-t="about.p2"></p>
+				<h3 data-t="about.h2"></h3>
+				<p data-t="about.p3"></p>
+				<p data-t="about.p4"></p>
+			</div>
+			<div class="sbox news">
+				<h2 data-t="news.title"></h2>
+				<div class="item"><div class="date" data-t="news1.date"></div><h4 data-t="news1.title"></h4><div class="box" data-t="news1.text"></div></div>
+				<div class="item"><div class="date" data-t="news2.date"></div><h4 data-t="news2.title"></h4><div class="box"><span data-t="news2.text"></span>
+					<div style="margin-top: 8px"><a class="smallButton" href="https://github.com/eternaltwin/galaxy55" data-t="news2.link"></a></div></div></div>
+			</div>
+		</div>
+	</div>
+
+</div></div>
+
+<div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
+
+<script src="site/site.js"></script>
+</body>
+</html>
