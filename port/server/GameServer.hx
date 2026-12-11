@@ -793,10 +793,17 @@ class GameServer {
 		if( s.isManager() ) s.send(serverInfo());
 	}
 
+	/**
+	 * p en la lista de jugadores de viewer. Sus derechos (creativo, licencias sin limite) y sus licencias de mas solo van a el mismo
+	 * y a los gestionnaires, que los dan (seesRights): a los demas jugadores el servidor no se los manda (0)
+	 */
 	function netPlayer( p : Session, viewer : Session ) : NetPlayer {
-		var bonus = p.record == null ? 0 : Licenses.bonus(p.record.uni);
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, bonus : bonus, place : placeFor(p, viewer) };
+		var sees = seesRights(viewer, p);
+		var bonus = !sees || p.record == null ? 0 : Licenses.bonus(p.record.uni);
+		return { id : p.id, name : p.display, role : p.role, grants : sees ? p.grants : 0, bonus : bonus, place : placeFor(p, viewer) };
 	}
+
+	static function seesRights( viewer : Session, p : Session ) : Bool return viewer == p || viewer.isManager();
 
 	/**
 	 * Lo que ve viewer de donde esta p (lista de jugadores): "" en el espacio o en la nodriza (el cliente pone "Espacio"), "?" en un
@@ -921,7 +928,7 @@ class GameServer {
 		t.send(SPatch("licenseBonus", haxe.Json.stringify(n)));
 		t.send(SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost", [s.display, "" + n]));
 		files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
-		for( o in sessions ) if( o.state == SPlay ) o.send(SUserJoin(netPlayer(t, o)));
+		for( o in sessions ) if( o.state == SPlay && seesRights(o, t) ) o.send(SUserJoin(netPlayer(t, o)));
 	}
 
 	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor */
@@ -1022,6 +1029,7 @@ class GameServer {
 			var r : Role = o.uid == files.ownerUid ? Owner : (files.managers.exists(o.uid) ? Manager : Player);
 			var g = grantsOf(o.uid);
 			if( r != o.role || g != o.grants ) {
+				var roleChanged = r != o.role, wasManager = o.isManager();
 				o.role = r;
 				o.grants = g;
 				if( !o.has(GCreative) && o.creative ) {
@@ -1029,7 +1037,10 @@ class GameServer {
 					saveMode(o);
 					o.send(SMode(false));
 				}
-				for( v in sessions ) if( v.state == SPlay ) v.send(SUserJoin(netPlayer(o, v)));
+				// su papel lo ven todos; sus derechos, solo el y los gestionnaires (netPlayer)
+				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
+				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas
+				if( wasManager != o.isManager() ) o.send(SPlayers([for( x in sessions ) if( x.state == SPlay ) netPlayer(x, o)]));
 			}
 		}
 	}
