@@ -23,6 +23,8 @@ $full = (Resolve-Path $Out).Path
 if ($full -ne (Resolve-Path "port\out\web").Path) { Copy-Item "port\out\web\galaxy55.js" $Out }
 # la licencia de fflate (MIT), que va dentro de galaxy55.js
 Copy-Item "port\web\vendor\fflate.LICENSE" $Out
+# el icono de las paginas (el de galaxy55.com), en la raiz: los navegadores tambien piden /favicon.ico
+Copy-Item "port\web\favicon.ico" $Out
 # el sitio: presentacion (index.html), la pagina del juego (play.html) y lo comun (site/: estilo, textos, imagenes, fuente);
 # galaxy55.js, site.js y site.css con ?v= y el principio de su sha-256: tras una version nueva, el navegador no usa los de antes
 # (el servidor no deja entrar a un juego de otra version)

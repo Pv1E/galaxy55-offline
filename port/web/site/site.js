@@ -9,7 +9,6 @@
 			"nav.login": "Se connecter",
 			"account.as": "Connecté : ",
 			"account.logout": "Déconnexion",
-			"home.title": "Galaxy55 – Une aventure dans l'espace",
 			"home.playnow": "Jouer maintenant !",
 			"home.follow": "Suivre :",
 			"home.source": "Code source",
@@ -66,7 +65,6 @@
 			"news2.text": "Une version à télécharger pour Windows, Linux et macOS, avec un serveur pour héberger tes propres parties.",
 			"news2.link": "Voir sur GitHub",
 			"footer.credits": "Galaxy55 © Motion Twin, sous licence CC BY-NC-SA 4.0. Remis en ligne par la communauté Eternaltwin.",
-			"play.title": "Jouer à Galaxy55",
 			"play.warn": "Connexion à Eternaltwin requise pour jouer.",
 			"play.login": "Se connecter avec Eternaltwin",
 			"play.loginbox": "Un compte Eternaltwin est nécessaire pour jouer",
@@ -112,7 +110,6 @@
 			"nav.login": "Log in",
 			"account.as": "Logged in: ",
 			"account.logout": "Log out",
-			"home.title": "Galaxy55 – An adventure in space",
 			"home.playnow": "Play now!",
 			"home.follow": "Follow:",
 			"home.source": "Source code",
@@ -169,7 +166,6 @@
 			"news2.text": "A download for Windows, Linux and macOS, with a server to host your own games.",
 			"news2.link": "See it on GitHub",
 			"footer.credits": "Galaxy55 © Motion Twin, under the CC BY-NC-SA 4.0 license. Brought back online by the Eternaltwin community.",
-			"play.title": "Play Galaxy55",
 			"play.warn": "An Eternaltwin login is required to play.",
 			"play.login": "Log in with Eternaltwin",
 			"play.loginbox": "You need an Eternaltwin account to play",
@@ -215,7 +211,6 @@
 			"nav.login": "Conectarse",
 			"account.as": "Conectado: ",
 			"account.logout": "Salir",
-			"home.title": "Galaxy55 – Una aventura en el espacio",
 			"home.playnow": "¡Jugar ahora!",
 			"home.follow": "Síguenos:",
 			"home.source": "Código fuente",
@@ -272,7 +267,6 @@
 			"news2.text": "Una versión descargable para Windows, Linux y macOS, con un servidor para alojar tus propias partidas.",
 			"news2.link": "Verlo en GitHub",
 			"footer.credits": "Galaxy55 © Motion Twin, con licencia CC BY-NC-SA 4.0. Vuelve a estar en línea gracias a la comunidad de Eternaltwin.",
-			"play.title": "Jugar a Galaxy55",
 			"play.warn": "Hace falta conectarse a Eternaltwin para jugar.",
 			"play.login": "Conectarse con Eternaltwin",
 			"play.loginbox": "Hace falta una cuenta de Eternaltwin para jugar",
@@ -329,8 +323,6 @@
 		document.documentElement.lang = lang;
 		var els = document.querySelectorAll("[data-t]");
 		for( var i = 0; i < els.length; i++ ) els[i].textContent = t(els[i].getAttribute("data-t"));
-		var titled = document.querySelector("[data-title]");
-		if( titled ) document.title = t(titled.getAttribute("data-title"));
 		var langs = document.querySelectorAll("[data-lang]");
 		for( var j = 0; j < langs.length; j++ ) langs[j].classList.toggle("on", langs[j].getAttribute("data-lang") === lang);
 	}
