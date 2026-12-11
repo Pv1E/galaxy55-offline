@@ -66,7 +66,8 @@ and macOS play together.
   `chat.log`. `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read again by themselves.
 - In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
   give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
-  port too). Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
+  port too). In Rights they also give another player up to 10 bonus licenses, and can take them back (never below zero; the
+  player keeps their planets). Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
   craft) or visitors (they only visit).
 
 ## Build
