@@ -43473,6 +43473,13 @@ var hxsl_Shader = function() {
 };
 $hxClasses["hxsl.Shader"] = hxsl_Shader;
 hxsl_Shader.__name__ = "hxsl.Shader";
+hxsl_Shader.getClassShader = function(cl) {
+	if(Object.prototype.hasOwnProperty.call(cl,"_SHADER")) {
+		return cl._SHADER;
+	} else {
+		return null;
+	}
+};
 hxsl_Shader.prototype = {
 	initialize: function() {
 		this.constModified = true;
@@ -43480,14 +43487,14 @@ hxsl_Shader.prototype = {
 			return;
 		}
 		var cl = js_Boot.getClass(this);
-		this.shader = cl._SHADER;
+		this.shader = Object.prototype.hasOwnProperty.call(cl,"_SHADER") ? cl._SHADER : null;
 		if(this.shader == null) {
 			var curClass = cl;
 			while(curClass != null && curClass.SRC == null) curClass = curClass.__super__;
 			if(curClass == null) {
 				throw haxe_Exception.thrown(cl.__name__ + " has no shader source");
 			}
-			this.shader = curClass._SHADER;
+			this.shader = Object.prototype.hasOwnProperty.call(curClass,"_SHADER") ? curClass._SHADER : null;
 			if(this.shader == null) {
 				this.shader = new hxsl_SharedShader(curClass.SRC,curClass._MODULE);
 				curClass._SHADER = this.shader;
@@ -46729,7 +46736,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		while(this.mp.notices.length > 0) {
 			var n = this.mp.notices.shift();
-			this.showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : ""),5);
+			var tmp = n.args.length > 1 ? n.args[1] : "";
+			this.showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(tmp),5);
 		}
 		if(this.chatShown < this.mp.chatBase) {
 			this.chatShown = this.mp.chatBase;
@@ -46914,7 +46922,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			++_g1;
 			var me = p.id == this.mp.myId;
 			var acts = !manager || me || p.role == 2 ? [] : [p.role == 1 ? "demote" : "promote","kick","ban"];
-			if(acts.length > 0 && this.mp.grants != 0) {
+			if(acts.length > 0) {
 				acts.splice(1,0,"rights");
 			}
 			var tags = [p.role == 2 ? Lang.t("mp.role.owner") : p.role == 1 ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
@@ -46924,11 +46932,14 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			if((p.grants & 2) != 0) {
 				tags.push(Lang.t("mp.grant.licenses"));
 			}
+			if(p.bonus > 0) {
+				tags.push(Lang.t("mp.bonus.tag").split("%b%").join("" + p.bonus));
+			}
 			var row = new ServerRow(s,p.name + (me ? "  " + Lang.t("mp.you") : ""),tags.join("  ·  "),acts,false);
 			row.setInfo(PlayerList.placeName(p.place),8819635);
 			s.rows.push(row);
 			s.add(row,s.listX,s.listY);
-			row.onAction = (function(grants,name,id) {
+			row.onAction = (function(bonus,grants,name,id) {
 				return function(a) {
 					var tmp;
 					if(_gthis.mp != null) {
@@ -46956,12 +46967,12 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 						haxe_Timer.delay($bind(_gthis,_gthis.reopenMpOptions),400);
 						break;
 					case "rights":
-						_gthis.askRights(s,id[0],name[0],grants[0]);
+						_gthis.askRights(s,id[0],name[0],grants[0],bonus[0]);
 						break;
 					default:
 					}
 				};
-			})([p.grants],[p.name],[p.id]);
+			})([p.bonus],[p.grants],[p.name],[p.id]);
 		}
 		s.layout();
 		if((this.mp.grants & 1) != 0) {
@@ -47000,7 +47011,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		return s;
 	}
-	,askRights: function(parent,id,name,grants) {
+	,askRights: function(parent,id,name,grants,bonus) {
 		var _gthis = this;
 		if(this.modal != null && this.modal.parent != null || this.mp == null) {
 			return;
@@ -47008,8 +47019,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		parent.set_active(false);
 		var m = new Screen(this.ui);
 		var bg = new h2d_Graphics(m);
+		var backY = Math.max(420,290 + (((this.mp.grants & 1) != 0 ? 1 : 0) + ((this.mp.grants & 2) != 0 ? 1 : 0) + 1) * 56 + 18) | 0;
 		Theme.fullRect(bg,0,0.55);
-		Theme.rect(bg,290,200,700,300,922918,1);
+		Theme.rect(bg,290,200,700,backY + 80 - 200,922918,1);
 		Theme.rect(bg,290,200,700,4,16751135);
 		var t = Theme.text(m,Lang.t("mp.rights.title").split("%n%").join(name),2.2,15265529,0,226);
 		var v = (1280 - t.get_textWidth() * t.scaleX) * 0.5;
@@ -47031,9 +47043,30 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		box(1,"mp.grant.creative",8);
 		box(2,"mp.grant.licenses",9);
+		var field = new TextField(m,Lang.t("mp.bonus.label"),"" + bonus,620,48,160);
+		field.numeric = true;
+		field.maxLen = "9999".length;
+		field.onActivate = $bind(field,field.startTyping);
+		m.add(field,330,y);
+		var sent = bonus;
+		var apply = function() {
+			var t = StringTools.trim(field.get_text());
+			if(t == "" || _gthis.mp == null) {
+				return;
+			}
+			var n = Licenses.clampBonus(Std.parseInt(t));
+			field.set_text("" + n);
+			if(n == sent) {
+				return;
+			}
+			sent = n;
+			_gthis.mp.client.send(ClientMsg.CAdmin(10,id,"" + n));
+		};
+		field.onEnter = apply;
 		var back = new Button(m,Lang.t("back"),250,52);
-		m.add(back,515.,420);
+		m.add(back,515.,backY);
 		var close = function() {
+			apply();
 			if(m != null && m.parent != null) {
 				m.parent.removeChild(m);
 			}
@@ -48534,6 +48567,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		var count = info.creative == true ? Lang.t("licenses.unlimited") : this.grantedLicenses() ? Lang.t("licenses.unlimited.grant") : Lang.t("licenses.count").split("%max%").join("" + Licenses.max(info));
 		line(count.split("%n%").join("" + uni.licenses.length),1.8,15265529);
+		if(Licenses.bonus(uni) > 0 && info.creative != true && !this.grantedLicenses()) {
+			line(Lang.t("licenses.bonus").split("%b%").join("" + Licenses.bonus(uni)),1.6,5032432);
+		}
 		line(Lang.t("shop.credits") + " " + (info.credits == null ? 200 : info.credits),1.8,16751135);
 		if(Licenses.isMain(uni,here)) {
 			line(Lang.t("licenses.here"),1.8,5032432);
@@ -50943,6 +50979,11 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.onUpgradeChanged();
 			}
 			break;
+		case "licenseBonus":
+			if(info.uni != null && (typeof(v) == "number" && ((v | 0) === v))) {
+				info.uni.licenseBonus = Licenses.clampBonus(v) == 0 ? null : Licenses.clampBonus(v);
+			}
+			break;
 		case "licenses":
 			if(info.uni != null && v != null) {
 				if(v.licenses != null) {
@@ -52654,6 +52695,7 @@ var GameServer = function(dir,store,name) {
 	this.closing = null;
 	this.sources = [];
 	this.listenHost = "0.0.0.0";
+	this.operators = new haxe_ds_StringMap();
 	this.requireAccount = false;
 	this.firstPlayerOwns = true;
 	this.errorsHidden = 0;
@@ -52698,6 +52740,17 @@ GameServer.openListener = function(host,port) {
 };
 GameServer.loopback = function(ip) {
 	return StringTools.startsWith(ip,"127.");
+};
+GameServer.seesRights = function(viewer,p) {
+	if(viewer != p) {
+		if(viewer.role != 1) {
+			return viewer.role == 2;
+		} else {
+			return true;
+		}
+	} else {
+		return true;
+	}
 };
 GameServer.reasonName = function(r) {
 	switch(r) {
@@ -53058,7 +53111,7 @@ GameServer.prototype = {
 		if(s.state == _$GameServer_SessionState.SPlay && s.pendingRecord != null && s.recordRate.take()) {
 			this.applyRecord(s);
 		}
-		if(s.state != _$GameServer_SessionState.SClosed && !s.local && (s.state == _$GameServer_SessionState.SPlay ? now - s.lastSeen > 30. : now - s.created > this.loginTimeout)) {
+		if(s.state != _$GameServer_SessionState.SClosed && !s.local && (s.state == _$GameServer_SessionState.SPlay ? now - Math.max(s.lastSeen,s.channel.transport.heardAt()) > 30. : now - s.created > this.loginTimeout)) {
 			this.drop(s,9,"timed out");
 		}
 		if(s.state != _$GameServer_SessionState.SClosed && s.channel.transport.get_closed()) {
@@ -53319,7 +53372,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 14 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
+				if(_g != 15 || _g1 != "1.0" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.0"));
 					this.files.log("connection " + s.id + " refused: version " + _g1 + " (protocol " + _g + ", content " + _g2 + ")");
 					this.close(s);
@@ -53415,7 +53468,7 @@ GameServer.prototype = {
 			pseudo = acc.name;
 		}
 		var uid = acc != null ? this.db.findIdentity("etwin",acc.id) : this.db.findIdentity("ed25519",key);
-		if(uid != null && Object.prototype.hasOwnProperty.call(this.files.banned.h,uid)) {
+		if(uid != null && Object.prototype.hasOwnProperty.call(this.files.banned.h,uid) && !this.isOperator(s)) {
 			this.refuse(s,1,"");
 			return;
 		}
@@ -53468,8 +53521,8 @@ GameServer.prototype = {
 			owner = true;
 			this.files.log(s.display + " (" + uid + ") is the server owner (first player)");
 		}
-		s.role = uid == this.files.ownerUid ? 2 : Object.prototype.hasOwnProperty.call(this.files.managers.h,uid) ? 1 : 0;
-		s.grants = this.grantsOf(uid);
+		s.role = this.roleOf(s);
+		s.grants = this.grantsFor(s);
 		if(this.hostSave != null && uid == this.files.ownerUid) {
 			var r = this.db.getPlayer(uid);
 			if(r == null || r.record == "") {
@@ -53505,7 +53558,10 @@ GameServer.prototype = {
 				o.send(ServerMsg.SUserJoin(this.netPlayer(s,o)));
 			}
 		}
-		this.files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : ""));
+		var tmp = this.files;
+		var tmp1 = s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")";
+		var tmp2 = this.isOperator(s) ? " (operator)" : "";
+		tmp.log(tmp1 + (first ? " for the first time" : "") + tmp2);
 		this.files.chat("--- " + s.display + " (" + uid + ") joins");
 		if(!needGame) {
 			this.worlds.onLogin(s);
@@ -53515,7 +53571,8 @@ GameServer.prototype = {
 		}
 	}
 	,netPlayer: function(p,viewer) {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : this.placeFor(p,viewer)};
+		var sees = GameServer.seesRights(viewer,p);
+		return { id : p.id, name : p.display, role : p.role, grants : sees ? p.grants : 0, bonus : !sees || p.record == null ? 0 : Licenses.bonus(p.record.uni), place : this.placeFor(p,viewer)};
 	}
 	,placeFor: function(p,viewer) {
 		var inst = p.instance;
@@ -53553,6 +53610,30 @@ GameServer.prototype = {
 		var n = 2;
 		while(this.db.displayTaken(name + "#" + n,uid)) ++n;
 		return name + "#" + n;
+	}
+	,isOperator: function(s) {
+		var acc = s.channel.transport.account();
+		if(acc != null) {
+			return Object.prototype.hasOwnProperty.call(this.operators.h,acc.id);
+		} else {
+			return false;
+		}
+	}
+	,roleOf: function(s) {
+		if(s.uid == this.files.ownerUid || this.isOperator(s)) {
+			return 2;
+		} else if(Object.prototype.hasOwnProperty.call(this.files.managers.h,s.uid)) {
+			return 1;
+		} else {
+			return 0;
+		}
+	}
+	,grantsFor: function(s) {
+		if(this.isOperator(s)) {
+			return 3;
+		} else {
+			return this.grantsOf(s.uid);
+		}
 	}
 	,grantsOf: function(uid) {
 		if(this.adventureWorld) {
@@ -53637,6 +53718,47 @@ GameServer.prototype = {
 			}
 			break;
 		default:
+		}
+	}
+	,licenseBonus: function(s,t,arg) {
+		if(t == null) {
+			return;
+		}
+		if(t == s) {
+			s.send(ServerMsg.SNotice("mp.bonus.self",[]));
+			return;
+		}
+		if(t.role == 2) {
+			s.send(ServerMsg.SNotice("mp.admin.owner",[]));
+			return;
+		}
+		var n = Std.parseInt(arg);
+		if(n == null) {
+			return;
+		}
+		n = Licenses.clampBonus(n);
+		var uni = t.record == null ? null : t.record.uni;
+		if(uni == null) {
+			s.send(ServerMsg.SNotice("mp.bonus.nogame",[t.display]));
+			return;
+		}
+		var before = Licenses.bonus(uni);
+		if(n == before) {
+			return;
+		}
+		uni.licenseBonus = n == 0 ? null : n;
+		this.worlds.recordChanged(t);
+		t.send(ServerMsg.SPatch("licenseBonus",JSON.stringify(n)));
+		t.send(ServerMsg.SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost",[s.display,"" + n]));
+		this.files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay && GameServer.seesRights(o,t)) {
+				o.send(ServerMsg.SUserJoin(this.netPlayer(t,o)));
+			}
 		}
 	}
 	,serverInfo: function() {
@@ -53739,6 +53861,9 @@ GameServer.prototype = {
 			this.files.log(s.display + (on ? " gives " : " takes ") + (g == 1 ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
 			this.applyFiles();
 			break;
+		case 10:
+			this.licenseBonus(s,t,arg);
+			break;
 		}
 		var _g = 0;
 		var _g1 = this.sessions;
@@ -53760,13 +53885,15 @@ GameServer.prototype = {
 			if(o.state != _$GameServer_SessionState.SPlay) {
 				continue;
 			}
-			if(Object.prototype.hasOwnProperty.call(this.files.banned.h,o.uid) && o.uid != this.files.ownerUid) {
+			if(Object.prototype.hasOwnProperty.call(this.files.banned.h,o.uid) && o.uid != this.files.ownerUid && !this.isOperator(o)) {
 				this.drop(o,1,"");
 				continue;
 			}
-			var r = o.uid == this.files.ownerUid ? 2 : Object.prototype.hasOwnProperty.call(this.files.managers.h,o.uid) ? 1 : 0;
-			var g = this.grantsOf(o.uid);
+			var r = this.roleOf(o);
+			var g = this.grantsFor(o);
 			if(r != o.role || g != o.grants) {
+				var roleChanged = r != o.role;
+				var wasManager = o.role == 1 || o.role == 2;
 				o.role = r;
 				o.grants = g;
 				if((o.grants & 1) == 0 && o.creative) {
@@ -53779,9 +53906,22 @@ GameServer.prototype = {
 				while(_g2 < _g3.length) {
 					var v = _g3[_g2];
 					++_g2;
-					if(v.state == _$GameServer_SessionState.SPlay) {
+					if(v.state == _$GameServer_SessionState.SPlay && (roleChanged || GameServer.seesRights(v,o))) {
 						v.send(ServerMsg.SUserJoin(this.netPlayer(o,v)));
 					}
+				}
+				if(wasManager != (o.role == 1 || o.role == 2)) {
+					var _g4 = [];
+					var _g5 = 0;
+					var _g6 = this.sessions;
+					while(_g5 < _g6.length) {
+						var x = _g6[_g5];
+						++_g5;
+						if(x.state == _$GameServer_SessionState.SPlay) {
+							_g4.push(this.netPlayer(x,o));
+						}
+					}
+					o.send(ServerMsg.SPlayers(_g4));
 				}
 			}
 		}
@@ -53866,6 +54006,9 @@ GameServer.prototype = {
 		}
 		if(uid == this.files.ownerUid) {
 			return "the owner can only be changed in gestionnaires.txt";
+		}
+		if(t != null && this.isOperator(t)) {
+			return "an operator can only be changed in GALAXY55_OPERATORS";
 		}
 		var name = t != null ? t.display : pseudo;
 		switch(cmd) {
@@ -70189,7 +70332,23 @@ Licenses.releasable = function(uni) {
 	return _g;
 };
 Licenses.max = function(info) {
-	return 4 + EscorpUpgrades.level(info,"licenses");
+	return 4 + EscorpUpgrades.level(info,"licenses") + Licenses.bonus(info.uni);
+};
+Licenses.bonus = function(uni) {
+	if(uni == null || uni.licenseBonus == null) {
+		return 0;
+	} else {
+		return Licenses.clampBonus(uni.licenseBonus);
+	}
+};
+Licenses.clampBonus = function(n) {
+	if(n < 0) {
+		return 0;
+	} else if(n > 9999) {
+		return 9999;
+	} else {
+		return n;
+	}
 };
 Licenses.canClaim = function(info) {
 	if(info.creative != true) {
@@ -72101,10 +72260,11 @@ Msg.writePlayer = function(w,p) {
 	w.string(p.name);
 	w.uint(p.role);
 	w.uint(p.grants);
+	w.uint(p.bonus);
 	w.string(p.place);
 };
 Msg.readPlayer = function(r) {
-	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), place : r.string(64)};
+	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,9999), place : r.string(64)};
 };
 Msg.encodeClient = function(m) {
 	var w = Msg.writer;
@@ -72372,7 +72532,7 @@ Msg.decodeClient = function(b) {
 		m = ClientMsg.CTalk(r.uintIn(0,3),r.int(),r.string(200));
 		break;
 	case 4:
-		m = ClientMsg.CAdmin(r.uintIn(0,9),r.int(),r.string(64));
+		m = ClientMsg.CAdmin(r.uintIn(0,10),r.int(),r.string(64));
 		break;
 	case 5:
 		m = ClientMsg.CSetMode(r.bool());
@@ -77474,7 +77634,7 @@ NetClient.prototype = {
 	,start: function(t) {
 		this.channel = new Channel(t);
 		this.eph = Handshake.ephemeral();
-		this.channel.send(Msg.encodeClient(ClientMsg.CHello(14,"1.0",GameVersion.contentHash(),this.eph.pk)));
+		this.channel.send(Msg.encodeClient(ClientMsg.CHello(15,"1.0",GameVersion.contentHash(),this.eph.pk)));
 		this.channel.flush();
 		this.state = _$NetClient_ClientState.CHelloSent;
 	}
@@ -83647,7 +83807,27 @@ SaveData.readUni = function(o) {
 	} else {
 		tmp11 = 0;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	var tmp12;
+	var tmp13;
+	if(o.licenseBonus != null) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp13 = Licenses.clampBonus(v | 0) > 0;
+	} else {
+		tmp13 = false;
+	}
+	if(tmp13) {
+		var v = o.licenseBonus;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		tmp12 = Licenses.clampBonus(v | 0);
+	} else {
+		tmp12 = null;
+	}
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMotherPos = function(o) {
 	if(o == null) {
@@ -88598,6 +88778,9 @@ ServerWorlds.prototype = {
 			return;
 		}
 		this.dirtyRecords.h[s.uid] = s;
+	}
+	,recordChanged: function(s) {
+		this.saveRecord(s);
 	}
 	,clientRecord: function(s,data) {
 		var o;
@@ -95625,6 +95808,9 @@ LocalTransport.prototype = {
 	,account: function() {
 		return null;
 	}
+	,heardAt: function() {
+		return 0;
+	}
 	,__class__: LocalTransport
 	,__properties__: {get_closeReason:"get_closeReason",get_closed:"get_closed"}
 };
@@ -96702,9 +96888,9 @@ Tutorial.prototype = {
 		}
 		if(t.spots == null && g.ship != null) {
 			TutoSeed.seedPlanet(g);
-			if(t.step == 0) {
-				t.step = 1;
-			}
+		}
+		if(t.step == 0 && g.ship != null) {
+			t.step = 1;
 		}
 		switch(t.step) {
 		case 1:
@@ -110517,6 +110703,9 @@ WsTransport.prototype = {
 	}
 	,account: function() {
 		return null;
+	}
+	,heardAt: function() {
+		return 0;
 	}
 	,__class__: WsTransport
 	,__properties__: {get_closeReason:"get_closeReason",get_closed:"get_closed"}
@@ -132186,6 +132375,25 @@ h3d__$Engine_TargetTmp.__name__ = "h3d._Engine.TargetTmp";
 h3d__$Engine_TargetTmp.prototype = {
 	__class__: h3d__$Engine_TargetTmp
 };
+var h3d__$Engine_ResCache = {};
+h3d__$Engine_ResCache._new = function() {
+	return new Map();
+};
+h3d__$Engine_ResCache.get = function(this1,k) {
+	return this1.get(k);
+};
+h3d__$Engine_ResCache.set = function(this1,k,v) {
+	this1.set(k,v);
+};
+h3d__$Engine_ResCache.exists = function(this1,k) {
+	return this1.has(k);
+};
+h3d__$Engine_ResCache.remove = function(this1,k) {
+	return this1.delete(k);
+};
+h3d__$Engine_ResCache.iterator = function(this1) {
+	return new js_lib_HaxeIterator(this1.values());
+};
 var h3d_DepthBinding = $hxEnums["h3d.DepthBinding"] = { __ename__:"h3d.DepthBinding",__constructs__:null
 	,ReadWrite: {_hx_name:"ReadWrite",_hx_index:0,__enum__:"h3d.DepthBinding",toString:$estr}
 	,ReadOnly: {_hx_name:"ReadOnly",_hx_index:1,__enum__:"h3d.DepthBinding",toString:$estr}
@@ -132195,7 +132403,7 @@ var h3d_DepthBinding = $hxEnums["h3d.DepthBinding"] = { __ename__:"h3d.DepthBind
 h3d_DepthBinding.__constructs__ = [h3d_DepthBinding.ReadWrite,h3d_DepthBinding.ReadOnly,h3d_DepthBinding.DepthOnly,h3d_DepthBinding.NotBound];
 h3d_DepthBinding.__empty_constructs__ = [h3d_DepthBinding.ReadWrite,h3d_DepthBinding.ReadOnly,h3d_DepthBinding.DepthOnly,h3d_DepthBinding.NotBound];
 var h3d_Engine = function() {
-	this.resCache = new haxe_ds_ObjectMap();
+	this.resCache = new Map();
 	this.ready = false;
 	this.inRender = false;
 	this.textureColorCache = new haxe_ds_IntMap();
@@ -132618,6 +132826,7 @@ h3d_Engine.prototype = {
 	}
 	,dispose: function() {
 		this.driver.dispose();
+		this.driver.removeEngine(this);
 		this.window.removeResizeEvent($bind(this,this.onWindowResize));
 		if(this.mem != null) {
 			this.mem.dispose();
@@ -153534,6 +153743,8 @@ h3d_impl_Driver.prototype = {
 	}
 	,dispose: function() {
 	}
+	,removeEngine: function(engine) {
+	}
 	,begin: function(frame) {
 	}
 	,log: function(str) {
@@ -159592,7 +159803,7 @@ h3d_mat_Texture.genTexture = function(mode,size,color,alpha) {
 	color = color & 16777215 | aval << 24;
 	var key = (size << 16 | mode) + "," + color;
 	var k = h3d_mat_Texture.genTextureKeys.h[key];
-	var t = k == null ? null : engine.resCache.h[k.__id__];
+	var t = k == null ? null : engine.resCache.get(k);
 	if(t != null) {
 		return t;
 	}
@@ -159625,7 +159836,7 @@ h3d_mat_Texture.drawGenTexture = function(t,color,mode) {
 };
 h3d_mat_Texture.defaultCubeTexture = function() {
 	var engine = h3d_Engine.CURRENT;
-	var t = engine.resCache.h[h3d_mat_Texture.__id__];
+	var t = engine.resCache.get(h3d_mat_Texture);
 	if(t != null) {
 		return t;
 	}
@@ -159637,10 +159848,13 @@ h3d_mat_Texture.defaultCubeTexture = function() {
 	engine.resCache.set(h3d_mat_Texture,t);
 	return t;
 };
+h3d_mat_Texture.getCubeFaceMatrix = function(face) {
+	return h3d_mat_Texture.cubeFaceMatrices[face];
+};
 h3d_mat_Texture.genChecker = function(size) {
 	var engine = h3d_Engine.CURRENT;
 	var k = h3d_mat_Texture.checkerTextureKeys.h[size];
-	var t = k == null ? null : engine.resCache.h[k.__id__];
+	var t = k == null ? null : engine.resCache.get(k);
 	if(t != null && !(t.t == null && (t.isDepth() || t.realloc == null))) {
 		return t;
 	}
@@ -159660,7 +159874,7 @@ h3d_mat_Texture.genChecker = function(size) {
 h3d_mat_Texture.genNoise = function(size) {
 	var engine = h3d_Engine.CURRENT;
 	var k = h3d_mat_Texture.noiseTextureKeys.h[size];
-	var t = k == null ? null : engine.resCache.h[k.__id__];
+	var t = k == null ? null : engine.resCache.get(k);
 	if(t != null && !(t.t == null && (t.isDepth() || t.realloc == null))) {
 		return t;
 	}
@@ -160200,7 +160414,7 @@ $hxClasses["h3d.mat.Texture3D"] = h3d_mat_Texture3D;
 h3d_mat_Texture3D.__name__ = "h3d.mat.Texture3D";
 h3d_mat_Texture3D.default3DTexture = function() {
 	var engine = h3d_Engine.CURRENT;
-	var t = engine.resCache.h[h3d_mat_Texture3D.__id__];
+	var t = engine.resCache.get(h3d_mat_Texture3D);
 	if(t != null) {
 		return t;
 	}
@@ -160239,7 +160453,7 @@ $hxClasses["h3d.mat.TextureArray"] = h3d_mat_TextureArray;
 h3d_mat_TextureArray.__name__ = "h3d.mat.TextureArray";
 h3d_mat_TextureArray.defaultArrayTexture = function() {
 	var engine = h3d_Engine.CURRENT;
-	var t = engine.resCache.h[h3d_mat_TextureArray.__id__];
+	var t = engine.resCache.get(h3d_mat_TextureArray);
 	if(t != null) {
 		return t;
 	}
@@ -160362,7 +160576,6 @@ var h3d_pass_Blur = function(radius,gain,linear,quality) {
 		radius = 1.;
 	}
 	this.additive = false;
-	this.cubeDir = [h3d_Matrix.L([0,0,-1,0,0,-1,0,0,1,0,0,0]),h3d_Matrix.L([0,0,1,0,0,-1,0,0,-1,0,0,0]),h3d_Matrix.L([1,0,0,0,0,0,1,0,0,1,0,0]),h3d_Matrix.L([1,0,0,0,0,0,-1,0,0,-1,0,0]),h3d_Matrix.L([1,0,0,0,0,-1,0,0,0,0,1,0]),h3d_Matrix.L([-1,0,0,0,0,-1,0,0,0,0,-1,0])];
 	h3d_pass_ScreenFx.call(this,new h3d_shader_Blur());
 	this.set_radius(radius);
 	this.set_quality(quality);
@@ -160527,7 +160740,7 @@ h3d_pass_Blur.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 			var i = _g++;
 			this.get_engine().pushTarget(tmp,i);
 			if(isCube) {
-				this.shader.cubeDir__ = this.cubeDir[i];
+				this.shader.cubeDir__ = h3d_mat_Texture.getCubeFaceMatrix(i);
 			}
 			this.render();
 			this.get_engine().popTarget();
@@ -160553,7 +160766,7 @@ h3d_pass_Blur.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 			var i = _g++;
 			this.get_engine().pushTarget(output,isCube ? i : layer);
 			if(isCube) {
-				this.shader.cubeDir__ = this.cubeDir[i];
+				this.shader.cubeDir__ = h3d_mat_Texture.getCubeFaceMatrix(i);
 			}
 			this.render();
 			this.get_engine().popTarget();
@@ -160647,7 +160860,7 @@ h3d_pass_ArrayCopy.run = function(from,fromLayer,to,blend,pass,layer) {
 	if(to != null && from != null && (blend == null || blend == h2d_BlendMode.None) && pass == null && engine.driver.copyTexture(from,to)) {
 		return;
 	}
-	var inst = engine.resCache.h[h3d_pass_ArrayCopy.__id__];
+	var inst = engine.resCache.get(h3d_pass_ArrayCopy);
 	if(inst == null) {
 		inst = new h3d_pass_ArrayCopy();
 		engine.resCache.set(h3d_pass_ArrayCopy,inst);
@@ -160752,7 +160965,7 @@ h3d_pass_Copy.run = function(from,to,blend,pass,layer,toMip,fromMip) {
 	if(to != null && from != null && (blend == null || blend == h2d_BlendMode.None) && pass == null && layer == null && toMip == null && fromMip == null && engine.driver.copyTexture(from,to)) {
 		return;
 	}
-	var inst = engine.resCache.h[h3d_pass_Copy.__id__];
+	var inst = engine.resCache.get(h3d_pass_Copy);
 	if(inst == null) {
 		inst = new h3d_pass_Copy();
 		engine.resCache.set(h3d_pass_Copy,inst);
@@ -160876,7 +161089,6 @@ h3d_pass__$CubeCopy_CubeCopyShader.prototype = $extend(h3d_shader_ScreenShader.p
 	,__properties__: $extend(h3d_shader_ScreenShader.prototype.__properties__,{set_mat:"set_mat",get_mat:"get_mat",set_texture:"set_texture",get_texture:"get_texture"})
 });
 var h3d_pass_CubeCopy = function() {
-	this.cubeDir = [h3d_Matrix.L([0,0,-1,0,0,-1,0,0,1,0,0,0]),h3d_Matrix.L([0,0,1,0,0,-1,0,0,-1,0,0,0]),h3d_Matrix.L([1,0,0,0,0,0,1,0,0,1,0,0]),h3d_Matrix.L([1,0,0,0,0,0,-1,0,0,-1,0,0]),h3d_Matrix.L([1,0,0,0,0,-1,0,0,0,0,1,0]),h3d_Matrix.L([-1,0,0,0,0,-1,0,0,0,0,-1,0])];
 	h3d_pass_ScreenFx.call(this,new h3d_pass__$CubeCopy_CubeCopyShader());
 };
 $hxClasses["h3d.pass.CubeCopy"] = h3d_pass_CubeCopy;
@@ -160889,7 +161101,7 @@ h3d_pass_CubeCopy.run = function(from,to,blend,mip) {
 	if(to != null && from != null && (blend == null || blend == h2d_BlendMode.None) && mip == 0 && engine.driver.copyTexture(from,to)) {
 		return;
 	}
-	var inst = engine.resCache.h[h3d_pass_CubeCopy.__id__];
+	var inst = engine.resCache.get(h3d_pass_CubeCopy);
 	if(inst == null) {
 		inst = new h3d_pass_CubeCopy();
 		engine.resCache.set(h3d_pass_CubeCopy,inst);
@@ -160906,7 +161118,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,0,mip);
 		}
-		this.shader.mat__ = this.cubeDir[0];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(0);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160915,7 +161127,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,1,mip);
 		}
-		this.shader.mat__ = this.cubeDir[1];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(1);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160924,7 +161136,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,2,mip);
 		}
-		this.shader.mat__ = this.cubeDir[2];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(2);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160933,7 +161145,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,3,mip);
 		}
-		this.shader.mat__ = this.cubeDir[3];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(3);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160942,7 +161154,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,4,mip);
 		}
-		this.shader.mat__ = this.cubeDir[4];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(4);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160951,7 +161163,7 @@ h3d_pass_CubeCopy.prototype = $extend(h3d_pass_ScreenFx.prototype,{
 		if(to != null) {
 			this.get_engine().pushTarget(to,5,mip);
 		}
-		this.shader.mat__ = this.cubeDir[5];
+		this.shader.mat__ = h3d_mat_Texture.getCubeFaceMatrix(5);
 		this.pass.setBlendMode(blend == null ? h2d_BlendMode.None : blend);
 		this.render();
 		if(to != null) {
@@ -160987,6 +161199,7 @@ h3d_pass_Output.prototype = {
 	}
 	,setupShaders: function(passes) {
 		var lightInit = false;
+		var failed = false;
 		var _g_o = passes.current;
 		while(_g_o != null) {
 			var tmp = _g_o;
@@ -161000,8 +161213,21 @@ h3d_pass_Output.prototype = {
 				}
 				shaders = this.ctx.lightSystem.computeLight(tmp.obj,shaders);
 			}
-			tmp.shader = this.output.compileShaders(this.ctx.globals,shaders,tmp.pass.batchMode ? hxsl_LinkMode.Batch : hxsl_LinkMode.Default);
 			tmp.shaders = shaders;
+			if(h3d_pass_Output.onShaderError != null) {
+				try {
+					tmp.shader = this.output.compileShaders(this.ctx.globals,shaders,tmp.pass.batchMode ? hxsl_LinkMode.Batch : hxsl_LinkMode.Default);
+				} catch( _g ) {
+					var _g1 = haxe_Exception.caught(_g);
+					tmp.shader = null;
+					failed = true;
+					var tmp1 = _g1.get_message();
+					h3d_pass_Output.onShaderError(tmp1,tmp);
+					continue;
+				}
+			} else {
+				tmp.shader = this.output.compileShaders(this.ctx.globals,shaders,tmp.pass.batchMode ? hxsl_LinkMode.Batch : hxsl_LinkMode.Default);
+			}
 			var t = tmp.shader.fragment.textures;
 			if(t == null || t.type._hx_index == 15) {
 				tmp.texture = 0;
@@ -161022,6 +161248,40 @@ h3d_pass_Output.prototype = {
 				}
 				tmp.texture = t1 == null ? 0 : t1.id;
 			}
+		}
+		if(failed) {
+			var head = null;
+			var prev = null;
+			var disc = passes.discarded;
+			var discQueue = passes.lastDisc;
+			var cur = passes.current;
+			while(cur != null) {
+				if(cur.shader != null) {
+					if(head == null) {
+						prev = cur;
+						head = prev;
+					} else {
+						prev.next = cur;
+						prev = cur;
+					}
+				} else if(disc == null) {
+					discQueue = cur;
+					disc = discQueue;
+				} else {
+					discQueue.next = cur;
+					discQueue = cur;
+				}
+				cur = cur.next;
+			}
+			if(prev != null) {
+				prev.next = null;
+			}
+			if(discQueue != null) {
+				discQueue.next = null;
+			}
+			passes.current = head;
+			passes.discarded = disc;
+			passes.lastDisc = discQueue;
 		}
 	}
 	,log: function(str) {
@@ -161052,10 +161312,14 @@ h3d_pass_Output.prototype = {
 		}
 		var buf = this.ctx.shaderBuffers;
 		var prevShader = null;
+		var failedShader = null;
 		var _g_o = passes.current;
 		while(_g_o != null) {
 			var tmp = _g_o;
 			_g_o = _g_o.next;
+			if(tmp.shader == failedShader) {
+				continue;
+			}
 			var _this = this.ctx;
 			var tmp1 = tmp.obj.prevAbsPos;
 			_this.globals.map.h[_this.globalPreviousModelView_id] = tmp1 != null ? tmp1 : tmp.obj.absPos;
@@ -161072,7 +161336,9 @@ h3d_pass_Output.prototype = {
 					try {
 						this.ctx.engine.selectShader(tmp.shader);
 					} catch( _g ) {
-						var tmp2 = haxe_Exception.caught(_g).get_message();
+						var _g1 = haxe_Exception.caught(_g);
+						failedShader = tmp.shader;
+						var tmp2 = _g1.get_message();
 						h3d_pass_Output.onShaderError(tmp2,tmp);
 						continue;
 					}
@@ -161093,7 +161359,17 @@ h3d_pass_Output.prototype = {
 				this.ctx.currentObject = null;
 				this.ctx.engine.uploadInstanceShaderBuffers(buf);
 			}
-			this.drawObject(tmp);
+			if(h3d_pass_Output.onShaderError != null) {
+				try {
+					this.drawObject(tmp);
+				} catch( _g2 ) {
+					var tmp3 = haxe_Exception.caught(_g2).get_message();
+					h3d_pass_Output.onShaderError(tmp3,tmp);
+					continue;
+				}
+			} else {
+				this.drawObject(tmp);
+			}
 		}
 		this.ctx.engine.driver.endEvent();
 		var _this = this.ctx;
@@ -161497,7 +161773,7 @@ h3d_pass_DirShadowMap.prototype = $extend(h3d_pass_Shadows.prototype,{
 	set_mode: function(m) {
 		var _this = this.dshader;
 		_this.constModified = true;
-		_this.enable__ = m != h3d_pass_RenderMode.None;
+		_this.enable__ = m != h3d_pass_RenderMode.None && this.enabled;
 		return this.mode = m;
 	}
 	,set_enabled: function(b) {
@@ -165282,7 +165558,7 @@ $hxClasses["h3d.prim.Cube"] = h3d_prim_Cube;
 h3d_prim_Cube.__name__ = "h3d.prim.Cube";
 h3d_prim_Cube.defaultUnitCube = function() {
 	var engine = h3d_Engine.CURRENT;
-	var c = engine.resCache.h[h3d_prim_Cube.__id__];
+	var c = engine.resCache.get(h3d_prim_Cube);
 	if(c != null) {
 		return c;
 	}
@@ -165918,7 +166194,7 @@ h3d_prim_Cylinder.defaultUnitCylinder = function(segs) {
 		segs = 16;
 	}
 	var engine = h3d_Engine.CURRENT;
-	var c = engine.resCache.h[h3d_prim_Cylinder.__id__];
+	var c = engine.resCache.get(h3d_prim_Cylinder);
 	if(c != null) {
 		return c;
 	}
@@ -166015,7 +166291,7 @@ $hxClasses["h3d.prim.Disc"] = h3d_prim_Disc;
 h3d_prim_Disc.__name__ = "h3d.prim.Disc";
 h3d_prim_Disc.defaultUnitDisc = function() {
 	var engine = h3d_Engine.CURRENT;
-	var d = engine.resCache.h[h3d_prim_Disc.__id__];
+	var d = engine.resCache.get(h3d_prim_Disc);
 	if(d != null) {
 		return d;
 	}
@@ -167072,7 +167348,7 @@ $hxClasses["h3d.prim.Plane2D"] = h3d_prim_Plane2D;
 h3d_prim_Plane2D.__name__ = "h3d.prim.Plane2D";
 h3d_prim_Plane2D.get = function() {
 	var engine = h3d_Engine.CURRENT;
-	var inst = engine.resCache.h[h3d_prim_Plane2D.__id__];
+	var inst = engine.resCache.get(h3d_prim_Plane2D);
 	if(inst == null) {
 		inst = new h3d_prim_Plane2D();
 		engine.resCache.set(h3d_prim_Plane2D,inst);
@@ -167333,7 +167609,7 @@ $hxClasses["h3d.prim.Sphere"] = h3d_prim_Sphere;
 h3d_prim_Sphere.__name__ = "h3d.prim.Sphere";
 h3d_prim_Sphere.defaultUnitSphere = function() {
 	var engine = h3d_Engine.CURRENT;
-	var s = engine.resCache.h[h3d_prim_Sphere.__id__];
+	var s = engine.resCache.get(h3d_prim_Sphere);
 	if(s != null) {
 		return s;
 	}
@@ -184902,6 +185178,9 @@ hxd_Window.prototype = {
 		if(hxd_Window.inst == this) {
 			hxd_Window.inst = null;
 		}
+		window.removeEventListener("resize",$bind(this,this.checkResize));
+		window.removeEventListener("mousemove",$bind(this,this.onMouseMove));
+		window.document.removeEventListener("pointerlockchange",$bind(this,this.onPointerLockChange));
 		if(window.ResizeObserver != null) {
 			if(this.observer != null) {
 				this.observer.disconnect();
@@ -193980,13 +194259,63 @@ hxd_fmt_fbx_HMDOut.prototype = $extend(hxd_fmt_fbx_BaseLibrary.prototype,{
 		return true;
 	}
 	,buildTangents: function(geom) {
-		geom.getVertices();
-		geom.getNormals();
+		var verts = geom.getVertices();
+		var normals = geom.getNormals();
 		var uvs = geom.getUVs();
-		if(geom.getIndexes().vidx.length > 0 && uvs[0] == null) {
+		var index = geom.getIndexes();
+		if(index.vidx.length > 0 && uvs[0] == null) {
 			throw haxe_Exception.thrown("Need UVs to build tangents" + (geom.lib != null ? " in " + geom.lib.fileName : ""));
 		}
-		throw haxe_Exception.thrown("Tangent generation is not supported on this platform");
+		var count = index.vidx.length;
+		var buffer = new haxe_io_Bytes(new ArrayBuffer(count * 8 * 4));
+		var out = 0;
+		var _g = 0;
+		while(_g < count) {
+			var i = _g++;
+			var vidx = index.vidx[i];
+			buffer.setFloat(out,verts[vidx * 3]);
+			out += 4;
+			buffer.setFloat(out,verts[vidx * 3 + 1]);
+			out += 4;
+			buffer.setFloat(out,verts[vidx * 3 + 2]);
+			out += 4;
+			buffer.setFloat(out,normals[i * 3]);
+			out += 4;
+			buffer.setFloat(out,normals[i * 3 + 1]);
+			out += 4;
+			buffer.setFloat(out,normals[i * 3 + 2]);
+			out += 4;
+			var uidx = uvs[0].index[i];
+			buffer.setFloat(out,uvs[0].values[uidx * 2]);
+			out += 4;
+			buffer.setFloat(out,uvs[0].values[uidx * 2 + 1]);
+			out += 4;
+		}
+		var bytes;
+		try {
+			bytes = hxd_tools_MeshTools.mikktspace(buffer,count,8,0,3,6);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			if(typeof(_g1) == "string") {
+				throw haxe_Exception.thrown(_g1 + (this.filePath == null ? "" : " (" + this.filePath + ")"));
+			} else {
+				throw _g;
+			}
+		}
+		var size = count * 4;
+		var length = size;
+		if(size == null) {
+			length = 0;
+		}
+		var arr = hxd__$FloatBuffer_Float32Expand._new(length);
+		var _g = 0;
+		while(_g < size) {
+			var i = _g++;
+			var value = bytes.getFloat(i << 2);
+			arr.array[i] = value;
+		}
+		return arr;
 	}
 	,updateNormals: function(g,vbuf,idx) {
 		var stride = g.vertexFormat.stride;
@@ -194072,12 +194401,66 @@ hxd_fmt_fbx_HMDOut.prototype = $extend(hxd_fmt_fbx_BaseLibrary.prototype,{
 		}
 	}
 	,optimize: function(vbuf,vertexFormat,ibuf,startIndex,decimationFactor) {
-		if(!(decimationFactor < 0.)) {
-			if(decimationFactor > 1.) {
-				decimationFactor = 1.;
+		if(decimationFactor < 0.) {
+			decimationFactor = 0.;
+		} else if(decimationFactor > 1.) {
+			decimationFactor = 1.;
+		}
+		var vertexSize = vertexFormat.stride << 2;
+		var vertexCount = vbuf.pos / vertexFormat.stride | 0;
+		var vertices = new haxe_io_Bytes(new ArrayBuffer(vertexCount * vertexSize));
+		var _g = 0;
+		var _g1 = vertexCount * vertexFormat.stride;
+		while(_g < _g1) {
+			var i = _g++;
+			vertices.setFloat(i << 2,vbuf.array[i]);
+		}
+		var indexCount = ibuf.length;
+		var indices = new haxe_io_Bytes(new ArrayBuffer(indexCount << 2));
+		var _g_current = 0;
+		while(_g_current < ibuf.length) {
+			var _g_value = ibuf[_g_current++];
+			indices.setInt32(_g_current - 1 << 2,_g_value);
+		}
+		var targetIndexCount = decimationFactor > 0.0 ? indexCount * (1.0 - decimationFactor) | 0 : -1;
+		var r;
+		try {
+			r = hxd_tools_MeshTools.optimize(vertices,vertexCount,vertexSize,indices,indexCount,targetIndexCount,decimationFactor);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			if(typeof(_g1) == "string") {
+				throw haxe_Exception.thrown(_g1 + (this.filePath == null ? "" : " (" + this.filePath + ")"));
+			} else {
+				throw _g;
 			}
 		}
-		return vbuf;
+		if(r == null) {
+			return vbuf;
+		}
+		var optimizedVbuf = hxd__$FloatBuffer_Float32Expand._new(0);
+		var v = r.vertexCount * vertexFormat.stride;
+		if(v > optimizedVbuf.array.length) {
+			var newArray = new Float32Array(v);
+			newArray.set(optimizedVbuf.array);
+			optimizedVbuf.array = newArray;
+		}
+		optimizedVbuf.pos = v;
+		var _g = 0;
+		var _g1 = r.vertexCount * vertexFormat.stride;
+		while(_g < _g1) {
+			var i = _g++;
+			var value = vertices.getFloat(i << 2);
+			optimizedVbuf.array[i] = value;
+		}
+		ibuf.length = r.indexCount;
+		var _g = 0;
+		var _g1 = r.indexCount;
+		while(_g < _g1) {
+			var i = _g++;
+			ibuf[i] = indices.getInt32(i << 2) + startIndex;
+		}
+		return optimizedVbuf;
 	}
 	,buildGeom: function(geom,skin,dataOut,genTangents,decimationFactor) {
 		if(decimationFactor == null) {
@@ -194277,10 +194660,10 @@ hxd_fmt_fbx_HMDOut.prototype = $extend(hxd_fmt_fbx_BaseLibrary.prototype,{
 					tmpBuf[5] = nz;
 				}
 				if(tangents != null) {
-					tmpBuf[p++] = this.round(tangents[k * 4]);
-					tmpBuf[p++] = this.round(tangents[k * 4 + 1]);
-					tmpBuf[p++] = this.round(tangents[k * 4 + 2]);
-					if(tangents[k * 4 + 3] < 0) {
+					tmpBuf[p++] = this.round(tangents.array[k * 4]);
+					tmpBuf[p++] = this.round(tangents.array[k * 4 + 1]);
+					tmpBuf[p++] = this.round(tangents.array[k * 4 + 2]);
+					if(tangents.array[k * 4 + 3] < 0) {
 						tmpBuf[p - 3] *= 0.5;
 						tmpBuf[p - 2] *= 0.5;
 						tmpBuf[p - 1] *= 0.5;
@@ -196524,6 +196907,32 @@ hxd_fmt_fbx_HMDOut.prototype = $extend(hxd_fmt_fbx_BaseLibrary.prototype,{
 				}
 			}
 		}
+		var _g = 0;
+		var _g1 = this.d.models;
+		while(_g < _g1.length) {
+			var m = _g1[_g];
+			++_g;
+			if(m.lods == null || m.geometry < 0) {
+				continue;
+			}
+			var format = this.d.geometries[m.geometry].vertexFormat;
+			var _g2 = 0;
+			var _g3 = m.lods;
+			while(_g2 < _g3.length) {
+				var lod = this.d.models[_g3[_g2++]];
+				var lodFormat = this.d.geometries[lod.geometry].vertexFormat;
+				if(lodFormat != format) {
+					var inputs = function(f) {
+						var _g = [];
+						var _this = f.inputs;
+						var _g_current = 0;
+						while(_g_current < _this.length) _g.push(_this[_g_current++].name);
+						return _g.join(", ");
+					};
+					throw haxe_Exception.thrown("" + lod.name + " has a different vertex format than " + m.name + " : " + inputs(lodFormat) + " instead of " + inputs(format));
+				}
+			}
+		}
 		var rootIndex = -1;
 		var _this = this.d.models;
 		var _g_current = 0;
@@ -197859,7 +198268,7 @@ hxd_fmt_hmd_Collider.resolveColliderType = function(d,model,params,isDefaultPara
 				return hxd_fmt_hmd_ResolveResult.Empty;
 			}
 		}
-		if(collisionUseLowLod != null) {
+		if(collisionUseLowLod == true) {
 			if(model.lods != null && model.lods.length > 0) {
 				return hxd_fmt_hmd_ResolveResult.Mesh(d.models[model.lods[model.lods.length - 1]]);
 			}
@@ -197905,7 +198314,23 @@ var hxd_fmt_hmd_ConvexHullsCollider = function() {
 $hxClasses["hxd.fmt.hmd.ConvexHullsCollider"] = hxd_fmt_hmd_ConvexHullsCollider;
 hxd_fmt_hmd_ConvexHullsCollider.__name__ = "hxd.fmt.hmd.ConvexHullsCollider";
 hxd_fmt_hmd_ConvexHullsCollider.buildConvexHulls = function(vertices,indexes,params) {
-	return [];
+	var vCount = vertices.length / 3 | 0;
+	var triCount = indexes.length / 3 | 0;
+	var verticesBytes = new haxe_io_Bytes(new ArrayBuffer(vCount * 12));
+	var _g = 0;
+	var _g1 = vCount * 3;
+	while(_g < _g1) {
+		var i = _g++;
+		verticesBytes.setFloat(i << 2,vertices[i]);
+	}
+	var indexesBytes = new haxe_io_Bytes(new ArrayBuffer(triCount * 12));
+	var _g = 0;
+	var _g1 = triCount * 3;
+	while(_g < _g1) {
+		var i = _g++;
+		indexesBytes.setInt32(i << 2,indexes[i]);
+	}
+	return hxd_tools_MeshTools.convexHulls(verticesBytes,vCount,indexesBytes,triCount,params.maxConvexHulls,params.resolution);
 };
 hxd_fmt_hmd_ConvexHullsCollider.scale = function(vertices,indexes,f) {
 	var out = { vertices : vertices.slice(), indexes : indexes.slice()};
@@ -197947,9 +198372,6 @@ hxd_fmt_hmd_ConvexHullsCollider.scale = function(vertices,indexes,f) {
 		++idx;
 	}
 	return out;
-};
-hxd_fmt_hmd_ConvexHullsCollider.tmpFile = function(name) {
-	return null;
 };
 hxd_fmt_hmd_ConvexHullsCollider.__super__ = hxd_fmt_hmd_Collider;
 hxd_fmt_hmd_ConvexHullsCollider.prototype = $extend(hxd_fmt_hmd_Collider.prototype,{
@@ -201180,10 +201602,10 @@ $hxClasses["hxd.res.DefaultFont"] = hxd_res_DefaultFont;
 hxd_res_DefaultFont.__name__ = "hxd.res.DefaultFont";
 hxd_res_DefaultFont.get = function() {
 	var engine = h3d_Engine.CURRENT;
-	var fnt = engine.resCache.h[hxd_res_DefaultFont.__id__];
+	var fnt = engine.resCache.get(hxd_res_DefaultFont);
 	if(fnt == null) {
 		var BYTES = hxd_res_Any.fromBytes("hxd/res/defaultFont.png",haxe_Unserializer.run("s3196:iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAAXNSR0IArs4c6QAACRdJREFUeJztnWuT5CoIhs2p:f9:OfvhTHpthssLYmISnqqtnbG9oCIiJj2tFa9ma621fd9H69mPuop7sG3:T9d:VwtSXMuf7udjFdP:m:Lz8buUrlmF3uxodVNZaB0zLA:tL5Xzk287ltI:Syrl1%qh7XImWZPHm::DH5rgRFIa78Rx%fo0TSGl8hlo7XCDjiqw1N8ez7hJdZntIltAX9lO0ijoirfKcQPUr4xN6aTVVgaSwkn9t5QzqsDDSs8pwKb8T9M0wbQVq5VD4KxDFprVOkDkRPustbcH%uZSptEtQFuJ2uTTSfNqMldfI3XuQl7E1FK0vVnLz6VTeRFLAvskzBxM9QEaWe3Wnpm9h2uKEDXHFK9sSNuWL6GBjK8ky688iAJw%z4yKJxwq8cLJGs1Ul4jy3cJj2vvA1hay:kAHsfOA2duPZ1cTcki%:gpcHEAD5Y3TvN5HDfkOOlBq0Pbi9Vz9:5z%O:iAZyP4fV5pPxZ9XwnvCQUfAcZT%NtoeCafIEsBVh9cFeX7zKoD3AwY8CQGLn1ubbPRvJLbUdi8dxxywqFR8t565Pk:ijA7Nh69gA1sD4rP03vQSbgLluLKLe1BXCRNel37TM02pZ9:Jk9OTMXiZZP%92FpQA0rNg32psWGrfWjnlIxOpteGMc2tHbpRDHFoCcy:sGJMXgBJ1lMrN8FuvOQIsdNLIQou1H4y9a7AKqs3cCLcdMakBzsDImW5IlS7E8PgD93OPYWvVElACVTSR6GdQL7fFWrfq4stGBvRNZ0U6uTpXDB4gMrKWBkTKSQkVZRWEQOTzbcBqSD8CZ8RnxeOvMbdVF86NmWbMqKabVKBfx9kfGXmzfcxfwdk:9UXjvAmryHwqqADX5D6V3AmkwpzGfcWmR:L3HT8t60qPl%nRJLktOqe8ISL5Rh9B9DMyIrUv5s2MDWWhRNOSUQ5UcPc7NOPaFyHgoVGNmB5cYwB:owkCVoC%fnU7l4:JPV4Cz2YSVKKX3aJNmTSpN9yhmlpXl0q36h54H8J7Dz0KarOjkz2a03aHykg%ANiwN9MEVA%vZi9vFk9:LcEn9njgAxyXhSwXO7KP5LWb1tXeUZyniJrXhiQNIg0UvcjLQLoeKb7xj:pXfcgL7iUDMqtcH0PJz7XHyIO1oSDF3re5MS6BZFo%fpd2riHPiuQsoHsRxF:C0Y%BqSCtyGUoB5rLUZHNQJ1CKcVOQPYtL95YrJjP6cigFjZQ9iVufUjzfD3DAXYRYlz1oOq2TeuKSLJo8SP7GnDq0tmkal3ckjBstt5Nxk:r%oX8zCO0IV2FkFWhxBfp5ND7uya:Jpt1yrmgBqDxmJLAfrDM6s%KgHXhv8ma0z7UXDYyp%a84Baw8%Q2Idkp5ZhOxNmb%K74fYLX7A5SNmP2z0fZ3Lb8K8m4gejT0gHRkJStx9R2HdMklzQ9cN7IFaM7SCJkOlGaiPXHzSP3cZ2fecUh91U5A34nKXYDlDWeXyyYq710IjzN6FxB1flZwmt7A8Dh7twAPK0y6R2HvypDsb:mWsDfhuscpBXgemoP7y0coBXgm8KUc9QHoUUQ7klj3Bg1Ip4JZlx5cLH:GQxeeYxjieUsrcobv4TkOQ9fB1uWMZ7CkttDjC73g8SqdVzarnsjkz7xA8t4ahrcAGsSwghGzo35WpFILkHjb6bFuFEdAZB4OzM3wAbjVg0beoqFSLUbvWdG9DFcHh6ToIM0zRP96ODowFtZ%10%wdvVJrUwEbfJ35l:fHpdXk1si6h80QAmGLQD9jqDR:Q5Ba4szeyN7Zl%W1iM5tVI9bVAOqQ10zD1hbTh9taeCowOtOaKaEqxMZPIb4vn36WfGARAnLWpqqcnmPud%lvIg9czGkjlFkenbwdxKihzzaH3csZHTTq:GT3OOCGgbZ12ApVmxrbX0V8OiZ:y7k9VPNLYwNMb1ath6eCwttXxhxZuhAFSYN6z%ltDPyBY7zEwnMHVfKebAvRtIod44GgxCA0cerPok%SN1Z4aPpbqy%hOZo9aIAnCTRs:PnPPBNTjrvK0pFdeepIjSSUQ6tdDPaFkJa:wy%hOdo48A9QURL4Q7BZhRIyN86opASXIp5bV7g4z0RlaYdsySVplUH1JuRrr1mfln47QOeMugZ1ctnzeKNxL18%I9l2eNX2SOPtzhkbC3HCMv4Q4KcHeWdrCuVgDPhY%WPys9Qu9le:yOJZCcwAakR8pIzhLKij4AcuRdVgmQvxuIeLtoGc%J4GksqQRXbwEIyw3ak7j6NpCzKNpNl3bezkgfQT1vM0j9zEq3PvuXsGgkcEYoufhh5ecBDm2syT%BFRWgJv5EMpzArCvN0XaKABkKMPOKVqvnbiypwFnHQE:ARbrY0S58sr109HMkiuh5LiBbCSJ9%sLzN4N2ZpWiq3h2uibrwZUPX6zygMwv0C%L9l51XoUl66ilsuqabcU4hsLd1vMAK%MNvIyEqkcfvkDTz5DxC%7lUG3yz3ZkNLkshUUejMhKz2xjpoy:6H0AZPKvsAqR:XPE9EfSs%vSSJ0D7itirNV0B6SVwJGVnlGX18JGZPyC8wEsc7sK1j6nbR%9t56RnlWXd5yHrQv9gxHuCi5k6:49kTMslnkM5M7C1DJwn2WlRznqkuqX5I%mZ9R1yVhurS17HVx8k%qHrXwdXHxDrVkqpQDrM9XHQd4O5tCOLyP7CY3he%rlPpfSsuS1yJJ5tB0R6%3gvnLJYeGiYbQM4qEeZbdukjSHk9YjxS48bVjyesmQ2ZILjXeIAl7hBNIGn3qUuwLIWTycQGoBqHm00puSLv3eyPm9tx5SW1H5POnIZxy0jDUus9Otfnwx8nZwFE2o2RctWn%svnL9njE%GcAynX0KGNqvLkKyYEi%5Rl9N:ANICtact6WR3o3sAHpb0MypauY:RDSM4FlDX6z2gLpj7LheaFPBPWVa%lRombyjIsSb185s3:2RZl2NQ31oy6D7gt60mGpy6D7k2KdSwHuDTfpLkWgkcD2ckfvddCnglvUlBT3pP%rYT1lBV7CHb4jqJhIKcDLKQV4OaUAL0cKBRcvAfmm0OLBSMfA4iVYt4FFURRFURRFURRFUTyHv88VVVfca9UIAAAAAElFTkSuQmCC"));
-		var bmp = new hxd_res_BitmapFont(hxd_res_Any.fromBytes("hxd/res/defaultFont.fnt",haxe_Unserializer.run("s14031:PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPEZvbnQgc2l6ZT0iMTIiIGZhbWlseT0iUGl4ZWwgT3BlcmF0b3IiIGhlaWdodD0iMTYiIHN0eWxlPSJSZWd1bGFyIj4KIDxDaGFyIHdpZHRoPSI0IiBvZmZzZXQ9IjAgMTMiIHJlY3Q9IjEgMTIgMCAwIiBjb2RlPSIgIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjIgMyAxIDkiIGNvZGU9IiEiLz4KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNCAzIDMgMyIgY29kZT0iJnF1b3Q7Ii8%CiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjggMyA2IDkiIGNvZGU9IiMiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMiIgcmVjdD0iMTUgMSA1IDEzIiBjb2RlPSIkIi8%CiA8Q2hhciB3aWR0aD0iOSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjIxIDMgNyA5IiBjb2RlPSIlIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI5IDMgNSA5IiBjb2RlPSImYW1wOyIvPgogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA0IiByZWN0PSIzNSAzIDEgMyIgY29kZT0iJyIvPgogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA0IiByZWN0PSIzNyAzIDMgOSIgY29kZT0iKCIvPgogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA0IiByZWN0PSI0MSAzIDMgOSIgY29kZT0iKSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI0NSAzIDUgNSIgY29kZT0iKiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI1MSA1IDUgNSIgY29kZT0iKyIvPgogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMCAxMiIgcmVjdD0iNTcgMTEgMiAzIiBjb2RlPSIsIi8%CiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDgiIHJlY3Q9IjYwIDcgNCAxIiBjb2RlPSItIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDEyIiByZWN0PSI2NSAxMSAxIDEiIGNvZGU9Ii4iLz4KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjcgMyAzIDkiIGNvZGU9Ii8iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzEgMyA1IDkiIGNvZGU9IjAiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzcgMyA1IDkiIGNvZGU9IjEiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iODMgMyA1IDkiIGNvZGU9IjIiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iODkgMyA1IDkiIGNvZGU9IjMiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iOTUgMyA1IDkiIGNvZGU9IjQiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTAxIDMgNSA5IiBjb2RlPSI1Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEwNyAzIDUgOSIgY29kZT0iNiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMTMgMyA1IDkiIGNvZGU9IjciLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTE5IDMgNSA5IiBjb2RlPSI4Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgMTUgNSA5IiBjb2RlPSI5Ii8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjcgMTcgMSA3IiBjb2RlPSI6Ii8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDYiIHJlY3Q9IjkgMTcgMiA5IiBjb2RlPSI7Ii8%CiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjEyIDE3IDMgNSIgY29kZT0iJmx0OyIvPgogPENoYXIgd2lkdGg9IjYiIG9mZnNldD0iMSA3IiByZWN0PSIxNiAxOCA0IDMiIGNvZGU9Ij0iLz4KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMjEgMTcgMyA1IiBjb2RlPSI%Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI1IDE1IDUgOSIgY29kZT0iPyIvPgogPENoYXIgd2lkdGg9IjkiIG9mZnNldD0iMSA0IiByZWN0PSIzMSAxNSA3IDkiIGNvZGU9IkAiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMzkgMTUgNSA5IiBjb2RlPSJBIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQ1IDE1IDUgOSIgY29kZT0iQiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI1MSAxNSA1IDkiIGNvZGU9IkMiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNTcgMTUgNSA5IiBjb2RlPSJEIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjYzIDE1IDUgOSIgY29kZT0iRSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI2OSAxNSA1IDkiIGNvZGU9IkYiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzUgMTUgNSA5IiBjb2RlPSJHIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjgxIDE1IDUgOSIgY29kZT0iSCIvPgogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA0IiByZWN0PSI4NyAxNSAxIDkiIGNvZGU9IkkiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iODkgMTUgNSA5IiBjb2RlPSJKIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijk1IDE1IDUgOSIgY29kZT0iSyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMDEgMTUgNSA5IiBjb2RlPSJMIi8%CiA8Q2hhciB3aWR0aD0iOSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEwNyAxNSA3IDkiIGNvZGU9Ik0iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTE1IDE1IDUgOSIgY29kZT0iTiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMjEgMTUgNSA5IiBjb2RlPSJPIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgMjcgNSA5IiBjb2RlPSJQIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjcgMjcgNSA5IiBjb2RlPSJRIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEzIDI3IDUgOSIgY29kZT0iUiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxOSAyNyA1IDkiIGNvZGU9IlMiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjUgMjcgNSA5IiBjb2RlPSJUIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjMxIDI3IDUgOSIgY29kZT0iVSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIzNyAyNyA1IDkiIGNvZGU9IlYiLz4KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNDMgMjcgNyA5IiBjb2RlPSJXIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjUxIDI3IDUgOSIgY29kZT0iWCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI1NyAyNyA1IDkiIGNvZGU9IlkiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjMgMjcgNSA5IiBjb2RlPSJaIi8%CiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjY5IDI3IDMgOSIgY29kZT0iWyIvPgogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA0IiByZWN0PSI3MyAyNyAzIDkiIGNvZGU9IlwiLz4KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzcgMjcgMyA5IiBjb2RlPSJdIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjgxIDI3IDUgMyIgY29kZT0iXiIvPgogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMCAxNCIgcmVjdD0iODcgMzcgNSAxIiBjb2RlPSJfIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDQiIHJlY3Q9IjkzIDI3IDIgMiIgY29kZT0iYCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI5NiAyOSA1IDciIGNvZGU9ImEiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTAyIDI3IDUgOSIgY29kZT0iYiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSIxMDggMjkgNSA3IiBjb2RlPSJjIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjExNCAyNyA1IDkiIGNvZGU9ImQiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTIwIDI5IDUgNyIgY29kZT0iZSIvPgogPENoYXIgd2lkdGg9IjYiIG9mZnNldD0iMSA0IiByZWN0PSIxIDM5IDUgOSIgY29kZT0iZiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI3IDQxIDUgOSIgY29kZT0iZyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMyAzOSA1IDkiIGNvZGU9ImgiLz4KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTkgMzkgMSA5IiBjb2RlPSJpIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjIxIDM5IDUgMTEiIGNvZGU9ImoiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjcgMzkgNSA5IiBjb2RlPSJrIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjMzIDM5IDEgOSIgY29kZT0ibCIvPgogPENoYXIgd2lkdGg9IjkiIG9mZnNldD0iMSA2IiByZWN0PSIzNSA0MSA3IDciIGNvZGU9Im0iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNDMgNDEgNSA3IiBjb2RlPSJuIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjQ5IDQxIDUgNyIgY29kZT0ibyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI1NSA0MSA1IDkiIGNvZGU9InAiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNjEgNDEgNSA5IiBjb2RlPSJxIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjY3IDQxIDUgNyIgY29kZT0iciIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI3MyA0MSA1IDciIGNvZGU9InMiLz4KIDxDaGFyIHdpZHRoPSI2IiBvZmZzZXQ9IjEgNSIgcmVjdD0iNzkgNDAgNSA4IiBjb2RlPSJ0Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9Ijg1IDQxIDUgNyIgY29kZT0idSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI5MSA0MSA1IDciIGNvZGU9InYiLz4KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNiIgcmVjdD0iOTcgNDEgNyA3IiBjb2RlPSJ3Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjEwNSA0MSA1IDciIGNvZGU9IngiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTExIDQxIDUgOSIgY29kZT0ieSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSIxMTcgNDEgNSA3IiBjb2RlPSJ6Ii8%CiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgNTQgNCA5IiBjb2RlPSJ7Ii8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjYgNTQgMSA5IiBjb2RlPSJ8Ii8%CiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjggNTQgNCA5IiBjb2RlPSJ9Ii8%CiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEzIDU0IDYgMiIgY29kZT0ifiIvPgogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA2IiByZWN0PSIyMCA1NiAxIDkiIGNvZGU9IsKhIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjIyIDU0IDUgMTEiIGNvZGU9IsKiIi8%CiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI4IDU0IDYgOSIgY29kZT0iwqMiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMzUgNTQgNSA5IiBjb2RlPSLCpSIvPgogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA0IiByZWN0PSI0MSA1NCAxIDkiIGNvZGU9IsKmIi8%CiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQzIDU0IDMgMSIgY29kZT0iwqgiLz4KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNDcgNTQgNyA5IiBjb2RlPSLCqSIvPgogPENoYXIgd2lkdGg9IjgiIG9mZnNldD0iMSA2IiByZWN0PSI1NSA1NiA2IDUiIGNvZGU9IsKrIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDgiIHJlY3Q9IjYyIDU4IDUgMyIgY29kZT0iwqwiLz4KIDxDaGFyIHdpZHRoPSI2IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjggNTQgNCA0IiBjb2RlPSLCsCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI3MyA1NiA1IDciIGNvZGU9IsKxIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijc5IDU0IDIgMiIgY29kZT0iwrQiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iODIgNTYgNSA5IiBjb2RlPSLCtSIvPgogPENoYXIgd2lkdGg9IjgiIG9mZnNldD0iMSA0IiByZWN0PSI4OCA1NCA3IDkiIGNvZGU9IsK2Ii8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDgiIHJlY3Q9Ijk2IDU4IDEgMSIgY29kZT0iwrciLz4KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjAgMTMiIHJlY3Q9Ijk4IDYzIDMgMiIgY29kZT0iwrgiLz4KIDxDaGFyIHdpZHRoPSI4IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTAyIDU2IDYgNSIgY29kZT0iwrsiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTA5IDU2IDUgOSIgY29kZT0iwr8iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iMTE1IDUxIDUgMTIiIGNvZGU9IsOAIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjEyMSA1MSA1IDEyIiBjb2RlPSLDgSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIxIDY3IDUgMTIiIGNvZGU9IsOCIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjcgNjcgNiAxMiIgY29kZT0iw4MiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMiIgcmVjdD0iMTQgNjggNSAxMSIgY29kZT0iw4QiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMCIgcmVjdD0iMjAgNjYgNSAxMyIgY29kZT0iw4UiLz4KIDxDaGFyIHdpZHRoPSIxMSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI2IDcwIDkgOSIgY29kZT0iw4YiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMzYgNzAgNSAxMSIgY29kZT0iw4ciLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iNDIgNjcgNSAxMiIgY29kZT0iw4giLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iNDggNjcgNSAxMiIgY29kZT0iw4kiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iNTQgNjcgNSAxMiIgY29kZT0iw4oiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMiIgcmVjdD0iNjAgNjggNSAxMSIgY29kZT0iw4siLz4KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgMSIgcmVjdD0iNjYgNjcgMiAxMiIgY29kZT0iw4wiLz4KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjEgMSIgcmVjdD0iNjkgNjcgMiAxMiIgY29kZT0iw40iLz4KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgMSIgcmVjdD0iNzIgNjcgMyAxMiIgY29kZT0iw44iLz4KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgMiIgcmVjdD0iNzYgNjggMyAxMSIgY29kZT0iw48iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjAgNCIgcmVjdD0iODAgNzAgNiA5IiBjb2RlPSLDkCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSI4NyA2NyA2IDEyIiBjb2RlPSLDkSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSI5NCA2NyA1IDEyIiBjb2RlPSLDkiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIxMDAgNjcgNSAxMiIgY29kZT0iw5MiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iMTA2IDY3IDUgMTIiIGNvZGU9IsOUIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjExMiA2NyA2IDEyIiBjb2RlPSLDlSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAyIiByZWN0PSIxMTkgNjggNSAxMSIgY29kZT0iw5YiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMSA4NyA1IDUiIGNvZGU9IsOXIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIwIDQiIHJlY3Q9IjcgODUgNyA5IiBjb2RlPSLDmCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIxNSA4MiA1IDEyIiBjb2RlPSLDmSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIyMSA4MiA1IDEyIiBjb2RlPSLDmiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIyNyA4MiA1IDEyIiBjb2RlPSLDmyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAyIiByZWN0PSIzMyA4MyA1IDExIiBjb2RlPSLDnCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIzOSA4MiA1IDEyIiBjb2RlPSLDnSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI0NSA4NSA1IDkiIGNvZGU9IsOeIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjUxIDg1IDUgOSIgY29kZT0iw58iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNTcgODQgNSAxMCIgY29kZT0iw6AiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNjMgODQgNSAxMCIgY29kZT0iw6EiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNjkgODQgNSAxMCIgY29kZT0iw6IiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNzUgODQgNiAxMCIgY29kZT0iw6MiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iODIgODUgNSA5IiBjb2RlPSLDpCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAyIiByZWN0PSI4OCA4MyA1IDExIiBjb2RlPSLDpSIvPgogPENoYXIgd2lkdGg9IjExIiBvZmZzZXQ9IjEgNiIgcmVjdD0iOTQgODcgOSA3IiBjb2RlPSLDpiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSIxMDQgODcgNSA5IiBjb2RlPSLDpyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSIxMTAgODQgNSAxMCIgY29kZT0iw6giLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iMTE2IDg0IDUgMTAiIGNvZGU9IsOpIi8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjEgOTcgNSAxMCIgY29kZT0iw6oiLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNyA5OCA1IDkiIGNvZGU9IsOrIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDMiIHJlY3Q9IjEzIDk3IDIgMTAiIGNvZGU9IsOsIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjE2IDk3IDIgMTAiIGNvZGU9IsOtIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDMiIHJlY3Q9IjE5IDk3IDMgMTAiIGNvZGU9IsOuIi8%CiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDQiIHJlY3Q9IjIzIDk4IDMgOSIgY29kZT0iw68iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjcgOTggNiA5IiBjb2RlPSLDsCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSIzNCA5NyA2IDEwIiBjb2RlPSLDsSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI0MSA5NyA1IDEwIiBjb2RlPSLDsiIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI0NyA5NyA1IDEwIiBjb2RlPSLDsyIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI1MyA5NyA1IDEwIiBjb2RlPSLDtCIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI1OSA5NyA2IDEwIiBjb2RlPSLDtSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI2NiA5OCA1IDkiIGNvZGU9IsO2Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjcyIDEwMCA1IDUiIGNvZGU9IsO3Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIwIDYiIHJlY3Q9Ijc4IDEwMCA3IDciIGNvZGU9IsO4Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9Ijg2IDk3IDUgMTAiIGNvZGU9IsO5Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjkyIDk3IDUgMTAiIGNvZGU9IsO6Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9Ijk4IDk3IDUgMTAiIGNvZGU9IsO7Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEwNCA5OCA1IDkiIGNvZGU9IsO8Ii8%CiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjExMCA5NyA1IDEyIiBjb2RlPSLDvSIvPgogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMTYgOTggNSAxMSIgY29kZT0iw74iLz4KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMSAxMTAgNSAxMSIgY29kZT0iw78iLz4KPC9Gb250Pgo")).entry);
+		var bmp = new hxd_res_BitmapFont(hxd_res_Any.fromBytes("hxd/res/defaultFont.fnt",haxe_Unserializer.run("s14271:PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjxGb250IHNpemU9IjEyIiBmYW1pbHk9IlBpeGVsIE9wZXJhdG9yIiBoZWlnaHQ9IjE2IiBzdHlsZT0iUmVndWxhciI%DQogPENoYXIgd2lkdGg9IjQiIG9mZnNldD0iMCAxMyIgcmVjdD0iMSAxMiAwIDAiIGNvZGU9IiAiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjIgMyAxIDkiIGNvZGU9IiEiLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQgMyAzIDMiIGNvZGU9IiZxdW90OyIvPg0KIDxDaGFyIHdpZHRoPSI4IiBvZmZzZXQ9IjEgNCIgcmVjdD0iOCAzIDYgOSIgY29kZT0iIyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMiIgcmVjdD0iMTUgMSA1IDEzIiBjb2RlPSIkIi8%DQogPENoYXIgd2lkdGg9IjkiIG9mZnNldD0iMSA0IiByZWN0PSIyMSAzIDcgOSIgY29kZT0iJSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjkgMyA1IDkiIGNvZGU9IiZhbXA7Ii8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA0IiByZWN0PSIzNSAzIDEgMyIgY29kZT0iJyIvPg0KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMzcgMyAzIDkiIGNvZGU9IigiLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQxIDMgMyA5IiBjb2RlPSIpIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI0NSAzIDUgNSIgY29kZT0iKiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNTEgNSA1IDUiIGNvZGU9IisiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDEyIiByZWN0PSI1NyAxMSAyIDMiIGNvZGU9IiwiLz4NCiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDgiIHJlY3Q9IjYwIDcgNCAxIiBjb2RlPSItIi8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSAxMiIgcmVjdD0iNjUgMTEgMSAxIiBjb2RlPSIuIi8%DQogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA0IiByZWN0PSI2NyAzIDMgOSIgY29kZT0iLyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzEgMyA1IDkiIGNvZGU9IjAiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijc3IDMgNSA5IiBjb2RlPSIxIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI4MyAzIDUgOSIgY29kZT0iMiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iODkgMyA1IDkiIGNvZGU9IjMiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijk1IDMgNSA5IiBjb2RlPSI0Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMDEgMyA1IDkiIGNvZGU9IjUiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEwNyAzIDUgOSIgY29kZT0iNiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTEzIDMgNSA5IiBjb2RlPSI3Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMTkgMyA1IDkiIGNvZGU9IjgiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgMTUgNSA5IiBjb2RlPSI5Ii8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA2IiByZWN0PSI3IDE3IDEgNyIgY29kZT0iOiIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgNiIgcmVjdD0iOSAxNyAyIDkiIGNvZGU9IjsiLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjEyIDE3IDMgNSIgY29kZT0iJmx0OyIvPg0KIDxDaGFyIHdpZHRoPSI2IiBvZmZzZXQ9IjEgNyIgcmVjdD0iMTYgMTggNCAzIiBjb2RlPSI9Ii8%DQogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA2IiByZWN0PSIyMSAxNyAzIDUiIGNvZGU9Ij4iLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI1IDE1IDUgOSIgY29kZT0iPyIvPg0KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMzEgMTUgNyA5IiBjb2RlPSJAIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIzOSAxNSA1IDkiIGNvZGU9IkEiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQ1IDE1IDUgOSIgY29kZT0iQiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNTEgMTUgNSA5IiBjb2RlPSJDIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI1NyAxNSA1IDkiIGNvZGU9IkQiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjYzIDE1IDUgOSIgY29kZT0iRSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjkgMTUgNSA5IiBjb2RlPSJGIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI3NSAxNSA1IDkiIGNvZGU9IkciLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjgxIDE1IDUgOSIgY29kZT0iSCIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjEgNCIgcmVjdD0iODcgMTUgMSA5IiBjb2RlPSJJIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI4OSAxNSA1IDkiIGNvZGU9IkoiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijk1IDE1IDUgOSIgY29kZT0iSyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTAxIDE1IDUgOSIgY29kZT0iTCIvPg0KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTA3IDE1IDcgOSIgY29kZT0iTSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTE1IDE1IDUgOSIgY29kZT0iTiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTIxIDE1IDUgOSIgY29kZT0iTyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMSAyNyA1IDkiIGNvZGU9IlAiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjcgMjcgNSA5IiBjb2RlPSJRIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMyAyNyA1IDkiIGNvZGU9IlIiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjE5IDI3IDUgOSIgY29kZT0iUyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjUgMjcgNSA5IiBjb2RlPSJUIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIzMSAyNyA1IDkiIGNvZGU9IlUiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjM3IDI3IDUgOSIgY29kZT0iViIvPg0KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNDMgMjcgNyA5IiBjb2RlPSJXIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI1MSAyNyA1IDkiIGNvZGU9IlgiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjU3IDI3IDUgOSIgY29kZT0iWSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjMgMjcgNSA5IiBjb2RlPSJaIi8%DQogPENoYXIgd2lkdGg9IjUiIG9mZnNldD0iMSA0IiByZWN0PSI2OSAyNyAzIDkiIGNvZGU9IlsiLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjczIDI3IDMgOSIgY29kZT0iXCIvPg0KIDxDaGFyIHdpZHRoPSI1IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNzcgMjcgMyA5IiBjb2RlPSJdIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI4MSAyNyA1IDMiIGNvZGU9Il4iLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIwIDE0IiByZWN0PSI4NyAzNyA1IDEiIGNvZGU9Il8iLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDQiIHJlY3Q9IjkzIDI3IDIgMiIgY29kZT0iYCIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iOTYgMjkgNSA3IiBjb2RlPSJhIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMDIgMjcgNSA5IiBjb2RlPSJiIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSIxMDggMjkgNSA3IiBjb2RlPSJjIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMTQgMjcgNSA5IiBjb2RlPSJkIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSIxMjAgMjkgNSA3IiBjb2RlPSJlIi8%DQogPENoYXIgd2lkdGg9IjYiIG9mZnNldD0iMSA0IiByZWN0PSIxIDM5IDUgOSIgY29kZT0iZiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNyA0MSA1IDkiIGNvZGU9ImciLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEzIDM5IDUgOSIgY29kZT0iaCIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjEgNCIgcmVjdD0iMTkgMzkgMSA5IiBjb2RlPSJpIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIyMSAzOSA1IDExIiBjb2RlPSJqIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIyNyAzOSA1IDkiIGNvZGU9ImsiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjMzIDM5IDEgOSIgY29kZT0ibCIvPg0KIDxDaGFyIHdpZHRoPSI5IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMzUgNDEgNyA3IiBjb2RlPSJtIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI0MyA0MSA1IDciIGNvZGU9Im4iLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjQ5IDQxIDUgNyIgY29kZT0ibyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNTUgNDEgNSA5IiBjb2RlPSJwIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA2IiByZWN0PSI2MSA0MSA1IDkiIGNvZGU9InEiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjY3IDQxIDUgNyIgY29kZT0iciIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNzMgNDEgNSA3IiBjb2RlPSJzIi8%DQogPENoYXIgd2lkdGg9IjYiIG9mZnNldD0iMSA1IiByZWN0PSI3OSA0MCA1IDgiIGNvZGU9InQiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9Ijg1IDQxIDUgNyIgY29kZT0idSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iOTEgNDEgNSA3IiBjb2RlPSJ2Ii8%DQogPENoYXIgd2lkdGg9IjkiIG9mZnNldD0iMSA2IiByZWN0PSI5NyA0MSA3IDciIGNvZGU9InciLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjEwNSA0MSA1IDciIGNvZGU9IngiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjExMSA0MSA1IDkiIGNvZGU9InkiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjExNyA0MSA1IDciIGNvZGU9InoiLz4NCiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgNTQgNCA5IiBjb2RlPSJ7Ii8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSA0IiByZWN0PSI2IDU0IDEgOSIgY29kZT0ifCIvPg0KIDxDaGFyIHdpZHRoPSI2IiBvZmZzZXQ9IjEgNCIgcmVjdD0iOCA1NCA0IDkiIGNvZGU9In0iLz4NCiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEzIDU0IDYgMiIgY29kZT0ifiIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjEgNiIgcmVjdD0iMjAgNTYgMSA5IiBjb2RlPSLCoSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iMjIgNTQgNSAxMSIgY29kZT0iwqIiLz4NCiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI4IDU0IDYgOSIgY29kZT0iwqMiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjM1IDU0IDUgOSIgY29kZT0iwqUiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQxIDU0IDEgOSIgY29kZT0iwqYiLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQzIDU0IDMgMSIgY29kZT0iwqgiLz4NCiA8Q2hhciB3aWR0aD0iOSIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjQ3IDU0IDcgOSIgY29kZT0iwqkiLz4NCiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjU1IDU2IDYgNSIgY29kZT0iwqsiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDgiIHJlY3Q9IjYyIDU4IDUgMyIgY29kZT0iwqwiLz4NCiA8Q2hhciB3aWR0aD0iNiIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjY4IDU0IDQgNCIgY29kZT0iwrAiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjczIDU2IDUgNyIgY29kZT0iwrEiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijc5IDU0IDIgMiIgY29kZT0iwrQiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDYiIHJlY3Q9IjgyIDU2IDUgOSIgY29kZT0iwrUiLz4NCiA8Q2hhciB3aWR0aD0iOCIgb2Zmc2V0PSIxIDQiIHJlY3Q9Ijg4IDU0IDcgOSIgY29kZT0iwrYiLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIxIDgiIHJlY3Q9Ijk2IDU4IDEgMSIgY29kZT0iwrciLz4NCiA8Q2hhciB3aWR0aD0iNSIgb2Zmc2V0PSIwIDEzIiByZWN0PSI5OCA2MyAzIDIiIGNvZGU9IsK4Ii8%DQogPENoYXIgd2lkdGg9IjgiIG9mZnNldD0iMSA2IiByZWN0PSIxMDIgNTYgNiA1IiBjb2RlPSLCuyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTA5IDU2IDUgOSIgY29kZT0iwr8iLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjExNSA1MSA1IDEyIiBjb2RlPSLDgCIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iMTIxIDUxIDUgMTIiIGNvZGU9IsOBIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIxIDY3IDUgMTIiIGNvZGU9IsOCIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSI3IDY3IDYgMTIiIGNvZGU9IsODIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAyIiByZWN0PSIxNCA2OCA1IDExIiBjb2RlPSLDhCIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMCIgcmVjdD0iMjAgNjYgNSAxMyIgY29kZT0iw4UiLz4NCiA8Q2hhciB3aWR0aD0iMTEiIG9mZnNldD0iMSA0IiByZWN0PSIyNiA3MCA5IDkiIGNvZGU9IsOGIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIzNiA3MCA1IDExIiBjb2RlPSLDhyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iNDIgNjcgNSAxMiIgY29kZT0iw4giLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjQ4IDY3IDUgMTIiIGNvZGU9IsOJIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSI1NCA2NyA1IDEyIiBjb2RlPSLDiiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMiIgcmVjdD0iNjAgNjggNSAxMSIgY29kZT0iw4siLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDEiIHJlY3Q9IjY2IDY3IDIgMTIiIGNvZGU9IsOMIi8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSAxIiByZWN0PSI2OSA2NyAyIDEyIiBjb2RlPSLDjSIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgMSIgcmVjdD0iNzIgNjcgMyAxMiIgY29kZT0iw44iLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDIiIHJlY3Q9Ijc2IDY4IDMgMTEiIGNvZGU9IsOPIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMCA0IiByZWN0PSI4MCA3MCA2IDkiIGNvZGU9IsOQIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSI4NyA2NyA2IDEyIiBjb2RlPSLDkSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iOTQgNjcgNSAxMiIgY29kZT0iw5IiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjEwMCA2NyA1IDEyIiBjb2RlPSLDkyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iMTA2IDY3IDUgMTIiIGNvZGU9IsOUIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIxMTIgNjcgNiAxMiIgY29kZT0iw5UiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDIiIHJlY3Q9IjExOSA2OCA1IDExIiBjb2RlPSLDliIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMSA4NyA1IDUiIGNvZGU9IsOXIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMCA0IiByZWN0PSI3IDg1IDcgOSIgY29kZT0iw5giLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDEiIHJlY3Q9IjE1IDgyIDUgMTIiIGNvZGU9IsOZIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIyMSA4MiA1IDEyIiBjb2RlPSLDmiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMSIgcmVjdD0iMjcgODIgNSAxMiIgY29kZT0iw5siLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDIiIHJlY3Q9IjMzIDgzIDUgMTEiIGNvZGU9IsOcIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAxIiByZWN0PSIzOSA4MiA1IDEyIiBjb2RlPSLDnSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNDUgODUgNSA5IiBjb2RlPSLDniIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNTEgODUgNSA5IiBjb2RlPSLDnyIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNTcgODQgNSAxMCIgY29kZT0iw6AiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjYzIDg0IDUgMTAiIGNvZGU9IsOhIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI2OSA4NCA1IDEwIiBjb2RlPSLDoiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNzUgODQgNiAxMCIgY29kZT0iw6MiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjgyIDg1IDUgOSIgY29kZT0iw6QiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDIiIHJlY3Q9Ijg4IDgzIDUgMTEiIGNvZGU9IsOlIi8%DQogPENoYXIgd2lkdGg9IjExIiBvZmZzZXQ9IjEgNiIgcmVjdD0iOTQgODcgOSA3IiBjb2RlPSLDpiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iMTA0IDg3IDUgOSIgY29kZT0iw6ciLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjExMCA4NCA1IDEwIiBjb2RlPSLDqCIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iMTE2IDg0IDUgMTAiIGNvZGU9IsOpIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSIxIDk3IDUgMTAiIGNvZGU9IsOqIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSI3IDk4IDUgOSIgY29kZT0iw6siLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDMiIHJlY3Q9IjEzIDk3IDIgMTAiIGNvZGU9IsOsIi8%DQogPENoYXIgd2lkdGg9IjMiIG9mZnNldD0iMSAzIiByZWN0PSIxNiA5NyAyIDEwIiBjb2RlPSLDrSIvPg0KIDxDaGFyIHdpZHRoPSIzIiBvZmZzZXQ9IjAgMyIgcmVjdD0iMTkgOTcgMyAxMCIgY29kZT0iw64iLz4NCiA8Q2hhciB3aWR0aD0iMyIgb2Zmc2V0PSIwIDQiIHJlY3Q9IjIzIDk4IDMgOSIgY29kZT0iw68iLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjI3IDk4IDYgOSIgY29kZT0iw7AiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjM0IDk3IDYgMTAiIGNvZGU9IsOxIi8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI0MSA5NyA1IDEwIiBjb2RlPSLDsiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iNDcgOTcgNSAxMCIgY29kZT0iw7MiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9IjUzIDk3IDUgMTAiIGNvZGU9IsO0Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI1OSA5NyA2IDEwIiBjb2RlPSLDtSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNCIgcmVjdD0iNjYgOTggNSA5IiBjb2RlPSLDtiIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgNiIgcmVjdD0iNzIgMTAwIDUgNSIgY29kZT0iw7ciLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIwIDYiIHJlY3Q9Ijc4IDEwMCA3IDciIGNvZGU9IsO4Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSAzIiByZWN0PSI4NiA5NyA1IDEwIiBjb2RlPSLDuSIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iOTIgOTcgNSAxMCIgY29kZT0iw7oiLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDMiIHJlY3Q9Ijk4IDk3IDUgMTAiIGNvZGU9IsO7Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMDQgOTggNSA5IiBjb2RlPSLDvCIvPg0KIDxDaGFyIHdpZHRoPSI3IiBvZmZzZXQ9IjEgMyIgcmVjdD0iMTEwIDk3IDUgMTIiIGNvZGU9IsO9Ii8%DQogPENoYXIgd2lkdGg9IjciIG9mZnNldD0iMSA0IiByZWN0PSIxMTYgOTggNSAxMSIgY29kZT0iw74iLz4NCiA8Q2hhciB3aWR0aD0iNyIgb2Zmc2V0PSIxIDQiIHJlY3Q9IjEgMTEwIDUgMTEiIGNvZGU9IsO:Ii8%DQo8L0ZvbnQ%DQo")).entry);
 		bmp.loader = BYTES.loader;
 		fnt = bmp.toFont();
 		engine.resCache.set(hxd_res_DefaultFont,fnt);
@@ -204368,6 +204790,7 @@ hxd_res_Sound.prototype = $extend(hxd_res_Resource.prototype,{
 	,__class__: hxd_res_Sound
 });
 var hxd_res_TextureStream = function(image) {
+	this.canStream = false;
 	this.registered = false;
 	this.allocTime = 0.;
 	this.completedTime = 0.;
@@ -204413,6 +204836,9 @@ hxd_res_TextureStream.getBudget = function() {
 hxd_res_TextureStream.manageStreams = function() {
 	var frame = hxd_Timer.frameCount;
 	hxd_res_TextureStream.frameUnloads = 0;
+	if(!hxd_res_TextureStream.REDUCE_VISIBLE) {
+		hxd_res_TextureStream.maxVisibleSize = 0;
+	}
 	hxd_res_TextureStream.updateStreams(frame);
 	var excess = hxd_res_TextureStream.computeExcess(frame);
 	hxd_res_TextureStream.excessBytes = excess;
@@ -204432,6 +204858,10 @@ hxd_res_TextureStream.manageStreams = function() {
 			if(hxd_res_TextureStreamDebug.PROFILING) {
 				hxd_res_TextureStream.status = "over budget, waiting for " + waiting + " recently hidden textures";
 			}
+		} else if(!hxd_res_TextureStream.REDUCE_VISIBLE) {
+			if(hxd_res_TextureStreamDebug.PROFILING) {
+				hxd_res_TextureStream.status = "over budget, visible textures kept (REDUCE_VISIBLE disabled)";
+			}
 		} else {
 			hxd_res_TextureStream.lowerMaxSize(frame,maxSizeReady);
 		}
@@ -204445,16 +204875,25 @@ hxd_res_TextureStream.updateStreams = function(frame) {
 	var i = 0;
 	while(i < hxd_res_TextureStream.streams.length) {
 		var s = hxd_res_TextureStream.streams[i];
-		if(!s.mipStreaming || s.image.stream != s) {
+		if(s.image.stream == s && s.canStream) {
+			if(s.mipStreaming) {
+				if(!hxd_res_TextureStream.ENABLED || s.image.disableStreaming) {
+					s.stopStreaming(s.image.tex.visibleFrame >= frame - 1 ? s.image.tex.residentMip : 0.);
+				}
+			} else if(hxd_res_TextureStream.ENABLED) {
+				s.update();
+			}
+		}
+		if(s.image.stream != s || !s.canStream) {
 			s.registered = false;
 			hxd_res_TextureStream.streams.splice(i,1);
 			continue;
 		}
 		++i;
-		if(s.image.tex.t == null) {
+		if(s.image.tex.t == null || !s.mipStreaming) {
 			continue;
 		}
-		if(s.image.tex.visibleFrame >= frame - 1) {
+		if(s.image.tex.visibleFrame >= frame - 1 && !(!hxd_res_TextureStream.ENABLED || s.image.disableStreaming)) {
 			hxd_res_TextureStream.updateVisible(s);
 		}
 		total += s.getResidentBytes();
@@ -204532,7 +204971,7 @@ hxd_res_TextureStream.getRaiseCost = function(frame,up) {
 		var s = _g1[_g];
 		++_g;
 		var t = s.image.tex;
-		if(t.t == null || s.image.tex.visibleFrame < frame - 1) {
+		if(t.t == null || s.image.tex.visibleFrame < frame - 1 || (!hxd_res_TextureStream.ENABLED || s.image.disableStreaming)) {
 			continue;
 		}
 		var mip = s.getMaxSizeMip();
@@ -204554,7 +204993,7 @@ hxd_res_TextureStream.collectHiddenCandidates = function(frame) {
 		var s = _g1[_g];
 		++_g;
 		var t = s.image.tex;
-		if(t.t == null || s.image.tex.visibleFrame >= frame - 1 || t.residentMip >= s.getMinMip()) {
+		if(t.t == null || s.image.tex.visibleFrame >= frame - 1 || (!hxd_res_TextureStream.ENABLED || s.image.disableStreaming) || t.residentMip >= s.getMinMip()) {
 			continue;
 		}
 		if(t.visibleFrame < frame - hxd_res_TextureStream.HIDDEN_FRAMES) {
@@ -204702,7 +205141,7 @@ hxd_res_TextureStream.prototype = {
 			priority = 0.;
 		}
 		if(this.mipStreaming) {
-			this.targetMip = this.getValidMip(mip);
+			this.targetMip = !hxd_res_TextureStream.ENABLED || this.image.disableStreaming ? 0 : this.getValidMip(mip);
 			if(this.image.tex.t != null) {
 				this.requestMips(this.targetMip,priority);
 			}
@@ -204712,7 +205151,7 @@ hxd_res_TextureStream.prototype = {
 		}
 	}
 	,unloadMips: function(mip) {
-		if(!this.mipStreaming) {
+		if(!this.mipStreaming || (!hxd_res_TextureStream.ENABLED || this.image.disableStreaming)) {
 			return;
 		}
 		mip = this.getValidMip(mip);
@@ -204765,20 +205204,41 @@ hxd_res_TextureStream.prototype = {
 		this.removePlaceholder();
 	}
 	,update: function() {
-		this.mipStreaming = !this.image.disableStreaming && this.image.inf.dataFormat == 4 && this.image.inf.mipLevels > 1 && this.image.inf.layerCount == 1 && (this.image.inf.flags & 1) == 0 && h3d_Engine.CURRENT.driver.hasFeature(h3d_impl_Feature.ResidentMips);
+		this.canStream = !this.image.disableStreaming && this.image.inf.dataFormat == 4 && this.image.inf.mipLevels > 1 && this.image.inf.layerCount == 1 && (this.image.inf.flags & 1) == 0 && h3d_Engine.CURRENT.driver.hasFeature(h3d_impl_Feature.ResidentMips);
+		this.mipStreaming = this.canStream && hxd_res_TextureStream.ENABLED;
 		if(this.mipStreaming) {
 			this.image.tex.flags |= 65536;
 		} else {
 			this.image.tex.flags &= -65537;
 		}
 		this.mipPos = null;
-		if(this.mipStreaming && !this.registered) {
+		if(this.canStream && !this.registered) {
 			this.registered = true;
 			hxd_res_TextureStream.streams.push(this);
 			if(hxd_res_TextureStream.updateEvent == null) {
 				hxd_res_TextureStream.updateEvent = haxe_MainLoop.add(hxd_res_TextureStream.updateStreaming);
 			}
 		}
+	}
+	,isDisabled: function() {
+		if(hxd_res_TextureStream.ENABLED) {
+			return this.image.disableStreaming;
+		} else {
+			return true;
+		}
+	}
+	,stopStreaming: function(priority) {
+		var t = this.image.tex;
+		if(t.t != null && t.residentMip > 0) {
+			this.targetMip = 0;
+			this.requestMips(0,priority);
+			return;
+		}
+		if(t.t == null) {
+			this.cancelRead();
+			this.endLoading();
+		}
+		this.update();
 	}
 	,getResidentBytes: function() {
 		var t = this.image.tex;
@@ -205088,7 +205548,7 @@ hxd_res_TextureStreamDebug.getStats = function() {
 		var s = _g1[_g];
 		++_g;
 		var t = s.image.tex;
-		if(t.t == null) {
+		if(t.t == null || !s.mipStreaming) {
 			continue;
 		}
 		st.count++;
@@ -207452,6 +207912,27 @@ hxd_snd_webaudio_SpatializationDriver.prototype = $extend(hxd_snd_EffectDriver.p
 	}
 	,__class__: hxd_snd_webaudio_SpatializationDriver
 });
+var hxd_tools_MeshTools = function() { };
+$hxClasses["hxd.tools.MeshTools"] = hxd_tools_MeshTools;
+hxd_tools_MeshTools.__name__ = "hxd.tools.MeshTools";
+hxd_tools_MeshTools.mikktspace = function(vertices,count,stride,xPos,normalPos,uvPos,threshold) {
+	if(threshold == null) {
+		threshold = 180.;
+	}
+	throw haxe_Exception.thrown("Tangent generation is not supported on this platform");
+};
+hxd_tools_MeshTools.optimize = function(vertices,vertexCount,vertexSize,indexes,indexCount,targetIndexCount,targetError) {
+	if(targetError == null) {
+		targetError = 0.;
+	}
+	if(targetIndexCount == null) {
+		targetIndexCount = -1;
+	}
+	return null;
+};
+hxd_tools_MeshTools.convexHulls = function(vertices,vertexCount,indexes,triangleCount,maxConvexHulls,resolution) {
+	return [];
+};
 var hxsl_BufferKind = $hxEnums["hxsl.BufferKind"] = { __ename__:"hxsl.BufferKind",__constructs__:null
 	,Uniform: {_hx_name:"Uniform",_hx_index:0,__enum__:"hxsl.BufferKind",toString:$estr}
 	,Storage: {_hx_name:"Storage",_hx_index:1,__enum__:"hxsl.BufferKind",toString:$estr}
@@ -232756,6 +233237,15 @@ js_lib__$ArrayBuffer_ArrayBufferCompat.sliceImpl = function(begin,end) {
 	resultArray.set(u);
 	return resultArray.buffer;
 };
+var js_lib_HaxeIterator = function(jsIterator) {
+	this.jsIterator = jsIterator;
+	this.lastStep = jsIterator.next();
+};
+$hxClasses["js.lib.HaxeIterator"] = js_lib_HaxeIterator;
+js_lib_HaxeIterator.__name__ = "js.lib.HaxeIterator";
+js_lib_HaxeIterator.prototype = {
+	__class__: js_lib_HaxeIterator
+};
 Math.__name__ = "Math";
 var mt_Rand = function(seed) {
 	this.seed = 0.;
@@ -235847,6 +236337,7 @@ Lang.T = (function($this) {
 	_g.h["computer.licenses"] = ["Licencias de exploración","Exploration licenses","Licences d'exploration"];
 	_g.h["licenses.title"] = ["LICENCIAS DE EXPLORACIÓN","EXPLORATION LICENSES","LICENCES D'EXPLORATION"];
 	_g.h["licenses.count"] = ["Licencias en uso: %n% / %max%","Licenses in use: %n% / %max%","Licences utilisées : %n% / %max%"];
+	_g.h["licenses.bonus"] = ["%b% de ellas son licencias extra del servidor.","%b% of them are bonus licenses from the server.","Dont %b% licences bonus du serveur."];
 	_g.h["licenses.unlimited"] = ["Licencias en uso: %n% (sin límite en creativo)","Licenses in use: %n% (unlimited in creative)","Licences utilisées : %n% (illimitées en créatif)"];
 	_g.h["licenses.unlimited.grant"] = ["Licencias en uso: %n% (sin límite, derecho del servidor)","Licenses in use: %n% (unlimited, server right)","Licences utilisées : %n% (illimitées, droit du serveur)"];
 	_g.h["licenses.main"] = ["Planeta principal: %name%","Main planet: %name%","Planète principale : %name%"];
@@ -236019,6 +236510,12 @@ Lang.T = (function($this) {
 	_g.h["mp.rights.title"] = ["Derechos de %n%","%n%'s rights","Droits de %n%"];
 	_g.h["mp.grant.creative"] = ["Modo creativo","Creative mode","Mode créatif"];
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
+	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
+	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
+	_g.h["mp.bonus.got"] = ["%n% te ha dado licencias extra: ahora tienes %b%.","%n% gave you bonus licenses: you now have %b%.","%n% t'a donné des licences bonus : tu en as maintenant %b%."];
+	_g.h["mp.bonus.lost"] = ["%n% te ha quitado licencias extra: te quedan %b%.","%n% took back bonus licenses: you have %b% left.","%n% t'a retiré des licences bonus : il t'en reste %b%."];
+	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
+	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
 	_g.h["mp.admin.ban.ask"] = ["¿Prohibir a %n% en este servidor?","Ban %n% from this server?","Bannir %n% de ce serveur ?"];
 	_g.h["mp.mode.tocreative"] = ["Pasar a creativo","Switch to creative","Passer en créatif"];
@@ -236212,6 +236709,7 @@ Lang.T = (function($this) {
 	return $r;
 }(this));
 Licenses.MAX = 4;
+Licenses.BONUS_MAX = 9999;
 Licenses.MAIN_COST = 1000;
 Licenses.MAIN_COOLDOWN = 86400;
 Licenses.devShift = 0.;
@@ -236435,7 +236933,8 @@ AdminOp.ALanVisible = 6;
 AdminOp.ADeathDrop = 7;
 AdminOp.ACreative = 8;
 AdminOp.ALicenses = 9;
-AdminOp.MAX = 9;
+AdminOp.ALicenseBonus = 10;
+AdminOp.MAX = 10;
 Grant.GCreative = 1;
 Grant.GLicenses = 2;
 Grant.ALL = 3;
@@ -236459,7 +236958,7 @@ Rights.ROwner = 32;
 Rights.RVisitor = 64;
 Rights.ALL = 63;
 Rights.EXPLORER = 31;
-Msg.PROTOCOL = 14;
+Msg.PROTOCOL = 15;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -237157,6 +237656,7 @@ h3d_mat_Texture.PREVENT_AUTO_DISPOSE = 2147483647;
 h3d_mat_Texture.nativeFormat = hxd_PixelFormat.RGBA;
 h3d_mat_Texture.TRILINEAR_FILTERING_ENABLED = true;
 h3d_mat_Texture.DEFAULT_WRAP = h3d_mat_Wrap.Clamp;
+h3d_mat_Texture.cubeFaceMatrices = [h3d_Matrix.L([0,0,-1,0,0,-1,0,0,1,0,0,0]),h3d_Matrix.L([0,0,1,0,0,-1,0,0,-1,0,0,0]),h3d_Matrix.L([1,0,0,0,0,0,1,0,0,1,0,0]),h3d_Matrix.L([1,0,0,0,0,0,-1,0,0,-1,0,0]),h3d_Matrix.L([1,0,0,0,0,-1,0,0,0,0,1,0]),h3d_Matrix.L([-1,0,0,0,0,-1,0,0,0,0,-1,0])];
 h3d_mat_Texture.checkerTextureKeys = new haxe_ds_IntMap();
 h3d_mat_Texture.noiseTextureKeys = new haxe_ds_IntMap();
 h3d_mat_Texture.genTextureKeys = new haxe_ds_StringMap();
@@ -237588,6 +238088,7 @@ hxd_res_NanoJpeg.CF3Z = -3;
 hxd_res_NanoJpeg.CF2A = 139;
 hxd_res_NanoJpeg.CF2B = -11;
 hxd_res_Sound.ENABLE_AUTO_WATCH = true;
+hxd_res_TextureStream.ENABLED = true;
 hxd_res_TextureStream.BASE_SIZE = 32;
 hxd_res_TextureStream.MAX_LOADING_BYTES = 268435456;
 hxd_res_TextureStream.COMPLETION_TIME_BUDGET = 0.002;
@@ -237605,6 +238106,7 @@ hxd_res_TextureStream.MAX_UNLOADS_PER_FRAME = 4;
 hxd_res_TextureStream.GPU_QUERY_FRAMES = 30;
 hxd_res_TextureStream.MAX_SIZE_FRAMES = 30;
 hxd_res_TextureStream.MAX_SIZE_RAISE_MARGIN = 67108864;
+hxd_res_TextureStream.REDUCE_VISIBLE = false;
 hxd_res_TextureStream.maxVisibleSize = 0;
 hxd_res_TextureStream.residentBytes = 0;
 hxd_res_TextureStream.excessBytes = 0;
