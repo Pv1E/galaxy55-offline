@@ -70,10 +70,10 @@ class Tutorial {
 			else if( t.step == LEAVE && !holesFilled(g) ) t.step = HANGAR;
 			return;
 		}
-		if( t.spots == null && g.ship != null ) {
-			TutoSeed.seedPlanet(g);
-			if( t.step == SPACE ) t.step = EXIT;
-		}
+		if( t.spots == null && g.ship != null ) TutoSeed.seedPlanet(g);
+		// posado en el planeta: el paso no espera a sus bloques. En multijugador los pone el servidor (SPatch "tuto") y pueden
+		// llegar antes que la primera imagen en el planeta (servidor de Eternaltwin): el tutorial se quedaba en "baja"
+		if( t.step == SPACE && g.ship != null ) t.step = EXIT;
 		switch( t.step ) {
 		case EXIT: if( g.pz < World.SHIP_Z ) { t.step = HULL; hullTime = 0; }
 		case HULL: if( (hullTime += dt) > HULL_TIME ) t.step = CITRONOX;
