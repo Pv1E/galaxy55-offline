@@ -1157,6 +1157,8 @@ class GalaxyApp extends hxd.App {
 		var field = new TextField(m, Lang.t("mp.bonus.label"), "" + bonus, 620, 48, 160);
 		field.numeric = true;
 		field.maxLen = Std.string(Licenses.BONUS_MAX).length;
+		// al entrar en el campo, el numero elegido entero: lo que se teclea lo sustituye (si no, "100" tras el "0" daba 1000)
+		field.onActivate = field.startTyping;
 		m.add(field, 330, y);
 		var sent = bonus;
 		function apply() {
