@@ -52741,6 +52741,17 @@ GameServer.openListener = function(host,port) {
 GameServer.loopback = function(ip) {
 	return StringTools.startsWith(ip,"127.");
 };
+GameServer.seesRights = function(viewer,p) {
+	if(viewer != p) {
+		if(viewer.role != 1) {
+			return viewer.role == 2;
+		} else {
+			return true;
+		}
+	} else {
+		return true;
+	}
+};
 GameServer.reasonName = function(r) {
 	switch(r) {
 	case 0:
@@ -53560,7 +53571,8 @@ GameServer.prototype = {
 		}
 	}
 	,netPlayer: function(p,viewer) {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, bonus : p.record == null ? 0 : Licenses.bonus(p.record.uni), place : this.placeFor(p,viewer)};
+		var sees = GameServer.seesRights(viewer,p);
+		return { id : p.id, name : p.display, role : p.role, grants : sees ? p.grants : 0, bonus : !sees || p.record == null ? 0 : Licenses.bonus(p.record.uni), place : this.placeFor(p,viewer)};
 	}
 	,placeFor: function(p,viewer) {
 		var inst = p.instance;
@@ -53744,7 +53756,7 @@ GameServer.prototype = {
 		while(_g < _g1.length) {
 			var o = _g1[_g];
 			++_g;
-			if(o.state == _$GameServer_SessionState.SPlay) {
+			if(o.state == _$GameServer_SessionState.SPlay && GameServer.seesRights(o,t)) {
 				o.send(ServerMsg.SUserJoin(this.netPlayer(t,o)));
 			}
 		}
@@ -53880,6 +53892,8 @@ GameServer.prototype = {
 			var r = this.roleOf(o);
 			var g = this.grantsFor(o);
 			if(r != o.role || g != o.grants) {
+				var roleChanged = r != o.role;
+				var wasManager = o.role == 1 || o.role == 2;
 				o.role = r;
 				o.grants = g;
 				if((o.grants & 1) == 0 && o.creative) {
@@ -53892,9 +53906,22 @@ GameServer.prototype = {
 				while(_g2 < _g3.length) {
 					var v = _g3[_g2];
 					++_g2;
-					if(v.state == _$GameServer_SessionState.SPlay) {
+					if(v.state == _$GameServer_SessionState.SPlay && (roleChanged || GameServer.seesRights(v,o))) {
 						v.send(ServerMsg.SUserJoin(this.netPlayer(o,v)));
 					}
+				}
+				if(wasManager != (o.role == 1 || o.role == 2)) {
+					var _g4 = [];
+					var _g5 = 0;
+					var _g6 = this.sessions;
+					while(_g5 < _g6.length) {
+						var x = _g6[_g5];
+						++_g5;
+						if(x.state == _$GameServer_SessionState.SPlay) {
+							_g4.push(this.netPlayer(x,o));
+						}
+					}
+					o.send(ServerMsg.SPlayers(_g4));
 				}
 			}
 		}
