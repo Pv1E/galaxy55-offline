@@ -32,3 +32,4 @@ Web game site (port/web/index.html, play.html, port/web/site): page layout after
 background, boxes, warning bar, timeline pieces, icons) come from that site, (c) Motion Twin. The screenshots in
 port/web/site/img/shots are taken from this game. Font: Open Sans Condensed (Open Sans, (c) The Open Sans Project Authors),
 SIL Open Font License 1.1 (port/web/site/fonts/OFL.txt), woff2 files from the npm package @fontsource/open-sans-condensed 4.5.5.
+The page icon (port/web/favicon.ico, 16 x 16) is the one of galaxy55.com, (c) Motion Twin.
