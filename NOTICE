@@ -23,3 +23,6 @@ locked.gif and photo.gif, the reward icons also shown on Twinpedia), unmodified,
 
 Life buoy icon of the ESCorp upgrades (src/G55/fla/client/gfx/bouee.png): the buoy of Kube, (c) Motion Twin,
 CC BY-NC-SA 4.0, https://github.com/motion-twin/WebGamesArchives (Muxxu/Kube/www/img/icons/bouee.png), unmodified.
+
+Web game deflate/inflate (port/web/vendor/fflate.js): fflate 0.8.2 by Arjun Barrett, MIT license
+(port/web/vendor/fflate.LICENSE), https://github.com/101arrowz/fflate, the unmodified umd/index.js of the npm package.

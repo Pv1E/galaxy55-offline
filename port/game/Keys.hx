@@ -51,7 +51,8 @@ class Keys {
 			a("right", "move", FOOT | PILOT, [K.D, K.RIGHT, K.NUMPAD_6]),
 			// X tambien hace avanzar (GameView.update): es "avanzar despacio"
 			a("slow", "move", FOOT, [K.X]),
-			a("jump", "move", FOOT, [K.SPACE, K.CTRL]),
+			// navegador: sin Ctrl (Ctrl + W, avanzar, cierra la pestana fuera de pantalla completa)
+			a("jump", "move", FOOT, #if web [K.SPACE] #else [K.SPACE, K.CTRL] #end),
 			a("action", "action", FOOT, [K.MOUSE_LEFT, K.E, K.SHIFT]),
 			a("synth", "action", FOOT, [K.MOUSE_RIGHT]),
 			a("copy", "action", FOOT, [K.MOUSE_MIDDLE]),

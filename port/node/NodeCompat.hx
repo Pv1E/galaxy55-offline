@@ -52,6 +52,21 @@ class NodeCompat {
 	 */
 	static function intMath( e : Expr ) : Expr {
 		return switch( e.expr ) {
+		// navegador (-D web): un Vector de Int, Float o Bool empieza a 0 o false como en HashLink (en JavaScript es un Array de
+		// undefined); solo cuando el tipo esta escrito, new Vector<Int>(n): los demas casos ya se rellenan antes de leerse
+		case ENew(tp, [n]) if( Context.defined("web") && tp.name == "Vector" && tp.params != null && tp.params.length == 1 ):
+			var zero = switch( tp.params[0] ) {
+				case TPType(TPath({ pack : [], name : "Int" })): macro 0;
+				case TPType(TPath({ pack : [], name : "Float" })): macro 0.;
+				case TPType(TPath({ pack : [], name : "Bool" })): macro false;
+				default: null;
+			}
+			var made = { expr : ENew(tp, [intMath(n)]), pos : e.pos };
+			if( zero == null ) made else macro @:pos(e.pos) {
+				var __zv = $made;
+				for( __zi in 0...__zv.length ) __zv[__zi] = $zero;
+				__zv;
+			}
 		case ECall({ expr : EField({ expr : EConst(CIdent("Math")) }, name, _) }, [a]) if( name == "ceil" || name == "floor" ):
 			var arg = intMath(a);
 			var call = { expr : ECall({ expr : EField(macro Math, name), pos : e.pos }, [arg]), pos : e.pos };
@@ -66,7 +81,9 @@ class NodeCompat {
 
 	static function isStd( pos : haxe.macro.Expr.Position ) : Bool {
 		var file = StringTools.replace(Context.getPosInfos(pos).file, "\\", "/");
-		return file.indexOf("/std/") >= 0 || file.indexOf("/hxnodejs/") >= 0;
+		if( file.indexOf("/std/") >= 0 || file.indexOf("/hxnodejs/") >= 0 ) return true;
+		// navegador: Heaps, format y la capa del navegador van como son (sus campos ya empiezan como deben en JavaScript)
+		return Context.defined("web") && (file.indexOf("/haxelib/") >= 0 || file.indexOf("/heaps/") >= 0 || file.indexOf("port/web/") >= 0);
 	}
 
 	/** una propiedad con campo de verdad (default o null en un lado, o @:isVar) */

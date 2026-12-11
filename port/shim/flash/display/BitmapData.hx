@@ -235,10 +235,10 @@ class BitmapData {
 	// ------------------------------------------------------------------ ruido
 
 	public function noise( randomSeed : Int, low = 0, high = 255, channelOptions = 7, grayScale = false ) {
-		var s = (randomSeed * 1103515245 + 12345) & 0x7FFFFFFF;
+		var s = (imul(randomSeed, 1103515245) + 12345) & 0x7FFFFFFF;
 		if( s == 0 ) s = 1;
 		inline function rnd() {
-			s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+			s = (imul(s, 1103515245) + 12345) & 0x7FFFFFFF;
 			return (s >> 8) & 0xFFFF;
 		}
 		var range = high - low + 1;
@@ -253,9 +253,18 @@ class BitmapData {
 	}
 
 	static inline function hash( x : Int, y : Int, seed : Int ) : Int {
-		var h = x * 374761393 + y * 668265263 + seed * 1274126177;
-		h = (h ^ (h >>> 13)) * 1274126177;
+		var h = imul(x, 374761393) + imul(y, 668265263) + imul(seed, 1274126177);
+		h = imul(h ^ (h >>> 13), 1274126177);
 		return h ^ (h >>> 16);
+	}
+
+	/** producto de 32 bits que da la vuelta como en HashLink (en JavaScript un producto grande pierde los bits de abajo) */
+	static inline function imul( a : Int, b : Int ) : Int {
+		#if js
+		return js.Syntax.code("Math.imul({0}, {1})", a, b);
+		#else
+		return a * b;
+		#end
 	}
 
 	static inline function fade( t : Float ) return t * t * t * (t * (t * 6 - 15) + 10);

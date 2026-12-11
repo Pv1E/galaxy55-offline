@@ -26,15 +26,11 @@ $lin = Join-Path $out "galaxy55-offline-linux"
 $mac = Join-Path $out "galaxy55-offline-mac"
 New-Item -ItemType Directory -Force "$win\res", "$lin\res", "$mac\res" | Out-Null
 
-# recursos: graficos del cliente, mapa de estrellas, nave nodriza, contratos de la ESCorp y sonidos
-$gfx = "src\G55\fla\client\gfx"
-$res = @("digger.png", "door.md", "hud.png", "hud_jetpack.png", "icons.png", "lazer.png", "lazer2.png", "lazer3.png", "lazer4.png", "ship_halo.png", "texture.png", "mothership.bin", "contracts.json", "kubindex.json", "cone.png", "bouee.png")
+# recursos: graficos del cliente, mapa de estrellas, nave nodriza, contratos de la ESCorp y sonidos (la lista, en resources.ps1:
+# la misma para el juego web)
+. "$PSScriptRoot\resources.ps1"
 foreach ($d in $win, $lin, $mac) {
-	foreach ($r in $res) { Copy-Item "$gfx\$r" "$d\res\$r" }
-	Copy-Item "src\G55\fla\explore\gfx\tiles.png" "$d\res\explore_tiles.png"
-	# iconos del multijugador en el mapa (candados y camara de Kube)
-	Copy-Item "src\G55\fla\explore\gfx\mp_icons.png" "$d\res\explore_mp_icons.png"
-	Get-ChildItem "src\G55\fla\client\sfx\*.wav" | ForEach-Object { Copy-Item $_.FullName "$d\res\sfx_$($_.Name)" }
+	Copy-GameRes -Dest "$d\res" | Out-Null
 	Copy-Item "LICENSE", "NOTICE" $d
 	if ($d -eq $win) { continue }
 	Copy-Item "port\out\galaxy55.hl" $d

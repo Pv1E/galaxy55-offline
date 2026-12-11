@@ -394,15 +394,24 @@ class GalaxyApp extends hxd.App {
 		var win = hxd.Window.getInstance();
 		applyVsync();
 		win.onClose = function() {
-			// en el mapa se guarda la partida en el espacio; durante el despegue el planeta aun esta cargado, y mientras se prepara
-			// el mapa la partida ya esta en el espacio. Con miniatura (al salir)
-			if( state == Playing || state == Paused || state == Exploring || (state == Loading && (pendingExplorer > 0 || explorer != null)) ) saveGame(false, true);
+			saveOnExit();
 			// multijugador: la partida guardada (CSaveRecord) llega al servidor, que si es el del anfitrion se para guardandolo todo
 			closeMulti();
 			return true;
 		};
+		#if web
+		// navegador: onClose no llega nunca. Se guarda al ocultar la pagina (otra pestana, cierre), antes de que WebMain escriba
+		WebMain.onHide = saveOnExit;
+		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
+		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
+		win.onMouseModeChange = function( from, to ) {
+			if( to == Absolute && captured && state == Playing ) haxe.Timer.delay(function() if( captured && state == Playing ) pause(), 0);
+			return null;
+		};
+		#else
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
 		else win.resize(W, H);
+		#end
 
 		s2d.scaleMode = LetterBox(W, H);
 		engine.backgroundColor = 0xFF05070D;
@@ -534,9 +543,10 @@ class GalaxyApp extends hxd.App {
 	function titleBlock( parent : h2d.Object, x : Float, y : Float, scale : Float ) {
 		var shadow = Theme.text(parent, "GALAXY", scale, 0x000000, x + 4, y + 4);
 		shadow.alpha = 0.5;
-		Theme.text(parent, "GALAXY", scale, 0xFFFFFF, x, y);
-		var t55 = Theme.text(parent, "55", scale, Theme.ACCENT, x + 6 * 8 * scale * 1.04 + 8, y);
-		Theme.text(parent, Lang.t("subtitle"), scale * 0.2, Theme.DIM, x + 6, y + 13 * scale + 8);
+		var galaxy = Theme.text(parent, "GALAXY", scale, 0xFFFFFF, x, y);
+		// navegador: el nombre va junto, GALAXY55
+		var t55 = Theme.text(parent, "55", scale, Theme.ACCENT, #if web x + galaxy.textWidth * galaxy.scaleX #else x + 6 * 8 * scale * 1.04 + 8 #end, y);
+		Theme.text(parent, Lang.t(#if web "subtitle.web" #else "subtitle" #end), scale * 0.2, Theme.DIM, x + 6, y + 13 * scale + 8);
 	}
 
 	function panelFor( w : Int, h : Int, title : String ) : Screen {
@@ -615,6 +625,9 @@ class GalaxyApp extends hxd.App {
 		titleBlock(s, 110, 80, 7.5);
 		var saves = SaveData.list();
 		var y = 280.;
+		#if web
+		buildWebMain(s, saves, y);
+		#else
 		// Continuar abre la lista de partidas, con la mas reciente elegida
 		var cont = new Button(s, Lang.t("continue"));
 		cont.enabled = saves.length > 0;
@@ -625,7 +638,11 @@ class GalaxyApp extends hxd.App {
 		s.add(nw, 110, y + 64);
 		// anadido del port: partidas multijugador (servidores guardados, red local, crear una)
 		var mu = new Button(s, Lang.t("mp.title"));
-		mu.onActivate = function() show("multi");
+		mu.onActivate = function() {
+			// navegador: la pantalla se rehace cada vez (el estado del servidor, al dia)
+			#if web screens.remove("multi"); #end
+			show("multi");
+		};
 		s.add(mu, 110, y + 128);
 		// anadido del port: dibujar kubes nuevos para enviarlos (KubeEditor)
 		var kb = new Button(s, Lang.t("kubes"));
@@ -641,12 +658,46 @@ class GalaxyApp extends hxd.App {
 			var l = saves[0];
 			Theme.text(s, Lang.t("lastgame") + ": " + l.name + "  ·  " + Lang.duration(l.playSeconds), 1.5, Theme.DIM, 112, y + 390);
 		}
-		versionText = Theme.text(s, "v" + VERSION + " · port nativo", 1.4, Theme.DISABLED, W - 190, 690);
+		#end
+		versionText = Theme.text(s, "v" + VERSION + #if web " · web" #else " · port nativo" #end, 1.4, Theme.DISABLED, W - 190, 690);
 		anchorToWindow();
 		s.onBack = null;
 		return s;
 	}
 
+
+	#if web
+	/**
+	 * Menu principal del navegador: lo normal es jugar en el mundo de Eternaltwin (multijugador, con la cuenta de la pagina):
+	 * Jugar (Continuar si ya tiene partida en el servidor, Nueva partida si nunca ha jugado; WebMain.played). El monde solitaire
+	 * es un extra: sus partidas (3 como mucho) no pasan nunca al multijugador
+	 */
+	function buildWebMain( s : Screen, saves : Array<SaveInfo>, y : Float ) {
+		var play = new Button(s, Lang.t(WebMain.played == true ? "continue" : WebMain.played == false ? "new" : "web.play"));
+		play.onActivate = joinEternaltwin;
+		s.add(play, 110, y);
+		var solo = new Button(s, Lang.t("web.solo"));
+		solo.onActivate = function() show("load");
+		s.add(solo, 110, y + 64);
+		var kb = new Button(s, Lang.t("kubes"));
+		kb.onActivate = function() show("kubes");
+		s.add(kb, 110, y + 128);
+		var op = new Button(s, Lang.t("options"));
+		op.onActivate = function() show("options");
+		s.add(op, 110, y + 192);
+		// el estado del mundo de Eternaltwin, cuando llega
+		var status = Theme.text(s, "", 1.5, Theme.DIM, 112, y + 262);
+		WebPage.serverStatus(function( st ) {
+			if( st != null ) status.text = Lang.t("web.mp.online").split("%n%").join("" + st.players);
+		});
+	}
+
+	/** al mundo de Eternaltwin: el servidor de la misma pagina, por WebSocket (MultiSession.join) */
+	function joinEternaltwin() joinServer({ name : "Eternaltwin", host : js.Browser.location.host, port : 0 });
+
+	/** la nota de los mondes solitaires y cuantos hay de MAX_SAVES (pantalla de la lista) */
+	static function soloNote( n : Int ) return Lang.t("web.solo.listnote") + "   " + n + " / " + MAX_SAVES;
+	#end
 
 	// ---------------------------------------------------------------- multijugador: pantallas (anadido del port)
 
@@ -658,6 +709,7 @@ class GalaxyApp extends hxd.App {
 	var waitScreen : Screen;
 	/** mensajes del chat de la sesion ya mostrados */
 	var chatShown = 0;
+
 
 	/** Multijugador: servidores guardados y partidas de la red local, con su estado; anadir, crear, pseudo */
 	function buildMulti() : Screen {
@@ -1045,6 +1097,12 @@ class GalaxyApp extends hxd.App {
 			name.maxLen = Msg.SERVER_NAME_MAX;
 			s.add(name, 490, y);
 			name.onEnter = function() if( mp != null ) mp.client.send(CAdmin(AServerName, 0, StringTools.trim(name.text)));
+			#if web
+			// navegador: el mundo de Eternaltwin se entra con la cuenta (sin contrasena) y no tiene red local
+			var drop = new CheckBox(s, Lang.t("deathdrop.option"), info == null || info.deathDrop, 510, 48);
+			s.add(drop, 130, y + 56);
+			drop.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ADeathDrop, 0, v ? "1" : "0"));
+			#else
 			// el anfitrion (su servidor esta en este juego) cambia tambien el puerto: Intro y se escucha en el nuevo
 			var host = mp.server;
 			var pw = new TextField(s, Lang.t(info != null && info.password ? "mp.password.change" : "mp.password.set"), "", host != null ? 680 : 1040, 48, 300);
@@ -1063,6 +1121,7 @@ class GalaxyApp extends hxd.App {
 			var drop = new CheckBox(s, Lang.t("deathdrop.option"), info == null || info.deathDrop, 510, 48);
 			s.add(drop, 660, y + 112);
 			drop.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ADeathDrop, 0, v ? "1" : "0"));
+			#end
 		}
 		var back = new Button(s, Lang.t("back"), 300, 48);
 		s.add(back, (W - 300) * 0.5, 622);
@@ -1378,7 +1437,7 @@ class GalaxyApp extends hxd.App {
 		captureMouse(false);
 		// pruebas: el guion sigue en los menus (como tras su orden menu)
 		if( dev != null ) @:privateAccess dev.inMenu = true;
-		show("multi");
+		show(#if web "main" #else "multi" #end);
 		if( reason == RPassword && joining != null ) {
 			askPassword(joining);
 			return;
@@ -1585,7 +1644,7 @@ class GalaxyApp extends hxd.App {
 	function defaultGameName() : String {
 		var names = [for( i in SaveData.list() ) i.name];
 		var n = names.length + 1;
-		inline function name( n : Int ) return StringTools.replace(Lang.t("newgame.name"), "%n%", "" + n);
+		inline function name( n : Int ) return StringTools.replace(Lang.t(#if web "web.solo.name" #else "newgame.name" #end), "%n%", "" + n);
 		while( names.indexOf(name(n)) >= 0 ) n++;
 		return name(n);
 	}
@@ -1596,8 +1655,12 @@ class GalaxyApp extends hxd.App {
 	function buildNew() : Screen {
 		var s = new Screen(ui);
 		var bg = new h2d.Graphics(s);
-		var title = Theme.text(s, Lang.t("newgame.title"), 3.2, Theme.TEXT);
+		var title = Theme.text(s, Lang.t(#if web "web.solo.new" #else "newgame.title" #end), 3.2, Theme.TEXT);
 		var x = (W - 560) * 0.5;
+		#if web
+		// navegador: que quede claro que este mundo es solo para uno
+		var soloWarn = Theme.text(s, Lang.t("web.solo.note"), 1.4, Theme.ACCENT);
+		#end
 		var defName = defaultGameName();
 		nName = new TextField(s, Lang.t("name"), defName, 560, 54, 340);
 		// la semilla ya no esta siempre a la vista: sale al azar y se cambia en Personalizar, con la opcion del equipo
@@ -1613,7 +1676,7 @@ class GalaxyApp extends hxd.App {
 		nSize = new Selector(s, Lang.t("size"), [Lang.t("size.small"), Lang.t("size.normal"), Lang.t("size.large")]);
 		nSize.index = 0;
 		nTutorial = new Selector(s, Lang.t("tutorial"), [Lang.t("yes"), Lang.t("no")]);
-		var create = new Button(s, Lang.t("create"), 560);
+		var create = new Button(s, Lang.t(#if web "web.solo.create" #else "create" #end), 560);
 		var back = new Button(s, Lang.t("back"), 560);
 		var all : Array<Widget> = [nName, nMode, nBiome, nSize, nTutorial, nCustom, create, back];
 		for( w in all ) s.add(w, x, 0);
@@ -1622,9 +1685,14 @@ class GalaxyApp extends hxd.App {
 			for( w in [nBiome, nSize] ) w.visible = w.enabled = creative;
 			nTutorial.visible = nTutorial.enabled = !creative;
 			var rows : Array<Widget> = creative ? [nName, nMode, nBiome, nSize, nCustom] : [nName, nMode, nTutorial, nCustom];
-			var h = 290 + rows.length * 66;
+			var h = 290 + rows.length * 66 #if web + 34 #end;
 			drawPanel(bg, title, 760, h);
 			var y = (H - h) * 0.5 + 120;
+			#if web
+			soloWarn.x = (W - soloWarn.textWidth * soloWarn.scaleX) * 0.5;
+			soloWarn.y = y - 30;
+			y += 14;
+			#end
 			for( i in 0...rows.length ) rows[i].y = y + i * 66;
 			create.y = y + rows.length * 66 + 16;
 			back.y = create.y + 66;
@@ -1632,6 +1700,12 @@ class GalaxyApp extends hxd.App {
 		nMode.onChange = function(_) layout();
 		layout();
 		create.onActivate = function() {
+			#if web
+			if( SaveData.list().length >= MAX_SAVES ) {
+				showToast(saveLimitText());
+				return;
+			}
+			#end
 			var seed = Std.parseInt(nSeed);
 			if( seed == null || seed <= 0 ) seed = randomSeed();
 			var biome = nBiome.index == 0 ? BIOMES[seed % BIOMES.length] : BIOMES.concat(EXTRA_BIOMES)[nBiome.index - 1];
@@ -1640,10 +1714,17 @@ class GalaxyApp extends hxd.App {
 			var creative = nMode.index == 1;
 			startNewGame(name, seed, creative, !creative && nTutorial.index == 0, biome, nSize.index + 1, nDrop);
 		};
-		back.onActivate = function() show("main");
-		s.onBack = function() show("main");
+		back.onActivate = function() show(#if web "load" #else "main" #end);
+		s.onBack = function() show(#if web "load" #else "main" #end);
 		return s;
 	}
+
+	#if web
+	/** partidas en solo por cuenta en el juego web (el servidor de Eternaltwin tampoco acepta mas) */
+	public static inline var MAX_SAVES = 3;
+
+	static function saveLimitText() return StringTools.replace(Lang.t("web.savelimit"), "%n%", "" + MAX_SAVES);
+	#end
 
 	/** a la derecha del boton Personalizar: nada si no se cambia la opcion; desmarcada, que el equipo se conserva (la semilla no) */
 	function refreshCustom() {
@@ -1715,7 +1796,7 @@ class GalaxyApp extends hxd.App {
 		Theme.fullRect(bg, 0x000000, 0.4);
 		Theme.rect(bg, 110, 50, 1060, 620, Theme.PANEL, 0.94);
 		Theme.rect(bg, 110, 50, 1060, 4, Theme.ACCENT);
-		var t = Theme.text(s, Lang.t("load.title"), 3.2, Theme.TEXT, 0, 72);
+		var t = Theme.text(s, Lang.t(#if web "web.solo.title" #else "load.title" #end), 3.2, Theme.TEXT, 0, 72);
 		t.x = (W - t.textWidth * t.scaleX) * 0.5;
 		var saves = SaveData.list();
 		for( info in saves ) {
@@ -1731,11 +1812,22 @@ class GalaxyApp extends hxd.App {
 		}
 		s.layout();
 		var back = new Button(s, Lang.t("back"), 300, 48);
+		#if web
+		// navegador: los mondes solitaires, con el boton para crear otro (gris con MAX_SAVES) y la nota de que son solo solitarios
+		var note = Theme.text(s, soloNote(saves.length), 1.5, Theme.DIM, 0, 560);
+		note.x = (W - note.textWidth * note.scaleX) * 0.5;
+		var nw = new Button(s, Lang.t("web.solo.new"), 420, 48);
+		nw.enabled = saves.length < MAX_SAVES;
+		nw.onActivate = function() if( SaveData.list().length < MAX_SAVES ) show("new") else showToast(saveLimitText());
+		s.add(nw, W * 0.5 - 370, 604);
+		s.add(back, W * 0.5 + 70, 604);
+		#else
 		s.add(back, (W - 300) * 0.5, 604);
+		#end
 		back.onActivate = function() show("main");
 		s.onBack = function() show("main");
 		if( saves.length == 0 ) {
-			var n = Theme.text(s, Lang.t("nosaves"), 2.2, Theme.DIM, 0, 320);
+			var n = Theme.text(s, Lang.t(#if web "web.solo.none" #else "nosaves" #end), 2.2, Theme.DIM, 0, 320);
 			n.x = (W - n.textWidth * n.scaleX) * 0.5;
 		}
 		return s;
@@ -1749,7 +1841,8 @@ class GalaxyApp extends hxd.App {
 		screens.remove("load");
 		screens.remove("main");
 		if( old != null ) old.remove();
-		if( SaveData.list().length == 0 ) {
+		// navegador: la lista se queda aunque este vacia (tiene el boton de crear un monde solitaire)
+		if( SaveData.list().length == 0 #if web && false #end ) {
 			show("main");
 			return;
 		}
@@ -2086,6 +2179,11 @@ class GalaxyApp extends hxd.App {
 			};
 			rows.push(keys);
 		case "graphics":
+			#if web
+			// navegador: el plein ecran de la pagina (el clic del jugador lo permite); la pantalla marca el ritmo (sin VSync ni
+			// limite de FPS) y no se guarda (el navegador lo quita al recargar)
+			sel("fullscreen", WebPage.isFullscreen(), function(v) if( v != WebPage.isFullscreen() ) WebPage.toggleFullscreen());
+			#else
 			sel("fullscreen", Settings.fullscreen, function(v) {
 				Settings.fullscreen = v;
 				hxd.Window.getInstance().displayMode = v ? Borderless : Windowed;
@@ -2099,6 +2197,7 @@ class GalaxyApp extends hxd.App {
 			mf.index = Std.int(Math.max(0, Settings.FPS_STEPS.indexOf(Settings.maxFps)));
 			mf.onChange = function(i) Settings.maxFps = Settings.FPS_STEPS[i];
 			rows.push(mf);
+			#end
 			var fov = new Slider(s, Lang.t("fov"), 60, 110, 5, 660);
 			fov.value = Settings.fov;
 			fov.onChange = function(v) Settings.fov = Std.int(v);
@@ -3424,29 +3523,43 @@ class GalaxyApp extends hxd.App {
 	}
 
 	function buildPause() : Screen {
-		var s = panelFor(560, mp != null && mp.isPlaying() ? 600 : 520, Lang.t("pause.title"));
-		var x = (W - 460) * 0.5;
+		var online = mp != null && mp.isPlaying();
+		#if web
+		// navegador: sin Salir (no hay programa que cerrar: se cierra la pestana); el panel, una fila mas bajo
+		var h = online ? 538 : 458;
+		var s = panelFor(560, h, Lang.t("pause.title"));
+		var y = (H - h) * 0.5 + 115;
+		#else
+		var s = panelFor(560, online ? 600 : 520, Lang.t("pause.title"));
 		var y = 215.;
+		#end
+		var x = (W - 460) * 0.5;
 		var res = new Button(s, Lang.t("resume"));
 		var sv = new Button(s, Lang.t("save"));
 		var op = new Button(s, Lang.t("options"));
 		var mm = new Button(s, Lang.t("mainmenu"));
+		var rows = [res, sv, op, mm];
+		#if !web
 		var q = new Button(s, Lang.t("quit"));
-		s.add(res, x, y);
-		s.add(sv, x, y + 62);
-		s.add(op, x, y + 124);
-		s.add(mm, x, y + 186);
-		s.add(q, x, y + 248);
+		rows.push(q);
+		q.onActivate = function() {
+			saveGame(false, true);
+			quit();
+		};
+		#end
+		for( i in 0...rows.length ) s.add(rows[i], x, y + i * 62);
+		var next = y + rows.length * 62;
 		// tutorial: se puede pasar desde el planeta (en el hangar y en la nodriza no)
 		if( game != null && game.hangar == null && game.info.mothership != true && Tutorial.active(game.info) ) {
 			var skip = new Button(s, TutoText.get("skip"));
-			s.add(skip, x, y + 310);
+			s.add(skip, x, next);
 			skip.onActivate = function() askSkip(s);
+			next += 62;
 		}
 		// multijugador: sus opciones (jugadores; para los gestionnaires, la administracion), debajo de lo demas
-		if( mp != null && mp.isPlaying() ) {
+		if( online ) {
 			var mo = new Button(s, Lang.t("mp.options"));
-			s.add(mo, x, y + (game != null && game.hangar == null && game.info.mothership != true && Tutorial.active(game.info) ? 372 : 310));
+			s.add(mo, x, next);
 			mo.onActivate = function() {
 				var old = screens.get("mpoptions");
 				screens.remove("mpoptions");
@@ -3458,10 +3571,6 @@ class GalaxyApp extends hxd.App {
 		sv.onActivate = function() saveGame(true, true);
 		op.onActivate = function() show("options");
 		mm.onActivate = function() toMainMenu();
-		q.onActivate = function() {
-			saveGame(false, true);
-			quit();
-		};
 		s.onBack = function() resume();
 		return s;
 	}
@@ -3719,6 +3828,12 @@ class GalaxyApp extends hxd.App {
 
 	var pausedThisFrame = false;
 
+	/** al cerrar (o al ocultar la pagina en el navegador): en el mapa se guarda la partida en el espacio; durante el despegue el
+	    planeta aun esta cargado, y mientras se prepara el mapa la partida ya esta en el espacio. Con miniatura */
+	function saveOnExit() {
+		if( state == Playing || state == Paused || state == Exploring || (state == Loading && (pendingExplorer > 0 || explorer != null)) ) saveGame(false, true);
+	}
+
 	function pause() {
 		if( game != null ) game.stopSounds();
 		state = Paused;
@@ -3734,7 +3849,8 @@ class GalaxyApp extends hxd.App {
 		var win = hxd.Window.getInstance();
 		// en pruebas (--script/--shot) la ventana esta minimizada y sin foco, pero SDL_WarpMouseInWindow movia igual el cursor
 		// del escritorio: solo se le dice al juego donde esta el puntero, sin mover el de verdad
-		if( TEST_RUN || !win.isFocused ) @:privateAccess { win.curMouseX = win.width >> 1; win.curMouseY = win.height >> 1; }
+		// navegador: no se puede mover el puntero de verdad (setCursorPos solo vale con el raton capturado)
+		if( TEST_RUN || !win.isFocused #if web || true #end ) @:privateAccess { win.curMouseX = win.width >> 1; win.curMouseY = win.height >> 1; }
 		else win.setCursorPos(win.width >> 1, win.height >> 1);
 		current.holdHover();
 	}
@@ -4397,6 +4513,11 @@ class GalaxyApp extends hxd.App {
 			// opaca, como la del original (forceAlpha)
 			px.convert(BGRA);
 			for( i in 0...w * h ) px.bytes.set(px.offset + i * 4 + 3, 0xFF);
+			#if web
+			// navegador: la captura se descarga (no se guarda con las partidas)
+			WebPage.download("G55-" + Date.now().toString().split(":").join("_") + ".png", px.toPNG(1), "image/png");
+			showToast(Lang.t("shot.downloaded"));
+			#else
 			var data = Settings.dir();
 			var dir = data + "/screenshots";
 			if( !sys.FileSystem.exists(dir) ) sys.FileSystem.createDirectory(dir);
@@ -4410,6 +4531,7 @@ class GalaxyApp extends hxd.App {
 			// aviso de donde ha ido (anadido del port)
 			var sep = Sys.systemName() == "Windows" ? "\\" : "/";
 			showToast(Lang.t("shot.saved").split("%dir%").join(haxe.io.Path.withoutDirectory(data) + sep + "screenshots"));
+			#end
 		} catch( e : Dynamic ) {
 			showToast("ERROR");
 		}
@@ -4716,13 +4838,16 @@ class GalaxyApp extends hxd.App {
 
 	/** VSync de Opciones (--novsync lo quita siempre, para diagnosticar) */
 	function applyVsync() {
+		// navegador: la pagina se dibuja siempre al ritmo de la pantalla
+		#if web return; #end
 		hxd.Window.getInstance().vsync = Settings.vsync && Sys.args().indexOf("--novsync") < 0;
 	}
 
 	/** Limite de FPS de Opciones: espera lo que falte hasta el siguiente fotograma */
 	var nextFrame = 0.;
 	function limitFps() {
-		if( Settings.maxFps <= 0 ) {
+		// navegador: no se puede esperar (lo marca la pantalla)
+		if( Settings.maxFps <= 0 #if web || true #end ) {
 			nextFrame = 0;
 			return;
 		}
@@ -4828,6 +4953,15 @@ class GalaxyApp extends hxd.App {
 				state = Menu;
 				ui.removeChildren();
 				bar = null;
+				#if web
+				// navegador: la primera vez, el idioma de la pagina (se cambia luego en Opciones), sin la pantalla de idiomas
+				if( Settings.firstRun && WebMain.lang != null && Lang.CODES.indexOf(WebMain.lang) >= 0 ) {
+					Settings.lang = WebMain.lang;
+					Lang.setCode(Settings.lang);
+					Settings.firstRun = false;
+					Settings.save();
+				}
+				#end
 				if( Settings.firstRun && shotPath == null ) show("firstlang") else
 				show(shotScreen == "load" || shotScreen == "new" || StringTools.startsWith(shotScreen, "options") ? shotScreen : "main");
 			}
@@ -5520,6 +5654,11 @@ class GalaxyApp extends hxd.App {
 	}
 
 	static function main() {
+		#if web
+		// navegador: WebMain ya ha cargado los recursos y los datos; la ventana es el canvas #webgl de la pagina
+		new GalaxyApp();
+		return;
+		#end
 		#if hldx
 		// DirectX compila los shaders la primera vez que se usan (segundos con la pantalla congelada): se guardan
 		// compilados junto a las partidas y las siguientes veces se leen del disco
@@ -5530,6 +5669,7 @@ class GalaxyApp extends hxd.App {
 		} catch( e : Dynamic ) {}
 		#end
 		// en pruebas (--shot/--script) el error va a stderr y se cierra, sin ventana encima del escritorio
+		#if !web
 		if( Lambda.exists(Sys.args(), a -> StringTools.startsWith(a, "--shot=") || StringTools.startsWith(a, "--script=")) )
 			hxd.System.reportError = function(e:Dynamic) {
 				// un haxe.Exception lleva su pila (exceptionStack ya esta vacia aqui)
@@ -5547,5 +5687,6 @@ class GalaxyApp extends hxd.App {
 			return w;
 		};
 		new GalaxyApp();
+		#end
 	}
 }
