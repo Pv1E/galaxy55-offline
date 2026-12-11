@@ -72,12 +72,15 @@ Proposed configuration in `eternaltwin/config` (`5050x` looked free in the list 
 
     {
       "release": "<commit with build/server.js and build/web>",
-      "environment": { "GALAXY55_NAME": "Galaxy55 Eternaltwin" }
+      "environment": {
+        "GALAXY55_NAME": "Galaxy55 Eternaltwin",
+        "GALAXY55_OPERATORS": "<Eternaltwin account id>, <another one>"
+      }
     }
 
 The vault holds `etwin_client_secret` (the secret of the OAuth client). On the Eternaltwin side, the OAuth client of the channel
-has the callback `https://galaxy55.eternaltwin.org/oauth/callback`. Once the owner has joined, their player id goes to
-`environment` as `GALAXY55_OWNER` (see "Administration").
+has the callback `https://galaxy55.eternaltwin.org/oauth/callback`. The Eternaltwin accounts that run the game go to
+`environment` as `GALAXY55_OPERATORS` (see "Administration").
 
 ## Install and run by hand
 
@@ -106,6 +109,7 @@ They can also be in a `.env` file in the working directory (`KEY=value` lines); 
 | `GALAXY55_NAME` | `Galaxy 55` | server name shown in the game |
 | `GALAXY55_OWNER` | | player id of the owner (16 hexadecimal digits, see "Administration") |
 | `GALAXY55_FIRST_PLAYER_OWNER` | | `1`: the first player to join becomes the owner |
+| `GALAXY55_OPERATORS` | | Eternaltwin account ids (separated by commas or spaces) of the operators, see "Administration" |
 | `GALAXY55_WEB_DIR` | | development: folder of the web game served by the server itself (in production nginx serves `public/`) |
 | `GALAXY55_PORT`, `GALAXY55_HOST` | | tests only: also open the TCP port of the PC game (for `remote_test`), on `GALAXY55_HOST` (`0.0.0.0`) |
 | `GALAXY55_REQUIRE_ETWIN` | `1` | tests only: `0` lets TCP players in without an Eternaltwin account |
@@ -133,6 +137,12 @@ within 2 seconds.
 
 ## Administration
 
+- Operators: the Eternaltwin accounts listed in `GALAXY55_OPERATORS` (their ids, such as
+  `0c2a5b6e-1f3d-4e8a-9b7c-2d4e6f8a0b1c`: the end of the profile address on eternaltwin.org, or `user.id` in
+  `/api/session` of the game while logged in). In the game they are owners: they name managers, kick and ban (Pause >
+  Multiplayer options), nobody can kick, ban or demote them, and they have creative mode and unlimited licenses, also in the
+  Eternaltwin world (they start in survival: the mode is switched in Pause > Multiplayer options). The log marks them:
+  `Alice joins (855a930961f0dfb8, ...) (operator)`. The list is read at start: after a change, restart.
 - The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. Put the owner's id in `GALAXY55_OWNER`
   and restart: the owner names managers, kicks and bans in the game (Pause > Multiplayer options).
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:

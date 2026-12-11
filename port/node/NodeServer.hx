@@ -17,6 +17,9 @@ import Msg;
  * - GALAXY55_NAME: nombre del servidor en el juego (si no, el guardado; "Galaxy 55" la primera vez);
  * - GALAXY55_OWNER: uid (16 cifras hexadecimales) del propietario: el registro lo da cuando un jugador entra ("joins (uid,").
  *   Sin el, nadie pasa a ser propietario solo por entrar el primero (GALAXY55_FIRST_PLAYER_OWNER=1: como el dedicado de siempre).
+ * - GALAXY55_OPERATORS: ids de cuentas de Eternaltwin (separados por comas o espacios) que llevan el servidor: como el
+ *   propietario y con el creativo y las licencias sin limite (GameServer.operators). El id esta en la direccion del perfil en
+ *   eternaltwin.org y en /api/session de este servidor.
  * Ordenes por la entrada estandar si la hay (las de ServerMain: list, kick, ban, op, say, save, stop...). SIGTERM y SIGINT
  * paran el servidor: avisa a los jugadores, guarda y espera a que PostgreSQL lo tenga todo (20 s como mucho).
  */
@@ -143,6 +146,15 @@ class NodeServer {
 				files.setOwner(owner);
 				files.log("owner set by GALAXY55_OWNER: " + owner);
 			}
+		}
+		var ops = env("GALAXY55_OPERATORS");
+		if( ops != null ) {
+			for( id in ~/[\s,;]+/g.split(ops.toLowerCase()) ) {
+				if( id == "" ) continue;
+				if( ~/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.match(id) ) server.operators.set(id, true);
+				else Sys.println("GALAXY55_OPERATORS: not an Eternaltwin account id: " + id);
+			}
+			files.log("operators (GALAXY55_OPERATORS): " + Lambda.count(server.operators) + " Eternaltwin accounts");
 		}
 		var changed = false;
 		// ni red local ni router: un servidor con su puerto abierto en Internet

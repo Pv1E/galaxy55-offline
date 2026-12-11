@@ -195,6 +195,11 @@ class GameServer {
 	public var firstPlayerOwns = true;
 	/** solo se entra con una cuenta de Eternaltwin (Transport.account): el servidor de Eternaltwin (NodeServer) */
 	public var requireAccount = false;
+	/**
+	 * cuentas de Eternaltwin (su id) que llevan el servidor (NodeServer: GALAXY55_OPERATORS): como el propietario (gestionnaires,
+	 * echar, bannir, opciones) y con todos los derechos (creativo, licencias sin limite), tambien en el mundo de aventura
+	 */
+	public var operators = new Map<String, Bool>();
 
 	/**
 	 * dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node);
@@ -727,7 +732,7 @@ class GameServer {
 		}
 		if( acc != null ) pseudo = acc.name;
 		var uid = acc != null ? db.findIdentity("etwin", acc.id) : db.findIdentity("ed25519", key);
-		if( uid != null && files.banned.exists(uid) ) {
+		if( uid != null && files.banned.exists(uid) && !isOperator(s) ) {
 			refuse(s, RBanned, "");
 			return;
 		}
@@ -765,8 +770,8 @@ class GameServer {
 			owner = true;
 			files.log(s.display + " (" + uid + ") is the server owner (first player)");
 		}
-		s.role = uid == files.ownerUid ? Owner : (files.managers.exists(uid) ? Manager : Player);
-		s.grants = grantsOf(uid);
+		s.role = roleOf(s);
+		s.grants = grantsFor(s);
 		// la partida solo del anfitrion (Crear desde una partida guardada): la primera vez pasa a ser la suya en este servidor. Antes
 		// del modo: el de una partida creativa jugada en supervivencia sigue asi
 		if( hostSave != null && uid == files.ownerUid ) {
@@ -787,7 +792,7 @@ class GameServer {
 		kubes.send(s);
 		s.send(SPlayers([for( o in sessions ) if( o.state == SPlay ) netPlayer(o, s)]));
 		for( o in sessions ) if( o != s && o.state == SPlay ) o.send(SUserJoin(netPlayer(s, o)));
-		files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : ""));
+		files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : "") + (isOperator(s) ? " (operator)" : ""));
 		files.chat("--- " + s.display + " (" + uid + ") joins");
 		if( !needGame ) worlds.onLogin(s);
 		if( s.isManager() ) s.send(serverInfo());
@@ -827,6 +832,19 @@ class GameServer {
 		while( db.displayTaken(name + "#" + n, uid) ) n++;
 		return name + "#" + n;
 	}
+
+	/** entra con una cuenta de Eternaltwin de operators */
+	function isOperator( s : Session ) : Bool {
+		var acc = s.channel.transport.account();
+		return acc != null && operators.exists(acc.id);
+	}
+
+	function roleOf( s : Session ) : Role {
+		return s.uid == files.ownerUid || isOperator(s) ? Owner : (files.managers.exists(s.uid) ? Manager : Player);
+	}
+
+	/** los operadores, todos; los demas, grantsOf */
+	function grantsFor( s : Session ) : Int return isOperator(s) ? Grant.ALL : grantsOf(s.uid);
 
 	/** derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida, ninguno */
 	public function grantsOf( uid : String ) : Int {
@@ -979,12 +997,12 @@ class GameServer {
 	function applyFiles() {
 		for( o in sessions ) {
 			if( o.state != SPlay ) continue;
-			if( files.banned.exists(o.uid) && o.uid != files.ownerUid ) {
+			if( files.banned.exists(o.uid) && o.uid != files.ownerUid && !isOperator(o) ) {
 				drop(o, RBanned, "");
 				continue;
 			}
-			var r : Role = o.uid == files.ownerUid ? Owner : (files.managers.exists(o.uid) ? Manager : Player);
-			var g = grantsOf(o.uid);
+			var r = roleOf(o);
+			var g = grantsFor(o);
 			if( r != o.role || g != o.grants ) {
 				o.role = r;
 				o.grants = g;
@@ -1074,6 +1092,7 @@ class GameServer {
 		var uid = t != null ? t.uid : db.uidOfDisplay(pseudo);
 		if( uid == null ) return "nobody with the nickname " + pseudo;
 		if( uid == files.ownerUid ) return "the owner can only be changed in gestionnaires.txt";
+		if( t != null && isOperator(t) ) return "an operator can only be changed in GALAXY55_OPERATORS";
 		var name = t != null ? t.display : pseudo;
 		switch( cmd ) {
 		case "kick":
