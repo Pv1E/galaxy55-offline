@@ -1099,9 +1099,10 @@ class NetTest {
 	}
 
 	/**
-	 * Licencias de mas (ALicenseBonus): las pone un gestionnaire a otro jugador conectado con partida, de 0 a Licenses.BONUS_MAX, en
-	 * su partida del servidor (Licenses.max las cuenta); le llegan (SPatch, aviso) y se ven en la lista. Un jugador no las da, nadie
-	 * se las da a si mismo ni toca al propietario, y quitarlas vuelve a 0, nunca por debajo.
+	 * Licencias de mas (ALicenseBonus): las pone un gestionnaire a otro jugador conectado con partida, las que quiera hasta
+	 * Licenses.BONUS_MAX, en su partida del servidor (Licenses.max las cuenta); le llegan (SPatch) con un solo aviso por cambio (dar o
+	 * quitar; ninguno si no cambia) y se ven en la lista. Un jugador no las da, nadie se las da a si mismo ni toca al propietario, y
+	 * quitarlas vuelve a 0, nunca por debajo.
 	 */
 	static function licenseBonusTest( p : TestClient, q : TestClient ) {
 		var qs = @:privateAccess server.sessionById(q.id);
@@ -1122,8 +1123,17 @@ class NetTest {
 		p.client.send(CAdmin(ALicenseBonus, q.id, "3"));
 		check("licencias de mas: el propietario da 3 a Quim", until(() -> bonus() == 3) && Licenses.max(qs.record) == base + 3
 			&& until(() -> patched(q, "licenseBonus") == 3) && until(() -> q.notice("mp.bonus.got")) && until(() -> seenBonus(p) == 3 && seenBonus(q) == 3));
-		p.client.send(CAdmin(ALicenseBonus, q.id, "99"));
+		until(() -> false, 0.3);
+		check("licencias de mas: un solo aviso por cambio", noticeCount(q, "mp.bonus.got") == 1, "" + noticeCount(q, "mp.bonus.got"));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "3"));
+		until(() -> false, 0.3);
+		check("licencias de mas: el mismo numero no avisa otra vez", noticeCount(q, "mp.bonus.got") == 1 && patchCount(q, "licenseBonus") == 1);
+		p.client.send(CAdmin(ALicenseBonus, q.id, "100"));
+		check("licencias de mas: 100 de una vez", until(() -> bonus() == 100) && Licenses.max(qs.record) == base + 100 && until(() -> noticeCount(q, "mp.bonus.got") == 2));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "100000"));
 		check("licencias de mas: como mucho BONUS_MAX", until(() -> bonus() == Licenses.BONUS_MAX) && until(() -> patched(q, "licenseBonus") == Licenses.BONUS_MAX));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "2"));
+		check("licencias de mas: quitar unas avisa de lo que queda", until(() -> bonus() == 2) && until(() -> q.notice("mp.bonus.lost")));
 		p.client.send(CAdmin(ALicenseBonus, q.id, "-4"));
 		check("licencias de mas: quitarlas vuelve a 0, sin malus", until(() -> bonus() == 0) && qs.record.uni.licenseBonus == null
 			&& Licenses.max(qs.record) == base && until(() -> patched(q, "licenseBonus") == 0) && until(() -> seenBonus(p) == 0));

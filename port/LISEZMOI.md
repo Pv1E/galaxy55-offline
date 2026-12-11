@@ -68,8 +68,8 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   `serveur.log` et `chat.log`. `gestionnaires.txt` et `droits.txt` se modifient à la main : ils sont relus tout seuls.
 - En jeu : chat et liste des joueurs (voir Commandes) et Pause > Options multijoueur, où les gestionnaires nomment des
   gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe, le
-  réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Dans Droits, ils donnent aussi à un autre joueur jusqu'à 10
-  licences bonus, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Tes planètes s'ouvrent aux autres dans Licences
+  réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Dans Droits, ils donnent aussi à un autre joueur le nombre
+  de licences bonus qu'ils veulent, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Tes planètes s'ouvrent aux autres dans Licences
   d'exploration > « Ouvrir à d'autres explorateurs » : explorateurs (ils construisent, cassent et fabriquent) ou visiteurs (ils
   visitent seulement).
 

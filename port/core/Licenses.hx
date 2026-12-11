@@ -18,16 +18,16 @@ import ExpData;
  *   Desde el ordenador de a bordo (Licencias > Liberar una licencia) se libera igual cualquiera menos el principal y aquel en el
  *   que estas (releasable). En multijugador no se libera un planeta con otros jugadores dentro (ServerWorlds, CAbandon): el
  *   propietario les quita antes el acceso, lo que los expulsa.
- * - Multijugador: un gestor del servidor puede dar a otro jugador conectado licencias de mas (UniInfo.licenseBonus, de 0 a
- *   BONUS_MAX; GameServer, ALicenseBonus) y quitarlas, nunca por debajo de 0. Quitarlas no libera ningun planeta: con mas
+ * - Multijugador: un gestor del servidor puede dar a otro jugador conectado las licencias de mas que quiera (UniInfo.licenseBonus,
+ *   de 0 a BONUS_MAX; GameServer, ALicenseBonus) y quitarlas, nunca por debajo de 0. Quitarlas no libera ningun planeta: con mas
  *   licencias que el maximo, solo no se escanea otro.
  * Todo va en UniInfo, en campos opcionales: las partidas anteriores se completan al leerlas (migrate).
  */
 class Licenses {
 
 	public static inline var MAX = 4;
-	/** licencias de mas que un gestor del servidor puede dar a un jugador (multijugador) */
-	public static inline var BONUS_MAX = 10;
+	/** licencias de mas que un gestor del servidor puede dar a un jugador (multijugador): un tope solo para el protocolo y el campo */
+	public static inline var BONUS_MAX = 9999;
 	public static inline var MAIN_COST = 1000;
 	public static inline var MAIN_COOLDOWN = 24 * 3600;
 

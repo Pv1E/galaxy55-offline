@@ -1128,8 +1128,9 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Opciones multijugador, Derechos de un jugador: una casilla por derecho que tiene el gestionnaire (Grant), que lo da o lo quita
-	 * al momento (CAdmin ACreative, ALicenses), y sus licencias de mas (ALicenseBonus, de 0 a Licenses.BONUS_MAX, sin dar la vuelta);
-	 * al cerrar, la lista vuelve con lo que dice el servidor
+	 * al momento (CAdmin ACreative, ALicenses), y sus licencias de mas: un numero (solo cifras, nada negativo) que se manda con Intro
+	 * o al volver si ha cambiado (ALicenseBonus, una vez: un solo aviso al jugador); al cerrar, la lista vuelve con lo que dice el
+	 * servidor
 	 */
 	function askRights( parent : Screen, id : Int, name : String, grants : Int, bonus : Int ) {
 		if( (modal != null && modal.parent != null) || mp == null ) return;
@@ -1153,14 +1154,25 @@ class GalaxyApp extends hxd.App {
 		}
 		box(GCreative, "mp.grant.creative", ACreative);
 		box(GLicenses, "mp.grant.licenses", ALicenses);
-		var sel = new Selector(m, Lang.t("mp.bonus.label"), [for( i in 0...Licenses.BONUS_MAX + 1 ) i == 0 ? Lang.t("mp.bonus.none") : "+" + i], 620, 48);
-		sel.wrap = false;
-		sel.index = Licenses.clampBonus(bonus);
-		m.add(sel, 330, y);
-		sel.onChange = function( i ) if( mp != null ) mp.client.send(CAdmin(ALicenseBonus, id, "" + i));
+		var field = new TextField(m, Lang.t("mp.bonus.label"), "" + bonus, 620, 48, 160);
+		field.numeric = true;
+		field.maxLen = Std.string(Licenses.BONUS_MAX).length;
+		m.add(field, 330, y);
+		var sent = bonus;
+		function apply() {
+			var t = StringTools.trim(field.text);
+			if( t == "" || mp == null ) return;
+			var n = Licenses.clampBonus(Std.parseInt(t));
+			field.text = "" + n;
+			if( n == sent ) return;
+			sent = n;
+			mp.client.send(CAdmin(ALicenseBonus, id, "" + n));
+		}
+		field.onEnter = apply;
 		var back = new Button(m, Lang.t("back"), 250, 52);
 		m.add(back, (W - 250) * 0.5, backY);
 		var close = function() {
+			apply();
 			m.remove();
 			parent.active = true;
 			haxe.Timer.delay(reopenMpOptions, 300);

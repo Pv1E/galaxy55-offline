@@ -264,8 +264,6 @@ class Selector extends Widget {
 	public var choices : Array<String>;
 	public var index(default, set) = 0;
 	public var onChange : Int -> Void;
-	/** false: no pasa de la ultima opcion a la primera ni al reves (un valor que no debe saltar de golpe) */
-	public var wrap = true;
 	var value : h2d.Text;
 
 	public function new( parent : h2d.Object, title : String, choices : Array<String>, w = 560, h = 54 ) {
@@ -287,7 +285,6 @@ class Selector extends Widget {
 
 	public function step( d : Int ) {
 		if( !enabled || choices.length == 0 ) return;
-		if( !wrap && (index + d < 0 || index + d >= choices.length) ) return;
 		index = (index + d + choices.length) % choices.length;
 		if( onChange != null ) onChange(index);
 	}
