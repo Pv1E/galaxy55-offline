@@ -66,7 +66,8 @@ de Windows, Linux y macOS juegan juntos.
   `kubes.json`, `serveur.log` y `chat.log`. `gestionnaires.txt` y `droits.txt` se pueden editar a mano: se vuelven a leer solos.
 - En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran gestores,
   expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el equipo al suelo
-  (el anfitrión, también el puerto). Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
+  (el anfitrión, también el puerto). En Derechos dan también a otro jugador hasta 10 licencias extra, y se las pueden quitar
+  (sin bajar de cero; conserva sus planetas). Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
   exploradores (construyen, rompen y fabrican) o visitantes (solo visitan).
 
 ## Compilar

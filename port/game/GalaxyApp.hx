@@ -923,7 +923,7 @@ class GalaxyApp extends hxd.App {
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
-			showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : ""), 5);
+			showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : ""), 5);
 		}
 		// el historial guarda los ultimos (MultiSession.chatBase): lo quitado sin mostrar se salta
 		if( chatShown < mp.chatBase ) chatShown = mp.chatBase;
@@ -1048,21 +1048,23 @@ class GalaxyApp extends hxd.App {
 		for( p in l ) {
 			var me = p.id == mp.myId;
 			var acts = !manager || me || p.role == (Owner : Int) ? [] : [p.role == (Manager : Int) ? "demote" : "promote", "kick", "ban"];
-			// sus derechos: los da o los quita el gestionnaire que los tiene (en una partida de aventura compartida, nadie)
-			if( acts.length > 0 && mp.grants != 0 ) acts.insert(1, "rights");
+			// sus derechos: los da o los quita el gestionnaire que los tiene (en una partida de aventura compartida, nadie); sus
+			// licencias de mas, cualquier gestionnaire
+			if( acts.length > 0 ) acts.insert(1, "rights");
 			var tags = [p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
 			if( p.grants & (GCreative : Int) != 0 ) tags.push(Lang.t("mp.grant.creative"));
 			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
+			if( p.bonus > 0 ) tags.push(Lang.t("mp.bonus.tag").split("%b%").join("" + p.bonus));
 			var row = new ServerRow(s, p.name + (me ? "  " + Lang.t("mp.you") : ""), tags.join("  ·  "), acts, false);
 			row.setInfo(PlayerList.placeName(p.place), Theme.DIM);
 			s.rows.push(row);
 			s.add(row, s.listX, s.listY);
-			var id = p.id, name = p.name, grants = p.grants;
+			var id = p.id, name = p.name, grants = p.grants, bonus = p.bonus;
 			row.onAction = function( a ) {
 				if( mp == null || !mp.isPlaying() ) return;
 				switch( a ) {
 				case "rights":
-					askRights(s, id, name, grants);
+					askRights(s, id, name, grants, bonus);
 				case "promote", "demote":
 					mp.client.send(CAdmin(a == "promote" ? APromote : ADemote, id, ""));
 					haxe.Timer.delay(reopenMpOptions, 400);
@@ -1126,15 +1128,18 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Opciones multijugador, Derechos de un jugador: una casilla por derecho que tiene el gestionnaire (Grant), que lo da o lo quita
-	 * al momento (CAdmin ACreative, ALicenses); al cerrar, la lista vuelve con lo que dice el servidor
+	 * al momento (CAdmin ACreative, ALicenses), y sus licencias de mas (ALicenseBonus, de 0 a Licenses.BONUS_MAX, sin dar la vuelta);
+	 * al cerrar, la lista vuelve con lo que dice el servidor
 	 */
-	function askRights( parent : Screen, id : Int, name : String, grants : Int ) {
+	function askRights( parent : Screen, id : Int, name : String, grants : Int, bonus : Int ) {
 		if( (modal != null && modal.parent != null) || mp == null ) return;
 		parent.active = false;
 		var m = new Screen(ui);
 		var bg = new h2d.Graphics(m);
+		var rows = (mp.has(GCreative) ? 1 : 0) + (mp.has(GLicenses) ? 1 : 0) + 1;
+		var backY = Std.int(Math.max(420, 290 + rows * 56 + 18));
 		Theme.fullRect(bg, 0x000000, 0.55);
-		Theme.rect(bg, 290, 200, 700, 300, Theme.PANEL, 1);
+		Theme.rect(bg, 290, 200, 700, backY + 80 - 200, Theme.PANEL, 1);
 		Theme.rect(bg, 290, 200, 700, 4, Theme.ACCENT);
 		var t = Theme.text(m, Lang.t("mp.rights.title").split("%n%").join(name), 2.2, Theme.TEXT, 0, 226);
 		t.x = (W - t.textWidth * t.scaleX) * 0.5;
@@ -1148,8 +1153,13 @@ class GalaxyApp extends hxd.App {
 		}
 		box(GCreative, "mp.grant.creative", ACreative);
 		box(GLicenses, "mp.grant.licenses", ALicenses);
+		var sel = new Selector(m, Lang.t("mp.bonus.label"), [for( i in 0...Licenses.BONUS_MAX + 1 ) i == 0 ? Lang.t("mp.bonus.none") : "+" + i], 620, 48);
+		sel.wrap = false;
+		sel.index = Licenses.clampBonus(bonus);
+		m.add(sel, 330, y);
+		sel.onChange = function( i ) if( mp != null ) mp.client.send(CAdmin(ALicenseBonus, id, "" + i));
 		var back = new Button(m, Lang.t("back"), 250, 52);
-		m.add(back, (W - 250) * 0.5, 420);
+		m.add(back, (W - 250) * 0.5, backY);
 		var close = function() {
 			m.remove();
 			parent.active = true;
@@ -2393,6 +2403,9 @@ class GalaxyApp extends hxd.App {
 			: grantedLicenses() ? Lang.t("licenses.unlimited.grant")
 			: Lang.t("licenses.count").split("%max%").join("" + Licenses.max(info));
 		line(count.split("%n%").join("" + uni.licenses.length), 1.8, Theme.TEXT);
+		// licencias de mas dadas en el servidor (multijugador)
+		if( Licenses.bonus(uni) > 0 && !Licenses.unlimited(info) && !grantedLicenses() )
+			line(Lang.t("licenses.bonus").split("%b%").join("" + Licenses.bonus(uni)), 1.6, Theme.CYAN);
 		line(Lang.t("shop.credits") + " " + (info.credits == null ? Market.START_CREDITS : info.credits), 1.8, Theme.ACCENT);
 		if( Licenses.isMain(uni, here) )
 			line(Lang.t("licenses.here"), 1.8, Theme.CYAN);
@@ -4433,6 +4446,9 @@ class GalaxyApp extends hxd.App {
 				if( v.abandoned != null ) info.uni.abandoned = v.abandoned;
 				if( v.gone != null ) info.uni.gone = v.gone;
 			}
+		case "licenseBonus":
+			// licencias de mas que le ha puesto un gestor del servidor (GameServer.licenseBonus)
+			if( info.uni != null && Std.isOfType(v, Int) ) info.uni.licenseBonus = Licenses.clampBonus(v) == 0 ? null : Licenses.clampBonus(v);
 		default:
 		}
 	}
