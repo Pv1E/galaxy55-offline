@@ -128,6 +128,8 @@ class NetTest {
 		alice.client.send(CAdmin(ACreative, bob.id, "1"));
 		check("el propietario da el creativo a bob", until(() -> seenGrants(bob) == (GCreative : Int))
 			&& sys.io.File.getContent(dir + "/droits.txt").indexOf(" creative # Bob") >= 0);
+		check("los derechos de bob los ve alice (gestionnaire), no carol (jugadora)", until(() -> seenGrantsOf(alice, bob.id) == (GCreative : Int))
+			&& seenGrantsOf(carol, bob.id) == 0 && seenGrantsOf(carol, alice.id) == 0, seenGrantsOf(carol, bob.id) + " " + seenGrantsOf(carol, alice.id));
 		bob.client.send(CSetMode(true));
 		check("un gestionnaire con el derecho pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
 		bob.client.send(CAdmin(ACreative, carol.id, "1"));
@@ -1118,6 +1120,7 @@ class NetTest {
 		}
 		var base = Licenses.max(qs.record);
 		check("licencias de mas: Quim empieza sin", bonus() == 0 && seenBonus(p) == 0, "" + bonus());
+		check("un jugador no ve los derechos del propietario", seenGrantsOf(q, p.id) == 0 && seenGrantsOf(p, p.id) == Grant.ALL);
 		check("licencias de mas: un jugador no las da", newNotice(q, "mp.admin.denied", () -> q.client.send(CAdmin(ALicenseBonus, p.id, "3"))));
 		check("licencias de mas: nadie se las da a si mismo", newNotice(p, "mp.bonus.self", () -> p.client.send(CAdmin(ALicenseBonus, p.id, "3"))));
 		p.client.send(CAdmin(ALicenseBonus, q.id, "3"));
@@ -1139,9 +1142,11 @@ class NetTest {
 			&& Licenses.max(qs.record) == base && until(() -> patched(q, "licenseBonus") == 0) && until(() -> seenBonus(p) == 0));
 		p.client.send(CAdmin(APromote, q.id, ""));
 		until(() -> qs.role == Manager);
+		check("nombrado gestionnaire, ve los derechos de los demas", until(() -> seenGrantsOf(q, p.id) == Grant.ALL));
 		check("licencias de mas: un gestionnaire no toca al propietario", newNotice(q, "mp.admin.owner", () -> q.client.send(CAdmin(ALicenseBonus, p.id, "2"))));
 		p.client.send(CAdmin(ADemote, q.id, ""));
 		until(() -> qs.role == Player);
+		check("destituido, deja de verlos", until(() -> seenGrantsOf(q, p.id) == 0));
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -2006,6 +2011,17 @@ class NetTest {
 	}
 
 	/** derechos (Grant) de c en la ultima lista de jugadores que le ha llegado (-1 sin lista) */
+	/** los derechos de id en la lista de jugadores de c (lo ultimo que le ha llegado; -1 si nada) */
+	static function seenGrantsOf( c : TestClient, id : Int ) : Int {
+		var g = -1;
+		for( m in c.msgs ) switch( m ) {
+			case SPlayers(l): for( p in l ) if( p.id == id ) g = p.grants;
+			case SUserJoin(p) if( p.id == id ): g = p.grants;
+			default:
+			}
+		return g;
+	}
+
 	static function seenGrants( c : TestClient ) : Int {
 		var g = -1;
 		for( m in c.msgs ) switch( m ) {

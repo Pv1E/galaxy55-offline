@@ -67,7 +67,8 @@ de Windows, Linux y macOS juegan juntos.
 - En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran gestores,
   expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el equipo al suelo
   (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran, y se las pueden
-  quitar (sin bajar de cero; conserva sus planetas). Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
+  quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo los ven él y los
+  gestores. Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
   exploradores (construyen, rompen y fabrican) o visitantes (solo visitan).
 
 ## Compilar
