@@ -39,9 +39,11 @@ enum abstract KubCat(Int) to Int {
  * - "anomalies": las anomalias del terreno con su nombre y sus biomas;
  * - "places": por bloque (constructor de BlockKind), sus sitios: un bioma de planeta ("BIMoon"), un tipo de cometa
  *   ("BICometCinder", ver Comets.KINDS) o una anomalia ("a:volcano");
- * - "hidden": bloques con nombre que no son fichas (pruebas, los de la Ciudad muerta);
- * - "hiddenBiomes": biomas que no estan en la base de datos (la Ciudad muerta: nunca sale en el mapa);
- * - "special": bloques que son especiales aunque salgan en una anomalia (el motor espacial de la capsula estrellada).
+ * - "hidden": bloques con nombre que no son fichas (pruebas);
+ * - "special": bloques que son especiales aunque salgan en una anomalia (el motor espacial de la capsula estrellada);
+ * - "descriptions": por ficha, un texto corto que cuenta su historia, por idioma ("fr", "en", "es", como Lang.CODES). Sale en
+ *   la ficha del Kubindex; si falta en el idioma del juego, en otro (DESCRIPTION_FALLBACK). Lo escriben los redactores en el
+ *   JSON de KubDescTool (--export) y se mete aqui con --import.
  * Las fichas son los bloques con nombre (BlockNames.entry) que se pueden apuntar. Categorias: planeta, cometa y fabricado si
  * sale en un terreno, en una cometa o en una receta; anomalia solo si no sale en ninguno de ellos (la phosphomousse de las
  * ruinas es de planeta, el blindaje fabricado); especial lo que no esta en ningun sitio (nave, nave nodriza) y "special".
@@ -51,12 +53,26 @@ class KubData {
 	static var inst : KubData;
 
 	public static function get() : KubData {
-		if( inst == null ) inst = new KubData(Res.path("kubindex.json") #if nodejs , Res.text("kubindex.json") #end);
+		if( inst == null ) {
+			inst = new KubData(Res.path("kubindex.json") #if nodejs , Res.text("kubindex.json") #end);
+			inst.applyEditor();
+		}
 		return inst;
 	}
 
 	/** pruebas (Dev "kub load RUTA"): otro archivo */
-	public static function reload( path : String ) inst = new KubData(path);
+	public static function reload( path : String ) {
+		inst = new KubData(path);
+		inst.applyEditor();
+	}
+
+	/** el primer bloque de cada kube del editor cargado (KubeRecipes.apply): son fichas, al final, con las recetas de Data.EDITOR_CRAFT */
+	static var editorBlocks = new Array<Block>();
+
+	public static function setEditor( blocks : Array<Block> ) {
+		editorBlocks = blocks.copy();
+		if( inst != null ) inst.applyEditor();
+	}
 
 	/** todas las fichas, en el orden de los datos (sin las cargas) */
 	public var entries(default, null) : Array<Block> = [];
@@ -64,7 +80,6 @@ class KubData {
 	public var charges(default, null) : Array<Block> = [];
 	public var anomalies(default, null) : Array<KubAnomaly> = [];
 	var places = new Map<Int, KubPlace>();
-	var hiddenBiomes = new Map<String, Bool>();
 	var special = new Map<Int, Bool>();
 	var isEntry = new Map<Int, Bool>();
 	var makes = new Map<Int, Array<CraftRule>>();
@@ -72,6 +87,14 @@ class KubData {
 	/** posicion de cada resultado en kubindex.json recipeOrder (madera, piedra, nave...), para el orden de las recetas */
 	var outOrder = new Map<Int, Int>();
 	var recipeKeys = new Map<Int, Float>();
+	/** descripcion de cada ficha (o carga) por idioma: indice del bloque => codigo del idioma => texto */
+	var descriptions = new Map<Int, Map<String, String>>();
+
+	/**
+	 * idiomas en los que se busca la descripcion si no la hay en el del juego: ingles (el que mas jugadores entienden), luego
+	 * frances (el de los redactores: siempre esta) y espanol
+	 */
+	public static var DESCRIPTION_FALLBACK = ["en", "fr", "es"];
 
 	/** planetas en el orden de la pestana Espacio, que tambien ordena las fichas */
 	public static var PLANETS = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest"];
@@ -89,7 +112,6 @@ class KubData {
 		};
 		var hidden = new Map<String, Bool>();
 		if( o.hidden != null ) for( h in (o.hidden : Array<Dynamic>) ) hidden.set(Std.string(h), true);
-		if( o.hiddenBiomes != null ) for( h in (o.hiddenBiomes : Array<Dynamic>) ) hiddenBiomes.set(Std.string(h), true);
 		if( o.anomalies != null )
 			for( a in (o.anomalies : Array<Dynamic>) )
 				anomalies.push({
@@ -107,6 +129,23 @@ class KubData {
 			isEntry.set(b.index, true);
 		}
 		for( b in Block.all ) if( b != null && b.charge != null && b.charge != CBonus && BlockNames.entry(b) == b ) charges.push(b);
+		if( o.descriptions != null )
+			for( f in Reflect.fields(o.descriptions) ) {
+				var b = try Block.get(Type.createEnum(BlockKind, f)) catch( e : Dynamic ) null;
+				var e = b == null ? null : entryOrCharge(b);
+				if( e == null ) {
+					Sys.stderr().writeString(path + ": descriptions: " + f + " no es una ficha del Kubindex\n");
+					continue;
+				}
+				var v : Dynamic = Reflect.field(o.descriptions, f);
+				for( l in Reflect.fields(v) ) {
+					if( Lang.CODES.indexOf(l) < 0 ) {
+						Sys.stderr().writeString(path + ": descriptions: " + f + ": idioma desconocido " + l + "\n");
+						continue;
+					}
+					setDescription(e, l, Std.string(Reflect.field(v, l)));
+				}
+			}
 		if( o.places != null )
 			for( f in Reflect.fields(o.places) ) {
 				var b = try Block.get(Type.createEnum(BlockKind, f)) catch( e : Dynamic ) null;
@@ -138,10 +177,35 @@ class KubData {
 					else outOrder.set(b.index, n++);
 				}
 		}
-		for( r in Data.CRAFT ) {
-			for( o in Data.craftOutputs(r) ) add(makes, entryOf(Block.get(o.k)), r);
+		indexRecipes();
+	}
+
+	/** recetas que fabrican cada ficha y que la usan (las del juego y las de los kubes del editor) */
+	function indexRecipes() {
+		makes = new Map();
+		usedIn = new Map();
+		recipeKeys = new Map();
+		for( r in Data.allCraft() ) {
+			for( o in Data.craftOutputs(r) ) add(makes, entryOf(o.b), r);
 			for( e in recipeBlocks(r, false) ) add(usedIn, e, r);
 		}
+	}
+
+	/**
+	 * Los kubes del editor cargados son fichas (anadido del port): al final (entryKey, grupo de los kubes), en Fabricados si tienen
+	 * receta y si no en Especiales. Cambian con la partida (EditorKubes) o el servidor; sus recetas, con ellos.
+	 */
+	function applyEditor() {
+		for( e in entries.copy() )
+			if( e.k == BKubeEditor ) {
+				entries.remove(e);
+				isEntry.remove(e.index);
+			}
+		for( b in editorBlocks ) {
+			entries.push(b);
+			isEntry.set(b.index, true);
+		}
+		indexRecipes();
 	}
 
 	static function add( m : Map<Int, Array<CraftRule>>, e : Block, r : CraftRule ) {
@@ -154,6 +218,11 @@ class KubData {
 	/** ficha de un bloque del mundo o del inventario (null = no esta en el Kubindex) */
 	public function entryOf( b : Block ) : Block {
 		if( b == null ) return null;
+		// un kube del editor (todos llevan BKubeEditor): su primer bloque, si esta cargado (sus giros y la puerta abierta van a el)
+		if( b.k == BKubeEditor ) {
+			var m = b.getMain();
+			return isEntry.exists(m.index) ? m : null;
+		}
 		var e = BlockNames.entry(b);
 		return e != null && isEntry.exists(e.index) ? e : null;
 	}
@@ -177,7 +246,7 @@ class KubData {
 	}
 
 	/** recetas que la fabrican (citronox: 25 cargas amarillas) */
-	public function chargeRecipes( c : Block ) : Array<CraftRule> return [for( r in Data.CRAFT ) if( Block.get(r.out) == c ) r];
+	public function chargeRecipes( c : Block ) : Array<CraftRule> return [for( r in Data.allCraft() ) if( Data.craftOut(r) == c ) r];
 
 	/** fichas que piden esa carga para minarlas */
 	public function chargeNeeded( c : Block ) : Array<Block> return [for( e in entries ) if( chargeFor(e) == c.charge ) e];
@@ -243,13 +312,15 @@ class KubData {
 	function recipeKey( r : CraftRule ) : Float {
 		var k = recipeKeys.get(r.id);
 		if( k != null ) return k;
-		var o = outOrder.get(Block.get(r.out).index);
-		if( o != null ) k = o;
+		var o = outOrder.get(Data.craftOut(r).index);
+		// las de los kubes del editor, tras todas las del juego
+		if( KubeRecipes.isEditor(r) ) k = 2 * UNLISTED + r.id;
+		else if( o != null ) k = o;
 		else {
-			var first = schemaKind(r.schema[0]), last = -1;
+			var first = Data.craftLayer(r, 0), last = -1;
 			for( q in Data.CRAFT ) {
-				var qo = outOrder.get(Block.get(q.out).index);
-				if( qo != null && schemaKind(q.schema[0]) == first && qo > last ) last = qo;
+				var qo = outOrder.get(Data.craftOut(q).index);
+				if( qo != null && Data.craftLayer(q, 0) == first && qo > last ) last = qo;
 			}
 			k = last >= 0 ? last + 0.5 : UNLISTED + r.id;
 		}
@@ -257,14 +328,42 @@ class KubData {
 		return k;
 	}
 
-	static function schemaKind( s : CraftSchema ) : BlockKind {
-		return switch( s ) { case CSSingle(b), CSBase(b, _), CSLine(b, _): b; }
-	}
-
 	public function placeOf( e : Block ) : KubPlace {
 		var p = places.get(e.index);
 		if( p == null ) places.set(e.index, p = { biomes : [], anomalies : [], comets : [] });
 		return p;
+	}
+
+	/**
+	 * descripcion de la ficha en el idioma del juego o, si no la tiene en el, en el primero de DESCRIPTION_FALLBACK que tenga;
+	 * null = ninguna (la ficha no muestra nada)
+	 */
+	public function description( e : Block ) : String {
+		var d = e == null ? null : descriptions.get(e.index);
+		if( d == null ) return null;
+		if( d.exists(Lang.code()) ) return d.get(Lang.code());
+		for( l in DESCRIPTION_FALLBACK ) if( d.exists(l) ) return d.get(l);
+		return null;
+	}
+
+	/** descripcion en ese idioma, sin buscar en otro (null = no la tiene) */
+	public function descriptionIn( e : Block, lang : String ) : String {
+		var d = e == null ? null : descriptions.get(e.index);
+		return d == null ? null : d.get(lang);
+	}
+
+	/** pone la descripcion de la ficha en un idioma; un texto vacio (o solo espacios) la quita */
+	public function setDescription( e : Block, lang : String, text : String ) {
+		if( e == null ) return;
+		var d = descriptions.get(e.index);
+		if( text == null || StringTools.trim(text) == "" ) {
+			if( d == null ) return;
+			d.remove(lang);
+			if( !d.keys().hasNext() ) descriptions.remove(e.index);
+			return;
+		}
+		if( d == null ) descriptions.set(e.index, d = new Map());
+		d.set(lang, StringTools.trim(text));
 	}
 
 	public function anomaly( id : String ) : KubAnomaly {
@@ -287,13 +386,13 @@ class KubData {
 	/** fichas de una receta: sus ingredientes y, con out, sus resultados */
 	public function recipeBlocks( r : CraftRule, out = true ) : Array<Block> {
 		var l = [];
-		for( s in r.schema ) {
-			var e = entryOf(Block.get(switch( s ) { case CSSingle(b), CSBase(b, _), CSLine(b, _): b; }));
+		for( i in 0...r.schema.length ) {
+			var e = entryOf(Data.craftLayer(r, i));
 			if( e != null && l.indexOf(e) < 0 ) l.push(e);
 		}
 		if( out )
 			for( k in Data.craftOutputs(r) ) {
-				var o = entryOf(Block.get(k.k));
+				var o = entryOf(k.b);
 				if( o != null && l.indexOf(o) < 0 ) l.push(o);
 			}
 		return l;
@@ -302,7 +401,7 @@ class KubData {
 	/** cuantos de la ficha da una vez la receta (0 si no la da; en una al azar, cuantos da cuando sale ella) */
 	public function recipeGives( r : CraftRule, e : Block ) : Int {
 		var n = 0;
-		for( o in Data.craftOutputs(r) ) if( entryOf(Block.get(o.k)) == e ) n += o.n;
+		for( o in Data.craftOutputs(r) ) if( entryOf(o.b) == e ) n += o.n;
 		return n;
 	}
 
@@ -319,9 +418,6 @@ class KubData {
 			case CCharge: e.charge != null;
 		}
 	}
-
-	/** el bioma esta en la base de datos */
-	public function biomeIndexed( biome : String ) return !hiddenBiomes.exists(biome);
 
 	/** fichas del terreno de un bioma (o tipo de cometa), en el orden de terrainRank */
 	public function ofBiome( biome : String ) : Array<Block> {
@@ -347,7 +443,7 @@ class KubData {
 		var d = e.getDrop();
 		if( d != null && d.b.charge != null ) return 800 + Type.enumIndex(d.b.charge);
 		for( r in recipesUsing(e) ) {
-			var o = Block.get(r.out);
+			var o = Data.craftOut(r);
 			if( o.charge != null ) return 900 + Type.enumIndex(o.charge);
 		}
 		var m = e.matter == null ? e.k : e.matter.k;
@@ -409,7 +505,9 @@ class KubData {
 	/** donde se encuentra, en una linea por tipo de sitio; las anomalias que aun no se han cruzado salen como "???" */
 	public function placeLines( info : SaveInfo, e : Block ) : Array<String> {
 		var p = placeOf(e), out = [];
-		if( has(e, CSpecial) ) out.push(KubText.get("kub.where.special"));
+		// un kube del editor de kubes (EditorKubes) no viene de la ESCorp: se dice de donde sale
+		if( e.k == BKubeEditor ) out.push(KubText.get("kub.where.editor"));
+		else if( has(e, CSpecial) ) out.push(KubText.get("kub.where.special"));
 		if( p.biomes.length > 0 ) out.push(KubText.get("kub.where.planets") + " " + [for( b in p.biomes ) ExpData.ExpOffline.biomeName(b)].join(", "));
 		if( p.anomalies.length > 0 ) out.push(KubText.get("kub.where.anomalies") + " " + anomalyNames(info, p.anomalies));
 		if( p.comets.length > 0 ) out.push(KubText.get("kub.where.comets") + " " + [for( c in p.comets ) ExpData.ExpOffline.biomeName(c)].join(", "));

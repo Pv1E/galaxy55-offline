@@ -2,8 +2,8 @@
 # suelta y al recogerla queda recuperada (1 rota); el hielo no suelta nada y se recupera al romperlo; poner cuenta; fabricar
 # en el sintetizador cuenta la receta; lo que entra en el inventario (give) queda recuperado; se guarda con la partida.
 # Despues el panel: sus tres pestanas, una ficha recuperada, una localizada y el boton del ordenador de a bordo con lo nuevo.
-# Al empezar, los kubes de la nave ya son conocidos (recuperados); las cargas y la Ciudad muerta no son fichas. Avisos arriba a
-# la derecha al localizar y al recuperar. -Extra "--lang=fr"
+# Al empezar, los kubes de la nave ya son conocidos (recuperados); las cargas no son fichas. Avisos arriba a la derecha al
+# localizar y al recuperar. -Extra "--lang=fr"
 wait 3
 print kub
 kub forget

@@ -32,7 +32,6 @@ o tienes información, abre un *issue*.
 ## Se podría añadir
 
 - Guardar nave, créditos y mundo **en disco** (ahora solo en memoria).
-- **Ciudad Muerta** como planeta especial (existe en el código con probabilidad 0).
 - Las **cargas violeta y verde** de la alfa 3 (por verificar que existen en el código).
 - La **miniatura de la nave** en el mapa estelar.
 - Los paneles web originales **Craft** (recetas) y **Trade** (tienda) con su lógica (`app.js`), si se consigue su aspecto.

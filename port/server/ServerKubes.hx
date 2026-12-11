@@ -94,6 +94,8 @@ class ServerKubes {
 				for( b in blocks ) KubeCore.reset(b, "-");
 		}
 		known = order.copy();
+		// sus recetas (las de los que se fabrican) pasan al sintetizador del servidor, con el numero de cada kube (KubeRecipes)
+		KubeRecipes.apply([for( i in 0...list.length ) if( list[i] != null ) { i : i, id : list[i].id, recipe : list[i].recipe }]);
 		if( !ServerFiles.writeAtomic(orderFile, haxe.Json.stringify(order)) )
 			files.log("cannot write kubes.json (" + ServerFiles.lastWriteError + "): the numbers of new kubes are not kept");
 		if( loaded > 0 ) files.log(loaded + " editor kubes (" + #if nodejs "table kubes" #else dir #end + ")");

@@ -1,0 +1,23 @@
+# Partida con un bioma que esta version no conoce (quitado del juego, o de una version con mas biomas; anadido del port): se
+# juega con el bioma por defecto, Terres Rouges (SaveNames.DEFAULT_BIOME), con lo construido en su sitio. Antes el juego se
+# cerraba al abrirla (Unknown enum constructor en WorldData). La de antes port/headless/fixtures/legacy_bioma_desconocido.json
+# (bioma "BIBiomaFuturo", una lanterne en 64 64 100) se migra al jugarla. -Extra "--lang=fr"
+# Esperado: BIAutumn en la lista, "bioma: mundo BIAutumn, partida BIAutumn" y "bloque: BLamp". Mira bioma_desconocido_*.png
+wait 3
+menu
+waitfor menu
+savecopy port/headless/fixtures/legacy_bioma_desconocido.json
+screen load
+wait 3
+print saves
+shot bioma_desconocido_lista
+tap enter
+waitfor planet
+wait 10
+print biome
+print block 64 64 100
+tp 64.5 56.5 99 0 0
+lookat 64.5 64.5 100.5
+wait 10
+shot bioma_desconocido_planeta
+quit

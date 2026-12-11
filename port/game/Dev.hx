@@ -45,6 +45,8 @@ import EscorpUpgrades;
  *   press|release TECLA...  pulsar o soltar teclas de verdad (shift, mouseright o una letra), p. ej. press shift k = Mayus+K
  *   explore                 abrir el mapa de estrellas (explorador); expsys N / expgo x y / expinfo lo manejan; expbutton [N]
  *                           pulsa el boton N (0) de la ventana del planeta (1 = Abandonar)
+ *   explabels [DESDE N]     nombres de los sistemas del sector (SectorLabels): en cuantos de N sectores (1000) desde la semilla
+ *                           DESDE (1) se pisaban todos debajo del icono y cuantos se pisan ahora; expinfo dice donde va cada uno
  *   button N                activar el control N de la ventana de confirmacion o del menu abierto (print menu)
  *   comet force N|time S|speed|stats   cometas (anadido del port): el sistema N con cometa en cualquier franja; quedan S
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
@@ -90,7 +92,8 @@ import EscorpUpgrades;
  *                           categoria, flechas; kub forget|visit|see Bloque|got Bloque|break Bloque|load RUTA olvidan todo,
  *                           exploran el planeta, identifican, recuperan o rompen un bloque como al jugar, o leen otro kubindex.json;
  *                           kub anomaly ID cruza una anomalia, kub goanomaly N lleva junto a la N del planeta, kub all lo da todo
- *                           por recuperado; print kub|kubdata|kuborder (orden de las fichas y las recetas)
+ *                           por recuperado; kub desc Bloque fr|en|es TEXTO pone (sin TEXTO quita) una descripcion de prueba en
+ *                           memoria; print kub|kubdata|kuborder (orden de las fichas y las recetas)|kubdesc Bloque
  *   escorp [upgrades]       ordenador de a bordo > Contactar con la ESCorp (anadido del port) y, con upgrades, su pantalla de
  *                           Mejoras ESCorp (close lo cierra todo; print menu); escorp button pulsa Contactar con la ESCorp en el
  *                           ordenador abierto; escorp hexalite N deja N de hexalita; print upgrades
@@ -411,6 +414,24 @@ class Dev {
 		case "clear":
 			for( p in KubeData.list() ) sys.FileSystem.deleteFile(p);
 			Sys.println("edkube: carpeta kubes vacia");
+		case "names", "recipe":
+			// names ARCHIVO es|en|fr TEXTO: su nombre en ese idioma; recipe ARCHIVO CUANTOS BLOQUE:forma:lado...: su receta, craftable
+			// (BLOQUE: un BlockKind o kube:ARCHIVO; forma single, line o square). Se vuelve a guardar sin su miniatura
+			var path = dir + "/" + a[2] + ".kube", k = KubeData.load(path);
+			if( k == null ) {
+				Sys.println("edkube: no se puede leer kubes/" + a[2] + ".kube");
+				return;
+			}
+			if( a[1] == "names" ) k.names[KubeCore.LANGS.indexOf(a[3])] = a.slice(4).join(" ");
+			else {
+				k.craftable = true;
+				k.recipe = { count : Std.parseInt(a[3]), layers : [for( l in a.slice(4) ) {
+					var p = l.split(":"), size = Std.parseInt(p.pop()), shape = KubeCore.LAYER_SHAPES.indexOf(p.pop());
+					{ shape : shape, size : size, ref : p.join(":") };
+				}] };
+			}
+			k.save(null, [for( _ in KubeData.FACES ) false]);
+			Sys.println("edkube: kubes/" + a[2] + ".kube nombres " + k.names.join("|") + " receta " + haxe.Json.stringify(KubeCore.recipeToJson(k.recipe)));
 		case "refresh":
 			if( g != null ) EditorKubes.attach(g.info) else EditorKubes.refresh();
 			Sys.println(EditorKubes.devInfo());
@@ -1243,6 +1264,7 @@ class Dev {
 				case "expangle": Sys.println(app.explorer.devShipAngle());
 				case "expship": app.explorer.devDumpShip(shotPath(a[1]));
 				case "expinfo": Sys.println(app.explorer.devInfo());
+				case "explabels": Sys.println(SectorLabels.devScan(a.length > 1 ? Std.parseInt(a[1]) : 1, a.length > 2 ? Std.parseInt(a[2]) : 1000));
 				case "exprobot": app.explorer.devClickRobot();
 				case "exprsys": app.explorer.devClickRobotSystem(); // el sistema abierto mas cercano al robot
 				case "exprinfo": Sys.println(app.explorer.devRobotInfo());
@@ -1337,6 +1359,18 @@ class Dev {
 						case "zoom": k.devZoom(f(a[2]));
 						case "view": k.devView();
 						case "px": Sys.println("kube px " + a[2] + "," + a[3] + ": " + k.devPixels(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 1));
+						// pagina Bloque (KubeBlockPage): page 0|1, bname es|en|fr TEXTO, craftable, layer N (elegir), addlayer, dellayer N,
+						// lshape N single|line|square LADO, count N, pick BLOQUE (clic en Kubes del juego), pickfile N (en Mis kubes)
+						case "page": k.devPage(Std.parseInt(a[2]));
+						case "bname": k.devBlockPage().devName(a[2], a.slice(3).join(" "));
+						case "craftable": k.devBlockPage().devCraftable();
+						case "layer": k.devBlockPage().devSelect(Std.parseInt(a[2]));
+						case "addlayer": k.devBlockPage().devAdd();
+						case "dellayer": k.devBlockPage().devRemove(Std.parseInt(a[2]));
+						case "lshape": k.devBlockPage().devShape(Std.parseInt(a[2]), a[3], a.length > 4 ? Std.parseInt(a[4]) : 1);
+						case "count": k.devBlockPage().devCount(Std.parseInt(a[2]));
+						case "pick": k.devPickBlock(bk(a[2]));
+						case "pickfile": k.devPickFile(Std.parseInt(a[2]));
 						default: Sys.println("kube: orden desconocida " + a[1]);
 					}
 				case "edkube":
@@ -1580,6 +1614,8 @@ class Dev {
 					case "pick": if( app.database != null ) app.database.pick(KubData.get().entryOrCharge(bk(a[2])));
 					case "page": if( app.database != null ) app.database.view.page(Std.parseInt(a[2]));
 					case "nav": if( app.database != null ) app.database.view.nav(Std.parseInt(a[2]), Std.parseInt(a[3]));
+					// scroll N: N pasos de la rueda hacia abajo en la pestana (el final de las recetas: las de los kubes del editor)
+					case "scroll": if( app.database != null ) for( _ in 0...Std.parseInt(a[2]) ) app.database.view.scroll(1);
 					case "forget": info.kub = Kubindex.empty();
 					case "visit": Kubindex.visit(info);
 					case "all":
@@ -1622,6 +1658,12 @@ class Dev {
 					case "got": Kubindex.gain(info, bk(a[2]));
 					case "break": Kubindex.broke(info, bk(a[2]));
 					case "load": KubData.reload(a[2]);
+					case "desc":
+						// kub desc Bloque idioma texto: descripcion de prueba de la ficha (solo en memoria; \n = salto de linea); sin
+						// texto, la quita
+						var words = l.split(" ").filter(function(s) return s != "");
+						var d = KubData.get();
+						d.setDescription(d.entryOrCharge(bk(a[2])), a[3], words.slice(4).join(" ").split("\\n").join("\n"));
 					default:
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
@@ -2028,7 +2070,7 @@ class Dev {
 				+ " planetas=" + [for( p in k.planets ) p.id + ":" + p.b].join(",") + " cometas=" + [for( c in k.comets ) c.sys + "/" + c.slot + ":" + c.b].join(",")
 				+ " recetas=" + [for( c in k.crafts ) c.id + "x" + c.n].join(",") + " stats=" + [for( s in k.stats ) s.k + ":" + s.p + "/" + s.b + (s.r == null ? "" : "/azar" + s.r)].join(",")
 				+ " anomalias=" + k.anomalies.join(",") + (g == null ? "" : " (planeta: " + [for( an in g.world.anomalies() ) an.n + "@" + an.x + "," + an.y + "," + an.z].join(" ") + ")")
-				+ " descubiertas=" + [for( r in Data.CRAFT ) if( Kubindex.recipeKnown(info, r) ) r].length + "/" + Data.CRAFT.length
+				+ " descubiertas=" + [for( r in Data.allCraft() ) if( Kubindex.recipeKnown(info, r) ) r].length + "/" + Data.allCraft().length
 				+ " panel=" + (app.database == null ? "cerrado" : "pestana " + app.database.tab + " desplazado=" + kubScrolls(app.database.view).join("/"))
 				+ " tuto=" + (info.tuto == null ? "-" : "" + info.tuto.step) + " avisos=" + app.kubNotify.devInfo());
 		case "roll":
@@ -2039,24 +2081,29 @@ class Dev {
 				var got = new Map<String, Int>();
 				for( i in 0...n )
 					for( o in Data.craftRoll(r) ) {
-						var k = Std.string(o.k);
+						var k = Std.string(o.b.k);
 						got.set(k, (got.exists(k) ? got.get(k) : 0) + o.n);
 					}
 				Sys.println("roll receta " + r.id + " x" + n + ": " + [for( k in r.random ) Std.string(k) + "=" + (got.exists(Std.string(k)) ? got.get(Std.string(k)) : 0)].join(" "));
 			}
+		case "kubdesc":
+			// kubdesc Bloque: la descripcion de su ficha que sale en el idioma del juego (con el que se busca si falta) y la de cada idioma
+			var d = KubData.get(), e = d.entryOrCharge(bk(a[2]));
+			Sys.println("kubdesc " + a[2] + " (" + Lang.code() + "): " + (d.description(e) == null ? "ninguna" : "'" + d.description(e) + "'")
+				+ " | " + [for( l in Lang.CODES ) l + "=" + (d.descriptionIn(e, l) == null ? "-" : "" + d.descriptionIn(e, l).length)].join(" "));
 		case "kuborder":
 			// orden de la base de datos: las fichas, las de la categoria Fabricados y los resultados de las recetas
 			var d = KubData.get();
 			Sys.println("fichas: " + [for( e in d.sortEntries(d.entries.copy()) ) e.getName()].join(", "));
 			Sys.println("fabricados: " + [for( e in d.sortEntries([for( e in d.entries ) if( d.has(e, CCraft) ) e], true) ) e.getName()].join(", "));
-			Sys.println("recetas: " + [for( r in d.sortRecipes(Data.CRAFT.copy()) ) Block.get(r.out).getName()].join(", "));
+			Sys.println("recetas: " + [for( r in d.sortRecipes(Data.allCraft().copy()) ) Data.craftOut(r).getName()].join(", "));
 		case "kubmakes":
 			// kubmakes Bloque: las recetas que lo fabrican (id, esquema, cuantos da) en el orden de su ficha y en el de la pestana Recetas
 			var d = KubData.get(), e = d.entryOf(bk(a[2]));
 			var made = d.recipesMaking(e);
 			inline function txt( l : Array<CraftRule> ) return [for( r in l ) r.id + " " + r.schema + " x" + r.count].join(" | ");
 			Sys.println("ficha " + e.getName() + ": " + txt(made));
-			Sys.println("pestana recetas: " + txt([for( r in d.sortRecipes(Data.CRAFT.copy()) ) if( made.indexOf(r) >= 0 ) r]));
+			Sys.println("pestana recetas: " + txt([for( r in d.sortRecipes(Data.allCraft().copy()) ) if( made.indexOf(r) >= 0 ) r]));
 		case "paldup":
 			// paleta creativa: cuantos bloques tiene, los que salen mas de una vez y donde estan las aguas
 			Sys.println("paleta: " + (app.palette == null ? "cerrada" : app.palette.devRepeated()));

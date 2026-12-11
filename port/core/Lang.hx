@@ -120,14 +120,15 @@ class Lang {
 		"hangar.ship_valid" => ["Nave válida - velocidad: %speed% PC/s", "Valid ship - speed: %speed% PC/s", "Vaisseau valide - vitesse : %speed% PC/s"],
 		"hangar.hull_hole" => ["La nave no es estanca: hay un agujero en el casco.", "The ship is not airtight: there is a hole in the hull.", "Le vaisseau n'est pas étanche : il y a un trou dans la coque."],
 		"hangar.access_computer" => ["No se puede usar el ordenador de a bordo: una cara debe dar al interior.", "The board computer cannot be used: one face must open to the inside.", "L'ordinateur de bord est inutilisable : une face doit donner sur l'intérieur."],
-		"hangar.access_craft" => ["No se puede acceder a la losa de ensamblaje.", "The assembly slab is not accessible.", "La dalle d'assemblage n'est pas accessible."],
+		"hangar.access_craft" => ["Cada losa de ensamblaje debe ser accesible, con 2 bloques vacíos encima.", "Every assembly slab must be reachable, with 2 empty blocks above it.", "Chaque dalle d'assemblage doit être accessible, avec 2 kubes vides au-dessus."],
 		"hangar.access_craft_computer" => ["No se puede acceder al sintetizador.", "The synthesizer is not accessible.", "Le synthétiseur n'est pas accessible."],
+		"hangar.craft_isolated" => ["Todas las losas de ensamblaje deben tocarse por un lado: ninguna puede quedar aislada.", "All assembly slabs must touch side by side: none can be isolated.", "Toutes les dalles d'assemblage doivent se toucher par un côté : aucune ne peut être isolée."],
 		"hangar.multiple_spawn" => ["Solo puede haber un teletransportador.", "There can be only one teleporter.", "Il ne peut y avoir qu'un seul téléporteur."],
 		"hangar.no_spawn" => ["Falta el teletransportador.", "The teleporter is missing.", "Il manque le téléporteur."],
 		"hangar.no_spawn_air" => ["Deja 2 bloques completamente vacíos sobre el teletransportador.", "Leave 2 completely empty blocks above the teleporter.", "Laisse 2 kubes complètement vides au-dessus du téléporteur."],
 		"hangar.no_spawn_light" => ["No hay luz sobre el teletransportador.", "There is no light above the teleporter.", "Il n'y a pas de lumière au-dessus du téléporteur."],
 		"hangar.need_computer" => ["Falta el ordenador de a bordo.", "The board computer is missing.", "Il manque l'ordinateur de bord."],
-		"hangar.need_craft" => ["Falta una losa de ensamblaje.", "An assembly slab is missing.", "Il manque une dalle d'assemblage."],
+		"hangar.need_craft" => ["Se necesitan 4 losas de ensamblaje juntas, en un cuadrado de 2×2.", "4 assembly slabs are needed side by side, in a 2×2 square.", "Il faut 4 dalles d'assemblage côte à côte, en carré de 2×2."],
 		"hangar.need_craft_computer" => ["Falta el sintetizador.", "The synthesizer is missing.", "Il manque le synthétiseur."],
 		"hangar.need_engine" => ["Falta un motor.", "An engine is missing.", "Il manque un moteur."],
 		"hangar.need_engine_out" => ["Ningún motor da al exterior: su cara trasera debe quedar libre.", "No engine faces the outside: its rear face must be free.", "Aucun moteur ne donne sur l'extérieur : sa face arrière doit être libre."],
@@ -339,7 +340,6 @@ class Lang {
 		"biome.BIMars" => ["Marte", "Mars", "Sables arides"],
 		"biome.BIWinterPeaks" => ["Cumbres nevadas", "Winter peaks", "Sommets enneigés"],
 		"biome.BIAcidForest" => ["Bosque ácido", "Acid forest", "Forêt acide"],
-		"biome.BIDeadCity" => ["Ciudad muerta", "Dead city", "Cité morte"],
 		// cometas (Comets, añadido del port): un bioma por tipo
 		"biome.BICometCinder" => ["Cometa calcinado", "Cinder comet", "Comète calcinée"],
 		"biome.random" => ["Aleatorio", "Random", "Aléatoire"],
@@ -600,6 +600,33 @@ class Lang {
 		"kube.help" => ["B lápiz  ·  E goma  ·  G rellenar  ·  I cuentagotas  ·  L línea  ·  R selección  ·  M espejo  ·  Izq./Der.: cara  ·  Ctrl+Z deshacer  ·  Ctrl+C/X/V copiar, cortar, pegar  ·  Ctrl+S guardar  ·  Esc: volver",
 			"B pencil  ·  E eraser  ·  G fill  ·  I picker  ·  L line  ·  R select  ·  M mirror  ·  Left/Right: face  ·  Ctrl+Z undo  ·  Ctrl+C/X/V copy, cut, paste  ·  Ctrl+S save  ·  Esc: back",
 			"B crayon  ·  E gomme  ·  G remplir  ·  I pipette  ·  L ligne  ·  R sélection  ·  M miroir  ·  Flèches : face  ·  Ctrl+Z annuler  ·  Ctrl+C/X/V copier, couper, coller  ·  Ctrl+S enregistrer  ·  Échap : retour"],
+		// pagina Bloque del editor de kubes: nombres en cada idioma, craftable y receta (KubeBlockPage)
+		"kube.page.model" => ["Modelo", "Model", "Modèle"],
+		"kube.page.block" => ["Bloque", "Block", "Bloc"],
+		"kube.help.block" => ["Elige una capa y haz clic en un bloque o un kube de la lista: será su ingrediente  ·  Ctrl+S guardar  ·  Esc: volver",
+			"Pick a layer, then click a block or a kube in the list: it becomes its ingredient  ·  Ctrl+S save  ·  Esc: back",
+			"Choisissez une couche puis cliquez un bloc ou un kube de la liste : ce sera son ingrédient  ·  Ctrl+S enregistrer  ·  Échap : retour"],
+		"kube.names" => ["Nombre en cada idioma", "Name in each language", "Nom dans chaque langue"],
+		"kube.names.hint" => ["vacío: el nombre principal", "empty: the main name", "vide : le nom principal"],
+		"kube.craftable" => ["Craftable: se fabrica en el sintetizador", "Craftable: made in the synthesizer", "Craftable : se fabrique au synthétiseur"],
+		"kube.recipe" => ["Receta (capas del sintetizador, de abajo arriba)", "Recipe (synthesizer layers, bottom to top)", "Recette (couches du synthétiseur, de bas en haut)"],
+		"kube.recipe.add" => ["+ Añadir una capa", "+ Add a layer", "+ Ajouter une couche"],
+		"kube.recipe.count" => ["Da", "Makes", "Donne"],
+		"kube.recipe.pick" => ["Haz clic en un bloque de la lista", "Click a block in the list", "Cliquez un bloc de la liste"],
+		"kube.recipe.single" => ["Uno solo", "Single", "Seul"],
+		"kube.recipe.line" => ["Línea de %n%", "Line of %n%", "Ligne de %n%"],
+		"kube.recipe.square" => ["Cuadrado %n%×%n%", "%n%×%n% square", "Carré %n%×%n%"],
+		"kube.recipe.empty" => ["Sin capas: haz clic en un bloque o un kube de la lista para empezar la receta.", "No layers: click a block or a kube in the list to start the recipe.", "Aucune couche : cliquez un bloc ou un kube de la liste pour commencer la recette."],
+		"kube.recipe.ok" => ["Receta lista: %l% dan %n% × %k%.", "Recipe ready: %l% make %n% × %k%.", "Recette prête : %l% donnent %n% × %k%."],
+		"kube.recipe.off" => ["No es craftable: la receta se guarda pero no sirve en el juego.", "Not craftable: the recipe is saved but not used in the game.", "Pas craftable : la recette est enregistrée mais ne sert pas en jeu."],
+		"kube.recipe.noblock" => ["Capa %n%: falta su bloque.", "Layer %n%: its block is missing.", "Couche %n% : il manque son bloc."],
+		"kube.recipe.missing" => ["Capa %n%: kube «%k%» no encontrado. La receta no vale mientras falte (vuelve con su archivo).", "Layer %n%: kube \"%k%\" not found. The recipe does not work until it is back.", "Couche %n% : kube « %k% » introuvable. La recette est inactive tant qu'il manque (elle revient avec son fichier)."],
+		"kube.recipe.cantgo" => ["Capa %n%: no puede ir sobre la de debajo en el sintetizador (una línea debe medir lo que la capa 1; un cuadrado, centrado).", "Layer %n%: cannot sit on the layer below in the synthesizer (a line must be as long as layer 1; a square must be centred).", "Couche %n% : ne peut pas aller sur celle du dessous dans le synthétiseur (une ligne doit faire la taille de la couche 1 ; un carré, centré)."],
+		"kube.recipe.clash" => ["Misma disposición que la receta del juego de «%k%»: el sintetizador dará esa.", "Same layout as the game recipe for \"%k%\": the synthesizer will make that one.", "Même disposition que la recette du jeu « %k% » : c'est elle que donnera le synthétiseur."],
+		"kube.recipe.clashkube" => ["Misma receta que el kube «%k%»: el sintetizador solo dará uno de los dos.", "Same recipe as the kube \"%k%\": the synthesizer will only make one of them.", "Même recette que le kube « %k% » : le synthétiseur n'en donnera qu'un des deux."],
+		"kube.recipe.badblock" => ["«%k%» no puede ir en el sintetizador.", "\"%k%\" cannot go in the synthesizer.", "« %k% » ne peut pas aller dans le synthétiseur."],
+		"kube.recipe.self" => ["Un kube no puede ser ingrediente de su propia receta.", "A kube cannot be an ingredient of its own recipe.", "Un kube ne peut pas être un ingrédient de sa propre recette."],
+		"kube.recipe.full" => ["Como mucho %n% capas.", "%n% layers at most.", "%n% couches au plus."],
 		"kube.tab.game" => ["Kubes del juego", "Game kubes", "Kubes du jeu"],
 		"kube.tab.mine" => ["Mis kubes", "My kubes", "Mes kubes"],
 		"kube.mine.empty" => ["Aún no has guardado ningún kube. Empieza uno desde cero con la línea de arriba o parte de un kube del juego, y pulsa Guardar.", "You have not saved any kube yet. Start one from scratch with the line above or from a game kube, then press Save.", "Aucun kube enregistré pour l'instant. Commence-en un à partir de zéro avec la ligne du dessus ou pars d'un kube du jeu, puis clique sur Enregistrer."],
@@ -733,6 +760,8 @@ class Lang {
 		cur = i < 0 ? 0 : i;
 		// nombres de los bloques: el original los elegia al compilar (lang_en/lang_fr); aqui siguen al idioma elegido
 		Names.NAMES = BlockNames.table(cur);
+		// los kubes del editor no estan en la tabla: cada uno toma su nombre en este idioma (KubeCore.setNames)
+		KubeCore.relabel();
 	}
 
 	public static function code() : String return CODES[cur];

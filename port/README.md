@@ -141,7 +141,8 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
 - `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
 - `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship, the saves (`SaveTest`,
-  `SaveTool`), multiplayer networking (`NetTest`) and encryption (`CryptoTest`). With version 0 of the generator, worlds were
+  `SaveTool`), multiplayer networking (`NetTest`), encryption (`CryptoTest`) and the star map names (`NameTest`). With
+  version 0 of the generator, worlds were
   identical to the Flash ones; since version 1 (v0.9), `gen_ref.txt` holds the reference planets of each version (today 1 to 3;
   each planet remembers the version it was first visited with).
 

@@ -3,7 +3,8 @@ import Common;
 /**
  * Hangar (EditShip del original): un cobertizo (biome BIShed) con la nave dentro, en una zona construible de 17x17x14.
  * - shedData: el cobertizo de net/EditShip.initLevel con la nave centrada.
- * - check: EditShip.checkShip, la validacion de la nave (teletransportador, casco estanco, motores, ordenador, sintetizador).
+ * - check: EditShip.checkShip, la validacion de la nave (teletransportador, casco estanco, motores, ordenador, sintetizador y
+ *   sus 2x2 losas de ensamblaje).
  * - shipBytes: la nave de la zona construible, en el formato de las naves (zlib de sx, sy, sz + indices de 2 bytes).
  * El cobertizo del original daba la vuelta al mundo (las casillas de salida estaban en x = -1 y -2); el port no da la
  * vuelta, asi que todo se desplaza OX en x.
@@ -161,20 +162,23 @@ class Hangar {
 
 	/** resultado: null si la nave es valida; si no, la clave del error (hangar.<clave> en Lang) */
 	public var error(default, null) : String;
+	/** velocidad (PC/s) en cuanto el casco y los motores valen, aunque falle lo de despues (speedOf); 0 si no */
 	public var speed(default, null) = 0.;
 	/** casilla del teletransportador (coordenadas del mundo), para la comprobacion de luz */
 	public var spawnCell(default, null) : { x : Int, y : Int, z : Int };
 
 	/**
 	 * Velocidad de una nave (PC/s) como la da check() en el hangar (añadido del port, para las cometas): la nave puesta en el
-	 * cobertizo como shedData, sin crear el mundo. 0 si la nave no es valida.
+	 * cobertizo como shedData, sin crear el mundo. 0 si no vuela (casco, motores); lo que se mira despues (ordenador, sintetizador
+	 * y sus 2x2 losas) no cambia la velocidad: una nave guardada antes de la regla de las losas sigue con la suya.
 	 */
 	public static function speedOf( ship : haxe.io.Bytes ) : Float {
 		var cells = new Map<Int, Block>();
 		for( c in shedData(ship).cells ) cells.set((c.x << 16) | (c.y << 8) | c.z, Block.all[c.id]);
 		var h = new Hangar(null);
 		h.blockAt = function(x, y, z) return x < 0 || y < 0 || z < 0 ? null : cells.get((x << 16) | (y << 8) | z);
-		return h.check() ? h.speed : 0;
+		h.check();
+		return h.speed;
 	}
 
 	// ---------------------------------------------------------------- multijugador (anadido del port): el servidor
@@ -234,6 +238,9 @@ class Hangar {
 			collideBits = [for( b in Block.all ) 0];
 			for( b in Block.all ) {
 				if( !b.collide ) continue;
+				// cambio del port: una escalera (Stair), tambien la blindada, deja pasar el aire en los tres ejes: no tapa un agujero
+				// del casco y la que lo toca no es casco
+				if( b.stair >= 0 ) continue;
 				if( b.size == null ) collideBits[b.index] = 7;
 				else {
 					var x = b.size.x1 == 0 && b.size.x2 == 1;
@@ -259,6 +266,7 @@ class Hangar {
 
 	public function check() : Bool {
 		error = null;
+		speed = 0;
 		t = [];
 		blocks = [];
 		// la nave como se guarda (puertas cerradas): una puerta abierta no es un agujero del casco
@@ -270,7 +278,7 @@ class Hangar {
 					blocks.push(id);
 				}
 		var pos = -1;
-		var engines = [], computers = [], craft = [], craftOut = [];
+		var engines = [], computers = [], craftOut = [];
 		for( x in 0...SX )
 			for( y in 0...SY )
 				for( z in 0...SZ ) {
@@ -282,7 +290,6 @@ class Hangar {
 						spawnCell = { x : x + 2 + OX, y : y + 2, z : z + 1 };
 					} else if( b == Type.enumIndex(BShipEngine) ) engines.push(a);
 					else if( b == Type.enumIndex(BShipComputer) ) computers.push(a);
-					else if( b == Type.enumIndex(BCrafter) ) craft.push(a);
 					else if( b == Type.enumIndex(BCrafterComputer) ) craftOut.push(a);
 				}
 		if( pos < 0 ) return fail("no_spawn");
@@ -352,16 +359,58 @@ class Hangar {
 		if( engineCount == 0 ) return fail(engines.length > 0 ? "need_engine_out" : "need_engine");
 		if( engineCount < 2 ) return fail("need_engines_min2");
 		if( total / engineCount > 70 ) return fail("need_engines");
+		speed = Const.shipSpeed(engineCount, total);
 		if( computers.length == 0 ) return fail("need_computer");
-		if( craft.length == 0 ) return fail("need_craft");
+		// cambio del port: las losas de ensamblaje forman una sola zona (todas se tocan por un lado) con al menos 2x2 juntas, como la
+		// nave de serie, y cada una utilizable; el original se conformaba con una losa accesible, y las recetas llegan a 2x2 de base y
+		// 2 capas de alto (DataGen: CSBase(_, 2))
+		var areas = craftAreas();
+		if( !Lambda.exists(areas, function(c) return c.hasSquare()) ) return fail("need_craft");
 		if( craftOut.length == 0 ) return fail("need_craft_computer");
 		var access = function(a) return get(a) == WALK && getBlock(a) == 0;
 		if( !Lambda.exists(computers, function(c) return access(c + DX) || access(c - DX) || access(c + DY) || access(c - DY) || access(c - DZ) || access(c + DZ)) )
 			return fail("access_computer");
-		if( !Lambda.exists(craft, function(c) return get(c + DZ) == WALK) ) return fail("access_craft");
-		if( !Lambda.exists(craftOut, function(c) return (get(c) == AIR || get(c) == WALK) && (access(c + DX) || access(c - DX) || access(c - DY) || access(c + DY) || access(c + DZ))) )
+		if( areas.length > 1 ) return fail("craft_isolated");
+		var c = areas[0];
+		if( !slabsUsable(c) ) return fail("access_craft");
+		// una sola zona: se lleva el sintetizador mas cercano (ShipData.load)
+		var a = shipAddr(c.out.x, c.out.y, c.out.z);
+		if( !((get(a) == AIR || get(a) == WALK) && (access(a + DX) || access(a - DX) || access(a - DY) || access(a + DY) || access(a + DZ))) )
 			return fail("access_craft_computer");
-		speed = Const.shipSpeed(engineCount, total);
+		return true;
+	}
+
+	/**
+	 * Zonas de sintetizador de la nave de la zona construible tal como las vera ShipData.load en vuelo (losas que se tocan, altura
+	 * libre de cada columna, sintetizador asignado), en las coordenadas del volumen de la nave (shipAddr).
+	 */
+	function craftAreas() : Array<ShipData.CraftArea> {
+		var raw = haxe.io.Bytes.alloc(3 + SX * SY * SZ * 2);
+		raw.set(0, SX);
+		raw.set(1, SY);
+		raw.set(2, SZ);
+		var pos = 3;
+		for( y in 0...SY )
+			for( x in 0...SX )
+				for( z in 0...SZ ) {
+					var id = getBlock(addr(x + 2, y + 2, z + 1));
+					raw.set(pos, id & 0xFF);
+					raw.set(pos + 1, id >> 8);
+					pos += 2;
+				}
+		return ShipData.parse(raw).crafts;
+	}
+
+	/** celda de check de un punto del volumen de la nave de ShipData.parse (centrada en x/y, 1 de margen abajo, como el hangar) */
+	inline function shipAddr( x : Int, y : Int, z : Int ) return addr(x - ((Const.SIZE - SX) >> 1) + 2, y - ((Const.SIZE - SY) >> 1) + 2, z);
+
+	/** cada losa de la zona es utilizable: 2 bloques vacios encima (las 2 capas de una receta) y se llega a pie */
+	function slabsUsable( c : ShipData.CraftArea ) : Bool {
+		for( i in 0...c.w )
+			for( j in 0...c.h ) {
+				var free = c.heights[i][j];
+				if( free >= 0 && (free < 2 || get(shipAddr(c.x + i, c.y + j, c.z)) != WALK) ) return false;
+			}
 		return true;
 	}
 

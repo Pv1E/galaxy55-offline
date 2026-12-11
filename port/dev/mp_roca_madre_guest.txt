@@ -1,0 +1,43 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_roca_madre_host.txt (jugador con el derecho al creativo) o de
+# port/dev/mp_roca_madre_host_gestor.txt (gestionnaire con el derecho al creativo; el ascenso llega antes que el derecho), en su
+# planeta. Pone roca madre con la mano delante de el (paleta: hand) y la excava en creativo (PortRules.operatorBreaks):
+# - jugador: "select: BBedrock" despues de excavar (cubo que parpadea: no se rompe; el juego ni lo pide al servidor);
+# - gestionnaire: despues de excavar y de la respuesta del servidor (wait 120), "select:" es el bloque de debajo, no la roca madre.
+# El laser dura 1 fotograma: en creativo, tras romper un bloque, el siguiente espera 8 de tmod (actionPause, unos 3 fotogramas
+# con la ventana minimizada); si no, seguia excavando lo de debajo.
+# multirun.ps1 -ScriptList "port/dev/mp_roca_madre_host.txt,port/dev/mp_roca_madre_guest.txt" -Timeout 400
+waitfor planet
+wait 300
+mp join 55188
+waitfor map 9000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+waitfor mpgrant1 20000
+mp mode 1
+wait 60
+print mp
+print mode
+tp 63.5 63.5 top 0 -1.1
+wait 30
+hand BBedrock
+wait 10
+key place
+wait 8
+unkey
+wait 30
+slot 0
+wait 10
+print select
+key dig
+wait 1
+shot mp_roca_madre_invitado
+unkey
+wait 10
+print select
+wait 120
+print select
+mp leave
+waitfor mpend 600
