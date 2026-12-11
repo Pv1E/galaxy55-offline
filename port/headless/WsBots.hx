@@ -209,7 +209,7 @@ class WsBots {
 				var pd = null;
 				until(() -> {
 					for( m in c.msgs ) switch( m ) {
-					case SPlanetData(k, seed, biome, size, gv, ev, _, edits, owner, _): pd = { seed : seed, biome : biome, size : size, gv : gv, events : ev, owner : owner };
+					case SPlanetData(k, seed, biome, size, gv, ev, _, edits, owner, _): pd = { seed : seed, biome : biome, size : size, gv : gv, events : ev, owner : owner, edits : NetZip.unpackInts(edits, 1 << 24) };
 					default:
 					}
 					pd != null;
@@ -219,13 +219,33 @@ class WsBots {
 					if( !ok ) return finish();
 					var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, CalendarEvents.decode(pd.events));
 					while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
+					// una columna cerca del punto de llegada que la planeta aun no tenga cambiada (en otra pasada, la de la vez
+					// anterior ya lo esta): su bloque de arriba es el mismo en el servidor y aqui
+					var edited = new Map<Int, Bool>();
+					var i = 0;
+					while( i + 1 < pd.edits.length ) {
+						edited.set(pd.edits[i], true);
+						i += 2;
+					}
 					var sp = local.spawnPoint();
-					var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
+					var bx = Std.int(sp.x), by = Std.int(sp.y), bz = 0;
+					for( d in 0...40 ) {
+						var x = (Std.int(sp.x) + d) % local.size;
+						var z = WorldData.HEIGHT - 1;
+						while( z > 0 && local.block(x, by, z) == null ) z--;
+						var free = true;
+						for( dz in -1...3 ) if( edited.exists(((x + by * local.size) << WorldData.ZBITS) | (z + dz)) ) free = false;
+						if( free && z > 0 ) {
+							bx = x;
+							bz = z;
+							break;
+						}
+					}
 					var b = local.block(bx, by, bz);
-					c.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+					c.client.send(CState({ id : 0, x : bx + 0.5, y : by + 0.5, z : bz + 1., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 					c.client.send(CBreak(1, bx, by, bz, b.index));
 					until(() -> c.has(m -> m.match(SSetResult(1, true, _))), 30, function( ok ) {
-						check("romper el bloque de debajo (mismo terreno)", ok, c.lastEvent());
+						check("romper un bloque (" + b.k + ", mismo terreno)", ok, c.lastEvent());
 						// en el mundo de Eternaltwin no hay creativo: se pone lo que se tiene (el bloque roto cae al suelo, no va
 						// al inventario): un bloque del inventario del principio
 						var inv = lastInv(c), got = -1;
