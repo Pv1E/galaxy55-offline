@@ -18,11 +18,16 @@ import ExpData;
  *   Desde el ordenador de a bordo (Licencias > Liberar una licencia) se libera igual cualquiera menos el principal y aquel en el
  *   que estas (releasable). En multijugador no se libera un planeta con otros jugadores dentro (ServerWorlds, CAbandon): el
  *   propietario les quita antes el acceso, lo que los expulsa.
+ * - Multijugador: un gestor del servidor puede dar a otro jugador conectado las licencias de mas que quiera (UniInfo.licenseBonus,
+ *   de 0 a BONUS_MAX; GameServer, ALicenseBonus) y quitarlas, nunca por debajo de 0. Quitarlas no libera ningun planeta: con mas
+ *   licencias que el maximo, solo no se escanea otro.
  * Todo va en UniInfo, en campos opcionales: las partidas anteriores se completan al leerlas (migrate).
  */
 class Licenses {
 
 	public static inline var MAX = 4;
+	/** licencias de mas que un gestor del servidor puede dar a un jugador (multijugador): un tope solo para el protocolo y el campo */
+	public static inline var BONUS_MAX = 9999;
 	public static inline var MAIN_COST = 1000;
 	public static inline var MAIN_COOLDOWN = 24 * 3600;
 
@@ -55,8 +60,13 @@ class Licenses {
 	/** las licencias que se liberan desde el ordenador de a bordo: ni la del principal ni la del planeta en el que estas */
 	public static function releasable( uni : UniInfo ) : Array<Int> return [for( id in uni.licenses ) if( id != uni.main && id != uni.planetId ) id];
 
-	/** licencias de la partida: las de serie y las de la mejora de la ESCorp */
-	public static function max( info : SaveInfo ) : Int return MAX + EscorpUpgrades.level(info, EscorpUpgrades.LICENSES);
+	/** licencias de la partida: las de serie, las de la mejora de la ESCorp y las dadas en el servidor */
+	public static function max( info : SaveInfo ) : Int return MAX + EscorpUpgrades.level(info, EscorpUpgrades.LICENSES) + bonus(info.uni);
+
+	/** las licencias de mas dadas en el servidor (0 en solo) */
+	public static function bonus( uni : UniInfo ) : Int return uni == null || uni.licenseBonus == null ? 0 : clampBonus(uni.licenseBonus);
+
+	public static function clampBonus( n : Int ) : Int return n < 0 ? 0 : n > BONUS_MAX ? BONUS_MAX : n;
 
 	/** se puede escanear un planeta nuevo (queda una licencia libre) */
 	public static function canClaim( info : SaveInfo ) return unlimited(info) || info.uni.licenses.length < max(info);

@@ -50,7 +50,9 @@ enum abstract AdminOp(Int) to Int from Int {
 	var ACreative = 8;
 	/** lo mismo con las licencias sin limite (Grant.GLicenses) */
 	var ALicenses = 9;
-	public static inline var MAX = 9;
+	/** licencias de mas del jugador target (Licenses.bonus): arg = cuantas, de 0 a Licenses.BONUS_MAX */
+	var ALicenseBonus = 10;
+	public static inline var MAX = 10;
 }
 
 /**
@@ -149,7 +151,8 @@ typedef NetInv = { t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : 
 typedef NetLoot = { id : Int, x : Float, y : Float, z : Float, vx : Float, vy : Float, vz : Float, gi : Int, n : Int, delay : Float, container : Bool };
 
 /** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta */
-typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, place : String };
+/** bonus: sus licencias de mas (Licenses.bonus) */
+typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, bonus : Int, place : String };
 
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
@@ -295,7 +298,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 14;
+	public static inline var PROTOCOL = 15;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -402,6 +405,7 @@ class Msg {
 		w.string(p.name);
 		w.uint(p.role);
 		w.uint(p.grants);
+		w.uint(p.bonus);
 		w.string(p.place);
 	}
 
@@ -410,8 +414,9 @@ class Msg {
 		var name = r.string(NAME_MAX + 8);
 		var role = r.uintIn(0, Role.MAX);
 		var grants = r.uintIn(0, Grant.ALL);
+		var bonus = r.uintIn(0, Licenses.BONUS_MAX);
 		var place = r.string(64);
-		return { id : id, name : name, role : role, grants : grants, place : place };
+		return { id : id, name : name, role : role, grants : grants, bonus : bonus, place : place };
 	}
 
 	/** el escritor de encodeClient / encodeServer, reutilizado (cambio del port: un buffer nuevo que crecia en cada mensaje); solo

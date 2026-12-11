@@ -799,9 +799,17 @@ class GameServer {
 		if( s.isManager() ) s.send(serverInfo());
 	}
 
+	/**
+	 * p en la lista de jugadores de viewer. Sus derechos (creativo, licencias sin limite) y sus licencias de mas solo van a el mismo
+	 * y a los gestionnaires, que los dan (seesRights): a los demas jugadores el servidor no se los manda (0)
+	 */
 	function netPlayer( p : Session, viewer : Session ) : NetPlayer {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : placeFor(p, viewer) };
+		var sees = seesRights(viewer, p);
+		var bonus = !sees || p.record == null ? 0 : Licenses.bonus(p.record.uni);
+		return { id : p.id, name : p.display, role : p.role, grants : sees ? p.grants : 0, bonus : bonus, place : placeFor(p, viewer) };
 	}
+
+	static function seesRights( viewer : Session, p : Session ) : Bool return viewer == p || viewer.isManager();
 
 	/**
 	 * Lo que ve viewer de donde esta p (lista de jugadores): "" en el espacio o en la nodriza (el cliente pone "Espacio"), "?" en un
@@ -909,6 +917,39 @@ class GameServer {
 		}
 	}
 
+	/**
+	 * ALicenseBonus: un gestor pone las licencias de mas de otro jugador conectado (Licenses.bonus), de 0 a Licenses.BONUS_MAX:
+	 * las da y las quita, sin bajar de 0. Van en su partida del servidor; su juego las recibe (SPatch) y un solo aviso por cambio
+	 * le dice quien se las ha dado o quitado y cuantas tiene
+	 */
+	function licenseBonus( s : Session, t : Session, arg : String ) {
+		if( t == null ) return;
+		if( t == s ) {
+			s.send(SNotice("mp.bonus.self", []));
+			return;
+		}
+		if( t.role == Owner ) {
+			s.send(SNotice("mp.admin.owner", []));
+			return;
+		}
+		var n = Std.parseInt(arg);
+		if( n == null ) return;
+		n = Licenses.clampBonus(n);
+		var uni = t.record == null ? null : t.record.uni;
+		if( uni == null ) {
+			s.send(SNotice("mp.bonus.nogame", [t.display]));
+			return;
+		}
+		var before = Licenses.bonus(uni);
+		if( n == before ) return;
+		uni.licenseBonus = n == 0 ? null : n;
+		worlds.recordChanged(t);
+		t.send(SPatch("licenseBonus", haxe.Json.stringify(n)));
+		t.send(SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost", [s.display, "" + n]));
+		files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
+		for( o in sessions ) if( o.state == SPlay && seesRights(o, t) ) o.send(SUserJoin(netPlayer(t, o)));
+	}
+
 	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor */
 	public function serverInfo() : ServerMsg {
 		var o = files.options;
@@ -966,6 +1007,8 @@ class GameServer {
 			files.setGrant(t.uid, g, on);
 			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
 			applyFiles();
+		case ALicenseBonus:
+			licenseBonus(s, t, arg);
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -1005,6 +1048,7 @@ class GameServer {
 			var r = roleOf(o);
 			var g = grantsFor(o);
 			if( r != o.role || g != o.grants ) {
+				var roleChanged = r != o.role, wasManager = o.isManager();
 				o.role = r;
 				o.grants = g;
 				if( !o.has(GCreative) && o.creative ) {
@@ -1012,7 +1056,10 @@ class GameServer {
 					saveMode(o);
 					o.send(SMode(false));
 				}
-				for( v in sessions ) if( v.state == SPlay ) v.send(SUserJoin(netPlayer(o, v)));
+				// su papel lo ven todos; sus derechos, solo el y los gestionnaires (netPlayer)
+				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
+				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas
+				if( wasManager != o.isManager() ) o.send(SPlayers([for( x in sessions ) if( x.state == SPlay ) netPlayer(x, o)]));
 			}
 		}
 	}

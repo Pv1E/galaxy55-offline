@@ -48,6 +48,8 @@ typedef UniInfo = {
 	/** hora real (s) del ultimo cambio de planeta principal y cuantos cambios se han hecho (el primero es gratis) */
 	@:optional var mainTime : Null<Float>;
 	@:optional var mainChanges : Null<Int>;
+	/** licencias de mas dadas por un gestor del servidor (Licenses.bonus, multijugador; las pone solo el servidor) */
+	@:optional var licenseBonus : Null<Int>;
 	/** planetas abandonados: ya no se puede ir a ellos */
 	@:optional var abandoned : Array<Int>;
 	/** sistemas que desaparecieron (todos sus planetas abandonados), en orden: cada uno dejo otro cerca (ExpOffline.replaceSystem) */
@@ -342,6 +344,7 @@ class SaveData {
 			main : o.main != null ? int(o.main) : null,
 			mainTime : o.mainTime != null ? num(o.mainTime) : null,
 			mainChanges : o.mainChanges != null ? int(o.mainChanges) : 0,
+			licenseBonus : o.licenseBonus != null && Licenses.clampBonus(int(o.licenseBonus)) > 0 ? Licenses.clampBonus(int(o.licenseBonus)) : null,
 			abandoned : ints(o.abandoned),
 			gone : ints(o.gone),
 			comets : ints(o.comets),

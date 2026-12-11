@@ -128,6 +128,8 @@ class NetTest {
 		alice.client.send(CAdmin(ACreative, bob.id, "1"));
 		check("el propietario da el creativo a bob", until(() -> seenGrants(bob) == (GCreative : Int))
 			&& sys.io.File.getContent(dir + "/droits.txt").indexOf(" creative # Bob") >= 0);
+		check("los derechos de bob los ve alice (gestionnaire), no carol (jugadora)", until(() -> seenGrantsOf(alice, bob.id) == (GCreative : Int))
+			&& seenGrantsOf(carol, bob.id) == 0 && seenGrantsOf(carol, alice.id) == 0, seenGrantsOf(carol, bob.id) + " " + seenGrantsOf(carol, alice.id));
 		bob.client.send(CSetMode(true));
 		check("un gestionnaire con el derecho pasa a creativo", until(() -> bob.has(m -> m.match(SMode(true)))));
 		bob.client.send(CAdmin(ACreative, carol.id, "1"));
@@ -136,6 +138,7 @@ class NetTest {
 		check("una jugadora con el derecho pasa a creativo", until(() -> carol.has(m -> m.match(SMode(true)))));
 		check("bob no da las licencias sin limite (no las tiene)", newNotice(bob, "mp.admin.nogrant", () -> bob.client.send(CAdmin(ALicenses, carol.id, "1"))));
 		check("nadie toca los derechos del propietario", newNotice(bob, "mp.admin.owner", () -> bob.client.send(CAdmin(ACreative, alice.id, "0"))));
+		check("licencias de mas: sin partida en el servidor no se dan", newNotice(alice, "mp.bonus.nogame", () -> alice.client.send(CAdmin(ALicenseBonus, carol.id, "2"))));
 		alice.client.send(CAdmin(ACreative, bob.id, "0"));
 		check("sin el derecho bob vuelve a supervivencia", until(() -> bob.has(m -> m.match(SMode(false))) && seenGrants(bob) == 0));
 
@@ -799,6 +802,7 @@ class NetTest {
 		variantsTest(p, ps, w, bx, by, bz);
 		laserTest(p, ps, inst, st, bx, by, bz);
 		bedrockTest(p, q, ps, inst, st, bx, by, bz);
+		licenseBonusTest(p, q);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -1094,6 +1098,55 @@ class NetTest {
 		p.client.send(CAdmin(ACreative, q.id, "0"));
 		p.client.send(CSetMode(false));
 		until(() -> !ps.creative && qs.role == Player && !qs.has(GCreative));
+	}
+
+	/**
+	 * Licencias de mas (ALicenseBonus): las pone un gestionnaire a otro jugador conectado con partida, las que quiera hasta
+	 * Licenses.BONUS_MAX, en su partida del servidor (Licenses.max las cuenta); le llegan (SPatch) con un solo aviso por cambio (dar o
+	 * quitar; ninguno si no cambia) y se ven en la lista. Un jugador no las da, nadie se las da a si mismo ni toca al propietario, y
+	 * quitarlas vuelve a 0, nunca por debajo.
+	 */
+	static function licenseBonusTest( p : TestClient, q : TestClient ) {
+		var qs = @:privateAccess server.sessionById(q.id);
+		function bonus() return Licenses.bonus(qs.record.uni);
+		function seenBonus( c : TestClient ) : Int {
+			var b = -1;
+			for( m in c.msgs ) switch( m ) {
+				case SPlayers(l): for( x in l ) if( x.id == q.id ) b = x.bonus;
+				case SUserJoin(x) if( x.id == q.id ): b = x.bonus;
+				default:
+			}
+			return b;
+		}
+		var base = Licenses.max(qs.record);
+		check("licencias de mas: Quim empieza sin", bonus() == 0 && seenBonus(p) == 0, "" + bonus());
+		check("un jugador no ve los derechos del propietario", seenGrantsOf(q, p.id) == 0 && seenGrantsOf(p, p.id) == Grant.ALL);
+		check("licencias de mas: un jugador no las da", newNotice(q, "mp.admin.denied", () -> q.client.send(CAdmin(ALicenseBonus, p.id, "3"))));
+		check("licencias de mas: nadie se las da a si mismo", newNotice(p, "mp.bonus.self", () -> p.client.send(CAdmin(ALicenseBonus, p.id, "3"))));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "3"));
+		check("licencias de mas: el propietario da 3 a Quim", until(() -> bonus() == 3) && Licenses.max(qs.record) == base + 3
+			&& until(() -> patched(q, "licenseBonus") == 3) && until(() -> q.notice("mp.bonus.got")) && until(() -> seenBonus(p) == 3 && seenBonus(q) == 3));
+		until(() -> false, 0.3);
+		check("licencias de mas: un solo aviso por cambio", noticeCount(q, "mp.bonus.got") == 1, "" + noticeCount(q, "mp.bonus.got"));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "3"));
+		until(() -> false, 0.3);
+		check("licencias de mas: el mismo numero no avisa otra vez", noticeCount(q, "mp.bonus.got") == 1 && patchCount(q, "licenseBonus") == 1);
+		p.client.send(CAdmin(ALicenseBonus, q.id, "100"));
+		check("licencias de mas: 100 de una vez", until(() -> bonus() == 100) && Licenses.max(qs.record) == base + 100 && until(() -> noticeCount(q, "mp.bonus.got") == 2));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "100000"));
+		check("licencias de mas: como mucho BONUS_MAX", until(() -> bonus() == Licenses.BONUS_MAX) && until(() -> patched(q, "licenseBonus") == Licenses.BONUS_MAX));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "2"));
+		check("licencias de mas: quitar unas avisa de lo que queda", until(() -> bonus() == 2) && until(() -> q.notice("mp.bonus.lost")));
+		p.client.send(CAdmin(ALicenseBonus, q.id, "-4"));
+		check("licencias de mas: quitarlas vuelve a 0, sin malus", until(() -> bonus() == 0) && qs.record.uni.licenseBonus == null
+			&& Licenses.max(qs.record) == base && until(() -> patched(q, "licenseBonus") == 0) && until(() -> seenBonus(p) == 0));
+		p.client.send(CAdmin(APromote, q.id, ""));
+		until(() -> qs.role == Manager);
+		check("nombrado gestionnaire, ve los derechos de los demas", until(() -> seenGrantsOf(q, p.id) == Grant.ALL));
+		check("licencias de mas: un gestionnaire no toca al propietario", newNotice(q, "mp.admin.owner", () -> q.client.send(CAdmin(ALicenseBonus, p.id, "2"))));
+		p.client.send(CAdmin(ADemote, q.id, ""));
+		until(() -> qs.role == Player);
+		check("destituido, deja de verlos", until(() -> seenGrantsOf(q, p.id) == 0));
 	}
 
 	static function patched( c : TestClient, key : String ) : Dynamic {
@@ -1958,6 +2011,17 @@ class NetTest {
 	}
 
 	/** derechos (Grant) de c en la ultima lista de jugadores que le ha llegado (-1 sin lista) */
+	/** los derechos de id en la lista de jugadores de c (lo ultimo que le ha llegado; -1 si nada) */
+	static function seenGrantsOf( c : TestClient, id : Int ) : Int {
+		var g = -1;
+		for( m in c.msgs ) switch( m ) {
+			case SPlayers(l): for( p in l ) if( p.id == id ) g = p.grants;
+			case SUserJoin(p) if( p.id == id ): g = p.grants;
+			default:
+			}
+		return g;
+	}
+
 	static function seenGrants( c : TestClient ) : Int {
 		var g = -1;
 		for( m in c.msgs ) switch( m ) {
@@ -2840,7 +2904,7 @@ class NetTest {
 	static function messages() {
 		var b32 = Bytes.alloc(32), b64 = Bytes.alloc(64);
 		var cs : Array<ClientMsg> = [CHello(1, "0.8.1", "abcd", b32), CLogin(b32, b64, "Pseudo é", "pwd", -1), CPing(1.5),
-			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CAdmin(ALicenses, 4, "1"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
+			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CAdmin(ALicenses, 4, "1"), CAdmin(ALicenseBonus, 4, "3"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
 			CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 0.25, pitch : -0.5, flags : 1, charge : -1, hx : 4, hy : 5, hz : 6 }),
 			CBreak(1, 2, 3, 4, 5), CPlace(2, 3, 4, 5, 6, 0, 1), CSaveRecord(Bytes.ofString("z")),
 			CAccess(3, true, false, true, 4), CInvite(3, 2, 1), CGuest(3, "ab12cd34", -1), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
@@ -2850,8 +2914,8 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
-			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, place : "" }]),
-			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
+			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
+			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
 			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
 			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),

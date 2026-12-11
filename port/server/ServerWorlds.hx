@@ -216,6 +216,9 @@ class ServerWorlds {
 		dirtyRecords.set(s.uid, s);
 	}
 
+	/** la partida de s cambiada desde GameServer (licencias de mas de un gestor): se guarda como las demas */
+	public function recordChanged( s : Session ) saveRecord(s);
+
 	/**
 	 * La partida que manda el cliente (al guardar, al despegar): solo se toma lo que no da nada, donde esta y lo que ha visto.
 	 * Lo demas es del servidor, que lo cambia con sus reglas: inventario y contenedores (ServerItems), creditos, mercado,
