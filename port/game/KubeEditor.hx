@@ -1919,7 +1919,9 @@ class KubeEditor extends Screen {
 	function downloadKube() {
 		if( kube.file == null || dirty ) saveKube();
 		if( kube.file == null || !sys.FileSystem.exists(kube.file) ) return;
-		WebPage.download(new haxe.io.Path(kube.file).file + ".kube", sys.io.File.getBytes(kube.file), "application/zip");
+		var name = new haxe.io.Path(kube.file).file + ".kube";
+		WebPage.download(name, sys.io.File.getBytes(kube.file), "application/zip");
+		message(StringTools.replace(Lang.t("kube.downloaded"), "%p%", name));
 	}
 
 	/** un .kube del PC a la carpeta de kubes de este navegador, si se lee como kube (si no, no se queda) */

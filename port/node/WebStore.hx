@@ -196,10 +196,12 @@ class WebStore {
 		});
 	}
 
-	/** borra un archivo y su version anterior; If-Match obligatorio ("*": la que haya) */
+	/** borra un archivo y su version anterior; If-Match obligatorio ("*": la que haya). Con el mismo bloqueo que putFile */
 	public function deleteFile( etwinId : String, path : String, cond : WebFileCondition ) : Promise<WebDeleteResult> {
 		return transaction(function( c : PgClient ) {
-			return c.query("SELECT version::text AS version FROM web_files WHERE etwin_id = $1 AND path = $2 FOR UPDATE", [etwinId, path]).then(function( r : PgResult ) : Promise<WebDeleteResult> {
+			return c.query("SELECT pg_advisory_xact_lock(55055, hashtext($1))", [etwinId]).then(function(_) {
+				return c.query("SELECT version::text AS version FROM web_files WHERE etwin_id = $1 AND path = $2", [etwinId, path]);
+			}).then(function( r : PgResult ) : Promise<WebDeleteResult> {
 				if( r.rows.length == 0 ) return Promise.resolve(WebDeleteResult.NotFound);
 				var current : String = r.rows[0].version;
 				if( cond.ifMatch == null ) return Promise.resolve(WebDeleteResult.PreconditionRequired(current));

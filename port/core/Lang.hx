@@ -729,6 +729,7 @@ class Lang {
 		"kube.save" => ["Guardar", "Save", "Enregistrer"],
 		"kube.folder" => ["Abrir la carpeta", "Open folder", "Ouvrir le dossier"],
 		"kube.download" => ["Descargar", "Download", "Télécharger"],
+		"kube.downloaded" => ["Descargado: %p%.", "Downloaded: %p%.", "Téléchargé : %p%."],
 		"kube.import" => ["Importar", "Import", "Importer"],
 		"kube.imported" => ["Kube importado: %p%", "Kube imported: %p%", "Kube importé : %p%"],
 		"kube.importfail" => ["Este archivo no es un kube", "This file is not a kube", "Ce fichier n'est pas un kube"],

@@ -37,6 +37,9 @@ The repository is laid out for Katal's automatic deployment of Node applications
   the channel `environment`).
 - nginx sends `/api` and `/oauth` to `main_port`, and `/ws` (with `Upgrade`) to `wss_port`: both are the same port, the HTTP
   port of the server. It listens on `::` (nginx uses `[::1]`).
+- Account files go up to 2 MiB (`PUT /api/files/...`): nginx refuses bodies over `client_max_body_size` (1 MiB by default)
+  with a 413, so the generated configuration needs `client_max_body_size 3m;` at least for `/api`. To check on the first
+  deployment.
 - `katal:db:sync` (`node build/server.js --db-sync`) creates the missing tables with the admin role. The server itself runs with
   the main role and only reads and writes rows: if the tables are missing, it stops and says to run `--db-sync`.
 

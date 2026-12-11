@@ -77,6 +77,7 @@
 			"login.denied": "Connexion refusée sur Eternaltwin.",
 			"login.expired": "La connexion a expiré, merci de réessayer.",
 			"login.error": "La connexion à Eternaltwin a échoué. Merci de réessayer plus tard.",
+			"login.disabled": "La connexion n'est pas disponible pour le moment.",
 			"error": "Erreur : ",
 			"controls.title": "Commandes",
 			"c.move": "se déplacer",
@@ -179,6 +180,7 @@
 			"login.denied": "Login declined on Eternaltwin.",
 			"login.expired": "The login expired, please try again.",
 			"login.error": "Logging in with Eternaltwin failed. Please try again later.",
+			"login.disabled": "Logging in is not available right now.",
 			"error": "Error: ",
 			"controls.title": "Controls",
 			"c.move": "move",
@@ -281,6 +283,7 @@
 			"login.denied": "Conexión rechazada en Eternaltwin.",
 			"login.expired": "La conexión ha caducado, hay que volver a intentarlo.",
 			"login.error": "La conexión con Eternaltwin ha fallado. Hay que intentarlo más tarde.",
+			"login.disabled": "La conexión no está disponible por ahora.",
 			"error": "Error: ",
 			"controls.title": "Controles",
 			"c.move": "moverse",
@@ -359,9 +362,17 @@
 		return o;
 	});
 
+	// Deconnexion: d'abord ce que le jeu a encore a envoyer sur le compte (avec la session), au plus 8 s, puis la sortie
 	function logout() {
-		if( window.G55.beforeLogout ) try { window.G55.beforeLogout(); } catch( e ) {}
-		fetch("/api/logout", { method: "POST", credentials: "same-origin" }).then(function() { location.href = "/"; });
+		var out = document.getElementById("logout");
+		if( out ) out.disabled = true;
+		window.G55.leaving = true;
+		var saved = Promise.resolve();
+		if( window.G55.beforeLogout ) try { saved = Promise.resolve(window.G55.beforeLogout()); } catch( e ) {}
+		var wait = new Promise(function( done ) { setTimeout(done, 8000); });
+		Promise.race([saved.catch(function() {}), wait]).then(function() {
+			return fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+		}).catch(function() {}).then(function() { location.href = "/"; });
 	}
 
 	// galeria: la miniatura elegida pasa a la imagen grande, con su leyenda
@@ -380,7 +391,7 @@
 		if( thumbs.length ) show(thumbs[0]);
 	}
 
-	window.G55 = { t: t, lang: function() { return lang; }, setLang: setLang, session: function() { return sessionReady; }, onLang: null, beforeLogout: null };
+	window.G55 = { t: t, lang: function() { return lang; }, setLang: setLang, session: function() { return sessionReady; }, onLang: null, beforeLogout: null, leaving: false };
 
 	document.addEventListener("DOMContentLoaded", function() {
 		apply();

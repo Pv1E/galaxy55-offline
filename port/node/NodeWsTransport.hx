@@ -23,6 +23,8 @@ class NodeWsTransport implements Transport {
 	public var readMax = 1 << 22;
 	/** lo que se guarda sin leer como mucho: por encima se deja de leer del socket hasta que el servidor lo recoja */
 	static inline var INBOX_MAX = 8 << 20;
+	/** si aun asi llega mas (lo que ws ya tenia leido), la conexion se corta */
+	static inline var INBOX_HARD = 16 << 20;
 	var paused = false;
 
 	public function new( ws : Dynamic, acc : Transport.TransportAccount, ip : String ) {
@@ -38,9 +40,14 @@ class NodeWsTransport implements Transport {
 			var b : Buffer = Std.isOfType(data, Array) ? Buffer.concat(data) : data;
 			inbox.push(b);
 			inboxBytes += b.length;
+			if( inboxBytes > INBOX_HARD ) {
+				close("too much data");
+				return;
+			}
+			// ws.pause y no ws._socket.pause: ws reanuda el socket el mismo (receiverOnDrain) si no sabe que esta en pausa
 			if( inboxBytes > INBOX_MAX && !paused ) {
 				paused = true;
-				try ws._socket.pause() catch( e : Dynamic ) {}
+				try ws.pause() catch( e : Dynamic ) {}
 			}
 		});
 		ws.on("close", function( code : Int, why : Dynamic ) close("closed by the other side"));
@@ -69,22 +76,28 @@ class NodeWsTransport implements Transport {
 		try ws.send(b, { binary : true }) catch( e : Dynamic ) close("send: " + Std.string(e));
 	}
 
+	/** como mucho readMax bytes, de los primeros trozos (sin juntar todo lo que espera: antes de entrar, readMax es pequeno) */
 	public function read() : Null<Bytes> {
 		if( inbox.length == 0 ) return null;
-		var all = inbox.length == 1 ? inbox[0] : Buffer.concat(inbox, inboxBytes);
-		var n = all.length > readMax ? readMax : all.length;
-		var got = all.slice(0, n);
-		if( n < all.length ) {
-			var rest = all.slice(n);
-			inbox = [rest];
-			inboxBytes = rest.length;
-		} else {
-			inbox = [];
-			inboxBytes = 0;
+		var parts = [], n = 0;
+		while( inbox.length > 0 && n < readMax ) {
+			var c = inbox[0];
+			if( n + c.length <= readMax ) {
+				parts.push(c);
+				n += c.length;
+				inbox.shift();
+			} else {
+				var k = readMax - n;
+				parts.push(c.slice(0, k));
+				inbox[0] = c.slice(k);
+				n += k;
+			}
 		}
+		inboxBytes -= n;
+		var got = parts.length == 1 ? parts[0] : Buffer.concat(parts, n);
 		if( paused && inboxBytes < (INBOX_MAX >> 1) && reason == null ) {
 			paused = false;
-			try ws._socket.resume() catch( e : Dynamic ) {}
+			try ws.resume() catch( e : Dynamic ) {}
 		}
 		// una copia: el Buffer de Node puede compartir memoria con el siguiente
 		return Buffer.from(got).hxToBytes();

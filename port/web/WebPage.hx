@@ -69,5 +69,22 @@ class WebPage {
 		}).catchError(function( _ ) {});
 	}
 
+	/**
+	 * recarga la pagina, como mucho una vez cada 5 minutos por motivo (sessionStorage): un juego viejo en la cache del navegador
+	 * se cambia por el nuevo. false si ya se recargo hace poco (el error se ensena)
+	 */
+	public static function reloadOnce( why : String ) : Bool {
+		var key = "g55.reload." + why;
+		var now = Date.now().getTime();
+		try {
+			var st = js.Browser.window.sessionStorage;
+			var last = Std.parseFloat(st.getItem(key));
+			if( !Math.isNaN(last) && now - last < 5 * 60000 ) return false;
+			st.setItem(key, "" + now);
+		} catch( e : Dynamic ) return false;
+		js.Browser.location.reload();
+		return true;
+	}
+
 	public static function isFullscreen() : Bool return js.Browser.document.fullscreenElement != null;
 }

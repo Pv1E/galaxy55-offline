@@ -636,11 +636,7 @@ class GalaxyApp extends hxd.App {
 		s.add(nw, 110, y + 64);
 		// anadido del port: partidas multijugador (servidores guardados, red local, crear una)
 		var mu = new Button(s, Lang.t("mp.title"));
-		mu.onActivate = function() {
-			// navegador: la pantalla se rehace cada vez (el estado del servidor, al dia)
-			#if web screens.remove("multi"); #end
-			show("multi");
-		};
+		mu.onActivate = function() show("multi");
 		s.add(mu, 110, y + 128);
 		// anadido del port: dibujar kubes nuevos para enviarlos (KubeEditor)
 		var kb = new Button(s, Lang.t("kubes"));
@@ -2110,7 +2106,11 @@ class GalaxyApp extends hxd.App {
 		for( i in 0...n ) {
 			var sec = OPTION_SECTIONS[i];
 			var b = new Button(s, Lang.t("options." + sec));
-			b.onActivate = function() show("options." + sec);
+			b.onActivate = function() {
+				// navegador: el plein ecran puede haber cambiado fuera del juego (Echap): la seccion se rehace con el de ahora
+				#if web if( sec == "graphics" ) screens.remove("options.graphics"); #end
+				show("options." + sec);
+			};
 			s.add(b, x, y + i * 64);
 		}
 		var back = new Button(s, Lang.t("back"));
@@ -2128,7 +2128,7 @@ class GalaxyApp extends hxd.App {
 	function buildOptionsSection( sec : String ) : Screen {
 		var rows : Array<Ui.Widget> = [];
 		var onOff = [Lang.t("off"), Lang.t("on")];
-		var count = switch( sec ) { case "general": 2; case "controls": 5; case "graphics": 5; default: 3; };
+		var count = switch( sec ) { case "general": 2; case "controls": 5; case "graphics": #if web 3 #else 5 #end; default: 3; };
 		var h = 170 + (count + 1) * 60;
 		var s = panelFor(860, h, Lang.t("options." + sec).toUpperCase());
 		var x = (W - 660) * 0.5;
@@ -4252,6 +4252,8 @@ class GalaxyApp extends hxd.App {
 				showToast(Lang.t("mp.badrecord"));
 				return;
 			}
+			// navegador: ya tiene partida en el mundo de Eternaltwin (el menu dice Continuer)
+			#if web WebMain.markPlayed(); #end
 			if( explorer != null ) {
 				explorer.dispose();
 				explorer = null;

@@ -17,6 +17,12 @@ class WebMain {
 	public static var account(default, null) : WebAccountStore;
 	/** la cuenta ya tiene partida en el mundo de Eternaltwin (GET /api/session: played); null si no se sabe */
 	public static var played(default, null) : Null<Bool>;
+
+	/** el servidor ha mandado su partida (GalaxyApp, SRecord) */
+	public static function markPlayed() played = true;
+
+	/** la partida ya se guardo al ocultarse la pagina (visibilitychange y despues pagehide: una sola vez) */
+	static var hiddenSaved = false;
 	/** el idioma de la pagina (site.js): el del juego la primera vez */
 	public static var lang(default, null) : Null<String>;
 	/** al ocultar la pagina, antes de escribir lo pendiente: GalaxyApp guarda la partida */
@@ -29,7 +35,7 @@ class WebMain {
 	static function main() {
 		site = js.Lib.global.G55;
 		lang = site != null ? site.lang() : null;
-		if( site != null ) site.beforeLogout = hidden;
+		if( site != null ) site.beforeLogout = beforeLogout;
 		var t0 = haxe.Timer.stamp();
 		status(t("play.loading"));
 		var res = loadResources();
@@ -49,7 +55,9 @@ class WebMain {
 		}).then(function( ok : Bool ) {
 			if( !ok ) return;
 			// lo pendiente sale al ocultar la pagina (cambio de pestana, cierre): despues puede que ya no haya ocasion
-			js.Browser.document.addEventListener("visibilitychange", function() if( js.Browser.document.visibilityState == HIDDEN ) hidden());
+			js.Browser.document.addEventListener("visibilitychange", function() {
+				if( js.Browser.document.visibilityState == HIDDEN ) hidden() else hiddenSaved = false;
+			});
 			js.Browser.window.addEventListener("pagehide", hidden);
 			status("");
 			Sys.println("web: recursos y datos en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
@@ -80,11 +88,11 @@ class WebMain {
 		return p.then(function( o : Dynamic ) {
 			if( o == null ) {
 				if( localhost() && Sys.args().indexOf("--nologin") >= 0 ) return { id : "", name : "local" };
-				showLogin(null);
+				showLogin(null, false);
 				return null;
 			}
 			if( o.user == null ) {
-				showLogin(o.login);
+				showLogin(o.login, true);
 				return null;
 			}
 			played = o.played == true ? true : o.played == false ? false : null;
@@ -97,8 +105,11 @@ class WebMain {
 		return h == "localhost" || h == "127.0.0.1" || h == "[::1]";
 	}
 
-	/** sin sesion: el aviso de arriba y el boton de Eternaltwin en el marco del juego (y por que no se pudo, si se vuelve con ?login=) */
-	static function showLogin( login : Null<String> ) {
+	/**
+	 * sin sesion: el aviso de arriba y el boton de Eternaltwin en el marco del juego (y por que no se pudo, si se vuelve con
+	 * ?login=). answered: el servidor ha contestado; sin login, la conexion no esta abierta en el (sin boton)
+	 */
+	static function showLogin( login : Null<String>, answered : Bool ) {
 		status("");
 		loginShown = true;
 		var d = js.Browser.document;
@@ -110,6 +121,11 @@ class WebMain {
 		// le bouton reste toujours la (sans reponse du serveur, il garde le lien de la page vers /oauth/login)
 		var a : js.html.AnchorElement = cast d.getElementById("login-button");
 		if( login != null ) a.href = login + "?next=" + StringTools.urlEncode("/play.html");
+		else if( answered ) {
+			a.style.display = "none";
+			setKey("login-message", "login.disabled");
+			return;
+		}
 		var why = new js.html.URLSearchParams(js.Browser.location.search).get("login");
 		if( why == "denied" || why == "expired" || why == "error" || why == "disabled" ) setKey("login-message", "login." + why);
 	}
@@ -127,13 +143,24 @@ class WebMain {
 	}
 
 	static function hidden() {
-		if( onHide != null ) try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		if( onHide != null && !hiddenSaved ) {
+			hiddenSaved = true;
+			try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		}
 		if( store != null ) store.flush();
 		if( account != null ) account.flush();
 	}
 
+	/** Deconnexion (site.js): la partida se guarda y lo pendiente sube a la cuenta antes de cerrar la sesion */
+	static function beforeLogout() : Promise<Dynamic> {
+		if( onHide != null ) try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		if( store != null ) store.flush();
+		return account != null ? account.flush(false) : Promise.resolve(null);
+	}
+
 	static function fetchBytes( url : String ) : Promise<Bytes> {
-		return js.Browser.window.fetch(url).then(function( r ) {
+		// no-cache: el navegador pregunta si el archivo ha cambiado (una version nueva del juego no usa recursos viejos)
+		return js.Browser.window.fetch(url, { cache : NO_CACHE }).then(function( r ) {
 			if( !r.ok ) throw url + ": " + r.status;
 			return r.arrayBuffer();
 		}).then(function( a ) return Bytes.ofData(a));
@@ -156,6 +183,8 @@ class WebMain {
 		if( loginShown ) s = "";
 		var el = js.Browser.document.getElementById("status");
 		if( el != null ) {
+			// un texto ya en su idioma: el cambio de idioma de la pagina no lo sustituye (un error se quedaria en "Chargement...")
+			el.removeAttribute("data-t");
 			el.textContent = s;
 			el.style.display = s == "" ? "none" : "block";
 		}

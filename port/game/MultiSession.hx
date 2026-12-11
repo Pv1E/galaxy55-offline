@@ -131,6 +131,8 @@ class MultiSession {
 			firstTime = first;
 			if( first && autoNewGame != null ) client.send(CNewGame(autoNewGame));
 		case ERefused(r, detail):
+			// navegador: el juego de la cache es de otra version que el servidor: la pagina se recarga (una vez)
+			#if web if( r == RVersion && WebPage.reloadOnce("version") ) return; #end
 			end("mp.refuse." + r, r);
 		case EKicked(r, detail):
 			end("mp.refuse." + r, r);

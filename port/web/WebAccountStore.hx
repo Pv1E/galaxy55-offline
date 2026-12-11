@@ -24,6 +24,12 @@ class WebAccountStore {
 	var pending = new Map<String, Bool>();
 	var timer : haxe.Timer;
 	var uploading = false;
+	/** la subida en curso (flush la espera) */
+	var current : Promise<Dynamic> = Promise.resolve(null);
+	/** escribiendo en WebFs lo que viene de la cuenta: no es un cambio que subir */
+	var applying = false;
+	/** la sesion ya no vale (401): no se reintenta, lo pendiente sube en la siguiente visita */
+	var unauthorized = false;
 	/** subidas en curso o esperando (para el aviso "sauvegarde..." de la pagina) */
 	public var busy(get, never) : Bool;
 	public var onBusy : Bool -> Void;
@@ -100,8 +106,10 @@ class WebAccountStore {
 					if( !r.ok ) throw rel + ": " + r.status;
 					var v = unquote(r.headers.get("ETag"));
 					return r.arrayBuffer().then(function( a ) {
-						// write (no load): la copia del navegador (WebIdbStore) se queda con ella; este almacen aun no escucha
-						WebFs.write(ROOT + "/" + rel, Bytes.ofData(a), f.updated);
+						// cambiado aqui mientras llegaba: no se pisa; al subir, el servidor dira otra vez que ha cambiado (412)
+						if( pending.exists(rel) ) return null;
+						// write (no load): la copia del navegador (WebIdbStore) se queda con ella; no se vuelve a subir
+						apply(() -> WebFs.write(ROOT + "/" + rel, Bytes.ofData(a), f.updated));
 						versions.set(rel, v != null ? v : ver);
 						return null;
 					});
@@ -111,7 +119,7 @@ class WebAccountStore {
 			for( p in WebFs.list(ROOT) ) {
 				var rel = accountPath(p);
 				if( rel != null && !seen.exists(rel) && !pending.exists(rel) && versions.exists(rel) ) {
-					WebFs.deleteFile(p);
+					apply(() -> WebFs.deleteFile(p));
 					versions.remove(rel);
 				}
 			}
@@ -122,7 +130,17 @@ class WebAccountStore {
 		});
 	}
 
+	function apply( f : Void -> Void ) {
+		applying = true;
+		try f() catch( e : Dynamic ) {
+			applying = false;
+			throw e;
+		}
+		applying = false;
+	}
+
 	function changed( c : WebFsChange ) {
+		if( applying ) return;
 		var p = switch( c ) { case FWrite(p), FDelete(p): p; };
 		var rel = accountPath(p);
 		if( rel == null ) return;
@@ -132,6 +150,7 @@ class WebAccountStore {
 	}
 
 	function schedule( ms : Int ) {
+		if( unauthorized ) return;
 		if( onBusy != null ) onBusy(true);
 		if( timer != null || uploading ) return;
 		timer = haxe.Timer.delay(function() {
@@ -140,13 +159,17 @@ class WebAccountStore {
 		}, ms);
 	}
 
-	/** sube ya lo pendiente (al ocultar la pagina) */
-	public function flush() {
+	/**
+	 * sube ya lo pendiente (al ocultar la pagina: keepalive; al desconectarse: se espera, sin keepalive para los grandes); si ya
+	 * estaba subiendo, despues de esa subida
+	 */
+	public function flush( keepalive = true ) : Promise<Dynamic> {
 		if( timer != null ) {
 			timer.stop();
 			timer = null;
 		}
-		pushPending(true);
+		if( uploading ) return current.then(function( _ ) return flush(keepalive));
+		return pushPending(keepalive);
 	}
 
 	/** sube o borra en la cuenta cada archivo pendiente, uno tras otro; lo que falla por la red sigue pendiente */
@@ -158,17 +181,20 @@ class WebAccountStore {
 		var failed = false;
 		var chain : Promise<Dynamic> = Promise.resolve(null);
 		for( rel in rels ) chain = chain.then(function( _ ) return pushOne(rel, keepalive).then(null, function( e : Dynamic ) {
+			// sin respuesta (red) o con error: sigue pendiente, se reintenta
 			failed = true;
+			pending.set(rel, true);
 			js.Browser.console.warn("account: " + rel + ": " + Std.string(e));
 			return null;
 		}));
-		return chain.then(function( _ ) {
+		current = chain.then(function( _ ) {
 			uploading = false;
 			writeMeta();
-			if( pending.keys().hasNext() ) schedule(failed ? 5000 : 300);
+			if( pending.keys().hasNext() && !unauthorized ) schedule(failed ? 5000 : 300);
 			else if( onBusy != null ) onBusy(false);
 			return null;
 		});
+		return current;
 	}
 
 	function pushOne( rel : String, keepalive : Bool ) : Promise<Dynamic> {
@@ -183,6 +209,7 @@ class WebAccountStore {
 					versions.remove(rel);
 					return null;
 				}
+				if( r.status == 401 ) unauthorized = true;
 				pending.set(rel, true);
 				throw "DELETE " + r.status;
 			});
@@ -207,6 +234,7 @@ class WebAccountStore {
 				js.Browser.console.error("account: " + rel + " refused (" + r.status + ")");
 				return null;
 			}
+			if( r.status == 401 ) unauthorized = true;
 			pending.set(rel, true);
 			throw "PUT " + r.status;
 		});

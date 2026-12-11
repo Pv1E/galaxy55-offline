@@ -41532,6 +41532,8 @@ NetZip.unpackString = function(z,max) {
 };
 var NodeHttp = function(store,config) {
 	this.closed = false;
+	this.stateName = "g55_oauth";
+	this.sessionName = "g55_session";
 	this.secure = false;
 	this.store = store;
 	this.config = config;
@@ -41552,6 +41554,10 @@ var NodeHttp = function(store,config) {
 		} else {
 			this.selfOrigin = u.origin;
 			this.secure = u.protocol == "https:";
+			if(this.secure) {
+				this.sessionName = "__Host-" + "g55_session";
+				this.stateName = "__Host-" + "g55_oauth";
+			}
 		}
 	}
 	if(config.webDir != null) {
@@ -41608,14 +41614,6 @@ NodeHttp.cookies = function(req) {
 		}
 	}
 	return out;
-};
-NodeHttp.sessionToken = function(req) {
-	var t = NodeHttp.cookies(req).h["g55_session"];
-	if(t != null && NodeHttp.TOKEN.match(t)) {
-		return t;
-	} else {
-		return null;
-	}
 };
 NodeHttp.randomToken = function(bytes) {
 	return js_node_Crypto.randomBytes(bytes).toString("base64url");
@@ -41701,8 +41699,11 @@ NodeHttp.localPath = function(p) {
 	}
 	var _g = 0;
 	var _g1 = p.length;
-	while(_g < _g1) if(HxOverrides.cca(p,_g++) < 32) {
-		return "/";
+	while(_g < _g1) {
+		var c = HxOverrides.cca(p,_g++);
+		if(c < 33 || c > 126) {
+			return "/";
+		}
 	}
 	return p;
 };
@@ -41837,8 +41838,16 @@ NodeHttp.prototype = {
 			return null;
 		});
 	}
+	,sessionToken: function(req) {
+		var t = NodeHttp.cookies(req).h[this.sessionName];
+		if(t != null && NodeHttp.TOKEN.match(t)) {
+			return t;
+		} else {
+			return null;
+		}
+	}
 	,sessionOf: function(req) {
-		var t = NodeHttp.sessionToken(req);
+		var t = this.sessionToken(req);
 		if(t == null) {
 			return Promise.resolve(null);
 		} else {
@@ -41910,10 +41919,10 @@ NodeHttp.prototype = {
 			if(!this.allow(res,method,["POST"])) {
 				return null;
 			}
-			var t = NodeHttp.sessionToken(req);
+			var t = this.sessionToken(req);
 			var p = t == null ? Promise.resolve(null) : this.store.deleteSession(t);
 			return p.then(function(_) {
-				res.setHeader("Set-Cookie",_gthis.cookie("g55_session","","/",0));
+				res.setHeader("Set-Cookie",_gthis.cookie(_gthis.sessionName,"","/",0));
 				res.statusCode = 204;
 				NodeHttp.noStore(res);
 				res.end();
@@ -41991,12 +42000,12 @@ NodeHttp.prototype = {
 		var s = this.selfUrl + "/oauth/callback";
 		var url1 = url + encodeURIComponent(s) + "&scope=base" + "&state=" + encodeURIComponent(state);
 		var value = state + "." + js_node_buffer_Buffer.from(next).toString("base64url");
-		NodeHttp.redirect(res,url1,[this.cookie("g55_oauth",value,"/oauth",600)]);
+		NodeHttp.redirect(res,url1,[this.cookie(this.stateName,value,"/",600)]);
 	}
 	,callback: function(req,res,params) {
 		var _gthis = this;
-		var saved = NodeHttp.cookies(req).h["g55_oauth"];
-		var clear = this.cookie("g55_oauth","","/oauth",0);
+		var saved = NodeHttp.cookies(req).h[this.stateName];
+		var clear = this.cookie(this.stateName,"","/",0);
 		var dot = saved == null ? -1 : saved.indexOf(".");
 		var next;
 		if(dot < 0) {
@@ -42030,7 +42039,7 @@ NodeHttp.prototype = {
 			var token = NodeHttp.randomToken(32);
 			return _gthis.store.createSession(token,u.id,u.name).then(function(s) {
 				_gthis.log("web: " + s.name + " logged in (Eternaltwin " + s.etwinId + ", " + ip + ")");
-				NodeHttp.redirect(res,next,[clear,_gthis.cookie("g55_session",token,"/",2592000)]);
+				NodeHttp.redirect(res,next,[clear,_gthis.cookie(_gthis.sessionName,token,"/",2592000)]);
 				return null;
 			});
 		}).then(null,function(e) {
@@ -42907,10 +42916,14 @@ var NodeWsTransport = function(ws,acc,ip) {
 		var b = ((data) instanceof Array) ? js_node_buffer_Buffer.concat(data) : data;
 		_gthis.inbox.push(b);
 		_gthis.inboxBytes += b.length;
+		if(_gthis.inboxBytes > 16777216) {
+			_gthis.close("too much data");
+			return;
+		}
 		if(_gthis.inboxBytes > 8388608 && !_gthis.paused) {
 			_gthis.paused = true;
 			try {
-				ws._socket.pause();
+				ws.pause();
 			} catch( _g ) {
 				haxe_NativeStackTrace.lastError = _g;
 			}
@@ -42965,21 +42978,27 @@ NodeWsTransport.prototype = {
 		if(this.inbox.length == 0) {
 			return null;
 		}
-		var all = this.inbox.length == 1 ? this.inbox[0] : js_node_buffer_Buffer.concat(this.inbox,this.inboxBytes);
-		var n = all.length > this.readMax ? this.readMax : all.length;
-		var got = all.slice(0,n);
-		if(n < all.length) {
-			var rest = all.slice(n);
-			this.inbox = [rest];
-			this.inboxBytes = rest.length;
-		} else {
-			this.inbox = [];
-			this.inboxBytes = 0;
+		var parts = [];
+		var n = 0;
+		while(this.inbox.length > 0 && n < this.readMax) {
+			var c = this.inbox[0];
+			if(n + c.length <= this.readMax) {
+				parts.push(c);
+				n += c.length;
+				this.inbox.shift();
+			} else {
+				var k = this.readMax - n;
+				parts.push(c.slice(0,k));
+				this.inbox[0] = c.slice(k);
+				n += k;
+			}
 		}
+		this.inboxBytes -= n;
+		var got = parts.length == 1 ? parts[0] : js_node_buffer_Buffer.concat(parts,n);
 		if(this.paused && this.inboxBytes < 4194304 && this.reason == null) {
 			this.paused = false;
 			try {
-				this.ws._socket.resume();
+				this.ws.resume();
 			} catch( _g ) {
 				haxe_NativeStackTrace.lastError = _g;
 			}
@@ -54982,7 +55001,9 @@ WebStore.prototype = {
 	}
 	,deleteFile: function(etwinId,path,cond) {
 		return this.transaction(function(c) {
-			return c.query("SELECT version::text AS version FROM web_files WHERE etwin_id = $1 AND path = $2 FOR UPDATE",[etwinId,path]).then(function(r) {
+			return c.query("SELECT pg_advisory_xact_lock(55055, hashtext($1))",[etwinId]).then(function(_) {
+				return c.query("SELECT version::text AS version FROM web_files WHERE etwin_id = $1 AND path = $2",[etwinId,path]);
+			}).then(function(r) {
 				if(r.rows.length == 0) {
 					return Promise.resolve(WebDeleteResult.NotFound);
 				}
@@ -64424,6 +64445,7 @@ Lang.T = (function($this) {
 	_g.h["kube.save"] = ["Guardar","Save","Enregistrer"];
 	_g.h["kube.folder"] = ["Abrir la carpeta","Open folder","Ouvrir le dossier"];
 	_g.h["kube.download"] = ["Descargar","Download","Télécharger"];
+	_g.h["kube.downloaded"] = ["Descargado: %p%.","Downloaded: %p%.","Téléchargé : %p%."];
 	_g.h["kube.import"] = ["Importar","Import","Importer"];
 	_g.h["kube.imported"] = ["Kube importado: %p%","Kube imported: %p%","Kube importé : %p%"];
 	_g.h["kube.importfail"] = ["Este archivo no es un kube","This file is not a kube","Ce fichier n'est pas un kube"];
@@ -64785,6 +64807,7 @@ NodeTransport.INBOX_MAX = 8388608;
 NodeWsListener.WAITING_MAX = 256;
 NodeWsListener.MAX_PAYLOAD = 4194304;
 NodeWsTransport.INBOX_MAX = 8388608;
+NodeWsTransport.INBOX_HARD = 16777216;
 Painting.TE = 0.999;
 Painting.S = 32;
 Painting.cache = new haxe_ds_IntMap();

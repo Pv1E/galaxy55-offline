@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galaxy55</title>
-<link rel="stylesheet" href="site/site.css">
+<link rel="stylesheet" href="site/site.css?v=a2b41113408a">
 </head>
 <body data-title="play.title">
 <div id="siteHeader"><div class="banner">
@@ -69,27 +69,31 @@
 
 <div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
 
-<script src="site/site.js"></script>
+<script src="site/site.js?v=131461cff946"></script>
 <script>
 	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock)
 	document.getElementById("fullscreen").onclick = function() {
 		var el = document.getElementById("game");
-		if( document.fullscreenElement ) document.exitFullscreen();
-		else el.requestFullscreen().then(function() {
-			if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock().catch(function() {});
-		}).catch(function() {});
+		try {
+			if( document.fullscreenElement ) document.exitFullscreen().catch(function() {});
+			else if( el.requestFullscreen ) el.requestFullscreen().then(function() {
+				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock().catch(function() {});
+			}).catch(function() {});
+		} catch( e ) {}
 		document.getElementById("webgl").focus();
 	};
 	// con el juego enfocado: las teclas del juego no hacen lo del navegador (bajar la pagina, guardarla, buscar...)
 	document.getElementById("webgl").addEventListener("keydown", function( e ) {
-		if( [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"].indexOf(e.key) >= 0 ) e.preventDefault();
+		// pas Espace: sans keydown, pas de keypress, et Heaps n'ecrit rien (le chat sans espaces); il bloque deja le defilement
+		if( ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"].indexOf(e.key) >= 0 ) e.preventDefault();
 		if( (e.ctrlKey || e.metaKey) && ["a", "s", "d", "f", "g", "p", "r"].indexOf(e.key.toLowerCase()) >= 0 ) e.preventDefault();
 		if( ["F1", "F2", "F3", "F5", "F6", "F7"].indexOf(e.key) >= 0 ) e.preventDefault();
 	}, true);
 	window.addEventListener("beforeunload", function( e ) {
+		if( window.G55 && window.G55.leaving ) return;
 		if( window.galaxy55Playing && window.galaxy55Playing() ) { e.preventDefault(); e.returnValue = ""; }
 	});
 </script>
-<script src="galaxy55.js"></script>
+<script src="galaxy55.js?v=5fb41c680e80"></script>
 </body>
 </html>

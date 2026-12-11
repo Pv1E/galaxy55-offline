@@ -381,7 +381,7 @@ class Explorer extends h2d.Object {
 				job.done = true;
 				return;
 			}
-			Sys.println("web: fondo " + i + " del mapa en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
+			if( Dev.trace ) Sys.println("web: fondo " + i + " del mapa en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
 			haxe.Timer.delay(next.bind(i + 1), 0);
 		}
 		haxe.Timer.delay(next.bind(0), 0);

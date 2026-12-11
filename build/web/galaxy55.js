@@ -40803,7 +40803,9 @@ var Explorer = function(parent,infos,frames,finishFrame) {
 			job.done = true;
 			return;
 		}
-		Sys.println("web: fondo " + i + " del mapa en " + ((HxOverrides.now() / 1000 - t0) * 1000 | 0) + "ms");
+		if(Dev.trace) {
+			Sys.println("web: fondo " + i + " del mapa en " + ((HxOverrides.now() / 1000 - t0) * 1000 | 0) + "ms");
+		}
 		var i1 = i + 1;
 		haxe_Timer.delay(function() {
 			next(i1);
@@ -48154,6 +48156,12 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			var b = new Button(s,Lang.t("options." + sec[0]));
 			b.onActivate = (function(sec) {
 				return function() {
+					if(sec[0] == "graphics") {
+						var _this = _gthis.screens;
+						if(Object.prototype.hasOwnProperty.call(_this.h,"options.graphics")) {
+							delete(_this.h["options.graphics"]);
+						}
+					}
 					_gthis.show("options." + sec[0]);
 				};
 			})(sec);
@@ -48182,7 +48190,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			count = 2;
 			break;
 		case "graphics":
-			count = 5;
+			count = 3;
 			break;
 		default:
 			count = 3;
@@ -50748,6 +50756,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.showToast(Lang.t("mp.badrecord"));
 				return;
 			}
+			WebMain.markPlayed();
 			if(this.explorer != null) {
 				this.explorer.dispose();
 				this.explorer = null;
@@ -68928,7 +68937,9 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		if(this.kube.file == null || !sys_FileSystem.exists(this.kube.file)) {
 			return;
 		}
-		WebPage.download(new haxe_io_Path(this.kube.file).file + ".kube",sys_io_File.getBytes(this.kube.file),"application/zip");
+		var name = new haxe_io_Path(this.kube.file).file + ".kube";
+		WebPage.download(name,sys_io_File.getBytes(this.kube.file),"application/zip");
+		this.message(StringTools.replace(Lang.t("kube.downloaded"),"%p%",name));
 	}
 	,importKube: function() {
 		var _gthis = this;
@@ -73482,6 +73493,9 @@ MultiSession.prototype = {
 			break;
 		case 3:
 			var _g = e.reason;
+			if(_g == 0 && WebPage.reloadOnce("version")) {
+				return;
+			}
 			this.end("mp.refuse." + _g,_g);
 			break;
 		case 4:
@@ -97493,6 +97507,9 @@ UnknownBlocks.where = function(r) {
 	return parts.join(", ");
 };
 var WebAccountStore = function() {
+	this.unauthorized = false;
+	this.applying = false;
+	this.current = Promise.resolve(null);
 	this.uploading = false;
 	this.pending = new haxe_ds_StringMap();
 	this.versions = new haxe_ds_StringMap();
@@ -97638,7 +97655,14 @@ WebAccountStore.prototype = {
 						var v = WebAccountStore.unquote(r.headers.get("ETag"));
 						return r.arrayBuffer().then((function(ver,rel,f) {
 							return function(a) {
-								WebFs.write("/data/Galaxy55" + "/" + rel[0],haxe_io_Bytes.ofData(a),f[0].updated);
+								if(Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel[0])) {
+									return null;
+								}
+								_gthis.apply((function(rel,f) {
+									return function() {
+										WebFs.write("/data/Galaxy55" + "/" + rel[0],haxe_io_Bytes.ofData(a),f[0].updated);
+									};
+								})(rel,f));
 								_gthis.versions.h[rel[0]] = v != null ? v : ver[0];
 								return null;
 							};
@@ -97649,11 +97673,15 @@ WebAccountStore.prototype = {
 			var _g = 0;
 			var _g1 = WebFs.list("/data/Galaxy55");
 			while(_g < _g1.length) {
-				var p = _g1[_g];
+				var p = [_g1[_g]];
 				++_g;
-				var rel1 = WebAccountStore.accountPath(p);
+				var rel1 = WebAccountStore.accountPath(p[0]);
 				if(rel1 != null && !Object.prototype.hasOwnProperty.call(seen_h,rel1) && !Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel1) && Object.prototype.hasOwnProperty.call(_gthis.versions.h,rel1)) {
-					WebFs.deleteFile(p);
+					_gthis.apply((function(p) {
+						return function() {
+							WebFs.deleteFile(p[0]);
+						};
+					})(p));
 					var _this = _gthis.versions;
 					if(Object.prototype.hasOwnProperty.call(_this.h,rel1)) {
 						delete(_this.h[rel1]);
@@ -97666,7 +97694,22 @@ WebAccountStore.prototype = {
 			return null;
 		});
 	}
+	,apply: function(f) {
+		this.applying = true;
+		try {
+			f();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			this.applying = false;
+			throw haxe_Exception.thrown(_g1);
+		}
+		this.applying = false;
+	}
 	,changed: function(c) {
+		if(this.applying) {
+			return;
+		}
 		var p;
 		switch(c._hx_index) {
 		case 0:
@@ -97686,6 +97729,9 @@ WebAccountStore.prototype = {
 	}
 	,schedule: function(ms) {
 		var _gthis = this;
+		if(this.unauthorized) {
+			return;
+		}
 		if(this.onBusy != null) {
 			this.onBusy(true);
 		}
@@ -97697,12 +97743,21 @@ WebAccountStore.prototype = {
 			_gthis.pushPending();
 		},ms);
 	}
-	,flush: function() {
+	,flush: function(keepalive) {
+		if(keepalive == null) {
+			keepalive = true;
+		}
+		var _gthis = this;
 		if(this.timer != null) {
 			this.timer.stop();
 			this.timer = null;
 		}
-		this.pushPending(true);
+		if(this.uploading) {
+			return this.current.then(function(_) {
+				return _gthis.flush(keepalive);
+			});
+		}
+		return this.pushPending(keepalive);
 	}
 	,pushPending: function(keepalive) {
 		if(keepalive == null) {
@@ -97730,22 +97785,24 @@ WebAccountStore.prototype = {
 				return _gthis.pushOne(rel[0],keepalive).then(null,(function(rel) {
 					return function(e) {
 						failed = true;
+						_gthis.pending.h[rel[0]] = true;
 						$global.console.warn("account: " + rel[0] + ": " + Std.string(e));
 						return null;
 					};
 				})(rel));
 			};
 		})([rels[_g++]]));
-		return chain.then(function(_) {
+		this.current = chain.then(function(_) {
 			_gthis.uploading = false;
 			_gthis.writeMeta();
-			if(0 < Object.keys(_gthis.pending.h).length) {
+			if(0 < Object.keys(_gthis.pending.h).length && !_gthis.unauthorized) {
 				_gthis.schedule(failed ? 5000 : 300);
 			} else if(_gthis.onBusy != null) {
 				_gthis.onBusy(false);
 			}
 			return null;
 		});
+		return this.current;
 	}
 	,pushOne: function(rel,keepalive) {
 		var _gthis = this;
@@ -97766,6 +97823,9 @@ WebAccountStore.prototype = {
 						delete(_this.h[rel]);
 					}
 					return null;
+				}
+				if(r.status == 401) {
+					_gthis.unauthorized = true;
 				}
 				_gthis.pending.h[rel] = true;
 				throw haxe_Exception.thrown("DELETE " + r.status);
@@ -97793,6 +97853,9 @@ WebAccountStore.prototype = {
 			if(r.status == 409 || r.status == 507 || r.status == 413) {
 				$global.console.error("account: " + rel + " refused (" + r.status + ")");
 				return null;
+			}
+			if(r.status == 401) {
+				_gthis.unauthorized = true;
 			}
 			_gthis.pending.h[rel] = true;
 			throw haxe_Exception.thrown("PUT " + r.status);
@@ -98155,45 +98218,77 @@ WebIdbStore.prototype = {
 		if(paths.length == 0) {
 			return;
 		}
+		var failed = false;
+		var fail = function(e) {
+			if(failed) {
+				return;
+			}
+			failed = true;
+			_gthis.busy = false;
+			var _g = 0;
+			while(_g < paths.length) _gthis.pending.h[paths[_g++]] = true;
+			$global.console.error("IndexedDB: " + Std.string(e));
+			if(_gthis.timer == null) {
+				_gthis.timer = haxe_Timer.delay($bind(_gthis,_gthis.flush),2000);
+			}
+		};
 		this.pending = new haxe_ds_StringMap();
 		this.busy = true;
-		var tx = this.db.transaction("files","readwrite");
-		var os = tx.objectStore("files");
-		var _g = 0;
-		while(_g < paths.length) {
-			var p = paths[_g];
-			++_g;
-			if(WebFs.isFile(p)) {
-				var b = WebFs.read(p);
-				var data = b.b.bufferValue.slice(0,b.length);
-				os.put({ data : data, mtime : WebFs.mtime(p)},p);
-			} else {
-				os.delete(p);
-			}
+		var tx;
+		try {
+			tx = this.db.transaction("files","readwrite");
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			fail(_g1);
+			return;
 		}
 		tx.oncomplete = function(_) {
 			_gthis.busy = false;
 		};
 		tx.onerror = function(_) {
-			_gthis.busy = false;
-			var _g = 0;
-			while(_g < paths.length) _gthis.pending.h[paths[_g++]] = true;
-			$global.console.error("IndexedDB: " + Std.string(tx.error));
-			if(_gthis.timer == null) {
-				_gthis.timer = haxe_Timer.delay($bind(_gthis,_gthis.flush),2000);
-			}
+			fail(tx.error);
 		};
+		tx.onabort = function(_) {
+			fail(tx.error != null ? tx.error : "transaction aborted");
+		};
+		try {
+			var os = tx.objectStore("files");
+			var _g = 0;
+			while(_g < paths.length) {
+				var p = paths[_g];
+				++_g;
+				if(WebFs.isFile(p)) {
+					var b = WebFs.read(p);
+					var data = b.b.bufferValue.slice(0,b.length);
+					os.put({ data : data, mtime : WebFs.mtime(p)},p);
+				} else {
+					os.delete(p);
+				}
+			}
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var e = haxe_Exception.caught(_g).unwrap();
+			try {
+				tx.abort();
+			} catch( _g1 ) {
+			}
+			fail(e);
+		}
 	}
 	,__class__: WebIdbStore
 };
 var WebMain = function() { };
 $hxClasses["WebMain"] = WebMain;
 WebMain.__name__ = "WebMain";
+WebMain.markPlayed = function() {
+	WebMain.played = true;
+};
 WebMain.main = function() {
 	WebMain.site = $global.G55;
 	WebMain.lang = WebMain.site != null ? WebMain.site.lang() : null;
 	if(WebMain.site != null) {
-		WebMain.site.beforeLogout = WebMain.hidden;
+		WebMain.site.beforeLogout = WebMain.beforeLogout;
 	}
 	var t0 = HxOverrides.now() / 1000;
 	WebMain.status(WebMain.t("play.loading"));
@@ -98228,6 +98323,8 @@ WebMain.main = function() {
 		window.document.addEventListener("visibilitychange",function() {
 			if(window.document.visibilityState == "hidden") {
 				WebMain.hidden();
+			} else {
+				WebMain.hiddenSaved = false;
 			}
 		});
 		window.addEventListener("pagehide",WebMain.hidden);
@@ -98275,11 +98372,11 @@ WebMain.session = function() {
 			if(WebMain.localhost() && Sys.args().indexOf("--nologin") >= 0) {
 				return { id : "", name : "local"};
 			}
-			WebMain.showLogin(null);
+			WebMain.showLogin(null,false);
 			return null;
 		}
 		if(o.user == null) {
-			WebMain.showLogin(o.login);
+			WebMain.showLogin(o.login,true);
 			return null;
 		}
 		WebMain.played = o.played == true ? true : o.played == false ? false : null;
@@ -98294,7 +98391,7 @@ WebMain.localhost = function() {
 		return true;
 	}
 };
-WebMain.showLogin = function(login) {
+WebMain.showLogin = function(login,answered) {
 	WebMain.status("");
 	WebMain.loginShown = true;
 	var d = window.document;
@@ -98307,8 +98404,13 @@ WebMain.showLogin = function(login) {
 		return;
 	}
 	box.style.display = "block";
+	var a = d.getElementById("login-button");
 	if(login != null) {
-		d.getElementById("login-button").href = login + "?next=" + encodeURIComponent("/play.html");
+		a.href = login + "?next=" + encodeURIComponent("/play.html");
+	} else if(answered) {
+		a.style.display = "none";
+		WebMain.setKey("login-message","login.disabled");
+		return;
 	}
 	var why = new URLSearchParams($global.location.search).get("login");
 	if(why == "denied" || why == "expired" || why == "error" || why == "disabled") {
@@ -98337,7 +98439,8 @@ WebMain.loadResources = function() {
 	});
 };
 WebMain.hidden = function() {
-	if(WebMain.onHide != null) {
+	if(WebMain.onHide != null && !WebMain.hiddenSaved) {
+		WebMain.hiddenSaved = true;
 		try {
 			WebMain.onHide();
 		} catch( _g ) {
@@ -98353,8 +98456,27 @@ WebMain.hidden = function() {
 		WebMain.account.flush();
 	}
 };
+WebMain.beforeLogout = function() {
+	if(WebMain.onHide != null) {
+		try {
+			WebMain.onHide();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			$global.console.error(_g1);
+		}
+	}
+	if(WebMain.store != null) {
+		WebMain.store.flush();
+	}
+	if(WebMain.account != null) {
+		return WebMain.account.flush(false);
+	} else {
+		return Promise.resolve(null);
+	}
+};
 WebMain.fetchBytes = function(url) {
-	return window.fetch(url).then(function(r) {
+	return window.fetch(url,{ cache : "no-cache"}).then(function(r) {
 		if(!r.ok) {
 			throw haxe_Exception.thrown(url + ": " + r.status);
 		}
@@ -98383,6 +98505,7 @@ WebMain.status = function(s) {
 	}
 	var el = window.document.getElementById("status");
 	if(el != null) {
+		el.removeAttribute("data-t");
 		el.textContent = s;
 		el.style.display = s == "" ? "none" : "block";
 	}
@@ -98462,6 +98585,23 @@ WebPage.toggleFullscreen = function() {
 		}
 	}).catch(function(_) {
 	});
+};
+WebPage.reloadOnce = function(why) {
+	var key = "g55.reload." + why;
+	var now = new Date().getTime();
+	try {
+		var st = window.sessionStorage;
+		var last = parseFloat(st.getItem(key));
+		if(!isNaN(last) && now - last < 300000) {
+			return false;
+		}
+		st.setItem(key,"" + now);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		return false;
+	}
+	$global.location.reload();
+	return true;
 };
 WebPage.isFullscreen = function() {
 	return window.document.fullscreenElement != null;
@@ -110308,7 +110448,11 @@ WsTransport.__name__ = "WsTransport";
 WsTransport.__interfaces__ = [Transport];
 WsTransport.prototype = {
 	get_closed: function() {
-		return this.reason != null;
+		if(this.reason != null) {
+			return this.inbox.length == 0;
+		} else {
+			return false;
+		}
 	}
 	,get_closeReason: function() {
 		return this.reason;
@@ -236045,6 +236189,7 @@ Lang.T = (function($this) {
 	_g.h["kube.save"] = ["Guardar","Save","Enregistrer"];
 	_g.h["kube.folder"] = ["Abrir la carpeta","Open folder","Ouvrir le dossier"];
 	_g.h["kube.download"] = ["Descargar","Download","Télécharger"];
+	_g.h["kube.downloaded"] = ["Descargado: %p%.","Downloaded: %p%.","Téléchargé : %p%."];
 	_g.h["kube.import"] = ["Importar","Import","Importer"];
 	_g.h["kube.imported"] = ["Kube importado: %p%","Kube imported: %p%","Kube importé : %p%"];
 	_g.h["kube.importfail"] = ["Este archivo no es un kube","This file is not a kube","Ce fichier n'est pas un kube"];
@@ -236663,6 +236808,7 @@ WebFs.dirs = (function($this) {
 WebFs.readOnly = ["/res"];
 WebFs.onChange = [];
 WebIdbStore.STORE = "files";
+WebMain.hiddenSaved = false;
 WebMain.loginShown = false;
 WaterWave.SRC = "HXSMCVdhdGVyV2F2ZQUBE3RyYW5zZm9ybWVkUG9zaXRpb24FCwQAAAIEdGltZQMCAAADBXdpZHRoAwIAAAQDYW1wAwIAAAUGdmVydGV4DgYAAAEABQAABQEGgwoCAQULCAADBgEEBgAGAQkDAg4BBgAGAQoCAQULAAADAgMDAwICAwMDCQMDDgEGAAYBCgIBBQsEAAMCAwMDAgIDAwMDAQMAAAAAAADwPwMDAwIEAwMDAA";
 WaterWave._MODULE = "World";

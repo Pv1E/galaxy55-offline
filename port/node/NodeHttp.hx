@@ -34,6 +34,8 @@ typedef NodeHttpConfig = {
  */
 class NodeHttp {
 
+	/** nombres de las cookies; en https con el prefijo __Host- (sin Domain, Path=/, Secure: otro sitio de *.eternaltwin.org
+	    no puede poner una suya en su lugar) */
 	public static inline var SESSION_COOKIE = "g55_session";
 	static inline var STATE_COOKIE = "g55_oauth";
 	static inline var STATE_SECONDS = 600;
@@ -50,6 +52,8 @@ class NodeHttp {
 	var selfUrl : String;
 	var selfOrigin : String;
 	var secure : Bool;
+	var sessionName = SESSION_COOKIE;
+	var stateName = STATE_COOKIE;
 	var etwinUrl : String;
 	var webRoot : String;
 	var purgeTimer : js.node.Timers.Timeout;
@@ -69,6 +73,10 @@ class NodeHttp {
 			} else {
 				selfOrigin = u.origin;
 				secure = u.protocol == "https:";
+				if( secure ) {
+					sessionName = "__Host-" + SESSION_COOKIE;
+					stateName = "__Host-" + STATE_COOKIE;
+				}
 			}
 		}
 		if( config.webDir != null ) webRoot = js.node.Path.resolve(config.webDir);
@@ -135,8 +143,8 @@ class NodeHttp {
 		return out;
 	}
 
-	static function sessionToken( req : IncomingMessage ) : Null<String> {
-		var t = cookies(req).get(SESSION_COOKIE);
+	function sessionToken( req : IncomingMessage ) : Null<String> {
+		var t = cookies(req).get(sessionName);
 		return t != null && TOKEN.match(t) ? t : null;
 	}
 
@@ -213,7 +221,7 @@ class NodeHttp {
 				var t = sessionToken(req);
 				var p : Promise<Dynamic> = t == null ? Promise.resolve(null) : store.deleteSession(t);
 				return p.then(function(_) {
-					res.setHeader("Set-Cookie", cookie(SESSION_COOKIE, "", "/", 0));
+					res.setHeader("Set-Cookie", cookie(sessionName, "", "/", 0));
 					res.statusCode = 204;
 					noStore(res);
 					res.end();
@@ -322,7 +330,11 @@ class NodeHttp {
 	/** una ruta de esta misma pagina (no otra web: "/..." sin "//"), para volver despues de entrar */
 	static function localPath( p : Null<String> ) : String {
 		if( p == null || p.charAt(0) != "/" || StringTools.startsWith(p, "//") || p.indexOf("\\") >= 0 || p.length > 512 ) return "/";
-		for( i in 0...p.length ) if( p.charCodeAt(i) < 32 ) return "/";
+		// solo ASCII visible: Location no admite mas (setHeader lanzaria ERR_INVALID_CHAR y la conexion fallaria)
+		for( i in 0...p.length ) {
+			var c = p.charCodeAt(i);
+			if( c < 33 || c > 126 ) return "/";
+		}
 		return p;
 	}
 
@@ -344,7 +356,7 @@ class NodeHttp {
 			+ "&scope=base"
 			+ "&state=" + StringTools.urlEncode(state);
 		var value = state + "." + Buffer.from(next).toString("base64url");
-		redirect(res, url, [cookie(STATE_COOKIE, value, "/oauth", STATE_SECONDS)]);
+		redirect(res, url, [cookie(stateName, value, "/", STATE_SECONDS)]);
 	}
 
 	static function sameText( a : String, b : String ) : Bool {
@@ -356,8 +368,8 @@ class NodeHttp {
 
 	/** GET /oauth/callback?code=...&state=...: abre la sesion y vuelve a la pagina (?login=... si no se ha podido) */
 	function callback( req : IncomingMessage, res : ServerResponse, params : Map<String, String> ) : Null<Promise<Dynamic>> {
-		var saved = cookies(req).get(STATE_COOKIE);
-		var clear = cookie(STATE_COOKIE, "", "/oauth", 0);
+		var saved = cookies(req).get(stateName);
+		var clear = cookie(stateName, "", "/", 0);
 		var dot = saved == null ? -1 : saved.indexOf(".");
 		var next = dot < 0 ? "/" : localPath(try Buffer.from(saved.substr(dot + 1), "base64url").toString() catch( e : Dynamic ) null);
 		if( !loginEnabled ) {
@@ -381,7 +393,7 @@ class NodeHttp {
 			var token = randomToken(32);
 			return store.createSession(token, u.id, u.name).then(function( s : WebSession ) {
 				log("web: " + s.name + " logged in (Eternaltwin " + s.etwinId + ", " + ip + ")");
-				redirect(res, next, [clear, cookie(SESSION_COOKIE, token, "/", WebStore.SESSION_DAYS * 86400)]);
+				redirect(res, next, [clear, cookie(sessionName, token, "/", WebStore.SESSION_DAYS * 86400)]);
 				return null;
 			});
 		}).then(null, function( e : Dynamic ) {

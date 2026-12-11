@@ -7,7 +7,9 @@ param([string]$Out = "port\out\web", [switch]$Release)
 # copia .gz de los textos (nginx los sirve con gzip_static). build\server.js y build\web se hacen del mismo commit: el servidor
 # rechaza un juego de otra version.
 $ErrorActionPreference = "Stop"
-. "$PSScriptRoot\..\..\..\tools-portable\env.ps1"
+# la toolchain de ..\tools-portable si esta (si no, haxe del PATH, con las librerias instaladas)
+$toolEnv = "$PSScriptRoot\..\..\..\tools-portable\env.ps1"
+if (Test-Path $toolEnv) { . $toolEnv }
 if ($Release) { $Out = "build\web" }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 & haxe port\web.hxml
@@ -19,14 +21,28 @@ if (Test-Path $Out) {
 New-Item -ItemType Directory -Force $Out | Out-Null
 $full = (Resolve-Path $Out).Path
 if ($full -ne (Resolve-Path "port\out\web").Path) { Copy-Item "port\out\web\galaxy55.js" $Out }
-# el sitio: presentacion (index.html), la pagina del juego (play.html) y lo comun (site/: estilo, textos, imagenes, fuente)
-Copy-Item "port\web\index.html", "port\web\play.html" $Out
+# la licencia de fflate (MIT), que va dentro de galaxy55.js
+Copy-Item "port\web\vendor\fflate.LICENSE" $Out
+# el sitio: presentacion (index.html), la pagina del juego (play.html) y lo comun (site/: estilo, textos, imagenes, fuente);
+# galaxy55.js, site.js y site.css con ?v= y el principio de su sha-256: tras una version nueva, el navegador no usa los de antes
+# (el servidor no deja entrar a un juego de otra version)
+$utf8 = New-Object Text.UTF8Encoding $false
+function Get-ShortHash([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash.Substring(0, 12).ToLower() }
+$vers = @{
+	'src="galaxy55.js"' = 'src="galaxy55.js?v=' + (Get-ShortHash "port\out\web\galaxy55.js") + '"'
+	'src="site/site.js"' = 'src="site/site.js?v=' + (Get-ShortHash "port\web\site\site.js") + '"'
+	'href="site/site.css"' = 'href="site/site.css?v=' + (Get-ShortHash "port\web\site\site.css") + '"'
+}
+foreach ($page in "index.html", "play.html") {
+	$html = [IO.File]::ReadAllText((Resolve-Path "port\web\$page").Path)
+	foreach ($k in $vers.Keys) { $html = $html.Replace($k, $vers[$k]) }
+	[IO.File]::WriteAllText((Join-Path $full $page), $html, $utf8)
+}
 if (Test-Path "$Out\site") { Remove-Item -Recurse -Force "$Out\site" }
 Copy-Item -Recurse "port\web\site" "$Out\site"
 if (Test-Path "$Out\res") { Remove-Item -Recurse -Force "$Out\res" }
 . "$PSScriptRoot\resources.ps1"
 $names = @(Copy-GameRes -Dest "$Out\res")
-$utf8 = New-Object Text.UTF8Encoding $false
 [IO.File]::WriteAllText((Join-Path $full "res\manifest.json"), (ConvertTo-Json -Compress @($names)), $utf8)
 if ($Release) {
 	Get-ChildItem $Out -Recurse -File -Include *.js, *.css, *.html, *.json | ForEach-Object {

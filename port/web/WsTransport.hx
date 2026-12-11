@@ -45,7 +45,8 @@ class WsTransport implements Transport {
 		};
 	}
 
-	function get_closed() return reason != null;
+	/** cerrado y leido todo: lo ultimo del servidor (SRefuse, SKicked) llega aunque el cierre llegue en la misma vuelta */
+	function get_closed() return reason != null && inbox.length == 0;
 	function get_closeReason() return reason;
 
 	public function peerName() return url;

@@ -80,25 +80,39 @@ class WebIdbStore {
 		}
 		var paths = [for( p in pending.keys() ) p];
 		if( paths.length == 0 ) return;
-		pending = new Map();
-		busy = true;
-		var tx = db.transaction(STORE, READWRITE);
-		var os = tx.objectStore(STORE);
-		for( p in paths ) {
-			if( WebFs.isFile(p) ) {
-				var b = WebFs.read(p);
-				// una copia exacta: el ArrayBuffer de unos Bytes puede ser mas largo que ellos
-				var data = b.getData().slice(0, b.length);
-				os.put({ data : data, mtime : WebFs.mtime(p) }, p);
-			} else
-				os.delete(p);
-		}
-		tx.oncomplete = function( _ ) busy = false;
-		tx.onerror = function( _ ) {
+		// sin escribir (error, o abort: espacio lleno, base cerrada): vuelven a lo pendiente y se reintenta
+		var failed = false;
+		function fail( e : Dynamic ) {
+			if( failed ) return;
+			failed = true;
 			busy = false;
 			for( p in paths ) pending.set(p, true);
-			js.Browser.console.error("IndexedDB: " + Std.string(tx.error));
+			js.Browser.console.error("IndexedDB: " + Std.string(e));
 			if( timer == null ) timer = haxe.Timer.delay(flush, 2000);
-		};
+		}
+		pending = new Map();
+		busy = true;
+		var tx = try db.transaction(STORE, READWRITE) catch( e : Dynamic ) {
+			fail(e);
+			return;
+		}
+		tx.oncomplete = function( _ ) busy = false;
+		tx.onerror = function( _ ) fail(tx.error);
+		tx.onabort = function( _ ) fail(tx.error != null ? tx.error : "transaction aborted");
+		try {
+			var os = tx.objectStore(STORE);
+			for( p in paths ) {
+				if( WebFs.isFile(p) ) {
+					var b = WebFs.read(p);
+					// una copia exacta: el ArrayBuffer de unos Bytes puede ser mas largo que ellos
+					var data = b.getData().slice(0, b.length);
+					os.put({ data : data, mtime : WebFs.mtime(p) }, p);
+				} else
+					os.delete(p);
+			}
+		} catch( e : Dynamic ) {
+			try tx.abort() catch( _ : Dynamic ) {}
+			fail(e);
+		}
 	}
 }
