@@ -60,11 +60,15 @@ class NodeWsListener {
 		return l;
 	}
 
-	/** la IP del jugador: la que pone nginx (X-Real-IP; solo llega de nginx, en local) o la del socket */
-	static function clientIp( req : IncomingMessage ) : String {
-		var ip : String = req.headers.get("x-real-ip");
-		if( ip == null ) ip = (req.socket : Dynamic).remoteAddress;
+	/**
+	 * la IP del jugador: la del socket, o la que pone nginx (X-Real-IP) si la conexion viene de la misma maquina (el nginx de
+	 * Katal); de fuera, X-Real-IP lo puede poner cualquiera y no cuenta
+	 */
+	public static function clientIp( req : IncomingMessage ) : String {
+		var ip : String = (req.socket : Dynamic).remoteAddress;
 		if( ip != null && StringTools.startsWith(ip, "::ffff:") ) ip = ip.substr(7);
+		var real : String = req.headers.get("x-real-ip");
+		if( real != null && (ip == "::1" || ip == "127.0.0.1") ) ip = StringTools.trim(real);
 		return ip == null ? "?" : ip;
 	}
 

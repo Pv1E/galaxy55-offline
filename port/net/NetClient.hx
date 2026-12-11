@@ -42,7 +42,7 @@ class NetClient {
 	#if web
 	/** navegador: el WebSocket que se esta abriendo (connectWs) */
 	var connectingWs : WsTransport;
-	#else
+	#elseif !nodejs
 	var connecting : sys.thread.Deque<Dynamic>;
 	/** conexion abandonada (finish antes de que el hilo conecte: Cancelar, tiempo agotado): el hilo cierra el socket que abra */
 	var connectAbandoned = false;
@@ -76,7 +76,7 @@ class NetClient {
 		connectStart = haxe.Timer.stamp();
 		connectingWs = new WsTransport(url);
 	}
-	#else
+	#elseif !nodejs
 	public function connectTcp( host : String, port : Int ) {
 		connecting = new sys.thread.Deque();
 		connectLock = new sys.thread.Mutex();
@@ -135,6 +135,8 @@ class NetClient {
 			var t = connectingWs;
 			connectingWs = null;
 			start(t);
+			#elseif nodejs
+			return; // Node (pruebas, WsBots): solo connectLocal
 			#else
 			if( connecting == null ) return;
 			var r : Dynamic = connecting.pop(false);
@@ -225,7 +227,7 @@ class NetClient {
 			connectingWs.close(why);
 			connectingWs = null;
 		}
-		#else
+		#elseif !nodejs
 		if( connecting != null ) {
 			// aun conectando: el hilo cierra el socket si conecta despues; el que ya hubiera dejado se cierra aqui
 			connectLock.acquire();
@@ -248,7 +250,7 @@ class NetClient {
 			channel.flush();
 			var t0 = haxe.Timer.stamp();
 			// en el navegador no se puede esperar: el WebSocket manda solo lo que ya tiene
-			while( #if !web channel.transport.pending() > 0 && #else false && #end !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
+			while( #if !(web || nodejs) channel.transport.pending() > 0 && #else false && #end !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
 				Sys.sleep(0.005);
 				channel.flush();
 			}

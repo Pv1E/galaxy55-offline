@@ -35,21 +35,13 @@ class ServerMain {
 		}
 		#if nodejs
 		for( a in args ) if( a == "--help" || a == "-h" ) {
-			Sys.println("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync | --import-kubes FOLDER | --web-page FILE");
-			Sys.println("settings (environment or .env): GALAXY55_PORT, GALAXY55_HOST, PORT (web), GALAXY55_HTTP_HOST, SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID, ETERNALTWIN_CLIENT_SECRET, GALAXY55_WEB_DIR, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
+			Sys.println("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync");
+			Sys.println("settings (environment or .env): PORT (web and WebSocket), GALAXY55_PORT (TCP for PC clients, tests only), GALAXY55_HOST, GALAXY55_REQUIRE_ETWIN, GALAXY55_HTTP_HOST, SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID, ETERNALTWIN_CLIENT_SECRET, GALAXY55_WEB_DIR, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER");
 			return;
 		}
 		NodeServer.loadEnvFile();
 		if( args.length >= 1 && args[0] == "--db-sync" ) {
 			NodeServer.dbSync();
-			return;
-		}
-		if( args.length >= 2 && args[0] == "--web-page" ) {
-			NodeServer.webPage(args[1]);
-			return;
-		}
-		if( args.length >= 2 && args[0] == "--import-kubes" ) {
-			NodeServer.importKubes(args[1]);
 			return;
 		}
 		NodeServer.start();

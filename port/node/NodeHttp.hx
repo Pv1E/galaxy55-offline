@@ -15,6 +15,8 @@ typedef NodeHttpConfig = {
 	/** solo para desarrollo: carpeta con el juego web que se sirve tal cual (GALAXY55_WEB_DIR); en produccion la sirve nginx */
 	var webDir : Null<String>;
 	var status : Void -> { name : String, version : String, online : Int };
+	/** la cuenta ya tiene partida en el mundo de Eternaltwin (GET /api/session: played, el boton Jouer o Continuer del juego) */
+	var played : Null<String -> Null<Bool>>;
 	var log : String -> Void;
 }
 
@@ -40,7 +42,8 @@ class NodeHttp {
 	static inline var PURGE_MS = 3600 * 1000;
 
 	public var store(default, null) : WebStore;
-	var server : js.node.http.Server;
+	/** el servidor HTTP (NodeWsListener engancha alli el WebSocket del juego, /ws) */
+	public var server(default, null) : js.node.http.Server;
 	var config : NodeHttpConfig;
 	var log : String -> Void;
 	/** SELF_URL sin la barra final, su origen (para Origin) y si las cookies llevan Secure */
@@ -151,12 +154,8 @@ class NodeHttp {
 		return (js.node.Crypto.randomBytes(bytes) : Buffer).toString("base64url");
 	}
 
-	/** la IP del jugador: la que pone nginx (X-Real-IP) o la del socket */
-	static function clientIp( req : IncomingMessage ) : String {
-		var ip : String = req.headers.get("x-real-ip");
-		if( ip == null ) ip = (req.socket : Dynamic).remoteAddress;
-		return ip == null ? "?" : ip;
-	}
+	/** la IP del jugador (X-Real-IP solo si viene del nginx de la misma maquina, como en el WebSocket) */
+	static inline function clientIp( req : IncomingMessage ) : String return NodeWsListener.clientIp(req);
 
 	// ---------------------------------------------------------------- peticiones
 
@@ -205,7 +204,7 @@ class NodeHttp {
 				if( !allow(res, method, ["GET"]) ) return null;
 				return sessionOf(req).then(function( s : WebSession ) {
 					var o : Dynamic = s == null ? { user : null, login : loginEnabled ? "/oauth/login" : null }
-						: { user : { id : s.etwinId, name : s.name }, expires : s.expires };
+						: { user : { id : s.etwinId, name : s.name }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId) };
 					sendJson(res, 200, o);
 					return null;
 				});

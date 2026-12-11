@@ -31790,7 +31790,9 @@ Session.prototype = {
 };
 var GameServer = function(dir,store,name) {
 	this.closing = null;
+	this.sources = [];
 	this.listenHost = "0.0.0.0";
+	this.requireAccount = false;
 	this.firstPlayerOwns = true;
 	this.errorsHidden = 0;
 	this.errorAt = -100.;
@@ -31883,6 +31885,9 @@ GameServer.lanAddress = function(ip) {
 GameServer.prototype = {
 	get_listening: function() {
 		return this.listener != null;
+	}
+	,officialKubesOnly: function() {
+		this.kubes.officialOnly = true;
 	}
 	,loadKubes: function(kubesDir) {
 		this.kubes.load(kubesDir,this.dir + "/kubes.json");
@@ -32098,47 +32103,66 @@ GameServer.prototype = {
 		}
 	}
 	,accept: function() {
-		if(this.listener == null) {
-			return;
+		if(this.listener != null) {
+			var _g = 0;
+			while(_g < 16) {
+				++_g;
+				var t = this.listener.accept();
+				if(t == null) {
+					break;
+				}
+				this.acceptOne(t);
+			}
 		}
 		var _g = 0;
-		while(_g < 16) {
-			++_g;
-			var t = this.listener.accept();
-			if(t == null) {
-				break;
-			}
-			t.readMax = 16384;
-			var s = this.addSession(t);
-			var pending = 0;
-			var fromIp = 0;
-			var _g1 = 0;
-			var _g2 = this.sessions;
-			while(_g1 < _g2.length) {
-				var o = _g2[_g1];
-				++_g1;
-				if(o.state != _$GameServer_SessionState.SPlay && !o.local) {
-					++pending;
-					if(o.ip == s.ip) {
-						++fromIp;
-					}
+		var _g1 = this.sources;
+		while(_g < _g1.length) {
+			var src = _g1[_g++];
+			var _g2 = 0;
+			while(_g2 < 16) {
+				++_g2;
+				var t = src();
+				if(t == null) {
+					break;
 				}
+				this.acceptOne(t);
 			}
-			if(pending > this.maxPending || fromIp > this.maxPendingPerIp && !StringTools.startsWith(s.ip,"127.")) {
-				s.send(ServerMsg.SRefuse(3,""));
-				this.close(s);
-				this.refusedFull++;
-				var hrtime = process.hrtime();
-				var now = hrtime[0] + hrtime[1] / 1e9;
-				if(now - this.refusedAt > 10) {
-					this.files.log(this.refusedFull + " connection(s) refused: too many connections not logged in (last from " + s.ip + ")");
-					this.refusedFull = 0;
-					this.refusedAt = now;
-				}
-				continue;
-			}
-			this.files.log("connection " + s.id + " from " + t.peerName());
 		}
+	}
+	,addSource: function(next) {
+		this.sources.push(next);
+	}
+	,acceptOne: function(t) {
+		t.setReadMax(16384);
+		var s = this.addSession(t);
+		var pending = 0;
+		var fromIp = 0;
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state != _$GameServer_SessionState.SPlay && !o.local) {
+				++pending;
+				if(o.ip == s.ip) {
+					++fromIp;
+				}
+			}
+		}
+		if(pending > this.maxPending || fromIp > this.maxPendingPerIp && !StringTools.startsWith(s.ip,"127.")) {
+			s.send(ServerMsg.SRefuse(3,""));
+			this.close(s);
+			this.refusedFull++;
+			var hrtime = process.hrtime();
+			var now = hrtime[0] + hrtime[1] / 1e9;
+			if(now - this.refusedAt > 10) {
+				this.files.log(this.refusedFull + " connection(s) refused: too many connections not logged in (last from " + s.ip + ")");
+				this.refusedFull = 0;
+				this.refusedAt = now;
+			}
+			return;
+		}
+		this.files.log("connection " + s.id + " from " + t.peerName());
 	}
 	,pumpSession: function(s,now) {
 		var n = 0;
@@ -32535,7 +32559,15 @@ GameServer.prototype = {
 			return;
 		}
 		var key = pk.toHex();
-		var uid = this.db.findIdentity("ed25519",key);
+		var acc = s.channel.transport.account();
+		if(acc == null && this.requireAccount) {
+			this.refuse(s,4,"an Eternaltwin account is needed");
+			return;
+		}
+		if(acc != null) {
+			pseudo = acc.name;
+		}
+		var uid = acc != null ? this.db.findIdentity("etwin",acc.id) : this.db.findIdentity("ed25519",key);
 		if(uid != null && Object.prototype.hasOwnProperty.call(this.files.banned.h,uid)) {
 			this.refuse(s,1,"");
 			return;
@@ -32561,7 +32593,11 @@ GameServer.prototype = {
 		var first = uid == null;
 		if(first) {
 			uid = this.db.createPlayer(name,this.uniqueDisplay(name,null));
-			this.db.addIdentity("ed25519",key,uid);
+			if(acc != null) {
+				this.db.addIdentity("etwin",acc.id,uid);
+			} else {
+				this.db.addIdentity("ed25519",key,uid);
+			}
 		} else {
 			var row = this.db.getPlayer(uid);
 			var display = row.pseudo == name ? row.display : this.uniqueDisplay(name,uid);
@@ -32597,11 +32633,7 @@ GameServer.prototype = {
 		s.creative = this.loadMode(s,owner);
 		s.state = _$GameServer_SessionState.SPlay;
 		s.channel.maxIn = 1114112;
-		var value = s.channel.transport;
-		var tcp = ((value) instanceof NodeTransport) ? value : null;
-		if(tcp != null) {
-			tcp.readMax = 4194304;
-		}
+		s.channel.transport.setReadMax(4194304);
 		var row = this.db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
 		s.send(ServerMsg.SWelcome(s.id,s.display,s.role,s.creative,Date.now() / 1000,needGame));
@@ -42385,6 +42417,707 @@ NetZip.unpackString = function(z,max) {
 	}
 	return b.toString();
 };
+var NodeHttp = function(store,config) {
+	this.closed = false;
+	this.secure = false;
+	this.store = store;
+	this.config = config;
+	this.log = config.log;
+	this.selfUrl = NodeHttp.trimSlash(config.selfUrl);
+	this.etwinUrl = NodeHttp.trimSlash(config.etwinUrl);
+	if(this.selfUrl != null) {
+		var u;
+		try {
+			u = new URL(this.selfUrl);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			u = null;
+		}
+		if(u == null) {
+			this.log("SELF_URL: not a URL (" + this.selfUrl + "), Eternaltwin login disabled");
+			this.selfUrl = null;
+		} else {
+			this.selfOrigin = u.origin;
+			this.secure = u.protocol == "https:";
+		}
+	}
+	if(config.webDir != null) {
+		this.webRoot = js_node_Path.resolve(config.webDir);
+	}
+};
+$hxClasses["NodeHttp"] = NodeHttp;
+NodeHttp.__name__ = true;
+NodeHttp.trimSlash = function(s) {
+	if(s == null) {
+		return null;
+	}
+	while(StringTools.endsWith(s,"/")) s = HxOverrides.substr(s,0,s.length - 1);
+	if(s == "") {
+		return null;
+	} else {
+		return s;
+	}
+};
+NodeHttp.open = function(host,port,store,config,onListening,onError) {
+	var h = new NodeHttp(store,config);
+	h.server = js_node_Http.createServer(function(req,res) {
+		h.handle(req,res);
+	});
+	h.server.requestTimeout = 60000;
+	h.server.headersTimeout = 30000;
+	h.server.on("error",onError);
+	h.server.listen(port,host,onListening);
+	h.purgeTimer = global.setInterval($bind(h,h.purge),3600000);
+	h.purgeTimer.unref();
+	if(!h.get_loginEnabled()) {
+		config.log("web: Eternaltwin login disabled (SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID and ETERNALTWIN_CLIENT_SECRET are needed)");
+	}
+	return h;
+};
+NodeHttp.cookies = function(req) {
+	var out = new haxe_ds_StringMap();
+	var h = req.headers["cookie"];
+	if(h == null) {
+		return out;
+	}
+	var _g = 0;
+	var _g1 = h.split(";");
+	while(_g < _g1.length) {
+		var part = _g1[_g];
+		++_g;
+		var i = part.indexOf("=");
+		if(i <= 0) {
+			continue;
+		}
+		var k = StringTools.trim(HxOverrides.substr(part,0,i));
+		if(!Object.prototype.hasOwnProperty.call(out.h,k)) {
+			out.h[k] = StringTools.trim(HxOverrides.substr(part,i + 1,null));
+		}
+	}
+	return out;
+};
+NodeHttp.sessionToken = function(req) {
+	var t = NodeHttp.cookies(req).h["g55_session"];
+	if(t != null && NodeHttp.TOKEN.match(t)) {
+		return t;
+	} else {
+		return null;
+	}
+};
+NodeHttp.randomToken = function(bytes) {
+	return js_node_Crypto.randomBytes(bytes).toString("base64url");
+};
+NodeHttp.clientIp = function(req) {
+	return NodeWsListener.clientIp(req);
+};
+NodeHttp.decode = function(s) {
+	try {
+		return decodeURIComponent(s);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		return null;
+	}
+};
+NodeHttp.queryParams = function(query) {
+	var out = new haxe_ds_StringMap();
+	var _g = 0;
+	var _g1 = query.split("&");
+	while(_g < _g1.length) {
+		var kv = _g1[_g];
+		++_g;
+		if(kv == "") {
+			continue;
+		}
+		var i = kv.indexOf("=");
+		var k = NodeHttp.decode(StringTools.replace(i < 0 ? kv : HxOverrides.substr(kv,0,i),"+"," "));
+		var v = NodeHttp.decode(StringTools.replace(i < 0 ? "" : HxOverrides.substr(kv,i + 1,null),"+"," "));
+		if(k != null && v != null && !Object.prototype.hasOwnProperty.call(out.h,k)) {
+			out.h[k] = v;
+		}
+	}
+	return out;
+};
+NodeHttp.noStore = function(res) {
+	res.setHeader("Cache-Control","no-store");
+	res.setHeader("X-Content-Type-Options","nosniff");
+};
+NodeHttp.sendJson = function(res,code,o) {
+	var body = js_node_buffer_Buffer.from(JSON.stringify(o));
+	res.statusCode = code;
+	NodeHttp.noStore(res);
+	res.setHeader("Content-Type","application/json; charset=utf-8");
+	res.setHeader("Content-Length",body.length == null ? "null" : "" + body.length);
+	res.end(body);
+};
+NodeHttp.sendError = function(res,code,error,message,extra) {
+	var o = { error : error, message : message};
+	if(extra != null) {
+		var _g = 0;
+		var _g1 = Reflect.fields(extra);
+		while(_g < _g1.length) {
+			var f = _g1[_g];
+			++_g;
+			o[f] = Reflect.field(extra,f);
+		}
+	}
+	NodeHttp.sendJson(res,code,o);
+};
+NodeHttp.redirect = function(res,location,cookies) {
+	res.statusCode = 302;
+	NodeHttp.noStore(res);
+	if(cookies != null && cookies.length > 0) {
+		res.setHeader("Set-Cookie",cookies);
+	}
+	res.setHeader("Location",location);
+	res.end();
+};
+NodeHttp.errorText = function(e) {
+	if(e == null) {
+		return "?";
+	}
+	var m = e.message;
+	if(m != null) {
+		return m;
+	} else {
+		return Std.string(e);
+	}
+};
+NodeHttp.localPath = function(p) {
+	if(p == null || p.charAt(0) != "/" || StringTools.startsWith(p,"//") || p.indexOf("\\") >= 0 || p.length > 512) {
+		return "/";
+	}
+	var _g = 0;
+	var _g1 = p.length;
+	while(_g < _g1) if(HxOverrides.cca(p,_g++) < 32) {
+		return "/";
+	}
+	return p;
+};
+NodeHttp.withParam = function(path,k,v) {
+	return path + (path.indexOf("?") >= 0 ? "&" : "?") + k + "=" + encodeURIComponent(v);
+};
+NodeHttp.sameText = function(a,b) {
+	if(a == null || b == null || a.length != b.length) {
+		return false;
+	}
+	var d = 0;
+	var _g = 0;
+	var _g1 = a.length;
+	while(_g < _g1) {
+		var i = _g++;
+		d |= HxOverrides.cca(a,i) ^ HxOverrides.cca(b,i);
+	}
+	return d == 0;
+};
+NodeHttp.etags = function(h) {
+	if(h == null) {
+		return null;
+	}
+	var out = [];
+	var _g = 0;
+	var _g1 = h.split(",");
+	while(_g < _g1.length) {
+		var t = StringTools.trim(_g1[_g++]);
+		if(StringTools.startsWith(t,"W/")) {
+			t = HxOverrides.substr(t,2,null);
+		}
+		if(t.length >= 2 && t.charAt(0) == "\"" && t.charAt(t.length - 1) == "\"") {
+			t = HxOverrides.substr(t,1,t.length - 2);
+		}
+		if(t != "") {
+			out.push(t);
+		}
+	}
+	return out;
+};
+NodeHttp.etag = function(version) {
+	return "\"" + version + "\"";
+};
+NodeHttp.tooLarge = function(res) {
+	res.setHeader("Connection","close");
+	NodeHttp.sendError(res,413,"too_large","a file is at most " + 2097152 + " bytes",{ maxFile : 2097152});
+};
+NodeHttp.readBody = function(req,max) {
+	return new Promise(function(resolve,reject) {
+		var parts = [];
+		var size = 0;
+		var done = false;
+		req.on("data",function(b) {
+			if(done) {
+				return;
+			}
+			size += b.length;
+			if(size > max) {
+				done = true;
+				req.pause();
+				resolve(null);
+				return;
+			}
+			parts.push(b);
+		});
+		req.on("end",function() {
+			if(done) {
+				return;
+			}
+			done = true;
+			resolve(js_node_buffer_Buffer.concat(parts,size));
+		});
+		req.on("error",function(e) {
+			if(done) {
+				return;
+			}
+			done = true;
+			reject(e);
+		});
+	});
+};
+NodeHttp.sendFile = function(res,method,file,st) {
+	if(st == null) {
+		NodeHttp.sendError(res,404,"not_found","not found");
+		return;
+	}
+	var ext = haxe_io_Path.extension(file).toLowerCase();
+	var type = NodeHttp.TYPES.h[ext];
+	res.statusCode = 200;
+	res.setHeader("Content-Type",type == null ? "application/octet-stream" : type);
+	res.setHeader("Content-Length",st.size == null ? "null" : "" + st.size);
+	res.setHeader("Cache-Control","no-cache");
+	res.setHeader("X-Content-Type-Options","nosniff");
+	if(method == "HEAD") {
+		res.end();
+		return;
+	}
+	var s = js_node_Fs.createReadStream(file);
+	s.on("error",function(_) {
+		res.destroy();
+	});
+	s.pipe(res);
+};
+NodeHttp.prototype = {
+	get_loginEnabled: function() {
+		if(this.selfUrl != null && this.etwinUrl != null && this.config.clientId != null) {
+			return this.config.clientSecret != null;
+		} else {
+			return false;
+		}
+	}
+	,close: function() {
+		if(this.closed) {
+			return;
+		}
+		this.closed = true;
+		if(this.purgeTimer != null) {
+			global.clearInterval(this.purgeTimer);
+		}
+		this.server.close();
+		this.server.closeIdleConnections();
+	}
+	,purge: function() {
+		var _gthis = this;
+		this.store.purgeSessions().then(function(n) {
+			if(n > 0) {
+				_gthis.log("web: " + n + " expired session(s) removed");
+			}
+			return null;
+		},function(e) {
+			_gthis.log("web: cannot remove the expired sessions (" + NodeHttp.errorText(e) + ")");
+			return null;
+		});
+	}
+	,sessionOf: function(req) {
+		var t = NodeHttp.sessionToken(req);
+		if(t == null) {
+			return Promise.resolve(null);
+		} else {
+			return this.store.findSession(t);
+		}
+	}
+	,cookie: function(name,value,path,maxAge) {
+		return name + "=" + value + "; Path=" + path + "; Max-Age=" + maxAge + "; HttpOnly; SameSite=Lax" + (this.secure ? "; Secure" : "");
+	}
+	,handle: function(req,res) {
+		var _gthis = this;
+		var url = req.url;
+		var q = url.indexOf("?");
+		var rawPath = q < 0 ? url : HxOverrides.substr(url,0,q);
+		var query = q < 0 ? "" : HxOverrides.substr(url,q + 1,null);
+		var path = NodeHttp.decode(rawPath);
+		var method = req.method;
+		if(path == null || path.indexOf("\x00") >= 0) {
+			NodeHttp.sendError(res,400,"bad_path","invalid path");
+			return;
+		}
+		if(method != "GET" && method != "HEAD" && !this.sameOrigin(req)) {
+			NodeHttp.sendError(res,403,"origin","cross-origin request refused");
+			return;
+		}
+		var p;
+		try {
+			p = this.route(req,res,method,path,query);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			p = Promise.reject(haxe_Exception.caught(_g).unwrap());
+		}
+		if(p != null) {
+			p.then(null,function(e) {
+				_gthis.log("web: error on " + method + " " + rawPath + ": " + NodeHttp.errorText(e));
+				if(!res.headersSent) {
+					NodeHttp.sendError(res,500,"internal","internal error");
+				} else {
+					res.destroy();
+				}
+				return null;
+			});
+		}
+	}
+	,sameOrigin: function(req) {
+		var origin = req.headers["origin"];
+		if(origin == null || this.selfOrigin == null) {
+			return true;
+		}
+		return origin == this.selfOrigin;
+	}
+	,route: function(req,res,method,path,query) {
+		var _gthis = this;
+		switch(path) {
+		case "/api/files":
+			if(!this.allow(res,method,["GET"])) {
+				return null;
+			}
+			return this.withSession(req,res,function(s) {
+				return _gthis.store.listFiles(s.etwinId).then(function(files) {
+					var used = 0;
+					var _g = 0;
+					while(_g < files.length) used += files[_g++].size;
+					NodeHttp.sendJson(res,200,{ files : files, used : used, quota : 52428800, maxFile : 2097152, maxSaves : 3});
+					return null;
+				});
+			});
+		case "/api/logout":
+			if(!this.allow(res,method,["POST"])) {
+				return null;
+			}
+			var t = NodeHttp.sessionToken(req);
+			var p = t == null ? Promise.resolve(null) : this.store.deleteSession(t);
+			return p.then(function(_) {
+				res.setHeader("Set-Cookie",_gthis.cookie("g55_session","","/",0));
+				res.statusCode = 204;
+				NodeHttp.noStore(res);
+				res.end();
+				return null;
+			});
+		case "/api/session":
+			if(!this.allow(res,method,["GET"])) {
+				return null;
+			}
+			return this.sessionOf(req).then(function(s) {
+				var o = s == null ? { user : null, login : _gthis.get_loginEnabled() ? "/oauth/login" : null} : { user : { id : s.etwinId, name : s.name}, expires : s.expires, played : _gthis.config.played == null ? null : _gthis.config.played(s.etwinId)};
+				NodeHttp.sendJson(res,200,o);
+				return null;
+			});
+		case "/api/status":
+			if(!this.allow(res,method,["GET"])) {
+				return null;
+			}
+			var st = this.config.status();
+			NodeHttp.sendJson(res,200,{ name : st.name, version : st.version, online : st.online});
+			return null;
+		case "/oauth/callback":
+			if(!this.allow(res,method,["GET"])) {
+				return null;
+			}
+			return this.callback(req,res,NodeHttp.queryParams(query));
+		case "/oauth/login":
+			if(!this.allow(res,method,["GET"])) {
+				return null;
+			}
+			this.login(res,NodeHttp.queryParams(query));
+			return null;
+		default:
+		}
+		if(StringTools.startsWith(path,"/api/files/")) {
+			return this.files(req,res,method,HxOverrides.substr(path,"/api/files/".length,null),query);
+		}
+		if(StringTools.startsWith(path,"/api/") || path == "/api" || StringTools.startsWith(path,"/oauth/")) {
+			NodeHttp.sendError(res,404,"not_found","unknown endpoint");
+			return null;
+		}
+		if(this.webRoot != null && (method == "GET" || method == "HEAD")) {
+			this.serveStatic(req,res,method,path);
+			return null;
+		}
+		NodeHttp.sendError(res,404,"not_found","not found");
+		return null;
+	}
+	,allow: function(res,method,methods) {
+		if(methods.indexOf(method) >= 0) {
+			return true;
+		}
+		res.setHeader("Allow",methods.join(", "));
+		NodeHttp.sendError(res,405,"method","method not allowed");
+		return false;
+	}
+	,withSession: function(req,res,f) {
+		return this.sessionOf(req).then(function(s) {
+			if(s == null) {
+				NodeHttp.sendError(res,401,"no_session","not logged in");
+				return Promise.resolve(null);
+			}
+			return f(s);
+		});
+	}
+	,login: function(res,params) {
+		if(!this.get_loginEnabled()) {
+			NodeHttp.sendError(res,503,"login_disabled","Eternaltwin login is not configured on this server");
+			return;
+		}
+		var state = NodeHttp.randomToken(24);
+		var next = NodeHttp.localPath(params.h["next"]);
+		var s = this.config.clientId;
+		var url = this.etwinUrl + "/oauth/authorize?response_type=code" + "&client_id=" + encodeURIComponent(s) + "&redirect_uri=";
+		var s = this.selfUrl + "/oauth/callback";
+		var url1 = url + encodeURIComponent(s) + "&scope=base" + "&state=" + encodeURIComponent(state);
+		var value = state + "." + js_node_buffer_Buffer.from(next).toString("base64url");
+		NodeHttp.redirect(res,url1,[this.cookie("g55_oauth",value,"/oauth",600)]);
+	}
+	,callback: function(req,res,params) {
+		var _gthis = this;
+		var saved = NodeHttp.cookies(req).h["g55_oauth"];
+		var clear = this.cookie("g55_oauth","","/oauth",0);
+		var dot = saved == null ? -1 : saved.indexOf(".");
+		var next;
+		if(dot < 0) {
+			next = "/";
+		} else {
+			var next1;
+			try {
+				next1 = js_node_buffer_Buffer.from(HxOverrides.substr(saved,dot + 1,null),"base64url").toString();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				next1 = null;
+			}
+			next = NodeHttp.localPath(next1);
+		}
+		if(!this.get_loginEnabled()) {
+			NodeHttp.redirect(res,NodeHttp.withParam(next,"login","disabled"),[clear]);
+			return null;
+		}
+		if(dot < 0 || !NodeHttp.sameText(HxOverrides.substr(saved,0,dot),params.h["state"])) {
+			NodeHttp.redirect(res,NodeHttp.withParam(next,"login","expired"),[clear]);
+			return null;
+		}
+		var error = params.h["error"];
+		var code = params.h["code"];
+		if(error != null || code == null || code == "") {
+			NodeHttp.redirect(res,NodeHttp.withParam(next,"login",error == "access_denied" ? "denied" : "error"),[clear]);
+			return null;
+		}
+		var ip = NodeWsListener.clientIp(req);
+		return this.etwinUser(code).then(function(u) {
+			var token = NodeHttp.randomToken(32);
+			return _gthis.store.createSession(token,u.id,u.name).then(function(s) {
+				_gthis.log("web: " + s.name + " logged in (Eternaltwin " + s.etwinId + ", " + ip + ")");
+				NodeHttp.redirect(res,next,[clear,_gthis.cookie("g55_session",token,"/",2592000)]);
+				return null;
+			});
+		}).then(null,function(e) {
+			_gthis.log("web: Eternaltwin login failed (" + NodeHttp.errorText(e) + ", " + ip + ")");
+			if(!res.headersSent) {
+				NodeHttp.redirect(res,NodeHttp.withParam(next,"login","error"),[clear]);
+			}
+			return null;
+		});
+	}
+	,fetchJson: function(url,init) {
+		init.signal = AbortSignal.timeout(15000);
+		var p = fetch(url, init);
+		return p.then(function(r) {
+			var status = r.status;
+			return r.text().then(function(text) {
+				var o;
+				try {
+					o = JSON.parse(text);
+				} catch( _g ) {
+					haxe_NativeStackTrace.lastError = _g;
+					o = null;
+				}
+				if(status < 200 || status >= 300 || o == null) {
+					var code = o == null ? null : o.code != null ? o.code : o.error;
+					var msg = o == null ? null : o.message != null ? o.message : o.error_description;
+					throw haxe_Exception.thrown(url.split("?")[0] + " answered " + status + " (" + (code != null ? Std.string(code) + (msg != null ? ": " + Std.string(msg) : "") : HxOverrides.substr(text,0,200)) + ")");
+				}
+				return o;
+			});
+		});
+	}
+	,etwinUser: function(code) {
+		var _gthis = this;
+		var basic = js_node_buffer_Buffer.from(this.config.clientId + ":" + this.config.clientSecret).toString("base64");
+		var body = "grant_type=authorization_code" + "&code=" + encodeURIComponent(code) + "&redirect_uri=";
+		var s = this.selfUrl + "/oauth/callback";
+		var body1 = body + encodeURIComponent(s) + "&client_id=";
+		var s = this.config.clientId;
+		var body = body1 + encodeURIComponent(s);
+		return this.fetchJson(this.etwinUrl + "/oauth/token",{ method : "POST", headers : { "Authorization" : "Basic " + basic, "Content-Type" : "application/x-www-form-urlencoded", "Accept" : "application/json"}, body : body}).then(function(t) {
+			var access = t.access_token;
+			if(access == null || access == "") {
+				throw haxe_Exception.thrown("/oauth/token: no access_token");
+			}
+			return _gthis.fetchJson(_gthis.etwinUrl + "/api/v1/auth/self",{ headers : { "Authorization" : "Bearer " + access, "Accept" : "application/json"}});
+		}).then(function(acx) {
+			var user = acx == null ? null : acx.user;
+			var id = user == null ? null : user.id;
+			var name;
+			try {
+				name = user.display_name.current.value;
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				name = null;
+			}
+			if(acx == null || acx.type != "AccessToken" || id == null || !new EReg("^[0-9a-fA-F\\-]{36}$","").match(id) || name == null || name == "") {
+				throw haxe_Exception.thrown("/api/v1/auth/self: unexpected answer (" + HxOverrides.substr(JSON.stringify(acx),0,200) + ")");
+			}
+			return { id : id.toLowerCase(), name : name};
+		});
+	}
+	,condition: function(req) {
+		var inm = NodeHttp.etags(req.headers["if-none-match"]);
+		return { ifMatch : NodeHttp.etags(req.headers["if-match"]), ifNoneMatch : inm != null && inm.indexOf("*") >= 0};
+	}
+	,files: function(req,res,method,path,query) {
+		var _gthis = this;
+		if(!this.allow(res,method,["GET","PUT","DELETE"])) {
+			return null;
+		}
+		var refused = WebStore.refusePath(path);
+		if(refused == "kubes") {
+			NodeHttp.sendError(res,403,"kubes_not_stored","editor kubes stay in the browser: they are never stored on the server");
+			return null;
+		}
+		if(refused != null) {
+			NodeHttp.sendError(res,403,"path_not_allowed","only saves/<id>.g55, settings.json and identite.g55 are stored");
+			return null;
+		}
+		switch(method) {
+		case "DELETE":
+			var cond = this.condition(req);
+			return this.withSession(req,res,function(s) {
+				return _gthis.store.deleteFile(s.etwinId,path,cond).then(function(r) {
+					switch(r._hx_index) {
+					case 0:
+						res.statusCode = 204;
+						NodeHttp.noStore(res);
+						res.end();
+						break;
+					case 1:
+						NodeHttp.sendError(res,404,"not_found","no such file");
+						break;
+					case 2:
+						var _g = r.current;
+						res.setHeader("ETag","\"" + _g + "\"");
+						NodeHttp.sendError(res,412,"version_conflict","the file was changed elsewhere",{ version : _g});
+						break;
+					case 3:
+						var _g = r.current;
+						res.setHeader("ETag","\"" + _g + "\"");
+						NodeHttp.sendError(res,428,"version_required","send If-Match with the version to delete (or *)",{ version : _g});
+						break;
+					}
+					return null;
+				});
+			});
+		case "GET":
+			var this1 = NodeHttp.queryParams(query);
+			var previous = Object.prototype.hasOwnProperty.call(this1.h,"previous");
+			return this.withSession(req,res,function(s) {
+				return _gthis.store.getFile(s.etwinId,path,previous).then(function(f) {
+					if(f == null) {
+						NodeHttp.sendError(res,404,"not_found",previous ? "no previous version" : "no such file");
+						return null;
+					}
+					var inm = NodeHttp.etags(req.headers["if-none-match"]);
+					res.setHeader("ETag","\"" + f.info.version + "\"");
+					res.setHeader("Last-Modified",new Date(f.info.updated).toUTCString());
+					NodeHttp.noStore(res);
+					if(!previous && inm != null && inm.indexOf(f.info.version) >= 0) {
+						res.statusCode = 304;
+						res.end();
+						return null;
+					}
+					res.statusCode = 200;
+					res.setHeader("Content-Type",StringTools.endsWith(path,".json") ? "application/json; charset=utf-8" : "application/octet-stream");
+					res.setHeader("Content-Length",Std.string(f.data.length));
+					res.end(f.data);
+					return null;
+				});
+			});
+		case "PUT":
+			var cond1 = this.condition(req);
+			var length = Std.parseInt(req.headers["content-length"]);
+			if(length != null && length > 2097152) {
+				NodeHttp.tooLarge(res);
+				return null;
+			}
+			return this.withSession(req,res,function(s) {
+				return NodeHttp.readBody(req,2097152).then(function(data) {
+					if(data == null) {
+						NodeHttp.tooLarge(res);
+						return Promise.resolve(null);
+					}
+					return _gthis.store.putFile(s.etwinId,path,data,cond1).then(function(r) {
+						switch(r._hx_index) {
+						case 0:
+							var _g = r.info;
+							res.setHeader("ETag","\"" + _g.version + "\"");
+							NodeHttp.sendJson(res,r.created ? 201 : 200,_g);
+							break;
+						case 1:
+							var _g = r.current;
+							if(_g != null) {
+								res.setHeader("ETag","\"" + _g + "\"");
+							}
+							NodeHttp.sendError(res,412,"version_conflict",_g == null ? "the file does not exist" : "the file was changed elsewhere",{ version : _g});
+							break;
+						case 2:
+							var _g = r.current;
+							res.setHeader("ETag","\"" + _g + "\"");
+							NodeHttp.sendError(res,428,"version_required","the file exists: send If-Match with its version",{ version : _g});
+							break;
+						case 3:
+							var _g = r.max;
+							NodeHttp.sendError(res,409,"too_many_saves","at most " + _g + " saved games per account",{ max : _g});
+							break;
+						case 4:
+							NodeHttp.sendError(res,507,"quota","not enough space left on the account",{ used : r.used, quota : r.quota});
+							break;
+						}
+						return null;
+					});
+				});
+			});
+		default:
+			return null;
+		}
+	}
+	,serveStatic: function(req,res,method,path) {
+		var file = js_node_Path.resolve(this.webRoot,"." + path);
+		if(file != this.webRoot && !StringTools.startsWith(file,this.webRoot + js_node_Path.sep)) {
+			NodeHttp.sendError(res,403,"forbidden","outside the web folder");
+			return;
+		}
+		js_node_Fs.stat(file,function(e,st) {
+			if(e == null && st.isDirectory()) {
+				file = js_node_Path.join(file,"index.html");
+				js_node_Fs.stat(file,function(e2,st2) {
+					NodeHttp.sendFile(res,method,file,e2 == null && st2.isFile() ? st2 : null);
+				});
+				return;
+			}
+			NodeHttp.sendFile(res,method,file,e == null && st.isFile() ? st : null);
+		});
+	}
+	,__class__: NodeHttp
+};
 var NodeListener = function() {
 	this.closed = false;
 	this.waiting = [];
@@ -42463,11 +43196,14 @@ NodeServer.dbConfig = function() {
 	return config;
 };
 NodeServer.gamePort = function() {
-	if(NodeServer.env("GALAXY55_PORT") != null) {
-		return NodeServer.intEnv("GALAXY55_PORT",0);
+	if(NodeServer.env("GALAXY55_PORT") == null) {
+		return null;
 	} else {
-		return NodeServer.intEnv("PORT",55055);
+		return NodeServer.intEnv("GALAXY55_PORT",55055);
 	}
+};
+NodeServer.httpPort = function() {
+	return NodeServer.intEnv("PORT",8080);
 };
 NodeServer.errorText = function(e) {
 	if(e != null && e.message != null) {
@@ -42534,114 +43270,17 @@ NodeServer.dbSync = function() {
 		return null;
 	});
 };
-NodeServer.webPage = function(file) {
-	var address = NodeServer.env("GALAXY55_ADDRESS");
-	if(address == null) {
-		var self = NodeServer.env("SELF_URL");
-		var host;
-		if(self == null) {
-			host = null;
-		} else {
-			try {
-				host = new URL(self).hostname;
-			} catch( _g ) {
-				haxe_NativeStackTrace.lastError = _g;
-				host = null;
-			}
-		}
-		if(host == null || host == "") {
-			host = "localhost";
-		}
-		address = host + ":" + NodeServer.gamePort();
-	}
-	var name = NodeServer.env("GALAXY55_NAME");
-	var html = Res.text("index.html");
-	html = html.split("{{ADDRESS}}").join(StringTools.htmlEscape(address,true));
-	var kv = ["{{VERSION}}","1.0"];
-	html = html.split(kv[0]).join(StringTools.htmlEscape(kv[1],true));
-	var kv = ["{{NAME}}",name == null ? "Galaxy 55" : ServerFiles.cleanName(name)];
-	html = html.split(kv[0]).join(StringTools.htmlEscape(kv[1],true));
-	var dir = haxe_io_Path.directory(file);
-	if(dir != "") {
-		sys_FileSystem.createDirectory(dir);
-	}
-	js_node_Fs.writeFileSync(file,html);
-	process.stdout.write(Std.string(file + ": " + address));
-	process.stdout.write("\n");
-};
-NodeServer.importKubes = function(dir) {
-	var names;
-	try {
-		names = js_node_Fs.readdirSync(dir);
-	} catch( _g ) {
-		haxe_NativeStackTrace.lastError = _g;
-		var _g1 = haxe_Exception.caught(_g).unwrap();
-		var v = "cannot read " + dir + ": " + Std.string(_g1);
-		process.stdout.write(Std.string(v));
-		process.stdout.write("\n");
-		process.exit(1);
-		names = null;
-	}
-	PgStore.open(NodeServer.dbConfig(),NodeServer.env("GALAXY55_DATABASE_SCHEMA"),function(s) {
-		process.stdout.write(Std.string(s));
-		process.stdout.write("\n");
-	}).then(function(s) {
-		names.sort(Reflect.compare);
-		var n = 0;
-		var _g = 0;
-		while(_g < names.length) {
-			var f = names[_g];
-			++_g;
-			if(!StringTools.endsWith(f.toLowerCase(),".kube")) {
-				continue;
-			}
-			var id = HxOverrides.substr(f,0,f.length - 5).toLowerCase();
-			if(!new EReg("^[a-z0-9_.\\-]{1,40}$","").match(id)) {
-				process.stdout.write(Std.string("skipped (name): " + f));
-				process.stdout.write("\n");
-				continue;
-			}
-			var data = js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_Fs.readFileSync(dir + "/" + f));
-			var k;
-			try {
-				k = KubeCore.fromKubeFile(data,id);
-			} catch( _g1 ) {
-				haxe_NativeStackTrace.lastError = _g1;
-				k = null;
-			}
-			if(k == null) {
-				process.stdout.write(Std.string("skipped (not a kube): " + f));
-				process.stdout.write("\n");
-				continue;
-			}
-			s.setKube(id,data);
-			process.stdout.write(Std.string("kube " + id));
-			process.stdout.write("\n");
-			n += 1;
-		}
-		s.drain(20000,function(ok) {
-			process.stdout.write(Std.string(ok ? n + " kube(s) imported" : "database unreachable: import not finished"));
-			process.stdout.write("\n");
-			s.end().then(function(_) {
-				var tmp = ok ? 0 : 1;
-				process.exit(tmp);
-				return null;
-			});
-		});
-		return null;
-	},function(e) {
-		var v = "cannot open the database: " + NodeServer.errorText(e);
-		process.stdout.write(Std.string(v));
-		process.stdout.write("\n");
-		process.exit(1);
-		return null;
-	});
-};
 NodeServer.start = function() {
 	var port = NodeServer.gamePort();
 	var host = NodeServer.env("GALAXY55_HOST");
 	if(host == null) {
 		host = "0.0.0.0";
+	}
+	var webPort = NodeServer.httpPort();
+	if(port != null && webPort == port) {
+		process.stdout.write(Std.string("PORT and GALAXY55_PORT are the same (" + port + "): the web server and the game need one port each"));
+		process.stdout.write("\n");
+		process.exit(1);
 	}
 	var config = NodeServer.dbConfig();
 	var v = "Galaxy 55 - server v" + "1.0" + " (Node " + process.version + "): opening the database";
@@ -42656,7 +43295,7 @@ NodeServer.start = function() {
 		process.stdout.write(Std.string(v));
 		process.stdout.write("\n");
 		try {
-			NodeServer.run(host,port);
+			NodeServer.run(host,port,webPort);
 		} catch( _g ) {
 			haxe_NativeStackTrace.lastError = _g;
 			var v = "server stopped: " + Std.string(haxe_Exception.caught(_g).unwrap());
@@ -42673,7 +43312,7 @@ NodeServer.start = function() {
 		return null;
 	});
 };
-NodeServer.run = function(host,port) {
+NodeServer.run = function(host,port,webPort) {
 	NodeServer.server = new GameServer("serveur",NodeServer.store,NodeServer.env("GALAXY55_NAME"));
 	var files = NodeServer.server.files;
 	var tmp = NodeServer.env("GALAXY55_FIRST_PLAYER_OWNER");
@@ -42690,24 +43329,36 @@ NodeServer.run = function(host,port) {
 		}
 	}
 	var changed = false;
-	if(files.options.lanVisible || files.options.upnp || files.options.port != port) {
+	var tcpPort = port == null ? 0 : port;
+	if(files.options.lanVisible || files.options.upnp || files.options.port != tcpPort) {
 		files.options.lanVisible = false;
 		files.options.upnp = false;
-		files.options.port = port;
+		files.options.port = tcpPort;
 		changed = true;
 	}
 	if(changed) {
 		files.saveOptions();
 	}
 	NodeServer.server.genBudgetMs = 15;
+	NodeServer.server.adventureWorld = true;
+	var tmp = NodeServer.env("GALAXY55_REQUIRE_ETWIN");
+	NodeServer.server.requireAccount = tmp != "0";
+	NodeServer.server.officialKubesOnly();
 	NodeServer.server.loadKubes(null);
 	NodeServer.server.onListenError = function(_) {
 		NodeServer.shutdown(1);
 	};
-	NodeServer.server.listen(host,port);
-	var v = "Galaxy 55 - server \"" + files.options.name + "\" on " + host + ":" + port + " (fingerprint " + NodeServer.server.fingerprint + ")";
-	process.stdout.write(Std.string(v));
-	process.stdout.write("\n");
+	if(port != null) {
+		NodeServer.server.listen(host,port);
+		var v = "Galaxy 55 - server \"" + files.options.name + "\" on " + host + ":" + port + " (fingerprint " + NodeServer.server.fingerprint + ")";
+		process.stdout.write(Std.string(v));
+		process.stdout.write("\n");
+	} else {
+		var v = "Galaxy 55 - server \"" + files.options.name + "\": browsers only, WebSocket /ws on port " + webPort + " (fingerprint " + NodeServer.server.fingerprint + ")";
+		process.stdout.write(Std.string(v));
+		process.stdout.write("\n");
+	}
+	NodeServer.openHttp(webPort);
 	var hrtime = process.hrtime();
 	var last = hrtime[0] + hrtime[1] / 1e9;
 	NodeServer.loop = global.setInterval(function() {
@@ -42754,6 +43405,93 @@ NodeServer.run = function(host,port) {
 	rl.on("close",function() {
 	});
 };
+NodeServer.openHttp = function(port) {
+	var host = NodeServer.env("GALAXY55_HTTP_HOST");
+	var fallback = host == null;
+	if(host == null) {
+		host = "::";
+	}
+	var webDir = NodeServer.env("GALAXY55_WEB_DIR");
+	var config = { selfUrl : NodeServer.env("SELF_URL"), etwinUrl : NodeServer.env("ETERNALTWIN_URL"), clientId : NodeServer.env("ETERNALTWIN_CLIENT_ID"), clientSecret : NodeServer.env("ETERNALTWIN_CLIENT_SECRET"), webDir : webDir, status : function() {
+		return { name : NodeServer.server.files.options.name, version : "1.0", online : NodeServer.server.playersOnline()};
+	}, played : function(etwinId) {
+		var uid = NodeServer.server.db.findIdentity("etwin",etwinId);
+		if(uid == null) {
+			return false;
+		}
+		var row = NodeServer.server.db.getPlayer(uid);
+		if(row != null) {
+			return row.record != "";
+		} else {
+			return false;
+		}
+	}, log : function(s) {
+		NodeServer.server.files.log(s);
+	}};
+	var web = new WebStore(NodeServer.store.pool);
+	var listen = null;
+	listen = function(h) {
+		NodeServer.http = NodeHttp.open(h,port,web,config,function() {
+			NodeServer.server.files.log("web: HTTP and WebSocket /ws on [" + h + "]:" + port + (webDir != null ? " (serving " + webDir + ")" : ""));
+		},function(e) {
+			var code = e == null ? null : e.code;
+			if(fallback && h == "::" && (code == "EAFNOSUPPORT" || code == "EADDRNOTAVAIL")) {
+				try {
+					NodeServer.http.close();
+				} catch( _g ) {
+					haxe_NativeStackTrace.lastError = _g;
+				}
+				listen("0.0.0.0");
+				return;
+			}
+			NodeServer.server.files.log("web: cannot listen on [" + h + "]:" + port + " (" + NodeServer.errorText(e) + ")");
+			NodeServer.shutdown(1);
+		});
+		NodeServer.openWebSocket();
+	};
+	listen(host);
+};
+NodeServer.openWebSocket = function() {
+	if(NodeServer.ws != null) {
+		NodeServer.ws.close();
+	}
+	var self = NodeServer.env("SELF_URL");
+	var origin;
+	if(self == null) {
+		origin = null;
+	} else {
+		try {
+			origin = new URL(self).origin;
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			origin = null;
+		}
+	}
+	if(origin == null) {
+		NodeServer.server.files.log("web: SELF_URL is not set, the WebSocket accepts any Origin (development only)");
+	}
+	NodeServer.ws = NodeWsListener.attach(NodeServer.http.server,origin,function(req) {
+		return NodeServer.http.sessionOf(req).then(function(s) {
+			if(s == null) {
+				return null;
+			} else {
+				return { id : s.etwinId, name : s.name};
+			}
+		});
+	},function(s) {
+		NodeServer.server.files.log(s);
+	});
+	if(!NodeServer.wsSource) {
+		NodeServer.wsSource = true;
+		NodeServer.server.addSource(function() {
+			if(NodeServer.ws == null) {
+				return null;
+			} else {
+				return NodeServer.ws.accept();
+			}
+		});
+	}
+};
 NodeServer.shutdown = function(code) {
 	if(NodeServer.stopping) {
 		return;
@@ -42761,6 +43499,20 @@ NodeServer.shutdown = function(code) {
 	NodeServer.stopping = true;
 	if(NodeServer.loop != null) {
 		global.clearInterval(NodeServer.loop);
+	}
+	if(NodeServer.ws != null) {
+		try {
+			NodeServer.ws.close();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+	}
+	if(NodeServer.http != null) {
+		try {
+			NodeServer.http.close();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
 	}
 	if(NodeServer.server != null) {
 		try {
@@ -42912,7 +43664,245 @@ NodeTransport.prototype = {
 		},5000);
 		t.unref();
 	}
+	,setReadMax: function(n) {
+		this.readMax = n;
+	}
+	,account: function() {
+		return null;
+	}
 	,__class__: NodeTransport
+};
+var NodeWsListener = function() {
+	this.closed = false;
+	this.waiting = [];
+};
+$hxClasses["NodeWsListener"] = NodeWsListener;
+NodeWsListener.__name__ = true;
+NodeWsListener.attach = function(server,origin,account,log) {
+	var l = new NodeWsListener();
+	var WebSocketServer = require("ws").WebSocketServer;
+	l.wss = new WebSocketServer({ noServer : true, maxPayload : 4194304, perMessageDeflate : false});
+	server.on("upgrade",function(req,socket,head) {
+		var refuse = function(code,text) {
+			try {
+				socket.write("HTTP/1.1 " + code + " " + text + "\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+				socket.destroy();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+			}
+		};
+		var url = req.url;
+		var q = url.indexOf("?");
+		if((q < 0 ? url : HxOverrides.substr(url,0,q)) != "/ws") {
+			refuse(404,"Not Found");
+			return;
+		}
+		if(l.closed) {
+			refuse(503,"Service Unavailable");
+			return;
+		}
+		var o = req.headers["origin"];
+		if(origin != null && o != origin) {
+			refuse(403,"Forbidden");
+			return;
+		}
+		socket.on("error",function(_) {
+		});
+		var ip = NodeWsListener.clientIp(req);
+		account(req).then(function(acc) {
+			if(acc == null) {
+				refuse(401,"Unauthorized");
+				return;
+			}
+			if(l.closed || l.waiting.length >= 256) {
+				refuse(503,"Service Unavailable");
+				return;
+			}
+			l.wss.handleUpgrade(req,socket,head,function(ws) {
+				if(l.closed) {
+					ws.terminate();
+					return;
+				}
+				l.waiting.push(new NodeWsTransport(ws,acc,ip));
+			});
+		},function(e) {
+			log("websocket: session lookup failed (" + Std.string(e) + ")");
+			refuse(500,"Internal Server Error");
+		});
+	});
+	return l;
+};
+NodeWsListener.clientIp = function(req) {
+	var ip = req.socket.remoteAddress;
+	if(ip != null && StringTools.startsWith(ip,"::ffff:")) {
+		ip = HxOverrides.substr(ip,7,null);
+	}
+	var real = req.headers["x-real-ip"];
+	if(real != null && (ip == "::1" || ip == "127.0.0.1")) {
+		ip = StringTools.trim(real);
+	}
+	if(ip == null) {
+		return "?";
+	} else {
+		return ip;
+	}
+};
+NodeWsListener.prototype = {
+	accept: function() {
+		while(this.waiting.length > 0) {
+			var t = this.waiting.shift();
+			if(t.get_closed()) {
+				continue;
+			}
+			return t;
+		}
+		return null;
+	}
+	,close: function() {
+		this.closed = true;
+		var _g = 0;
+		var _g1 = this.waiting;
+		while(_g < _g1.length) _g1[_g++].close("server stopped");
+		this.waiting = [];
+		try {
+			this.wss.close();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+	}
+	,__class__: NodeWsListener
+};
+var NodeWsTransport = function(ws,acc,ip) {
+	this.paused = false;
+	this.readMax = 4194304;
+	this.outBytes = 0;
+	this.out = [];
+	this.inboxBytes = 0;
+	this.inbox = [];
+	var _gthis = this;
+	this.ws = ws;
+	this.acc = acc;
+	this.peer = ip + ":ws";
+	ws.on("message",function(data,isBinary) {
+		if(_gthis.reason != null) {
+			return;
+		}
+		if(isBinary != true) {
+			_gthis.close("text message");
+			return;
+		}
+		var b = ((data) instanceof Array) ? js_node_buffer_Buffer.concat(data) : data;
+		_gthis.inbox.push(b);
+		_gthis.inboxBytes += b.length;
+		if(_gthis.inboxBytes > 8388608 && !_gthis.paused) {
+			_gthis.paused = true;
+			try {
+				ws._socket.pause();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+			}
+		}
+	});
+	ws.on("close",function(code,why) {
+		_gthis.close("closed by the other side");
+	});
+	ws.on("error",function(e) {
+		_gthis.close("websocket: " + (e != null && e.code != null ? e.code : Std.string(e)));
+	});
+};
+$hxClasses["NodeWsTransport"] = NodeWsTransport;
+NodeWsTransport.__name__ = true;
+NodeWsTransport.prototype = {
+	get_closed: function() {
+		return this.reason != null;
+	}
+	,get_closeReason: function() {
+		return this.reason;
+	}
+	,peerName: function() {
+		return this.peer;
+	}
+	,send: function(b) {
+		if(this.reason != null) {
+			return;
+		}
+		var data = b.b;
+		var buf = js_node_buffer_Buffer.from(js_node_buffer_Buffer.from(data.buffer,data.byteOffset,b.length));
+		this.out.push(buf);
+		this.outBytes += buf.length;
+	}
+	,pending: function() {
+		return this.outBytes + (this.reason == null ? this.ws.bufferedAmount | 0 : 0);
+	}
+	,flush: function() {
+		if(this.reason != null || this.out.length == 0) {
+			return;
+		}
+		var b = this.out.length == 1 ? this.out[0] : js_node_buffer_Buffer.concat(this.out,this.outBytes);
+		this.out = [];
+		this.outBytes = 0;
+		try {
+			this.ws.send(b,{ binary : true});
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			this.close("send: " + Std.string(haxe_Exception.caught(_g).unwrap()));
+		}
+	}
+	,read: function() {
+		if(this.inbox.length == 0) {
+			return null;
+		}
+		var all = this.inbox.length == 1 ? this.inbox[0] : js_node_buffer_Buffer.concat(this.inbox,this.inboxBytes);
+		var n = all.length > this.readMax ? this.readMax : all.length;
+		var got = all.slice(0,n);
+		if(n < all.length) {
+			var rest = all.slice(n);
+			this.inbox = [rest];
+			this.inboxBytes = rest.length;
+		} else {
+			this.inbox = [];
+			this.inboxBytes = 0;
+		}
+		if(this.paused && this.inboxBytes < 4194304 && this.reason == null) {
+			this.paused = false;
+			try {
+				this.ws._socket.resume();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+			}
+		}
+		return js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_buffer_Buffer.from(got));
+	}
+	,close: function(r) {
+		if(this.reason != null) {
+			return;
+		}
+		this.flush();
+		this.reason = r;
+		this.inbox = [];
+		this.inboxBytes = 0;
+		var w = this.ws;
+		try {
+			w.close(1000);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+		var t = global.setTimeout(function() {
+			try {
+				w.terminate();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+			}
+		},5000);
+		t.unref();
+	}
+	,setReadMax: function(n) {
+		this.readMax = n;
+	}
+	,account: function() {
+		return this.acc;
+	}
+	,__class__: NodeWsTransport
 };
 var Painting = function() { };
 $hxClasses["Painting"] = Painting;
@@ -43104,7 +44094,7 @@ PgStore.ensureTables = function(pool,schema,log) {
 		schemaMissing = r.rows.length == 0;
 		var _g = [];
 		var _g1 = 0;
-		var _g2 = PgStore.OBJECTS;
+		var _g2 = PgStore.OBJECTS.concat(WebStore.OBJECTS);
 		while(_g1 < _g2.length) {
 			var n = _g2[_g1];
 			++_g1;
@@ -43124,7 +44114,7 @@ PgStore.ensureTables = function(pool,schema,log) {
 			});
 		}
 		var _g = 0;
-		var _g1 = PgStore.SCHEMA;
+		var _g1 = PgStore.SCHEMA.concat(WebStore.SCHEMA);
 		while(_g < _g1.length) p = p.then((function(sql) {
 			return function(_) {
 				return pool.query(sql[0]);
@@ -43545,31 +44535,6 @@ PgStore.prototype = {
 		var value = Object.prototype.hasOwnProperty.call(this.filesPending.h,name) ? this.filesPending.h[name] : 0;
 		this1.h[name] = value + 1;
 		this.enqueue({ ops : [{ sql : "INSERT INTO server_files (name, content) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET content = EXCLUDED.content", values : [name,content]}], files : [name]});
-	}
-	,setKube: function(id,data) {
-		var _this = this.kubes;
-		var _g = [];
-		var _g1 = 0;
-		while(_g1 < _this.length) {
-			var v = _this[_g1];
-			++_g1;
-			if(v.id != id) {
-				_g.push(v);
-			}
-		}
-		this.kubes = _g;
-		this.kubes.push({ id : id, data : data});
-		this.kubes.sort(function(a,b) {
-			if(a.id < b.id) {
-				return -1;
-			} else if(a.id > b.id) {
-				return 1;
-			} else {
-				return 0;
-			}
-		});
-		var data1 = data.b;
-		this.enqueue({ ops : [{ sql : "INSERT INTO kubes (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", values : [id,js_node_buffer_Buffer.from(data1.buffer,data1.byteOffset,data.length)]}], files : []});
 	}
 	,refreshFiles: function() {
 		var _gthis = this;
@@ -49241,15 +50206,15 @@ ServerFiles.prototype = {
 			this.grants.h[uid] = v;
 		}
 		var s_b = "";
-		s_b = "# Rights given in game, apart from the manager role: \"<id> creative licenses\" (creative mode, unlimited licenses).\r\n";
-		s_b = "# Rights given in game, apart from the manager role: \"<id> creative licenses\" (creative mode, unlimited licenses).\r\n" + "# One id per line with one or both words; the nickname after # is only a reminder. The owner has them all.\r\n";
+		s_b = "# Rights given in game, apart from the manager role: \"<id> creative licenses\" (creative mode, unlimited licenses).\n";
+		s_b = "# Rights given in game, apart from the manager role: \"<id> creative licenses\" (creative mode, unlimited licenses).\n" + "# One id per line with one or both words; the nickname after # is only a reminder. The owner has them all.\n";
 		var u_keys = Object.keys(this.grants.h);
 		var u_length = u_keys.length;
 		var u_current = 0;
 		while(u_current < u_length) {
 			var u = u_keys[u_current++];
 			var v = this.grants.h[u];
-			s_b += Std.string(u + ((v & 1) != 0 ? " creative" : "") + ((v & 2) != 0 ? " licenses" : "") + " # " + this.nameOf(u) + "\r\n");
+			s_b += Std.string(u + ((v & 1) != 0 ? " creative" : "") + ((v & 2) != 0 ? " licenses" : "") + " # " + this.nameOf(u) + "\n");
 		}
 		this.saveList("droits.txt",s_b);
 	}
@@ -50301,6 +51266,7 @@ ServerItems.prototype = {
 	,__class__: ServerItems
 };
 var ServerKubes = function(files) {
+	this.officialOnly = false;
 	this.ids = [];
 	this.list = [];
 	this.files = files;
@@ -50347,18 +51313,20 @@ ServerKubes.prototype = {
 		var found_h = Object.create(null);
 		var ids = [];
 		var data_h = Object.create(null);
-		var _g = 0;
-		var _g1 = PgStore.current.kubes;
-		while(_g < _g1.length) {
-			var k = _g1[_g];
-			++_g;
-			var id = k.id.toLowerCase();
-			if(!new EReg("^[a-z0-9_.-]{1,40}$","").match(id) || Object.prototype.hasOwnProperty.call(found_h,id)) {
-				continue;
+		if(!this.officialOnly) {
+			var _g = 0;
+			var _g1 = PgStore.current.kubes;
+			while(_g < _g1.length) {
+				var k = _g1[_g];
+				++_g;
+				var id = k.id.toLowerCase();
+				if(!new EReg("^[a-z0-9_.-]{1,40}$","").match(id) || Object.prototype.hasOwnProperty.call(found_h,id)) {
+					continue;
+				}
+				found_h[id] = id;
+				data_h[id] = k.data;
+				ids.push(id);
 			}
-			found_h[id] = id;
-			data_h[id] = k.data;
-			ids.push(id);
 		}
 		var _g = 0;
 		while(_g < ids.length) {
@@ -50469,9 +51437,9 @@ ServerMain.main = function() {
 		var a = args[_g];
 		++_g;
 		if(a == "--help" || a == "-h") {
-			process.stdout.write("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync | --import-kubes FOLDER | --web-page FILE");
+			process.stdout.write("usage: node build/server.js [--date=YYYY-MM-DD] | --db-sync");
 			process.stdout.write("\n");
-			process.stdout.write("settings (environment or .env): GALAXY55_PORT (or PORT), GALAXY55_HOST, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER, GALAXY55_ADDRESS");
+			process.stdout.write("settings (environment or .env): PORT (web and WebSocket), GALAXY55_PORT (TCP for PC clients, tests only), GALAXY55_HOST, GALAXY55_REQUIRE_ETWIN, GALAXY55_HTTP_HOST, SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID, ETERNALTWIN_CLIENT_SECRET, GALAXY55_WEB_DIR, GALAXY55_DATABASE_URL (or DATABASE_URL, or PGHOST, PGUSER...), GALAXY55_DATABASE_SCHEMA, GALAXY55_NAME, GALAXY55_OWNER");
 			process.stdout.write("\n");
 			return;
 		}
@@ -50479,14 +51447,6 @@ ServerMain.main = function() {
 	NodeServer.loadEnvFile();
 	if(args.length >= 1 && args[0] == "--db-sync") {
 		NodeServer.dbSync();
-		return;
-	}
-	if(args.length >= 2 && args[0] == "--web-page") {
-		NodeServer.webPage(args[1]);
-		return;
-	}
-	if(args.length >= 2 && args[0] == "--import-kubes") {
-		NodeServer.importKubes(args[1]);
 		return;
 	}
 	NodeServer.start();
@@ -53456,52 +54416,6 @@ StringBuf.prototype = {
 var StringTools = function() { };
 $hxClasses["StringTools"] = StringTools;
 StringTools.__name__ = true;
-StringTools.htmlEscape = function(s,quotes) {
-	var buf_b = "";
-	var _g_offset = 0;
-	var _g_s = s;
-	while(_g_offset < _g_s.length) {
-		var s = _g_s;
-		var index = _g_offset++;
-		var c = s.charCodeAt(index);
-		if(c >= 55296 && c <= 56319) {
-			c = c - 55232 << 10 | s.charCodeAt(index + 1) & 1023;
-		}
-		var c1 = c;
-		if(c1 >= 65536) {
-			++_g_offset;
-		}
-		var code = c1;
-		switch(code) {
-		case 34:
-			if(quotes) {
-				buf_b += "&quot;";
-			} else {
-				buf_b += String.fromCodePoint(code);
-			}
-			break;
-		case 38:
-			buf_b += "&amp;";
-			break;
-		case 39:
-			if(quotes) {
-				buf_b += "&#039;";
-			} else {
-				buf_b += String.fromCodePoint(code);
-			}
-			break;
-		case 60:
-			buf_b += "&lt;";
-			break;
-		case 62:
-			buf_b += "&gt;";
-			break;
-		default:
-			buf_b += String.fromCodePoint(code);
-		}
-	}
-	return buf_b;
-};
 StringTools.startsWith = function(s,start) {
 	if(s.length >= start.length) {
 		return s.lastIndexOf(start,0) == 0;
@@ -53558,6 +54472,9 @@ StringTools.lpad = function(s,c,l) {
 	while(buf_b.length < l) buf_b += c == null ? "null" : "" + c;
 	buf_b += s == null ? "null" : "" + s;
 	return buf_b;
+};
+StringTools.replace = function(s,sub,by) {
+	return s.split(sub).join(by);
 };
 StringTools.hex = function(n,digits) {
 	var s = "";
@@ -53880,6 +54797,11 @@ LocalTransport.prototype = {
 		}
 		this.reason = r;
 		this.inbox = [];
+	}
+	,setReadMax: function(n) {
+	}
+	,account: function() {
+		return null;
 	}
 	,__class__: LocalTransport
 };
@@ -54433,6 +55355,204 @@ UnknownBlocks.where = function(r) {
 		parts.push(Lang.t("unknown.items").split("%n%").join("" + p_n));
 	}
 	return parts.join(", ");
+};
+var WebPutResult = $hxEnums["WebPutResult"] = { __ename__:true,__constructs__:null
+	,Saved: ($_=function(info,created) { return {_hx_index:0,info:info,created:created,__enum__:"WebPutResult",toString:$estr}; },$_._hx_name="Saved",$_.__params__ = ["info","created"],$_)
+	,VersionMismatch: ($_=function(current) { return {_hx_index:1,current:current,__enum__:"WebPutResult",toString:$estr}; },$_._hx_name="VersionMismatch",$_.__params__ = ["current"],$_)
+	,PreconditionRequired: ($_=function(current) { return {_hx_index:2,current:current,__enum__:"WebPutResult",toString:$estr}; },$_._hx_name="PreconditionRequired",$_.__params__ = ["current"],$_)
+	,TooManySaves: ($_=function(max) { return {_hx_index:3,max:max,__enum__:"WebPutResult",toString:$estr}; },$_._hx_name="TooManySaves",$_.__params__ = ["max"],$_)
+	,QuotaExceeded: ($_=function(used,quota) { return {_hx_index:4,used:used,quota:quota,__enum__:"WebPutResult",toString:$estr}; },$_._hx_name="QuotaExceeded",$_.__params__ = ["used","quota"],$_)
+};
+WebPutResult.__constructs__ = [WebPutResult.Saved,WebPutResult.VersionMismatch,WebPutResult.PreconditionRequired,WebPutResult.TooManySaves,WebPutResult.QuotaExceeded];
+var WebDeleteResult = $hxEnums["WebDeleteResult"] = { __ename__:true,__constructs__:null
+	,Deleted: {_hx_name:"Deleted",_hx_index:0,__enum__:"WebDeleteResult",toString:$estr}
+	,NotFound: {_hx_name:"NotFound",_hx_index:1,__enum__:"WebDeleteResult",toString:$estr}
+	,VersionMismatch: ($_=function(current) { return {_hx_index:2,current:current,__enum__:"WebDeleteResult",toString:$estr}; },$_._hx_name="VersionMismatch",$_.__params__ = ["current"],$_)
+	,PreconditionRequired: ($_=function(current) { return {_hx_index:3,current:current,__enum__:"WebDeleteResult",toString:$estr}; },$_._hx_name="PreconditionRequired",$_.__params__ = ["current"],$_)
+};
+WebDeleteResult.__constructs__ = [WebDeleteResult.Deleted,WebDeleteResult.NotFound,WebDeleteResult.VersionMismatch,WebDeleteResult.PreconditionRequired];
+var WebStore = function(pool) {
+	this.pool = pool;
+};
+$hxClasses["WebStore"] = WebStore;
+WebStore.__name__ = true;
+WebStore.refusePath = function(path) {
+	if(path == "kubes" || StringTools.startsWith(path,"kubes/")) {
+		return "kubes";
+	}
+	if(WebStore.SAVE.match(path)) {
+		return null;
+	}
+	var _g = 0;
+	var _g1 = WebStore.PATHS;
+	while(_g < _g1.length) if(_g1[_g++].match(path)) {
+		return null;
+	}
+	return "path";
+};
+WebStore.isSave = function(path) {
+	return WebStore.SAVE.match(path);
+};
+WebStore.time = function(d) {
+	if(d == null) {
+		return 0;
+	} else {
+		return d.getTime();
+	}
+};
+WebStore.hashToken = function(token) {
+	return js_node_Crypto.createHash("sha256").update(token).digest();
+};
+WebStore.matches = function(cond,version) {
+	var _g = 0;
+	var _g1 = cond.ifMatch;
+	while(_g < _g1.length) {
+		var v = _g1[_g];
+		++_g;
+		if(v == "*" || v == version) {
+			return true;
+		}
+	}
+	return false;
+};
+WebStore.prototype = {
+	createSession: function(token,etwinId,name) {
+		return this.pool.query("INSERT INTO web_sessions (token_hash, etwin_id, display, created, expires) VALUES ($1, $2, $3, now(), now() + make_interval(days => $4)) RETURNING created, expires",[WebStore.hashToken(token),etwinId,name,30]).then(function(r) {
+			var o = r.rows[0];
+			return { etwinId : etwinId, name : name, created : WebStore.time(o.created), expires : WebStore.time(o.expires)};
+		});
+	}
+	,findSession: function(token) {
+		return this.pool.query("SELECT etwin_id, display, created, expires FROM web_sessions WHERE token_hash = $1 AND expires > now()",[WebStore.hashToken(token)]).then(function(r) {
+			if(r.rows.length == 0) {
+				return null;
+			}
+			var o = r.rows[0];
+			return { etwinId : o.etwin_id, name : o.display, created : WebStore.time(o.created), expires : WebStore.time(o.expires)};
+		});
+	}
+	,deleteSession: function(token) {
+		return this.pool.query("DELETE FROM web_sessions WHERE token_hash = $1",[WebStore.hashToken(token)]);
+	}
+	,purgeSessions: function() {
+		return this.pool.query("DELETE FROM web_sessions WHERE expires <= now()").then(function(r) {
+			return r.rowCount;
+		});
+	}
+	,listFiles: function(etwinId) {
+		return this.pool.query("SELECT path, version::text AS version, octet_length(data) AS size, updated, prev_version IS NOT NULL AS previous FROM web_files WHERE etwin_id = $1 ORDER BY path",[etwinId]).then(function(r) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = r.rows;
+			while(_g1 < _g2.length) {
+				var o = _g2[_g1];
+				++_g1;
+				_g.push({ path : o.path, version : o.version, size : o.size, updated : WebStore.time(o.updated), previous : o.previous});
+			}
+			return _g;
+		});
+	}
+	,getFile: function(etwinId,path,previous) {
+		return this.pool.query(previous ? "SELECT prev_data AS data, prev_version::text AS version, prev_updated AS updated FROM web_files WHERE etwin_id = $1 AND path = $2 AND prev_version IS NOT NULL" : "SELECT data, version::text AS version, updated, prev_version IS NOT NULL AS previous FROM web_files WHERE etwin_id = $1 AND path = $2",[etwinId,path]).then(function(r) {
+			if(r.rows.length == 0) {
+				return null;
+			}
+			var o = r.rows[0];
+			var data = o.data;
+			return { info : { path : path, version : o.version, size : data.length, updated : WebStore.time(o.updated), previous : o.previous == true}, data : data};
+		});
+	}
+	,putFile: function(etwinId,path,data,cond) {
+		return this.transaction(function(c) {
+			return c.query("SELECT pg_advisory_xact_lock(55055, hashtext($1))",[etwinId]).then(function(_) {
+				return c.query("SELECT path, version::text AS version, octet_length(data) AS size FROM web_files WHERE etwin_id = $1",[etwinId]);
+			}).then(function(r) {
+				var current = null;
+				var used = 0;
+				var saves = 0;
+				var _g = 0;
+				var _g1 = r.rows;
+				while(_g < _g1.length) {
+					var o = _g1[_g];
+					++_g;
+					if(o.path == path) {
+						current = o.version;
+						continue;
+					}
+					used += o.size;
+					if(WebStore.SAVE.match(o.path)) {
+						++saves;
+					}
+				}
+				if(cond.ifMatch != null) {
+					if(current == null || !WebStore.matches(cond,current)) {
+						return Promise.resolve(WebPutResult.VersionMismatch(current));
+					}
+				} else if(cond.ifNoneMatch) {
+					if(current != null) {
+						return Promise.resolve(WebPutResult.VersionMismatch(current));
+					}
+				} else if(current != null) {
+					return Promise.resolve(WebPutResult.PreconditionRequired(current));
+				}
+				if(current == null && WebStore.SAVE.match(path) && saves >= 3) {
+					return Promise.resolve(WebPutResult.TooManySaves(3));
+				}
+				if(used + data.length > 52428800) {
+					return Promise.resolve(WebPutResult.QuotaExceeded(used,52428800));
+				}
+				var now = new Date().getTime();
+				var version = current == null ? now : Math.max(parseFloat(current) + 1,now);
+				var v = Std.string(Math.floor(version));
+				var q = current == null ? c.query("INSERT INTO web_files (etwin_id, path, data, version, updated) VALUES ($1, $2, $3, $4::bigint, now()) RETURNING updated",[etwinId,path,data,v]) : c.query("UPDATE web_files SET prev_data = data, prev_version = version, prev_updated = updated, data = $3, version = $4::bigint, updated = now()" + " WHERE etwin_id = $1 AND path = $2 RETURNING updated",[etwinId,path,data,v]);
+				return q.then(function(r) {
+					return WebPutResult.Saved({ path : path, version : v, size : data.length, updated : WebStore.time(r.rows[0].updated), previous : current != null},current == null);
+				});
+			});
+		});
+	}
+	,deleteFile: function(etwinId,path,cond) {
+		return this.transaction(function(c) {
+			return c.query("SELECT version::text AS version FROM web_files WHERE etwin_id = $1 AND path = $2 FOR UPDATE",[etwinId,path]).then(function(r) {
+				if(r.rows.length == 0) {
+					return Promise.resolve(WebDeleteResult.NotFound);
+				}
+				var current = r.rows[0].version;
+				if(cond.ifMatch == null) {
+					return Promise.resolve(WebDeleteResult.PreconditionRequired(current));
+				}
+				if(!WebStore.matches(cond,current)) {
+					return Promise.resolve(WebDeleteResult.VersionMismatch(current));
+				}
+				return c.query("DELETE FROM web_files WHERE etwin_id = $1 AND path = $2",[etwinId,path]).then(function(_) {
+					return WebDeleteResult.Deleted;
+				});
+			});
+		});
+	}
+	,transaction: function(f) {
+		return this.pool.connect().then(function(c) {
+			var result = null;
+			return c.query("BEGIN").then(function(_) {
+				return f(c);
+			}).then(function(v) {
+				result = v;
+				return c.query("COMMIT");
+			}).then(function(_) {
+				c.release();
+				return result;
+			},function(e) {
+				return c.query("ROLLBACK").then(function(_) {
+					c.release();
+					return Promise.reject(e);
+				},function(_) {
+					c.release(e);
+					return Promise.reject(e);
+				});
+			});
+		});
+	}
+	,__class__: WebStore
 };
 var WorldProcess = function(world,breakFn) {
 	this.miningPower = 1.;
@@ -55787,9 +56907,12 @@ flash_display_BitmapData.shiftOf = function(ch) {
 	}
 };
 flash_display_BitmapData.hash = function(x,y,seed) {
-	var h = x * 374761393 + y * 668265263 + seed * 1274126177;
-	h = (h ^ h >>> 13) * 1274126177;
+	var h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177);
+	h = Math.imul((h ^ h >>> 13), 1274126177);
 	return h ^ h >>> 16;
+};
+flash_display_BitmapData.imul = function(a,b) {
+	return Math.imul(a, b);
 };
 flash_display_BitmapData.fade = function(t) {
 	return t * t * t * (t * (t * 6 - 15) + 10);
@@ -55801,23 +56924,24 @@ flash_display_BitmapData.gradNoise = function(x,y,perX,perY,seed) {
 	var fy = y - y0;
 	var ix = x0 | 0;
 	var iy = y0 | 0;
-	var h = (ix % perX + perX) % perX * 374761393 + (iy % perY + perY) % perY * 668265263 + seed * 1274126177;
-	h = (h ^ h >>> 13) * 1274126177;
+	var h = Math.imul(((ix % perX + perX) % perX), 374761393) + Math.imul(((iy % perY + perY) % perY), 668265263) + Math.imul(seed, 1274126177);
+	h = Math.imul((h ^ h >>> 13), 1274126177);
 	var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
 	var n00 = Math.cos(a) * fx + Math.sin(a) * fy;
-	var h = ((ix + 1) % perX + perX) % perX * 374761393 + (iy % perY + perY) % perY * 668265263 + seed * 1274126177;
-	h = (h ^ h >>> 13) * 1274126177;
+	var h = Math.imul((((ix + 1) % perX + perX) % perX), 374761393) + Math.imul(((iy % perY + perY) % perY), 668265263) + Math.imul(seed, 1274126177);
+	h = Math.imul((h ^ h >>> 13), 1274126177);
 	var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
-	var h = (ix % perX + perX) % perX * 374761393 + ((iy + 1) % perY + perY) % perY * 668265263 + seed * 1274126177;
-	h = (h ^ h >>> 13) * 1274126177;
-	var a1 = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
-	var n01 = Math.cos(a1) * fx + Math.sin(a1) * (fy - 1);
-	var h = ((ix + 1) % perX + perX) % perX * 374761393 + ((iy + 1) % perY + perY) % perY * 668265263 + seed * 1274126177;
-	h = (h ^ h >>> 13) * 1274126177;
-	var a1 = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
+	var n10 = Math.cos(a) * (fx - 1) + Math.sin(a) * fy;
+	var h = Math.imul(((ix % perX + perX) % perX), 374761393) + Math.imul((((iy + 1) % perY + perY) % perY), 668265263) + Math.imul(seed, 1274126177);
+	h = Math.imul((h ^ h >>> 13), 1274126177);
+	var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
+	var n01 = Math.cos(a) * fx + Math.sin(a) * (fy - 1);
+	var h = Math.imul((((ix + 1) % perX + perX) % perX), 374761393) + Math.imul((((iy + 1) % perY + perY) % perY), 668265263) + Math.imul(seed, 1274126177);
+	h = Math.imul((h ^ h >>> 13), 1274126177);
+	var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
 	var u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-	var a2 = n00 + (Math.cos(a) * (fx - 1) + Math.sin(a) * fy - n00) * u;
-	return a2 + (n01 + (Math.cos(a1) * (fx - 1) + Math.sin(a1) * (fy - 1) - n01) * u - a2) * (fy * fy * fy * (fy * (fy * 6 - 15) + 10));
+	var a1 = n00 + (n10 - n00) * u;
+	return a1 + (n01 + (Math.cos(a) * (fx - 1) + Math.sin(a) * (fy - 1) - n01) * u - a1) * (fy * fy * fy * (fy * (fy * 6 - 15) + 10));
 };
 flash_display_BitmapData.filterMatrix = function(b,f) {
 	var m = f.matrix;
@@ -56322,7 +57446,7 @@ flash_display_BitmapData.prototype = {
 		if(low == null) {
 			low = 0;
 		}
-		var s = randomSeed * 1103515245 + 12345 & 2147483647;
+		var s = Math.imul(randomSeed, 1103515245) + 12345 & 2147483647;
 		if(s == 0) {
 			s = 1;
 		}
@@ -56331,15 +57455,15 @@ flash_display_BitmapData.prototype = {
 		var _g1 = this.width * this.height;
 		while(_g < _g1) {
 			var i = _g++;
-			s = s * 1103515245 + 12345 & 2147483647;
+			s = Math.imul(s, 1103515245) + 12345 & 2147483647;
 			var r = low + (s >> 8 & 65535) % range;
-			s = s * 1103515245 + 12345 & 2147483647;
+			s = Math.imul(s, 1103515245) + 12345 & 2147483647;
 			var g = low + (s >> 8 & 65535) % range;
-			s = s * 1103515245 + 12345 & 2147483647;
+			s = Math.imul(s, 1103515245) + 12345 & 2147483647;
 			var b = low + (s >> 8 & 65535) % range;
 			var a;
 			if((channelOptions & 8) != 0) {
-				s = s * 1103515245 + 12345 & 2147483647;
+				s = Math.imul(s, 1103515245) + 12345 & 2147483647;
 				a = low + (s >> 8 & 65535) % range;
 			} else {
 				a = 255;
@@ -60986,12 +62110,12 @@ haxe_io_Path.withoutDirectory = function(path) {
 	s.dir = null;
 	return s.toString();
 };
-haxe_io_Path.directory = function(path) {
+haxe_io_Path.extension = function(path) {
 	var s = new haxe_io_Path(path);
-	if(s.dir == null) {
+	if(s.ext == null) {
 		return "";
 	}
-	return s.dir;
+	return s.ext;
 };
 haxe_io_Path.join = function(paths) {
 	var _g = [];
@@ -61955,6 +63079,7 @@ js_lib__$ArrayBuffer_ArrayBufferCompat.sliceImpl = function(begin,end) {
 };
 var js_node_Crypto = require("crypto");
 var js_node_Fs = require("fs");
+var js_node_Http = require("http");
 var js_node_KeyValue = {};
 js_node_KeyValue.get_key = function(this1) {
 	return this1[0];
@@ -62266,7 +63391,7 @@ if(typeof(performance) != "undefined" ? typeof(performance.now) == "function" : 
 	HxOverrides.now = performance.now.bind(performance);
 }
 $hxClasses["Math"] = Math;
-haxe_Resource.content = [{ name : "contracts.json", data : "ew0KCSJfZG9jIjogWw0KCQkiQ29udHJhdG9zIGRlIGxhIEVTQ29ycCAoYW5hZGlkbyBkZWwgcG9ydCwgcG9ydC9nYW1lL0NvbnRyYWN0cy5oeCkuIFNlIGVkaXRhIHNpbiByZWNvbXBpbGFyOiBlbCBqdWVnbyBsbyBsZWUgYWwgYXJyYW5jYXIuIiwNCgkJImJhc2U6IGNvbnRyYXRvcyBkZSBiYXNlLCBzYWxlIHNpZW1wcmUgdW5vOyBlbiBlbCBvcmlnaW5hbCBzb24gbG9zIGJsb3F1ZXMgZGUgRGF0YS5CQVNJQ19CTE9DS1MgKHNyYy9HNTUvY29tL0NvbW1vbi5oeCkuIiwNCgkJIm9yZGVyczogZW5jYXJnb3M7IHNhbGVuIGNvdW50IC0gMSwgc2luIHJlcGV0aXIgYmxvcXVlLiIsDQoJCSJibG9jazogbm9tYnJlIGRlbCBibG9xdWUgKEJsb2NrS2luZCwgcC4gZWouIEJTb2lsKS4gbjogY2FudGlkYWQgcGVkaWRhLiB5ZWxsb3cgLyBibHVlOiBjYXJnYXMgcXVlIGN1ZXN0YSBjb25zZWd1aXIgY2FkYSBibG9xdWUuIiwNCgkJInJld2FyZCAob3BjaW9uYWwpOiByZWNvbXBlbnNhIGZpamEgZW4gY3JlZGl0b3MuIFNpbiBlbGxhOiBuIHggKGxvIHF1ZSBlbCByb2JvdCBwYWdhIGNvbW8gbXVjaG8sIE1hcmtldCkgeCByZXdhcmRGYWN0b3IiLA0KCQkiICArIG4geCAoeWVsbG93IHggeWVsbG93Qm9udXMgKyBibHVlIHggYmx1ZUJvbnVzKS4iLA0KCQkicGVyaW9kOiBzZWd1bmRvcyBkZSBob3JhIHJlYWwgVVRDIHF1ZSBkdXJhIHVuIHRhYmxlcm8uIFNvbG8gbG9zIGp1Z2Fkb3JlcyBjb24gZWwgbWlzbW8gYXJjaGl2byB2ZW4gZWwgbWlzbW8gdGFibGVyby4iDQoJXSwNCgkicGVyaW9kIjogMTgwMCwNCgkiY291bnQiOiAzLA0KCSJyZXdhcmRGYWN0b3IiOiAxLjUsDQoJInllbGxvd0JvbnVzIjogMiwNCgkiYmx1ZUJvbnVzIjogNSwNCgkiYmFzZSI6IFsNCgkJeyAiYmxvY2siOiAiQlNvaWwiLCAibiI6IDY0IH0sDQoJCXsgImJsb2NrIjogIkJXb29kIiwgIm4iOiA0OCB9LA0KCQl7ICJibG9jayI6ICJCQWx1bWluaXVtIiwgIm4iOiA4LCAiYmx1ZSI6IDEgfSwNCgkJeyAiYmxvY2siOiAiQldpbnRlclNvaWwiLCAibiI6IDY0IH0sDQoJCXsgImJsb2NrIjogIkJNYXJzU29pbCIsICJuIjogNjQgfQ0KCV0sDQoJIm9yZGVycyI6IFsNCgkJeyAiYmxvY2siOiAiQk1vb25Tb2lsIiwgIm4iOiA2NCB9LA0KCQl7ICJibG9jayI6ICJCQWNpZFNvaWwiLCAibiI6IDY0IH0sDQoJCXsgImJsb2NrIjogIkJNb29uU2FuZCIsICJuIjogNDggfSwNCgkJeyAiYmxvY2siOiAiQkF1dHVtblN0cmF3IiwgIm4iOiAzMiB9LA0KCQl7ICJibG9jayI6ICJCV2ludGVyV29vZCIsICJuIjogNDggfSwNCgkJeyAiYmxvY2siOiAiQkFjaWRXb29kIiwgIm4iOiA0OCB9LA0KCQl7ICJibG9jayI6ICJCR3JlZW5MZWF2ZXMiLCAibiI6IDQ4IH0sDQoJCXsgImJsb2NrIjogIkJDYWN0dXMiLCAibiI6IDI0IH0sDQoJCXsgImJsb2NrIjogIkJDaGFtcGlMaWdodCIsICJuIjogMTIgfSwNCgkJeyAiYmxvY2siOiAiQkFjaWRUcmVlU2FwIiwgIm4iOiAxMiB9LA0KCQl7ICJibG9jayI6ICJCTWluSXJvbiIsICJuIjogMTIsICJibHVlIjogMSB9LA0KCQl7ICJibG9jayI6ICJCUm9ja1dhbGwiLCAibiI6IDEyLCAieWVsbG93IjogMiB9LA0KCQl7ICJibG9jayI6ICJCV2ludGVyV2FsbCIsICJuIjogMTIsICJ5ZWxsb3ciOiAyIH0sDQoJCXsgImJsb2NrIjogIkJNYXJzV2FsbCIsICJuIjogMTIsICJ5ZWxsb3ciOiAyIH0sDQoJCXsgImJsb2NrIjogIkJBY2lkV2FsbCIsICJuIjogMTIsICJ5ZWxsb3ciOiAyIH0sDQoJCXsgImJsb2NrIjogIkJIYXJkUm9ja1dhbGwiLCAibiI6IDEyLCAiYmx1ZSI6IDIgfSwNCgkJeyAiYmxvY2siOiAiQldvb2RQbGFuayIsICJuIjogMzIgfSwNCgkJeyAiYmxvY2siOiAiQkdsYXNzIiwgIm4iOiAxNiB9LA0KCQl7ICJibG9jayI6ICJCSXJvbiIsICJuIjogOCwgImJsdWUiOiAxIH0sDQoJCXsgImJsb2NrIjogIkJMYW1wIiwgIm4iOiA2IH0NCgldDQp9DQo"},{ name : "index.html", data : "PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9InV0Zi04Ij4KPG1ldGEgbmFtZT0idmlld3BvcnQiIGNvbnRlbnQ9IndpZHRoPWRldmljZS13aWR0aCwgaW5pdGlhbC1zY2FsZT0xIj4KPHRpdGxlPnt7TkFNRX19PC90aXRsZT4KPHN0eWxlPgo6cm9vdCB7IC0tYmc6ICMwZDEwMjA7IC0tZmc6ICNlOGVhZjQ7IC0tbXV0ZWQ6ICNhM2E5YzI7IC0tYWNjZW50OiAjN2ZkMWZmOyAtLWNhcmQ6ICMxNzFiMzM7IC0tYm9yZGVyOiAjMmEzMDUwOyB9CkBtZWRpYSAocHJlZmVycy1jb2xvci1zY2hlbWU6IGxpZ2h0KSB7CiAgOnJvb3QgeyAtLWJnOiAjZjRmNWZhOyAtLWZnOiAjMTYxYTJlOyAtLW11dGVkOiAjNTU1Yjc1OyAtLWFjY2VudDogIzBiNmZhODsgLS1jYXJkOiAjZmZmZmZmOyAtLWJvcmRlcjogI2Q4ZGJlODsgfQp9CiogeyBib3gtc2l6aW5nOiBib3JkZXItYm94OyB9CmJvZHkgeyBtYXJnaW46IDA7IGJhY2tncm91bmQ6IHZhcigtLWJnKTsgY29sb3I6IHZhcigtLWZnKTsgZm9udDogMTZweC8xLjUgc3lzdGVtLXVpLCAtYXBwbGUtc3lzdGVtLCAiU2Vnb2UgVUkiLCBzYW5zLXNlcmlmOyB9Cm1haW4geyBtYXgtd2lkdGg6IDY0MHB4OyBtYXJnaW46IDAgYXV0bzsgcGFkZGluZzogNDBweCAxNnB4OyB9CmgxIHsgbWFyZ2luOiAwIDAgNHB4OyBmb250LXNpemU6IDI4cHg7IH0KcC5zdWIgeyBtYXJnaW46IDAgMCAyNHB4OyBjb2xvcjogdmFyKC0tbXV0ZWQpOyB9Ci5hZGRyZXNzIHsgZGlzcGxheTogZmxleDsgZmxleC13cmFwOiB3cmFwOyBhbGlnbi1pdGVtczogY2VudGVyOyBnYXA6IDEycHg7IHBhZGRpbmc6IDE2cHg7IG1hcmdpbjogMCAwIDI0cHg7IGJhY2tncm91bmQ6IHZhcigtLWNhcmQpOwogIGJvcmRlcjogMXB4IHNvbGlkIHZhcigtLWJvcmRlcik7IGJvcmRlci1yYWRpdXM6IDhweDsgfQouYWRkcmVzcyBjb2RlIHsgZm9udC1zaXplOiAyMHB4OyBjb2xvcjogdmFyKC0tYWNjZW50KTsgd29yZC1icmVhazogYnJlYWstYWxsOyB9CmJ1dHRvbiB7IGZvbnQ6IGluaGVyaXQ7IHBhZGRpbmc6IDRweCAxMnB4OyBib3JkZXItcmFkaXVzOiA2cHg7IGJvcmRlcjogMXB4IHNvbGlkIHZhcigtLWJvcmRlcik7IGJhY2tncm91bmQ6IHRyYW5zcGFyZW50OyBjb2xvcjogdmFyKC0tZmcpOyBjdXJzb3I6IHBvaW50ZXI7IH0KaDIgeyBmb250LXNpemU6IDE4cHg7IG1hcmdpbjogMjRweCAwIDhweDsgfQpvbCB7IHBhZGRpbmctbGVmdDogMjBweDsgbWFyZ2luOiAwOyB9CmEgeyBjb2xvcjogdmFyKC0tYWNjZW50KTsgfQo8L3N0eWxlPgo8L2hlYWQ+Cjxib2R5Pgo8bWFpbj4KPGgxPnt7TkFNRX19PC9oMT4KPHAgY2xhc3M9InN1YiI+R2FsYXh5IDU1IG11bHRpcGxheWVyIHNlcnZlciDCtyB2ZXJzaW9uIHt7VkVSU0lPTn19PC9wPgo8ZGl2IGNsYXNzPSJhZGRyZXNzIj48Y29kZSBpZD0iYWRkcmVzcyI+e3tBRERSRVNTfX08L2NvZGU+PGJ1dHRvbiB0eXBlPSJidXR0b24iIGlkPSJjb3B5Ij5Db3B5PC9idXR0b24+PC9kaXY+Cgo8aDI+SG93IHRvIGpvaW48L2gyPgo8b2w+CjxsaT5Eb3dubG9hZCBHYWxheHkgNTUgPGEgaHJlZj0iaHR0cHM6Ly9naXRodWIuY29tL1B2MUUvZ2FsYXh5NTUtb2ZmbGluZS9yZWxlYXNlcy90YWcvdnt7VkVSU0lPTn19Ij52ZXJzaW9uIHt7VkVSU0lPTn19PC9hPjogYSBnYW1lIG9mIGFub3RoZXIgdmVyc2lvbiBjYW5ub3Qgam9pbi48L2xpPgo8bGk+SW4gdGhlIGdhbWU6IE11bHRpcGxheWVyLCBBZGQsIHRoZW4gdGhlIGFkZHJlc3MgYWJvdmUuPC9saT4KPC9vbD4KCjxoMiBsYW5nPSJmciI+UG91ciBqb3VlcjwvaDI+CjxvbCBsYW5nPSJmciI+CjxsaT5Uw6lsw6ljaGFyZ2V6IEdhbGF4eSA1NSA8YSBocmVmPSJodHRwczovL2dpdGh1Yi5jb20vUHYxRS9nYWxheHk1NS1vZmZsaW5lL3JlbGVhc2VzL3RhZy92e3tWRVJTSU9OfX0iPnZlcnNpb24ge3tWRVJTSU9OfX08L2E+IDogdW4gamV1IGQndW5lIGF1dHJlIHZlcnNpb24gbmUgcGV1dCBwYXMgZW50cmVyLjwvbGk+CjxsaT5EYW5zIGxlIGpldSA6IE11bHRpam91ZXVyLCBBam91dGVyLCBwdWlzIGwnYWRyZXNzZSBjaS1kZXNzdXMuPC9saT4KPC9vbD4KPC9tYWluPgo8c2NyaXB0Pgpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgiY29weSIpLmFkZEV2ZW50TGlzdGVuZXIoImNsaWNrIiwgZnVuY3Rpb24gKCkgewogIHZhciBiID0gdGhpczsKICBuYXZpZ2F0b3IuY2xpcGJvYXJkLndyaXRlVGV4dChkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgiYWRkcmVzcyIpLnRleHRDb250ZW50KS50aGVuKGZ1bmN0aW9uICgpIHsgYi50ZXh0Q29udGVudCA9ICJDb3BpZWQiOyB9KTsKfSk7Cjwvc2NyaXB0Pgo8L2JvZHk+CjwvaHRtbD4K"},{ name : "kubindex.json", data : "ew0KICJfZG9jIjogIkJhc2UgZGUgZGF0b3MgRVNDb3JwIChLdWJEYXRhKTogbGFzIGNhcmdhcyBubyBzb24gZmljaGFzLiBTaXRpb3MgZGUgY2FkYSBibG9xdWUgZGVsIG11bmRvIChjb25zdHJ1Y3RvciBkZSBCbG9ja0tpbmQ7IGxhcyB2YXJpYW50ZXMgeSBsYSByb2NhIHJvdGEgY3VlbnRhbiBwYXJhIHN1IGZpY2hhKTogdW4gYmlvbWEgZGUgcGxhbmV0YSwgdW4gdGlwbyBkZSBjb21ldGEgKENvbWV0cy5LSU5EUykgbyBhOjxhbm9tYWxpYT4uIEFub21hbGlhIGNvbiBiaW9tZXMgbnVsbCA9IGVuIHRvZG9zIGxvcyBwbGFuZXRhcy4gQW5vbWFsaWEgY29uIGV2ZW50OiBsYSBkZSB1biBldmVudG8gZGVsIGNhbGVuZGFyaW8gKENhbGVuZGFyRXZlbnRzKTsgc29sbyBzYWxlIGVuIGxhIGxpc3RhIG1pZW50cmFzIGR1cmEgbyB1bmEgdmV6IGlkZW50aWZpY2FkYS4gcmVjaXBlT3JkZXI6IG9yZGVuIGRlIGxhcyByZWNldGFzIGVuIGxhIGJhc2UgZGUgZGF0b3MsIHBvciBncnVwb3MgKG1hZGVyYSwgcGllZHJhLCBuYXZlLCB2aWRyaW8geSBsdXosIGFncmVnYWRvcywgaGllcnJvIHkgYXBhcmF0b3MsIGNhcmdhcywga3ViZXMpLCBzZWd1biBzdSByZXN1bHRhZG8gKHVuYSByZWNldGEgYWwgYXphciwgcG9yIGVsIEt1YmUgbWlzdGVyaW9zbyBxdWUgZW5zZW5hIGVsIHNpbnRldGl6YWRvcik7IHVuIHJlc3VsdGFkbyBxdWUgbm8gZXN0YSB2YSB0cmFzIGxhcyByZWNldGFzIGNvbiBzdSBtaXNtbyBwcmltZXIgaW5ncmVkaWVudGUuIiwNCiAiaGlkZGVuIjogWw0KICAiQlRlc3QiLA0KICAiQlRyZWVIZXJicyIsDQogICJCRGVhZFJvY2siLA0KICAiQkRlYWRTb2lsIiwNCiAgIkJEZWFkU3dhbXAiLA0KICAiQkRlYWRUcmVlIiwNCiAgIkJEYXJrTGVhdmVzIiwNCiAgIkJLdWJlTXlzdGVyeSIsDQogICJCU2hvcEJhcnJpZXIiDQogXSwNCiAiaGlkZGVuQmlvbWVzIjogWw0KICAiQklEZWFkQ2l0eSINCiBdLA0KICJhbm9tYWxpZXMiOiBbDQogIHsNCiAgICJpZCI6ICJjYXBzdWxlIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiQ8OhcHN1bGEgZXN0cmVsbGFkYSIsDQogICAgIkNyYXNoZWQgY2Fwc3VsZSIsDQogICAgIkNhcHN1bGUgw6ljcmFzw6llIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJwaWxsYXJzIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiUGlsYXJlcyBleHRyYcOxb3MiLA0KICAgICJTdHJhbmdlIHBpbGxhcnMiLA0KICAgICJQaWxpZXJzIMOpdHJhbmdlcyINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAicm9ib3QiLA0KICAgIm5hbWVzIjogWw0KICAgICJSb2JvdCBhYmFuZG9uYWRvIiwNCiAgICAiQWJhbmRvbmVkIHJvYm90IiwNCiAgICAiUm9ib3QgYWJhbmRvbm7DqSINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAiYmlnY3JhdGVyIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiR3JhbiBjcsOhdGVyIiwNCiAgICAiTGFyZ2UgY3JhdGVyIiwNCiAgICAiR3JhbmQgY3JhdMOocmUiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogInB5cmFtaWQiLA0KICAgIm5hbWVzIjogWw0KICAgICJQaXLDoW1pZGUiLA0KICAgICJQeXJhbWlkIiwNCiAgICAiUHlyYW1pZGUiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogInJ1aW5zIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiUnVpbmFzIiwNCiAgICAiUnVpbnMiLA0KICAgICJSdWluZXMiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogImJpZ211c2giLA0KICAgIm5hbWVzIjogWw0KICAgICJTZXRhIGdpZ2FudGUiLA0KICAgICJHaWFudCBtdXNocm9vbSIsDQogICAgIkNoYW1waWdub24gZ8OpYW50Ig0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJsYXJnZXBpdCIsDQogICAibmFtZXMiOiBbDQogICAgIkdyYW4gc2ltYSIsDQogICAgIkRlZXAgc2hhZnQiLA0KICAgICJHb3VmZnJlIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJpY2UiLA0KICAgIm5hbWVzIjogWw0KICAgICJCYW5xdWlzYSIsDQogICAgIkljZSBmaWVsZCIsDQogICAgIkJhbnF1aXNlIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJncm92ZSIsDQogICAibmFtZXMiOiBbDQogICAgIkFyYm9sZWRhIiwNCiAgICAiR3JvdmUiLA0KICAgICJCb3NxdWV0Ig0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJhcnRpZmFjdCIsDQogICAibmFtZXMiOiBbDQogICAgIkFydGVmYWN0byIsDQogICAgIkFydGlmYWN0IiwNCiAgICAiQXJ0ZWZhY3QiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogInBpdCIsDQogICAibmFtZXMiOiBbDQogICAgIlBvem8iLA0KICAgICJQaXQiLA0KICAgICJQdWl0cyINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAiZmVuY2UiLA0KICAgIm5hbWVzIjogWw0KICAgICJDZXJjYWRvIiwNCiAgICAiRW5jbG9zdXJlIiwNCiAgICAiRW5jbG9zIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJ2b2xjYW5vIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiVm9sY8OhbiIsDQogICAgIlZvbGNhbm8iLA0KICAgICJWb2xjYW4iDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogImNyYXRlciIsDQogICAibmFtZXMiOiBbDQogICAgIkNyw6F0ZXIgZGUgbWV0ZW9yaXRvIiwNCiAgICAiTWV0ZW9yIGNyYXRlciIsDQogICAgIkNyYXTDqHJlIGRlIG3DqXTDqW9yaXRlIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJtZWFkb3ciLA0KICAgIm5hbWVzIjogWw0KICAgICJQcmFkZXJhIiwNCiAgICAiTWVhZG93IiwNCiAgICAiUHJhaXJpZSINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAiY2FzY2FkZSIsDQogICAibmFtZXMiOiBbDQogICAgIkNhc2NhZGEiLA0KICAgICJXYXRlcmZhbGwiLA0KICAgICJDYXNjYWRlIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJsYXZhZmFsbCIsDQogICAibmFtZXMiOiBbDQogICAgIkNhc2NhZGEgZGUgbGF2YSIsDQogICAgIkxhdmEgZmFsbCIsDQogICAgIkNhc2NhZGUgZGUgbGF2ZSINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAidHJlZSIsDQogICAibmFtZXMiOiBbDQogICAgIsOBcmJvbCBzb2xpdGFyaW8iLA0KICAgICJMb25lIHRyZWUiLA0KICAgICJBcmJyZSBpc29sw6kiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogImJ1cm5lZCIsDQogICAibmFtZXMiOiBbDQogICAgIlRpZXJyYSBxdWVtYWRhIiwNCiAgICAiQnVybnQgZ3JvdW5kIiwNCiAgICAiVGVycmUgYnLDu2zDqWUiDQogICBdLA0KICAgImJpb21lcyI6IG51bGwNCiAgfSwNCiAgew0KICAgImlkIjogImhlYWwiLA0KICAgIm5hbWVzIjogWw0KICAgICJNYXRhIGRlIGNhbMOpbmR1bGEiLA0KICAgICJDYWxlbmR1bGEgcGF0Y2giLA0KICAgICJNYXNzaWYgZGUgY2FsZW5kdWxhIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsDQogIH0sDQogIHsNCiAgICJpZCI6ICJib251cyIsDQogICAibmFtZXMiOiBbDQogICAgIkNyaXN0YWxlcyBkZSBoZXhhbGl0YSIsDQogICAgIkhleGFsaXRlIGNyeXN0YWxzIiwNCiAgICAiQ3Jpc3RhdXggZCdoZXhhbGl0ZSINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbCwNCiAgICJieUJsb2NrcyI6IHRydWUNCiAgfSwNCiAgew0KICAgImlkIjogImludmlzaWJsZSIsDQogICAibmFtZXMiOiBbDQogICAgIkludmlzaWJsZSIsDQogICAgIkludmlzaWJsZSIsDQogICAgIkludmlzaWJsZSINCiAgIF0sDQogICAiYmlvbWVzIjogbnVsbA0KICB9LA0KICB7DQogICAiaWQiOiAiY2F2ZXNwaGVyZSIsDQogICAibmFtZXMiOiBbDQogICAgIkdlb2RhIiwNCiAgICAiR2VvZGUiLA0KICAgICJHw6lvZGUiDQogICBdLA0KICAgImJpb21lcyI6IFsNCiAgICAiQklBdXR1bW4iLA0KICAgICJCSVdpbnRlclBlYWtzIiwNCiAgICAiQklNYXJzIg0KICAgXQ0KICB9LA0KICB7DQogICAiaWQiOiAiY2F2ZXJ1aW5zIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiUnVpbmFzIHN1YnRlcnLDoW5lYXMiLA0KICAgICJVbmRlcmdyb3VuZCBydWlucyIsDQogICAgIlJ1aW5lcyBzb3V0ZXJyYWluZXMiDQogICBdLA0KICAgImJpb21lcyI6IFsNCiAgICAiQklBdXR1bW4iLA0KICAgICJCSVdpbnRlclBlYWtzIiwNCiAgICAiQklNYXJzIg0KICAgXQ0KICB9LA0KICB7DQogICAiaWQiOiAiY2F2ZWZyb3plbiIsDQogICAibmFtZXMiOiBbDQogICAgIkN1ZXZhIGhlbGFkYSIsDQogICAgIkZyb3plbiBjYXZlIiwNCiAgICAiR3JvdHRlIGdlbMOpZSINCiAgIF0sDQogICAiYmlvbWVzIjogWw0KICAgICJCSUF1dHVtbiIsDQogICAgIkJJV2ludGVyUGVha3MiLA0KICAgICJCSU1hcnMiDQogICBdDQogIH0sDQogIHsNCiAgICJpZCI6ICJjYXZlZ2FyZGVuIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiSmFyZMOtbiBzdWJ0ZXJyw6FuZW8iLA0KICAgICJVbmRlcmdyb3VuZCBnYXJkZW4iLA0KICAgICJKYXJkaW4gc291dGVycmFpbiINCiAgIF0sDQogICAiYmlvbWVzIjogWw0KICAgICJCSUF1dHVtbiIsDQogICAgIkJJV2ludGVyUGVha3MiLA0KICAgICJCSU1hcnMiDQogICBdDQogIH0sDQogIHsNCiAgICJpZCI6ICJjYXZlY2hhcmdlcyIsDQogICAibmFtZXMiOiBbDQogICAgIkdydXRhIGRlIGNpdHJvbm94IiwNCiAgICAiQ2l0cm9ub3ggZ3JvdHRvIiwNCiAgICAiR3JvdHRlIMOgIGNpdHJvbm94Ig0KICAgXSwNCiAgICJiaW9tZXMiOiBbDQogICAgIkJJQXV0dW1uIiwNCiAgICAiQklXaW50ZXJQZWFrcyIsDQogICAgIkJJTWFycyINCiAgIF0NCiAgfSwNCiAgew0KICAgImlkIjogImNhdmV2ZWlucyIsDQogICAibmFtZXMiOiBbDQogICAgIlZldGFzIiwNCiAgICAiVmVpbnMiLA0KICAgICJGaWxvbnMiDQogICBdLA0KICAgImJpb21lcyI6IFsNCiAgICAiQklBdXR1bW4iLA0KICAgICJCSVdpbnRlclBlYWtzIiwNCiAgICAiQklNYXJzIg0KICAgXQ0KICB9LA0KICB7DQogICAiaWQiOiAiY2F2ZWNhc2NhZGUiLA0KICAgIm5hbWVzIjogWw0KICAgICJNYW5hbnRpYWwgc3VidGVycsOhbmVvIiwNCiAgICAiVW5kZXJncm91bmQgc3ByaW5nIiwNCiAgICAiU291cmNlIHNvdXRlcnJhaW5lIg0KICAgXSwNCiAgICJiaW9tZXMiOiBbDQogICAgIkJJQXV0dW1uIiwNCiAgICAiQklXaW50ZXJQZWFrcyIsDQogICAgIkJJTWFycyINCiAgIF0NCiAgfSwNCiAgew0KICAgImlkIjogImNhdmVsYXZhIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiTWFuYW50aWFsIGRlIGxhdmEiLA0KICAgICJMYXZhIHNwcmluZyIsDQogICAgIlNvdXJjZSBkZSBsYXZlIg0KICAgXSwNCiAgICJiaW9tZXMiOiBbDQogICAgIkJJQXV0dW1uIiwNCiAgICAiQklXaW50ZXJQZWFrcyIsDQogICAgIkJJTWFycyINCiAgIF0NCiAgfSwNCiAgew0KICAgImlkIjogImNhdmVib251cyIsDQogICAibmFtZXMiOiBbDQogICAgIkNyaXN0YWxlcyBkZSBoZXhhbGl0YSBzdWJ0ZXJyw6FuZW9zIiwNCiAgICAiVW5kZXJncm91bmQgaGV4YWxpdGUgY3J5c3RhbHMiLA0KICAgICJDcmlzdGF1eCBkJ2hleGFsaXRlIHNvdXRlcnJhaW5zIg0KICAgXSwNCiAgICJiaW9tZXMiOiBbDQogICAgIkJJQXV0dW1uIiwNCiAgICAiQklXaW50ZXJQZWFrcyIsDQogICAgIkJJTWFycyINCiAgIF0sDQogICAiYnlCbG9ja3MiOiB0cnVlDQogIH0sDQogIHsNCiAgICJpZCI6ICJjaHJpc3RtYXN0cmVlIiwNCiAgICJuYW1lcyI6IFsNCiAgICAiw4FyYm9sIGRlIE5hdmlkYWQiLA0KICAgICJDaHJpc3RtYXMgdHJlZSIsDQogICAgIlNhcGluIGRlIE5vw6tsIg0KICAgXSwNCiAgICJiaW9tZXMiOiBudWxsLA0KICAgImV2ZW50IjogImNocmlzdG1hcyINCiAgfQ0KIF0sDQogInNwZWNpYWwiOiBbDQogICJCU2hpcEVuZ2luZSINCiBdLA0KICJyZWNpcGVPcmRlciI6IFsNCiAgew0KICAgImlkIjogIndvb2QiLA0KICAgIm91dCI6IFsNCiAgICAiQldvb2RQbGFuayIsDQogICAgIkJTaGluaW5nV29vZFBsYW5rIiwNCiAgICAiQldvb2RDb2x1bW4iLA0KICAgICJCV29vZFBsYXRlIiwNCiAgICAiQldvb2RXaW5kb3ciLA0KICAgICJCTGFtcCIsDQogICAgIkJMZWF2ZXNDdXJ0YWluIiwNCiAgICAiQlZpbmVDb2x1bW4iDQogICBdDQogIH0sDQogIHsNCiAgICJpZCI6ICJzdG9uZSIsDQogICAib3V0IjogWw0KICAgICJCUm9ja1dhbGwiLA0KICAgICJCUm9ja1dhbGxTcXVhcmUiLA0KICAgICJCSGFyZFJvY2tXYWxsIiwNCiAgICAiQkhhcmRSb2NrQ29sdW1uIiwNCiAgICAiQk1vb25MaWdodENvbHVtbiIsDQogICAgIkJXaW50ZXJXYWxsIiwNCiAgICAiQk1hcnNXYWxsIiwNCiAgICAiQkFjaWRXYWxsIg0KICAgXQ0KICB9LA0KICB7DQogICAiaWQiOiAic2hpcCIsDQogICAib3V0IjogWw0KICAgICJCQWx1bWluaXVtIiwNCiAgICAiQlNoaXBIdWxsIiwNCiAgICAiQlNoaXBXaXJlIiwNCiAgICAiQlNoaXBQbGF0ZSIsDQogICAgIkJTaGlwVHViZXMiLA0KICAgICJCU2hpcERvb3IiLA0KICAgICJCU2hpcEdsYXNzIiwNCiAgICAiQlNoaXBHbGFzc0JsYWNrIiwNCiAgICAiQlNoaXBHbGFzc1JlZCIsDQogICAgIkJTaGlwR2xhc3NCbHVlIiwNCiAgICAiQlNoaXBHbGFzc0dyZWVuIiwNCiAgICAiQlNoaXBHbGFzc1BpbmsiLA0KICAgICJCU2hpcEdsYXNzMiIsDQogICAgIkJTaGlwTGlnaHQiDQogICBdDQogIH0sDQogIHsNCiAgICJpZCI6ICJnbGFzc2xpZ2h0IiwNCiAgICJvdXQiOiBbDQogICAgIkJHbGFzcyIsDQogICAgIkJMaWdodCIsDQogICAgIkJCbGFja0xpZ2h0IiwNCiAgICAiQkdsYXNzQm94SGlnaEhlcmIxIiwNCiAgICAiQkdsYXNzQm94SGlnaEhlcmIzIiwNCiAgICAiQkdsYXNzQm94SGlnaEhlcmI1IiwNCiAgICAiQkdsYXNzQm94QWNpZEhlcmIxIiwNCiAgICAiQkdsYXNzQm94QWNpZEhlcmJDZWlsIiwNCiAgICAiQkdsYXNzQm94SGVhbFBsYW50IiwNCiAgICAiQkdsYXNzQm94Q2F2ZVBsYW50Q2VpbCINCiAgIF0NCiAgfSwNCiAgew0KICAgImlkIjogImFnZ3JlZ2F0ZSIsDQogICAib3V0IjogWw0KICAgICJCUmF3IiwNCiAgICAiQlJhd1JlZCIsDQogICAgIkJSYXdQdXJwbGUiLA0KICAgICJCUmF3V2hpdGUiLA0KICAgICJCUmF3T3JhbmdlIiwNCiAgICAiQlJhd0dyZWVuIg0KICAgXQ0KICB9LA0KICB7DQogICAiaWQiOiAiaXJvbiIsDQogICAib3V0IjogWw0KICAgICJCSXJvbiIsDQogICAgIkJJcm9uRmVuY2UiLA0KICAgICJCSXJvbkxpZ2h0IiwNCiAgICAiQkZyZWV6ZXIiLA0KICAgICJCSGVhdGVyIiwNCiAgICAiQk1pbmluZ0dlbmVyYXRvciIsDQogICAgIkJKdW1wZXIiLA0KICAgICJCSGVhbEJveCIsDQogICAgIkJBY2lkSGVyYkJveCIsDQogICAgIkJDaXJjdWl0IiwNCiAgICAiQkNhbWVyYSIsDQogICAgIkJDaGVzdCINCiAgIF0NCiAgfSwNCiAgew0KICAgImlkIjogImNoYXJnZSIsDQogICAib3V0IjogWw0KICAgICJCWWVsbG93Q2hhcmdlIiwNCiAgICAiQkJsdWVDaGFyZ2UiDQogICBdDQogIH0sDQogIHsNCiAgICJpZCI6ICJrdWJlIiwNCiAgICJvdXQiOiBbDQogICAgIkJLdWJlTXlzdGVyeSIsDQogICAgIkJLdWJlU2hhZGUiLA0KICAgICJCS3ViZVRlbGVwb3J0Ig0KICAgXQ0KICB9DQogXSwNCiAicGxhY2VzIjogew0KICAiQlJvY2siOiBbDQogICAiQklBdXR1bW4iLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQlNvaWwiOiBbDQogICAiQklBdXR1bW4iDQogIF0sDQogICJCU29pbENvdmVyIjogWw0KICAgIkJJQXV0dW1uIg0KICBdLA0KICAiQkJyb2tlblJvY2siOiBbDQogICAiQklBdXR1bW4iDQogIF0sDQogICJCQmx1ZUNyeXN0YWxMaWdodCI6IFsNCiAgICJCSUF1dHVtbiIsDQogICAiQklNb29uIiwNCiAgICJCSVdpbnRlclBlYWtzIg0KICBdLA0KICAiQkJsdWVDcnlzdGFsRGVuc2UiOiBbDQogICAiQklBdXR1bW4iLA0KICAgIkJJTW9vbiIsDQogICAiQklXaW50ZXJQZWFrcyIsDQogICAiQklDb21ldENpbmRlciINCiAgXSwNCiAgIkJIYXJkUm9jayI6IFsNCiAgICJCSUF1dHVtbiIsDQogICAiQklNb29uIiwNCiAgICJCSUFjaWRGb3Jlc3QiLA0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNaW5Jcm9uIjogWw0KICAgIkJJQXV0dW1uIiwNCiAgICJCSU1vb24iLA0KICAgIkJJQWNpZEZvcmVzdCIsDQogICAiQklXaW50ZXJQZWFrcyIsDQogICAiQklNYXJzIiwNCiAgICJhOnRyZWUiDQogIF0sDQogICJCTWluQWx1bWluaXVtIjogWw0KICAgIkJJQXV0dW1uIiwNCiAgICJCSU1vb24iLA0KICAgIkJJQWNpZEZvcmVzdCIsDQogICAiQklXaW50ZXJQZWFrcyIsDQogICAiQklNYXJzIiwNCiAgICJhOmJpZ2NyYXRlciIsDQogICAiYTp0cmVlIg0KICBdLA0KICAiQldvb2QiOiBbDQogICAiQklBdXR1bW4iLA0KICAgIkJJTW9vbiIsDQogICAiYTpncm92ZSIsDQogICAiYTpwaXQiLA0KICAgImE6dHJlZSINCiAgXSwNCiAgIkJHcmVlbkxlYXZlcyI6IFsNCiAgICJCSUF1dHVtbiIsDQogICAiYTpydWlucyIsDQogICAiYTpncm92ZSIsDQogICAiYTp0cmVlIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJWaW5lcyI6IFsNCiAgICJCSUF1dHVtbiINCiAgXSwNCiAgIkJWaW5lc1kiOiBbDQogICAiQklBdXR1bW4iDQogIF0sDQogICJCQ2hhbXBpTGlnaHQiOiBbDQogICAiQklBdXR1bW4iLA0KICAgImE6cnVpbnMiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6cGl0IiwNCiAgICJhOnRyZWUiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQkNhY3R1cyI6IFsNCiAgICJCSUF1dHVtbiINCiAgXSwNCiAgIkJDYWN0dXNCYXNlIjogWw0KICAgIkJJQXV0dW1uIg0KICBdLA0KICAiQkNhY3R1c0Zsb3dlciI6IFsNCiAgICJCSUF1dHVtbiINCiAgXSwNCiAgIkJZZWxsb3dDcnlzdGFsTGlnaHQiOiBbDQogICAiQklBdXR1bW4iLA0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJZZWxsb3dDcnlzdGFsRGVuc2UiOiBbDQogICAiQklBdXR1bW4iLA0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJBdXR1bW5TdHJhdyI6IFsNCiAgICJCSUF1dHVtbiINCiAgXSwNCiAgIkJBdXR1bW5IZXJiczEiOiBbDQogICAiQklBdXR1bW4iDQogIF0sDQogICJCQXV0dW1uSGVyYnMyIjogWw0KICAgIkJJQXV0dW1uIg0KICBdLA0KICAiQlBpbmtGbG93ZXIiOiBbDQogICAiQklBdXR1bW4iLA0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQk1vb25Sb2NrIjogWw0KICAgIkJJTW9vbiIsDQogICAiYTpyb2JvdCIsDQogICAiYTpjYXZlc3BoZXJlIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJNb29uU29pbCI6IFsNCiAgICJCSU1vb24iDQogIF0sDQogICJCTW9vblNvaWxDb3ZlciI6IFsNCiAgICJCSU1vb24iDQogIF0sDQogICJCTW9vbkJyb2tlblJvY2siOiBbDQogICAiQklNb29uIg0KICBdLA0KICAiQk1vb25Sb2NrQ29sdW1uIjogWw0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJTdGFpblB1cnBsZSI6IFsNCiAgICJCSU1vb24iLA0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQlN0YWluRW1wdHkiOiBbDQogICAiQklNb29uIiwNCiAgICJCSVdpbnRlclBlYWtzIiwNCiAgICJCSU1hcnMiLA0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQlB1cnBsZUxlYXZlcyI6IFsNCiAgICJCSU1vb24iLA0KICAgImE6Z3JvdmUiLA0KICAgImE6dHJlZSINCiAgXSwNCiAgIkJQaW5rTGVhdmVzIjogWw0KICAgIkJJTW9vbiIsDQogICAiYTpncm92ZSIsDQogICAiYTp0cmVlIg0KICBdLA0KICAiQk1vb25MaWdodCI6IFsNCiAgICJCSU1vb24iLA0KICAgImE6cm9ib3QiLA0KICAgImE6cnVpbnMiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6cGl0IiwNCiAgICJhOnRyZWUiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQk1vb25MaWdodERlYWQiOiBbDQogICAiQklNb29uIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJNb29uTGlnaHRDb2x1bW4iOiBbDQogICAiQklNb29uIiwNCiAgICJhOnJvYm90Ig0KICBdLA0KICAiQk1vb25TYW5kIjogWw0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJNb29uSGVyYnMxIjogWw0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJNb29uSGVyYnMyIjogWw0KICAgIkJJTW9vbiINCiAgXSwNCiAgIkJDb3JhbDIiOiBbDQogICAiQklNb29uIg0KICBdLA0KICAiQkFjaWRSb2NrIjogWw0KICAgIkJJQWNpZEZvcmVzdCIsDQogICAiYTpjYXZldmVpbnMiDQogIF0sDQogICJCQWNpZFNvaWwiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQkFjaWRTb2lsQ292ZXIiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQkFjaWRXb29kIjogWw0KICAgIkJJQWNpZEZvcmVzdCIsDQogICAiYTpncm92ZSIsDQogICAiYTp0cmVlIg0KICBdLA0KICAiQkFjaWRXb29kSG9sZSI6IFsNCiAgICJCSUFjaWRGb3Jlc3QiDQogIF0sDQogICJCQWNpZFdvb2RCdWJibGUiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQkFjaWRMZWF2ZXMiOiBbDQogICAiQklBY2lkRm9yZXN0IiwNCiAgICJhOmdyb3ZlIiwNCiAgICJhOnRyZWUiDQogIF0sDQogICJCQWNpZExlYXZlc0J1YmJsZSI6IFsNCiAgICJCSUFjaWRGb3Jlc3QiDQogIF0sDQogICJCQWNpZExlYXZlczIiOiBbDQogICAiQklBY2lkRm9yZXN0IiwNCiAgICJhOmdyb3ZlIiwNCiAgICJhOnRyZWUiDQogIF0sDQogICJCQWNpZExlYXZlczJCdWJibGUiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQkFjaWRNdXNoIjogWw0KICAgIkJJQWNpZEZvcmVzdCINCiAgXSwNCiAgIkJTdGFpbkdyZWVuIjogWw0KICAgIkJJQWNpZEZvcmVzdCINCiAgXSwNCiAgIkJBY2lkRnJ1aXQiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQkJyb3duTGVhdmVzIjogWw0KICAgIkJJQWNpZEZvcmVzdCIsDQogICAiYTpncm92ZSIsDQogICAiYTp0cmVlIg0KICBdLA0KICAiQkFjaWRUcmVlU2FwIjogWw0KICAgIkJJQWNpZEZvcmVzdCINCiAgXSwNCiAgIkJBY2lkSGVyYjEiOiBbDQogICAiQklBY2lkRm9yZXN0IiwNCiAgICJhOmdyb3ZlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkFjaWRIZXJiMiI6IFsNCiAgICJCSUFjaWRGb3Jlc3QiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6bWVhZG93IiwNCiAgICJhOmNhdmVnYXJkZW4iDQogIF0sDQogICJCWWVsbG93UGxhbnQiOiBbDQogICAiQklBY2lkRm9yZXN0IiwNCiAgICJCSVdpbnRlclBlYWtzIiwNCiAgICJhOm1lYWRvdyINCiAgXSwNCiAgIkJCbHVlUGxhbnQiOiBbDQogICAiQklBY2lkRm9yZXN0IiwNCiAgICJhOm1lYWRvdyINCiAgXSwNCiAgIkJDb3JhbDEiOiBbDQogICAiQklBY2lkRm9yZXN0Ig0KICBdLA0KICAiQldpbnRlclJvY2siOiBbDQogICAiQklXaW50ZXJQZWFrcyIsDQogICAiYTpjYXZldmVpbnMiDQogIF0sDQogICJCV2ludGVyU29pbCI6IFsNCiAgICJCSVdpbnRlclBlYWtzIiwNCiAgICJhOmNocmlzdG1hc3RyZWUiDQogIF0sDQogICJCV2ludGVyU29pbENvdmVyIjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgImE6Y2hyaXN0bWFzdHJlZSINCiAgXSwNCiAgIkJXaW50ZXJCcm9rZW5Sb2NrIjogWw0KICAgIkJJV2ludGVyUGVha3MiDQogIF0sDQogICJCSWNlIjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgIkJJTWFycyIsDQogICAiYTppY2UiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6cGl0IiwNCiAgICJhOmNhdmVmcm96ZW4iDQogIF0sDQogICJCQ2FzY2FkZVNvdXJjZSI6IFsNCiAgICJCSVdpbnRlclBlYWtzIiwNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmNhc2NhZGUiLA0KICAgImE6dHJlZSIsDQogICAiYTpjYXZlY2FzY2FkZSINCiAgXSwNCiAgIkJXaW50ZXJIaWRkZW4iOiBbDQogICAiQklXaW50ZXJQZWFrcyINCiAgXSwNCiAgIkJTdGFpbldoaXRlIjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQldpbnRlcldvb2QiOiBbDQogICAiQklXaW50ZXJQZWFrcyIsDQogICAiYTpncm92ZSIsDQogICAiYTp0cmVlIiwNCiAgICJhOmNocmlzdG1hc3RyZWUiDQogIF0sDQogICJCV2ludGVyTGVhdmVzIjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6dHJlZSIsDQogICAiYTpjaHJpc3RtYXN0cmVlIg0KICBdLA0KICAiQldpbnRlckxlYXZlc0NvdmVyIjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgImE6Y2hyaXN0bWFzdHJlZSINCiAgXSwNCiAgIkJCbGFja0ljZSI6IFsNCiAgICJCSVdpbnRlclBlYWtzIiwNCiAgICJhOmljZSIsDQogICAiYTpncm92ZSIsDQogICAiYTpwaXQiLA0KICAgImE6dHJlZSINCiAgXSwNCiAgIkJCbGFja0ljZUxpZ2h0IjogWw0KICAgIkJJV2ludGVyUGVha3MiLA0KICAgImE6cm9ib3QiLA0KICAgImE6Y2F2ZXNwaGVyZSINCiAgXSwNCiAgIkJXaW50ZXJIZXJiMSI6IFsNCiAgICJCSVdpbnRlclBlYWtzIg0KICBdLA0KICAiQldpbnRlckhlcmIyIjogWw0KICAgIkJJV2ludGVyUGVha3MiDQogIF0sDQogICJCV2ludGVySGVyYjMiOiBbDQogICAiQklXaW50ZXJQZWFrcyINCiAgXSwNCiAgIkJGcmVlemVyUGxhbnQiOiBbDQogICAiQklXaW50ZXJQZWFrcyINCiAgXSwNCiAgIkJNYXJzUm9jayI6IFsNCiAgICJCSU1hcnMiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQk1hcnNTb2lsIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzUXVpY2tTYW5kIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzU29pbDIiOiBbDQogICAiQklNYXJzIg0KICBdLA0KICAiQk1hcnNIYXJkUm9jayI6IFsNCiAgICJCSU1hcnMiDQogIF0sDQogICJCTWFyc0NyYXRlclJvY2siOiBbDQogICAiQklNYXJzIiwNCiAgICJCSUNvbWV0Q2luZGVyIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJNYXJzQmx1ZVJvY2siOiBbDQogICAiQklNYXJzIiwNCiAgICJCSUNvbWV0Q2luZGVyIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJNYXJzQ2FjdHVzIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzQ2FjdHVzRm9zc2lsIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzQ2FjdHVzRmxvd2VyIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzUm9ja0Zvc3NpbCI6IFsNCiAgICJCSU1hcnMiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQlN0YWluT3JhbmdlIjogWw0KICAgIkJJTWFycyIsDQogICAiYTptZWFkb3ciDQogIF0sDQogICJCTWFyc0hlcmIxIjogWw0KICAgIkJJTWFycyINCiAgXSwNCiAgIkJNYXJzSGVyYjIiOiBbDQogICAiQklNYXJzIg0KICBdLA0KICAiQk1hcnNIZXJiMyI6IFsNCiAgICJCSU1hcnMiDQogIF0sDQogICJCQ29hbCI6IFsNCiAgICJCSUNvbWV0Q2luZGVyIiwNCiAgICJhOmJpZ2NyYXRlciIsDQogICAiYTpydWlucyIsDQogICAiYTpsYXJnZXBpdCIsDQogICAiYTpncm92ZSIsDQogICAiYTpjcmF0ZXIiLA0KICAgImE6YnVybmVkIiwNCiAgICJhOmNhdmVzcGhlcmUiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQkNvYWxIb3QiOiBbDQogICAiQklDb21ldENpbmRlciIsDQogICAiYTpiaWdjcmF0ZXIiLA0KICAgImE6bGFyZ2VwaXQiLA0KICAgImE6Z3JvdmUiLA0KICAgImE6Y3JhdGVyIiwNCiAgICJhOnRyZWUiLA0KICAgImE6YnVybmVkIiwNCiAgICJhOmNhdmVzcGhlcmUiLA0KICAgImE6Y2F2ZXZlaW5zIg0KICBdLA0KICAiQkxhdmFSb2NrIjogWw0KICAgIkJJQ29tZXRDaW5kZXIiLA0KICAgImE6dm9sY2FubyIsDQogICAiYTpjcmF0ZXIiLA0KICAgImE6Y2F2ZWxhdmEiDQogIF0sDQogICJCTGF2YSI6IFsNCiAgICJCSUNvbWV0Q2luZGVyIiwNCiAgICJhOmxhcmdlcGl0IiwNCiAgICJhOnZvbGNhbm8iLA0KICAgImE6bGF2YWZhbGwiLA0KICAgImE6Y2F2ZWxhdmEiDQogIF0sDQogICJCU2hpcEh1bGwiOiBbDQogICAiYTpjYXBzdWxlIiwNCiAgICJhOnJvYm90Ig0KICBdLA0KICAiQlNoaXBFbmdpbmUiOiBbDQogICAiYTpjYXBzdWxlIg0KICBdLA0KICAiQlNoaXBXaXJlIjogWw0KICAgImE6Y2Fwc3VsZSIsDQogICAiYTpyb2JvdCINCiAgXSwNCiAgIkJTaGlwR2xhc3MiOiBbDQogICAiYTpjYXBzdWxlIg0KICBdLA0KICAiQkFsaWVuUm9jayI6IFsNCiAgICJhOnBpbGxhcnMiLA0KICAgImE6cHlyYW1pZCIsDQogICAiYTpjcmF0ZXIiLA0KICAgImE6Y2F2ZXNwaGVyZSINCiAgXSwNCiAgIkJTaGlwVHViZXMiOiBbDQogICAiYTpyb2JvdCINCiAgXSwNCiAgIkJCb251c01lZGl1bSI6IFsNCiAgICJhOnB5cmFtaWQiLA0KICAgImE6cnVpbnMiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6Ym9udXMiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiLA0KICAgImE6Y2F2ZWJvbnVzIg0KICBdLA0KICAiQkFsaWVuVHJlYXN1cmUiOiBbDQogICAiYTpweXJhbWlkIiwNCiAgICJhOnJ1aW5zIiwNCiAgICJhOmFydGlmYWN0IiwNCiAgICJhOmNhdmVzcGhlcmUiLA0KICAgImE6Y2F2ZXJ1aW5zIg0KICBdLA0KICAiQkhhcmRSb2NrV2FsbCI6IFsNCiAgICJhOnJ1aW5zIiwNCiAgICJhOnBpdCIsDQogICAiYTpmZW5jZSIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCV29vZFBsYW5rIjogWw0KICAgImE6cnVpbnMiLA0KICAgImE6cGl0IiwNCiAgICJhOmNhdmVydWlucyINCiAgXSwNCiAgIkJSb2NrV2FsbCI6IFsNCiAgICJhOnJ1aW5zIiwNCiAgICJhOnBpdCIsDQogICAiYTpmZW5jZSIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCUm9ja1dhbGxTcXVhcmUiOiBbDQogICAiYTpydWlucyIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCV2ludGVyV2FsbCI6IFsNCiAgICJhOnJ1aW5zIiwNCiAgICJhOmNhdmVydWlucyINCiAgXSwNCiAgIkJNYXJzV2FsbCI6IFsNCiAgICJhOnJ1aW5zIiwNCiAgICJhOnBpdCIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCQWNpZFdhbGwiOiBbDQogICAiYTpydWlucyIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCV29vZFBsYXRlIjogWw0KICAgImE6cnVpbnMiLA0KICAgImE6ZmVuY2UiDQogIF0sDQogICJCU2hpcFBsYXRlIjogWw0KICAgImE6cnVpbnMiDQogIF0sDQogICJCV29vZENvbHVtbiI6IFsNCiAgICJhOnJ1aW5zIiwNCiAgICJhOmZlbmNlIg0KICBdLA0KICAiQkhhcmRSb2NrQ29sdW1uIjogWw0KICAgImE6cnVpbnMiDQogIF0sDQogICJCSGVhbFBsYW50IjogWw0KICAgImE6cnVpbnMiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6bWVhZG93IiwNCiAgICJhOmhlYWwiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiLA0KICAgImE6Y2F2ZWdhcmRlbiINCiAgXSwNCiAgIkJCb251c0xhcmdlIjogWw0KICAgImE6cnVpbnMiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiLA0KICAgImE6Y2F2ZWJvbnVzIg0KICBdLA0KICAiQkJsYWNrTGlnaHQiOiBbDQogICAiYTpydWlucyIsDQogICAiYTphcnRpZmFjdCIsDQogICAiYTpjcmF0ZXIiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCQmlnTXVzaEhlYWQiOiBbDQogICAiYTpiaWdtdXNoIg0KICBdLA0KICAiQkJpZ011c2hUcnVuayI6IFsNCiAgICJhOmJpZ211c2giDQogIF0sDQogICJCTXVzaCI6IFsNCiAgICJhOmJpZ211c2giLA0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQkZyb3plblJvY2siOiBbDQogICAiYTppY2UiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlZnJvemVuIiwNCiAgICJhOmNhdmV2ZWlucyINCiAgXSwNCiAgIkJQbGFudFNvaWwiOiBbDQogICAiYTpncm92ZSIsDQogICAiYTptZWFkb3ciLA0KICAgImE6aGVhbCIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiMSI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiMiI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiMyI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiNCI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiNSI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkhpZ2hIZXJiNiI6IFsNCiAgICJhOmdyb3ZlIiwNCiAgICJhOmZlbmNlIiwNCiAgICJhOm1lYWRvdyIsDQogICAiYTpjYXZlZ2FyZGVuIg0KICBdLA0KICAiQkFydGlCb21iIjogWw0KICAgImE6Y3JhdGVyIg0KICBdLA0KICAiQlN0YWluUmVkIjogWw0KICAgImE6bWVhZG93Ig0KICBdLA0KICAiQkJvbnVzU21hbGwiOiBbDQogICAiYTpib251cyIsDQogICAiYTpjYXZlYm9udXMiDQogIF0sDQogICJCUGxhbnRSb2NrIjogWw0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZldmVpbnMiLA0KICAgImE6Y2F2ZWNhc2NhZGUiDQogIF0sDQogICJCQWNpZEhlcmJDZWlsIjogWw0KICAgImE6Y2F2ZWdhcmRlbiIsDQogICAiYTpjYXZlY2hhcmdlcyINCiAgXSwNCiAgIkJDYXZlUGxhbnRDZWlsIjogWw0KICAgImE6Y2F2ZWdhcmRlbiIsDQogICAiYTpjYXZlY2hhcmdlcyINCiAgXSwNCiAgIkJZZWxsb3dDZWlsIjogWw0KICAgImE6Y2F2ZWNoYXJnZXMiDQogIF0sDQogICJCUGlua0NoYXJnZSI6IFsNCiAgICJhOmNyYXRlciIsDQogICAiYTptZWFkb3ciLA0KICAgImE6cnVpbnMiLA0KICAgImE6YXJ0aWZhY3QiLA0KICAgImE6Y2F2ZXNwaGVyZSIsDQogICAiYTpjYXZlcnVpbnMiDQogIF0sDQogICJCS3ViZUludmlzaWJsZSI6IFsNCiAgICJhOmludmlzaWJsZSINCiAgXSwNCiAgIkJLdWJlQ2hlc3QiOiBbDQogICAiYTppbnZpc2libGUiDQogIF0sDQogICJCS3ViZU5vZWwiOiBbDQogICAiYTpjaHJpc3RtYXN0cmVlIg0KICBdLA0KICAiQkNocmlzdG1hc0xlYXZlcyI6IFsNCiAgICJhOmNocmlzdG1hc3RyZWUiDQogIF0sDQogICJCQ2hyaXN0bWFzTGVhdmVzQ292ZXIiOiBbDQogICAiYTpjaHJpc3RtYXN0cmVlIg0KICBdDQogfQ0KfQ0K"},{ name : "door.md", data : "ADAAAAAAABw/AAAAAAAAAAAAAAAAAACAPF8aUz8AABw/AAAAAAAAgD8AAAAAAAAAAF8aUz8AAMg+AAAAAAAAAAAAAGA7AACAPF8aUz8AAMg+AAAAAAAAgD8AAGA7AAAAAF8aUz8AAMg+AAAAAAAAAAAAAGA7AACAPC75ZD8AAMg+AAAAAAAAgD8AAGA7AAAAAC75ZD8AAMg+AADAPQAAAAAAAKA7AACAPC75ZD8AAMg+AADAPQAAgD8AAKA7AAAAAC75ZD8AAMg+AADAPQAAAAAAAKA7AACAPF8aUz8AAMg+AADAPQAAgD8AAKA7AAAAAF8aUz8AABw/AADAPQAAAAAAAAg8AACAPF8aUz8AABw/AADAPQAAgD8AAAg8AAAAAF8aUz8AABw/AADAPQAAAAAAAAg8AACAPC75ZD8AABw/AADAPQAAgD8AAAg8AAAAAC75ZD8AABw/AAAAAAAAAAAAACA8AACAPC75ZD8AABw/AAAAAAAAgD8AACA8AAAAAC75ZD8AAMg+AAAAAAAAgD8AACA8AABgOwAAgD8AABw/AAAAAAAAgD8AACA8AAAAAAAAgD8AAMg+AADAPQAAgD8AADg8AABgOwAAgD8AABw/AADAPQAAgD8AADg8AAAAAAAAgD8AAMg+AAAAAAAAAAAAADg8AABgO/MENT8AAMg+AADAPQAAAAAAAFA8AABgO/MENT8AABw/AAAAAAAAAAAAADg8AAAAAPMENT8AABw/AADAPQAAAAAAAFA8AAAAAPMENT8AABw/AACAPwAAAAAAAAAAAACAPF8aUz8AAMg+AACAPwAAAAAAAGA7AACAPF8aUz8AABw/AACAPwAAgD8AAAAAAAAAAF8aUz8AAMg+AACAPwAAgD8AAGA7AAAAAF8aUz8AAMg+AACAPwAAAAAAAGA7AACAPC75ZD8AAMg+AABoPwAAAAAAAKA7AACAPC75ZD8AAMg+AACAPwAAgD8AAGA7AAAAAC75ZD8AAMg+AABoPwAAgD8AAKA7AAAAAC75ZD8AAMg+AABoPwAAAAAAAKA7AACAPF8aUz8AABw/AABoPwAAAAAAAAg8AACAPF8aUz8AAMg+AABoPwAAgD8AAKA7AAAAAF8aUz8AABw/AABoPwAAgD8AAAg8AAAAAF8aUz8AABw/AABoPwAAAAAAAAg8AACAPC75ZD8AABw/AACAPwAAAAAAACA8AACAPC75ZD8AABw/AABoPwAAgD8AAAg8AAAAAC75ZD8AABw/AACAPwAAgD8AACA8AAAAAC75ZD8AAMg+AACAPwAAgD8AACA8AABgOwAAgD8AAMg+AABoPwAAgD8AADg8AABgOwAAgD8AABw/AACAPwAAgD8AACA8AAAAAAAAgD8AABw/AABoPwAAgD8AADg8AAAAAAAAgD8AAMg+AACAPwAAAAAAADg8AABgO/MENT8AABw/AACAPwAAAAAAADg8AAAAAPMENT8AAMg+AABoPwAAAAAAAFA8AABgO/MENT8AABw/AABoPwAAAAAAAFA8AAAAAPMENT/HAgAALy8gV2VsY29tZSB0byBIYXhlIDNEIEVkaXRvcgp0ZXgoIi4uL2NsaWVudC9nZngvdGV4dHVyZS5wbmciLDMyKTsKdmFyIHAgPSAxIC8gMzI7CnZhciBsID0gcCAqIDc7CnZhciByID0gcCAqIDM7CnZhciB4ID0gMC41IC0gbCowLjU7CnZhciB4MiA9IDAuNSArIGwqMC41OwoKLy9zaGFkZSg1KTsKCi8vcXVhZChbMCwwLDBdLFsxLDEsMF0pOwoKdHV2KDE0LDIpOwoKcXVhZChbeDIsMCwwXSxbeCwwLDFdLFtsLDFdKTsKdGRlbHRhKGwpOwpxdWFkKFt4LDAsMF0sW3gsciwxXSxbciwxXSk7CnRkZWx0YShyKTsKcXVhZChbeCxyLDBdLFt4MixyLDFdLFtsLDFdKTsKdGRlbHRhKGwpOwpxdWFkKFt4MixyLDBdLFt4MiwwLDFdLFtyLDFdKTsKdGRlbHRhKHIpOwpxdWFkKFt4LDAsMV0sW3gyLHIsMV0sW3IsbF0pOwp0ZGVsdGEocik7CnF1YWQoW3gyLDAsMF0sW3gsciwwXSxbcixsXSk7CgpmbGlwKC0xLDEpOwpxZmxpcCgpOwp0dXYoMTQsMik7CgpxdWFkKFt4MiwwLDBdLFt4LDAsMV0sW2wsMV0pOwp0ZGVsdGEobCk7CnF1YWQoW3gsMCwwXSxbeCxyLDFdLFtyLDFdKTsKdGRlbHRhKHIpOwpxdWFkKFt4LHIsMF0sW3gyLHIsMV0sW2wsMV0pOwp0ZGVsdGEobCk7CnF1YWQoW3gyLHIsMF0sW3gyLDAsMV0sW3IsMV0pOwp0ZGVsdGEocik7CnF1YWQoW3gsMCwxXSxbeDIsciwxXSxbcixsXSk7CnRkZWx0YShyKTsKcXVhZChbeDIsMCwwXSxbeCxyLDBdLFtyLGxdKTsK"}];
+haxe_Resource.content = [{ name : "contracts.json", data : "ewoJIl9kb2MiOiBbCgkJIkNvbnRyYXRvcyBkZSBsYSBFU0NvcnAgKGFuYWRpZG8gZGVsIHBvcnQsIHBvcnQvZ2FtZS9Db250cmFjdHMuaHgpLiBTZSBlZGl0YSBzaW4gcmVjb21waWxhcjogZWwganVlZ28gbG8gbGVlIGFsIGFycmFuY2FyLiIsCgkJImJhc2U6IGNvbnRyYXRvcyBkZSBiYXNlLCBzYWxlIHNpZW1wcmUgdW5vOyBlbiBlbCBvcmlnaW5hbCBzb24gbG9zIGJsb3F1ZXMgZGUgRGF0YS5CQVNJQ19CTE9DS1MgKHNyYy9HNTUvY29tL0NvbW1vbi5oeCkuIiwKCQkib3JkZXJzOiBlbmNhcmdvczsgc2FsZW4gY291bnQgLSAxLCBzaW4gcmVwZXRpciBibG9xdWUuIiwKCQkiYmxvY2s6IG5vbWJyZSBkZWwgYmxvcXVlIChCbG9ja0tpbmQsIHAuIGVqLiBCU29pbCkuIG46IGNhbnRpZGFkIHBlZGlkYS4geWVsbG93IC8gYmx1ZTogY2FyZ2FzIHF1ZSBjdWVzdGEgY29uc2VndWlyIGNhZGEgYmxvcXVlLiIsCgkJInJld2FyZCAob3BjaW9uYWwpOiByZWNvbXBlbnNhIGZpamEgZW4gY3JlZGl0b3MuIFNpbiBlbGxhOiBuIHggKGxvIHF1ZSBlbCByb2JvdCBwYWdhIGNvbW8gbXVjaG8sIE1hcmtldCkgeCByZXdhcmRGYWN0b3IiLAoJCSIgICsgbiB4ICh5ZWxsb3cgeCB5ZWxsb3dCb251cyArIGJsdWUgeCBibHVlQm9udXMpLiIsCgkJInBlcmlvZDogc2VndW5kb3MgZGUgaG9yYSByZWFsIFVUQyBxdWUgZHVyYSB1biB0YWJsZXJvLiBTb2xvIGxvcyBqdWdhZG9yZXMgY29uIGVsIG1pc21vIGFyY2hpdm8gdmVuIGVsIG1pc21vIHRhYmxlcm8uIgoJXSwKCSJwZXJpb2QiOiAxODAwLAoJImNvdW50IjogMywKCSJyZXdhcmRGYWN0b3IiOiAxLjUsCgkieWVsbG93Qm9udXMiOiAyLAoJImJsdWVCb251cyI6IDUsCgkiYmFzZSI6IFsKCQl7ICJibG9jayI6ICJCU29pbCIsICJuIjogNjQgfSwKCQl7ICJibG9jayI6ICJCV29vZCIsICJuIjogNDggfSwKCQl7ICJibG9jayI6ICJCQWx1bWluaXVtIiwgIm4iOiA4LCAiYmx1ZSI6IDEgfSwKCQl7ICJibG9jayI6ICJCV2ludGVyU29pbCIsICJuIjogNjQgfSwKCQl7ICJibG9jayI6ICJCTWFyc1NvaWwiLCAibiI6IDY0IH0KCV0sCgkib3JkZXJzIjogWwoJCXsgImJsb2NrIjogIkJNb29uU29pbCIsICJuIjogNjQgfSwKCQl7ICJibG9jayI6ICJCQWNpZFNvaWwiLCAibiI6IDY0IH0sCgkJeyAiYmxvY2siOiAiQk1vb25TYW5kIiwgIm4iOiA0OCB9LAoJCXsgImJsb2NrIjogIkJBdXR1bW5TdHJhdyIsICJuIjogMzIgfSwKCQl7ICJibG9jayI6ICJCV2ludGVyV29vZCIsICJuIjogNDggfSwKCQl7ICJibG9jayI6ICJCQWNpZFdvb2QiLCAibiI6IDQ4IH0sCgkJeyAiYmxvY2siOiAiQkdyZWVuTGVhdmVzIiwgIm4iOiA0OCB9LAoJCXsgImJsb2NrIjogIkJDYWN0dXMiLCAibiI6IDI0IH0sCgkJeyAiYmxvY2siOiAiQkNoYW1waUxpZ2h0IiwgIm4iOiAxMiB9LAoJCXsgImJsb2NrIjogIkJBY2lkVHJlZVNhcCIsICJuIjogMTIgfSwKCQl7ICJibG9jayI6ICJCTWluSXJvbiIsICJuIjogMTIsICJibHVlIjogMSB9LAoJCXsgImJsb2NrIjogIkJSb2NrV2FsbCIsICJuIjogMTIsICJ5ZWxsb3ciOiAyIH0sCgkJeyAiYmxvY2siOiAiQldpbnRlcldhbGwiLCAibiI6IDEyLCAieWVsbG93IjogMiB9LAoJCXsgImJsb2NrIjogIkJNYXJzV2FsbCIsICJuIjogMTIsICJ5ZWxsb3ciOiAyIH0sCgkJeyAiYmxvY2siOiAiQkFjaWRXYWxsIiwgIm4iOiAxMiwgInllbGxvdyI6IDIgfSwKCQl7ICJibG9jayI6ICJCSGFyZFJvY2tXYWxsIiwgIm4iOiAxMiwgImJsdWUiOiAyIH0sCgkJeyAiYmxvY2siOiAiQldvb2RQbGFuayIsICJuIjogMzIgfSwKCQl7ICJibG9jayI6ICJCR2xhc3MiLCAibiI6IDE2IH0sCgkJeyAiYmxvY2siOiAiQklyb24iLCAibiI6IDgsICJibHVlIjogMSB9LAoJCXsgImJsb2NrIjogIkJMYW1wIiwgIm4iOiA2IH0KCV0KfQo"},{ name : "kubindex.json", data : "ewogIl9kb2MiOiAiQmFzZSBkZSBkYXRvcyBFU0NvcnAgKEt1YkRhdGEpOiBsYXMgY2FyZ2FzIG5vIHNvbiBmaWNoYXMuIFNpdGlvcyBkZSBjYWRhIGJsb3F1ZSBkZWwgbXVuZG8gKGNvbnN0cnVjdG9yIGRlIEJsb2NrS2luZDsgbGFzIHZhcmlhbnRlcyB5IGxhIHJvY2Egcm90YSBjdWVudGFuIHBhcmEgc3UgZmljaGEpOiB1biBiaW9tYSBkZSBwbGFuZXRhLCB1biB0aXBvIGRlIGNvbWV0YSAoQ29tZXRzLktJTkRTKSBvIGE6PGFub21hbGlhPi4gQW5vbWFsaWEgY29uIGJpb21lcyBudWxsID0gZW4gdG9kb3MgbG9zIHBsYW5ldGFzLiBBbm9tYWxpYSBjb24gZXZlbnQ6IGxhIGRlIHVuIGV2ZW50byBkZWwgY2FsZW5kYXJpbyAoQ2FsZW5kYXJFdmVudHMpOyBzb2xvIHNhbGUgZW4gbGEgbGlzdGEgbWllbnRyYXMgZHVyYSBvIHVuYSB2ZXogaWRlbnRpZmljYWRhLiByZWNpcGVPcmRlcjogb3JkZW4gZGUgbGFzIHJlY2V0YXMgZW4gbGEgYmFzZSBkZSBkYXRvcywgcG9yIGdydXBvcyAobWFkZXJhLCBwaWVkcmEsIG5hdmUsIHZpZHJpbyB5IGx1eiwgYWdyZWdhZG9zLCBoaWVycm8geSBhcGFyYXRvcywgY2FyZ2FzLCBrdWJlcyksIHNlZ3VuIHN1IHJlc3VsdGFkbyAodW5hIHJlY2V0YSBhbCBhemFyLCBwb3IgZWwgS3ViZSBtaXN0ZXJpb3NvIHF1ZSBlbnNlbmEgZWwgc2ludGV0aXphZG9yKTsgdW4gcmVzdWx0YWRvIHF1ZSBubyBlc3RhIHZhIHRyYXMgbGFzIHJlY2V0YXMgY29uIHN1IG1pc21vIHByaW1lciBpbmdyZWRpZW50ZS4iLAogImhpZGRlbiI6IFsKICAiQlRlc3QiLAogICJCVHJlZUhlcmJzIiwKICAiQkRlYWRSb2NrIiwKICAiQkRlYWRTb2lsIiwKICAiQkRlYWRTd2FtcCIsCiAgIkJEZWFkVHJlZSIsCiAgIkJEYXJrTGVhdmVzIiwKICAiQkt1YmVNeXN0ZXJ5IiwKICAiQlNob3BCYXJyaWVyIgogXSwKICJoaWRkZW5CaW9tZXMiOiBbCiAgIkJJRGVhZENpdHkiCiBdLAogImFub21hbGllcyI6IFsKICB7CiAgICJpZCI6ICJjYXBzdWxlIiwKICAgIm5hbWVzIjogWwogICAgIkPDoXBzdWxhIGVzdHJlbGxhZGEiLAogICAgIkNyYXNoZWQgY2Fwc3VsZSIsCiAgICAiQ2Fwc3VsZSDDqWNyYXPDqWUiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJwaWxsYXJzIiwKICAgIm5hbWVzIjogWwogICAgIlBpbGFyZXMgZXh0cmHDsW9zIiwKICAgICJTdHJhbmdlIHBpbGxhcnMiLAogICAgIlBpbGllcnMgw6l0cmFuZ2VzIgogICBdLAogICAiYmlvbWVzIjogbnVsbAogIH0sCiAgewogICAiaWQiOiAicm9ib3QiLAogICAibmFtZXMiOiBbCiAgICAiUm9ib3QgYWJhbmRvbmFkbyIsCiAgICAiQWJhbmRvbmVkIHJvYm90IiwKICAgICJSb2JvdCBhYmFuZG9ubsOpIgogICBdLAogICAiYmlvbWVzIjogbnVsbAogIH0sCiAgewogICAiaWQiOiAiYmlnY3JhdGVyIiwKICAgIm5hbWVzIjogWwogICAgIkdyYW4gY3LDoXRlciIsCiAgICAiTGFyZ2UgY3JhdGVyIiwKICAgICJHcmFuZCBjcmF0w6hyZSIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogInB5cmFtaWQiLAogICAibmFtZXMiOiBbCiAgICAiUGlyw6FtaWRlIiwKICAgICJQeXJhbWlkIiwKICAgICJQeXJhbWlkZSIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogInJ1aW5zIiwKICAgIm5hbWVzIjogWwogICAgIlJ1aW5hcyIsCiAgICAiUnVpbnMiLAogICAgIlJ1aW5lcyIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogImJpZ211c2giLAogICAibmFtZXMiOiBbCiAgICAiU2V0YSBnaWdhbnRlIiwKICAgICJHaWFudCBtdXNocm9vbSIsCiAgICAiQ2hhbXBpZ25vbiBnw6lhbnQiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJsYXJnZXBpdCIsCiAgICJuYW1lcyI6IFsKICAgICJHcmFuIHNpbWEiLAogICAgIkRlZXAgc2hhZnQiLAogICAgIkdvdWZmcmUiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJpY2UiLAogICAibmFtZXMiOiBbCiAgICAiQmFucXVpc2EiLAogICAgIkljZSBmaWVsZCIsCiAgICAiQmFucXVpc2UiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJncm92ZSIsCiAgICJuYW1lcyI6IFsKICAgICJBcmJvbGVkYSIsCiAgICAiR3JvdmUiLAogICAgIkJvc3F1ZXQiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJhcnRpZmFjdCIsCiAgICJuYW1lcyI6IFsKICAgICJBcnRlZmFjdG8iLAogICAgIkFydGlmYWN0IiwKICAgICJBcnRlZmFjdCIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogInBpdCIsCiAgICJuYW1lcyI6IFsKICAgICJQb3pvIiwKICAgICJQaXQiLAogICAgIlB1aXRzIgogICBdLAogICAiYmlvbWVzIjogbnVsbAogIH0sCiAgewogICAiaWQiOiAiZmVuY2UiLAogICAibmFtZXMiOiBbCiAgICAiQ2VyY2FkbyIsCiAgICAiRW5jbG9zdXJlIiwKICAgICJFbmNsb3MiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJ2b2xjYW5vIiwKICAgIm5hbWVzIjogWwogICAgIlZvbGPDoW4iLAogICAgIlZvbGNhbm8iLAogICAgIlZvbGNhbiIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogImNyYXRlciIsCiAgICJuYW1lcyI6IFsKICAgICJDcsOhdGVyIGRlIG1ldGVvcml0byIsCiAgICAiTWV0ZW9yIGNyYXRlciIsCiAgICAiQ3JhdMOocmUgZGUgbcOpdMOpb3JpdGUiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJtZWFkb3ciLAogICAibmFtZXMiOiBbCiAgICAiUHJhZGVyYSIsCiAgICAiTWVhZG93IiwKICAgICJQcmFpcmllIgogICBdLAogICAiYmlvbWVzIjogbnVsbAogIH0sCiAgewogICAiaWQiOiAiY2FzY2FkZSIsCiAgICJuYW1lcyI6IFsKICAgICJDYXNjYWRhIiwKICAgICJXYXRlcmZhbGwiLAogICAgIkNhc2NhZGUiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJsYXZhZmFsbCIsCiAgICJuYW1lcyI6IFsKICAgICJDYXNjYWRhIGRlIGxhdmEiLAogICAgIkxhdmEgZmFsbCIsCiAgICAiQ2FzY2FkZSBkZSBsYXZlIgogICBdLAogICAiYmlvbWVzIjogbnVsbAogIH0sCiAgewogICAiaWQiOiAidHJlZSIsCiAgICJuYW1lcyI6IFsKICAgICLDgXJib2wgc29saXRhcmlvIiwKICAgICJMb25lIHRyZWUiLAogICAgIkFyYnJlIGlzb2zDqSIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogImJ1cm5lZCIsCiAgICJuYW1lcyI6IFsKICAgICJUaWVycmEgcXVlbWFkYSIsCiAgICAiQnVybnQgZ3JvdW5kIiwKICAgICJUZXJyZSBicsO7bMOpZSIKICAgXSwKICAgImJpb21lcyI6IG51bGwKICB9LAogIHsKICAgImlkIjogImhlYWwiLAogICAibmFtZXMiOiBbCiAgICAiTWF0YSBkZSBjYWzDqW5kdWxhIiwKICAgICJDYWxlbmR1bGEgcGF0Y2giLAogICAgIk1hc3NpZiBkZSBjYWxlbmR1bGEiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJib251cyIsCiAgICJuYW1lcyI6IFsKICAgICJDcmlzdGFsZXMgZGUgaGV4YWxpdGEiLAogICAgIkhleGFsaXRlIGNyeXN0YWxzIiwKICAgICJDcmlzdGF1eCBkJ2hleGFsaXRlIgogICBdLAogICAiYmlvbWVzIjogbnVsbCwKICAgImJ5QmxvY2tzIjogdHJ1ZQogIH0sCiAgewogICAiaWQiOiAiaW52aXNpYmxlIiwKICAgIm5hbWVzIjogWwogICAgIkludmlzaWJsZSIsCiAgICAiSW52aXNpYmxlIiwKICAgICJJbnZpc2libGUiCiAgIF0sCiAgICJiaW9tZXMiOiBudWxsCiAgfSwKICB7CiAgICJpZCI6ICJjYXZlc3BoZXJlIiwKICAgIm5hbWVzIjogWwogICAgIkdlb2RhIiwKICAgICJHZW9kZSIsCiAgICAiR8Opb2RlIgogICBdLAogICAiYmlvbWVzIjogWwogICAgIkJJQXV0dW1uIiwKICAgICJCSVdpbnRlclBlYWtzIiwKICAgICJCSU1hcnMiCiAgIF0KICB9LAogIHsKICAgImlkIjogImNhdmVydWlucyIsCiAgICJuYW1lcyI6IFsKICAgICJSdWluYXMgc3VidGVycsOhbmVhcyIsCiAgICAiVW5kZXJncm91bmQgcnVpbnMiLAogICAgIlJ1aW5lcyBzb3V0ZXJyYWluZXMiCiAgIF0sCiAgICJiaW9tZXMiOiBbCiAgICAiQklBdXR1bW4iLAogICAgIkJJV2ludGVyUGVha3MiLAogICAgIkJJTWFycyIKICAgXQogIH0sCiAgewogICAiaWQiOiAiY2F2ZWZyb3plbiIsCiAgICJuYW1lcyI6IFsKICAgICJDdWV2YSBoZWxhZGEiLAogICAgIkZyb3plbiBjYXZlIiwKICAgICJHcm90dGUgZ2Vsw6llIgogICBdLAogICAiYmlvbWVzIjogWwogICAgIkJJQXV0dW1uIiwKICAgICJCSVdpbnRlclBlYWtzIiwKICAgICJCSU1hcnMiCiAgIF0KICB9LAogIHsKICAgImlkIjogImNhdmVnYXJkZW4iLAogICAibmFtZXMiOiBbCiAgICAiSmFyZMOtbiBzdWJ0ZXJyw6FuZW8iLAogICAgIlVuZGVyZ3JvdW5kIGdhcmRlbiIsCiAgICAiSmFyZGluIHNvdXRlcnJhaW4iCiAgIF0sCiAgICJiaW9tZXMiOiBbCiAgICAiQklBdXR1bW4iLAogICAgIkJJV2ludGVyUGVha3MiLAogICAgIkJJTWFycyIKICAgXQogIH0sCiAgewogICAiaWQiOiAiY2F2ZWNoYXJnZXMiLAogICAibmFtZXMiOiBbCiAgICAiR3J1dGEgZGUgY2l0cm9ub3giLAogICAgIkNpdHJvbm94IGdyb3R0byIsCiAgICAiR3JvdHRlIMOgIGNpdHJvbm94IgogICBdLAogICAiYmlvbWVzIjogWwogICAgIkJJQXV0dW1uIiwKICAgICJCSVdpbnRlclBlYWtzIiwKICAgICJCSU1hcnMiCiAgIF0KICB9LAogIHsKICAgImlkIjogImNhdmV2ZWlucyIsCiAgICJuYW1lcyI6IFsKICAgICJWZXRhcyIsCiAgICAiVmVpbnMiLAogICAgIkZpbG9ucyIKICAgXSwKICAgImJpb21lcyI6IFsKICAgICJCSUF1dHVtbiIsCiAgICAiQklXaW50ZXJQZWFrcyIsCiAgICAiQklNYXJzIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJjYXZlY2FzY2FkZSIsCiAgICJuYW1lcyI6IFsKICAgICJNYW5hbnRpYWwgc3VidGVycsOhbmVvIiwKICAgICJVbmRlcmdyb3VuZCBzcHJpbmciLAogICAgIlNvdXJjZSBzb3V0ZXJyYWluZSIKICAgXSwKICAgImJpb21lcyI6IFsKICAgICJCSUF1dHVtbiIsCiAgICAiQklXaW50ZXJQZWFrcyIsCiAgICAiQklNYXJzIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJjYXZlbGF2YSIsCiAgICJuYW1lcyI6IFsKICAgICJNYW5hbnRpYWwgZGUgbGF2YSIsCiAgICAiTGF2YSBzcHJpbmciLAogICAgIlNvdXJjZSBkZSBsYXZlIgogICBdLAogICAiYmlvbWVzIjogWwogICAgIkJJQXV0dW1uIiwKICAgICJCSVdpbnRlclBlYWtzIiwKICAgICJCSU1hcnMiCiAgIF0KICB9LAogIHsKICAgImlkIjogImNhdmVib251cyIsCiAgICJuYW1lcyI6IFsKICAgICJDcmlzdGFsZXMgZGUgaGV4YWxpdGEgc3VidGVycsOhbmVvcyIsCiAgICAiVW5kZXJncm91bmQgaGV4YWxpdGUgY3J5c3RhbHMiLAogICAgIkNyaXN0YXV4IGQnaGV4YWxpdGUgc291dGVycmFpbnMiCiAgIF0sCiAgICJiaW9tZXMiOiBbCiAgICAiQklBdXR1bW4iLAogICAgIkJJV2ludGVyUGVha3MiLAogICAgIkJJTWFycyIKICAgXSwKICAgImJ5QmxvY2tzIjogdHJ1ZQogIH0sCiAgewogICAiaWQiOiAiY2hyaXN0bWFzdHJlZSIsCiAgICJuYW1lcyI6IFsKICAgICLDgXJib2wgZGUgTmF2aWRhZCIsCiAgICAiQ2hyaXN0bWFzIHRyZWUiLAogICAgIlNhcGluIGRlIE5vw6tsIgogICBdLAogICAiYmlvbWVzIjogbnVsbCwKICAgImV2ZW50IjogImNocmlzdG1hcyIKICB9CiBdLAogInNwZWNpYWwiOiBbCiAgIkJTaGlwRW5naW5lIgogXSwKICJyZWNpcGVPcmRlciI6IFsKICB7CiAgICJpZCI6ICJ3b29kIiwKICAgIm91dCI6IFsKICAgICJCV29vZFBsYW5rIiwKICAgICJCU2hpbmluZ1dvb2RQbGFuayIsCiAgICAiQldvb2RDb2x1bW4iLAogICAgIkJXb29kUGxhdGUiLAogICAgIkJXb29kV2luZG93IiwKICAgICJCTGFtcCIsCiAgICAiQkxlYXZlc0N1cnRhaW4iLAogICAgIkJWaW5lQ29sdW1uIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJzdG9uZSIsCiAgICJvdXQiOiBbCiAgICAiQlJvY2tXYWxsIiwKICAgICJCUm9ja1dhbGxTcXVhcmUiLAogICAgIkJIYXJkUm9ja1dhbGwiLAogICAgIkJIYXJkUm9ja0NvbHVtbiIsCiAgICAiQk1vb25MaWdodENvbHVtbiIsCiAgICAiQldpbnRlcldhbGwiLAogICAgIkJNYXJzV2FsbCIsCiAgICAiQkFjaWRXYWxsIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJzaGlwIiwKICAgIm91dCI6IFsKICAgICJCQWx1bWluaXVtIiwKICAgICJCU2hpcEh1bGwiLAogICAgIkJTaGlwV2lyZSIsCiAgICAiQlNoaXBQbGF0ZSIsCiAgICAiQlNoaXBUdWJlcyIsCiAgICAiQlNoaXBEb29yIiwKICAgICJCU2hpcEdsYXNzIiwKICAgICJCU2hpcEdsYXNzQmxhY2siLAogICAgIkJTaGlwR2xhc3NSZWQiLAogICAgIkJTaGlwR2xhc3NCbHVlIiwKICAgICJCU2hpcEdsYXNzR3JlZW4iLAogICAgIkJTaGlwR2xhc3NQaW5rIiwKICAgICJCU2hpcEdsYXNzMiIsCiAgICAiQlNoaXBMaWdodCIKICAgXQogIH0sCiAgewogICAiaWQiOiAiZ2xhc3NsaWdodCIsCiAgICJvdXQiOiBbCiAgICAiQkdsYXNzIiwKICAgICJCTGlnaHQiLAogICAgIkJCbGFja0xpZ2h0IiwKICAgICJCR2xhc3NCb3hIaWdoSGVyYjEiLAogICAgIkJHbGFzc0JveEhpZ2hIZXJiMyIsCiAgICAiQkdsYXNzQm94SGlnaEhlcmI1IiwKICAgICJCR2xhc3NCb3hBY2lkSGVyYjEiLAogICAgIkJHbGFzc0JveEFjaWRIZXJiQ2VpbCIsCiAgICAiQkdsYXNzQm94SGVhbFBsYW50IiwKICAgICJCR2xhc3NCb3hDYXZlUGxhbnRDZWlsIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJhZ2dyZWdhdGUiLAogICAib3V0IjogWwogICAgIkJSYXciLAogICAgIkJSYXdSZWQiLAogICAgIkJSYXdQdXJwbGUiLAogICAgIkJSYXdXaGl0ZSIsCiAgICAiQlJhd09yYW5nZSIsCiAgICAiQlJhd0dyZWVuIgogICBdCiAgfSwKICB7CiAgICJpZCI6ICJpcm9uIiwKICAgIm91dCI6IFsKICAgICJCSXJvbiIsCiAgICAiQklyb25GZW5jZSIsCiAgICAiQklyb25MaWdodCIsCiAgICAiQkZyZWV6ZXIiLAogICAgIkJIZWF0ZXIiLAogICAgIkJNaW5pbmdHZW5lcmF0b3IiLAogICAgIkJKdW1wZXIiLAogICAgIkJIZWFsQm94IiwKICAgICJCQWNpZEhlcmJCb3giLAogICAgIkJDaXJjdWl0IiwKICAgICJCQ2FtZXJhIiwKICAgICJCQ2hlc3QiCiAgIF0KICB9LAogIHsKICAgImlkIjogImNoYXJnZSIsCiAgICJvdXQiOiBbCiAgICAiQlllbGxvd0NoYXJnZSIsCiAgICAiQkJsdWVDaGFyZ2UiCiAgIF0KICB9LAogIHsKICAgImlkIjogImt1YmUiLAogICAib3V0IjogWwogICAgIkJLdWJlTXlzdGVyeSIsCiAgICAiQkt1YmVTaGFkZSIsCiAgICAiQkt1YmVUZWxlcG9ydCIKICAgXQogIH0KIF0sCiAicGxhY2VzIjogewogICJCUm9jayI6IFsKICAgIkJJQXV0dW1uIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJTb2lsIjogWwogICAiQklBdXR1bW4iCiAgXSwKICAiQlNvaWxDb3ZlciI6IFsKICAgIkJJQXV0dW1uIgogIF0sCiAgIkJCcm9rZW5Sb2NrIjogWwogICAiQklBdXR1bW4iCiAgXSwKICAiQkJsdWVDcnlzdGFsTGlnaHQiOiBbCiAgICJCSUF1dHVtbiIsCiAgICJCSU1vb24iLAogICAiQklXaW50ZXJQZWFrcyIKICBdLAogICJCQmx1ZUNyeXN0YWxEZW5zZSI6IFsKICAgIkJJQXV0dW1uIiwKICAgIkJJTW9vbiIsCiAgICJCSVdpbnRlclBlYWtzIiwKICAgIkJJQ29tZXRDaW5kZXIiCiAgXSwKICAiQkhhcmRSb2NrIjogWwogICAiQklBdXR1bW4iLAogICAiQklNb29uIiwKICAgIkJJQWNpZEZvcmVzdCIsCiAgICJCSVdpbnRlclBlYWtzIiwKICAgIkJJTWFycyIKICBdLAogICJCTWluSXJvbiI6IFsKICAgIkJJQXV0dW1uIiwKICAgIkJJTW9vbiIsCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiQklXaW50ZXJQZWFrcyIsCiAgICJCSU1hcnMiLAogICAiYTp0cmVlIgogIF0sCiAgIkJNaW5BbHVtaW5pdW0iOiBbCiAgICJCSUF1dHVtbiIsCiAgICJCSU1vb24iLAogICAiQklBY2lkRm9yZXN0IiwKICAgIkJJV2ludGVyUGVha3MiLAogICAiQklNYXJzIiwKICAgImE6YmlnY3JhdGVyIiwKICAgImE6dHJlZSIKICBdLAogICJCV29vZCI6IFsKICAgIkJJQXV0dW1uIiwKICAgIkJJTW9vbiIsCiAgICJhOmdyb3ZlIiwKICAgImE6cGl0IiwKICAgImE6dHJlZSIKICBdLAogICJCR3JlZW5MZWF2ZXMiOiBbCiAgICJCSUF1dHVtbiIsCiAgICJhOnJ1aW5zIiwKICAgImE6Z3JvdmUiLAogICAiYTp0cmVlIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJWaW5lcyI6IFsKICAgIkJJQXV0dW1uIgogIF0sCiAgIkJWaW5lc1kiOiBbCiAgICJCSUF1dHVtbiIKICBdLAogICJCQ2hhbXBpTGlnaHQiOiBbCiAgICJCSUF1dHVtbiIsCiAgICJhOnJ1aW5zIiwKICAgImE6Z3JvdmUiLAogICAiYTphcnRpZmFjdCIsCiAgICJhOnBpdCIsCiAgICJhOnRyZWUiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXJ1aW5zIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJDYWN0dXMiOiBbCiAgICJCSUF1dHVtbiIKICBdLAogICJCQ2FjdHVzQmFzZSI6IFsKICAgIkJJQXV0dW1uIgogIF0sCiAgIkJDYWN0dXNGbG93ZXIiOiBbCiAgICJCSUF1dHVtbiIKICBdLAogICJCWWVsbG93Q3J5c3RhbExpZ2h0IjogWwogICAiQklBdXR1bW4iLAogICAiQklNb29uIgogIF0sCiAgIkJZZWxsb3dDcnlzdGFsRGVuc2UiOiBbCiAgICJCSUF1dHVtbiIsCiAgICJCSU1vb24iCiAgXSwKICAiQkF1dHVtblN0cmF3IjogWwogICAiQklBdXR1bW4iCiAgXSwKICAiQkF1dHVtbkhlcmJzMSI6IFsKICAgIkJJQXV0dW1uIgogIF0sCiAgIkJBdXR1bW5IZXJiczIiOiBbCiAgICJCSUF1dHVtbiIKICBdLAogICJCUGlua0Zsb3dlciI6IFsKICAgIkJJQXV0dW1uIiwKICAgImE6bWVhZG93IgogIF0sCiAgIkJNb29uUm9jayI6IFsKICAgIkJJTW9vbiIsCiAgICJhOnJvYm90IiwKICAgImE6Y2F2ZXNwaGVyZSIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCTW9vblNvaWwiOiBbCiAgICJCSU1vb24iCiAgXSwKICAiQk1vb25Tb2lsQ292ZXIiOiBbCiAgICJCSU1vb24iCiAgXSwKICAiQk1vb25Ccm9rZW5Sb2NrIjogWwogICAiQklNb29uIgogIF0sCiAgIkJNb29uUm9ja0NvbHVtbiI6IFsKICAgIkJJTW9vbiIKICBdLAogICJCU3RhaW5QdXJwbGUiOiBbCiAgICJCSU1vb24iLAogICAiYTptZWFkb3ciCiAgXSwKICAiQlN0YWluRW1wdHkiOiBbCiAgICJCSU1vb24iLAogICAiQklXaW50ZXJQZWFrcyIsCiAgICJCSU1hcnMiLAogICAiYTptZWFkb3ciCiAgXSwKICAiQlB1cnBsZUxlYXZlcyI6IFsKICAgIkJJTW9vbiIsCiAgICJhOmdyb3ZlIiwKICAgImE6dHJlZSIKICBdLAogICJCUGlua0xlYXZlcyI6IFsKICAgIkJJTW9vbiIsCiAgICJhOmdyb3ZlIiwKICAgImE6dHJlZSIKICBdLAogICJCTW9vbkxpZ2h0IjogWwogICAiQklNb29uIiwKICAgImE6cm9ib3QiLAogICAiYTpydWlucyIsCiAgICJhOmdyb3ZlIiwKICAgImE6YXJ0aWZhY3QiLAogICAiYTpwaXQiLAogICAiYTp0cmVlIiwKICAgImE6Y2F2ZXNwaGVyZSIsCiAgICJhOmNhdmVydWlucyIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCTW9vbkxpZ2h0RGVhZCI6IFsKICAgIkJJTW9vbiIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCTW9vbkxpZ2h0Q29sdW1uIjogWwogICAiQklNb29uIiwKICAgImE6cm9ib3QiCiAgXSwKICAiQk1vb25TYW5kIjogWwogICAiQklNb29uIgogIF0sCiAgIkJNb29uSGVyYnMxIjogWwogICAiQklNb29uIgogIF0sCiAgIkJNb29uSGVyYnMyIjogWwogICAiQklNb29uIgogIF0sCiAgIkJDb3JhbDIiOiBbCiAgICJCSU1vb24iCiAgXSwKICAiQkFjaWRSb2NrIjogWwogICAiQklBY2lkRm9yZXN0IiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJBY2lkU29pbCI6IFsKICAgIkJJQWNpZEZvcmVzdCIKICBdLAogICJCQWNpZFNvaWxDb3ZlciI6IFsKICAgIkJJQWNpZEZvcmVzdCIKICBdLAogICJCQWNpZFdvb2QiOiBbCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiYTpncm92ZSIsCiAgICJhOnRyZWUiCiAgXSwKICAiQkFjaWRXb29kSG9sZSI6IFsKICAgIkJJQWNpZEZvcmVzdCIKICBdLAogICJCQWNpZFdvb2RCdWJibGUiOiBbCiAgICJCSUFjaWRGb3Jlc3QiCiAgXSwKICAiQkFjaWRMZWF2ZXMiOiBbCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiYTpncm92ZSIsCiAgICJhOnRyZWUiCiAgXSwKICAiQkFjaWRMZWF2ZXNCdWJibGUiOiBbCiAgICJCSUFjaWRGb3Jlc3QiCiAgXSwKICAiQkFjaWRMZWF2ZXMyIjogWwogICAiQklBY2lkRm9yZXN0IiwKICAgImE6Z3JvdmUiLAogICAiYTp0cmVlIgogIF0sCiAgIkJBY2lkTGVhdmVzMkJ1YmJsZSI6IFsKICAgIkJJQWNpZEZvcmVzdCIKICBdLAogICJCQWNpZE11c2giOiBbCiAgICJCSUFjaWRGb3Jlc3QiCiAgXSwKICAiQlN0YWluR3JlZW4iOiBbCiAgICJCSUFjaWRGb3Jlc3QiCiAgXSwKICAiQkFjaWRGcnVpdCI6IFsKICAgIkJJQWNpZEZvcmVzdCIKICBdLAogICJCQnJvd25MZWF2ZXMiOiBbCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiYTpncm92ZSIsCiAgICJhOnRyZWUiCiAgXSwKICAiQkFjaWRUcmVlU2FwIjogWwogICAiQklBY2lkRm9yZXN0IgogIF0sCiAgIkJBY2lkSGVyYjEiOiBbCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiYTpncm92ZSIsCiAgICJhOm1lYWRvdyIsCiAgICJhOmNhdmVnYXJkZW4iCiAgXSwKICAiQkFjaWRIZXJiMiI6IFsKICAgIkJJQWNpZEZvcmVzdCIsCiAgICJhOmdyb3ZlIiwKICAgImE6bWVhZG93IiwKICAgImE6Y2F2ZWdhcmRlbiIKICBdLAogICJCWWVsbG93UGxhbnQiOiBbCiAgICJCSUFjaWRGb3Jlc3QiLAogICAiQklXaW50ZXJQZWFrcyIsCiAgICJhOm1lYWRvdyIKICBdLAogICJCQmx1ZVBsYW50IjogWwogICAiQklBY2lkRm9yZXN0IiwKICAgImE6bWVhZG93IgogIF0sCiAgIkJDb3JhbDEiOiBbCiAgICJCSUFjaWRGb3Jlc3QiCiAgXSwKICAiQldpbnRlclJvY2siOiBbCiAgICJCSVdpbnRlclBlYWtzIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJXaW50ZXJTb2lsIjogWwogICAiQklXaW50ZXJQZWFrcyIsCiAgICJhOmNocmlzdG1hc3RyZWUiCiAgXSwKICAiQldpbnRlclNvaWxDb3ZlciI6IFsKICAgIkJJV2ludGVyUGVha3MiLAogICAiYTpjaHJpc3RtYXN0cmVlIgogIF0sCiAgIkJXaW50ZXJCcm9rZW5Sb2NrIjogWwogICAiQklXaW50ZXJQZWFrcyIKICBdLAogICJCSWNlIjogWwogICAiQklXaW50ZXJQZWFrcyIsCiAgICJCSU1hcnMiLAogICAiYTppY2UiLAogICAiYTpncm92ZSIsCiAgICJhOnBpdCIsCiAgICJhOmNhdmVmcm96ZW4iCiAgXSwKICAiQkNhc2NhZGVTb3VyY2UiOiBbCiAgICJCSVdpbnRlclBlYWtzIiwKICAgImE6Z3JvdmUiLAogICAiYTpjYXNjYWRlIiwKICAgImE6dHJlZSIsCiAgICJhOmNhdmVjYXNjYWRlIgogIF0sCiAgIkJXaW50ZXJIaWRkZW4iOiBbCiAgICJCSVdpbnRlclBlYWtzIgogIF0sCiAgIkJTdGFpbldoaXRlIjogWwogICAiQklXaW50ZXJQZWFrcyIsCiAgICJhOm1lYWRvdyIKICBdLAogICJCV2ludGVyV29vZCI6IFsKICAgIkJJV2ludGVyUGVha3MiLAogICAiYTpncm92ZSIsCiAgICJhOnRyZWUiLAogICAiYTpjaHJpc3RtYXN0cmVlIgogIF0sCiAgIkJXaW50ZXJMZWF2ZXMiOiBbCiAgICJCSVdpbnRlclBlYWtzIiwKICAgImE6Z3JvdmUiLAogICAiYTp0cmVlIiwKICAgImE6Y2hyaXN0bWFzdHJlZSIKICBdLAogICJCV2ludGVyTGVhdmVzQ292ZXIiOiBbCiAgICJCSVdpbnRlclBlYWtzIiwKICAgImE6Y2hyaXN0bWFzdHJlZSIKICBdLAogICJCQmxhY2tJY2UiOiBbCiAgICJCSVdpbnRlclBlYWtzIiwKICAgImE6aWNlIiwKICAgImE6Z3JvdmUiLAogICAiYTpwaXQiLAogICAiYTp0cmVlIgogIF0sCiAgIkJCbGFja0ljZUxpZ2h0IjogWwogICAiQklXaW50ZXJQZWFrcyIsCiAgICJhOnJvYm90IiwKICAgImE6Y2F2ZXNwaGVyZSIKICBdLAogICJCV2ludGVySGVyYjEiOiBbCiAgICJCSVdpbnRlclBlYWtzIgogIF0sCiAgIkJXaW50ZXJIZXJiMiI6IFsKICAgIkJJV2ludGVyUGVha3MiCiAgXSwKICAiQldpbnRlckhlcmIzIjogWwogICAiQklXaW50ZXJQZWFrcyIKICBdLAogICJCRnJlZXplclBsYW50IjogWwogICAiQklXaW50ZXJQZWFrcyIKICBdLAogICJCTWFyc1JvY2siOiBbCiAgICJCSU1hcnMiLAogICAiYTpjYXZldmVpbnMiCiAgXSwKICAiQk1hcnNTb2lsIjogWwogICAiQklNYXJzIgogIF0sCiAgIkJNYXJzUXVpY2tTYW5kIjogWwogICAiQklNYXJzIgogIF0sCiAgIkJNYXJzU29pbDIiOiBbCiAgICJCSU1hcnMiCiAgXSwKICAiQk1hcnNIYXJkUm9jayI6IFsKICAgIkJJTWFycyIKICBdLAogICJCTWFyc0NyYXRlclJvY2siOiBbCiAgICJCSU1hcnMiLAogICAiQklDb21ldENpbmRlciIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCTWFyc0JsdWVSb2NrIjogWwogICAiQklNYXJzIiwKICAgIkJJQ29tZXRDaW5kZXIiLAogICAiYTpjYXZldmVpbnMiCiAgXSwKICAiQk1hcnNDYWN0dXMiOiBbCiAgICJCSU1hcnMiCiAgXSwKICAiQk1hcnNDYWN0dXNGb3NzaWwiOiBbCiAgICJCSU1hcnMiCiAgXSwKICAiQk1hcnNDYWN0dXNGbG93ZXIiOiBbCiAgICJCSU1hcnMiCiAgXSwKICAiQk1hcnNSb2NrRm9zc2lsIjogWwogICAiQklNYXJzIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJTdGFpbk9yYW5nZSI6IFsKICAgIkJJTWFycyIsCiAgICJhOm1lYWRvdyIKICBdLAogICJCTWFyc0hlcmIxIjogWwogICAiQklNYXJzIgogIF0sCiAgIkJNYXJzSGVyYjIiOiBbCiAgICJCSU1hcnMiCiAgXSwKICAiQk1hcnNIZXJiMyI6IFsKICAgIkJJTWFycyIKICBdLAogICJCQ29hbCI6IFsKICAgIkJJQ29tZXRDaW5kZXIiLAogICAiYTpiaWdjcmF0ZXIiLAogICAiYTpydWlucyIsCiAgICJhOmxhcmdlcGl0IiwKICAgImE6Z3JvdmUiLAogICAiYTpjcmF0ZXIiLAogICAiYTpidXJuZWQiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXZlaW5zIgogIF0sCiAgIkJDb2FsSG90IjogWwogICAiQklDb21ldENpbmRlciIsCiAgICJhOmJpZ2NyYXRlciIsCiAgICJhOmxhcmdlcGl0IiwKICAgImE6Z3JvdmUiLAogICAiYTpjcmF0ZXIiLAogICAiYTp0cmVlIiwKICAgImE6YnVybmVkIiwKICAgImE6Y2F2ZXNwaGVyZSIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCTGF2YVJvY2siOiBbCiAgICJCSUNvbWV0Q2luZGVyIiwKICAgImE6dm9sY2FubyIsCiAgICJhOmNyYXRlciIsCiAgICJhOmNhdmVsYXZhIgogIF0sCiAgIkJMYXZhIjogWwogICAiQklDb21ldENpbmRlciIsCiAgICJhOmxhcmdlcGl0IiwKICAgImE6dm9sY2FubyIsCiAgICJhOmxhdmFmYWxsIiwKICAgImE6Y2F2ZWxhdmEiCiAgXSwKICAiQlNoaXBIdWxsIjogWwogICAiYTpjYXBzdWxlIiwKICAgImE6cm9ib3QiCiAgXSwKICAiQlNoaXBFbmdpbmUiOiBbCiAgICJhOmNhcHN1bGUiCiAgXSwKICAiQlNoaXBXaXJlIjogWwogICAiYTpjYXBzdWxlIiwKICAgImE6cm9ib3QiCiAgXSwKICAiQlNoaXBHbGFzcyI6IFsKICAgImE6Y2Fwc3VsZSIKICBdLAogICJCQWxpZW5Sb2NrIjogWwogICAiYTpwaWxsYXJzIiwKICAgImE6cHlyYW1pZCIsCiAgICJhOmNyYXRlciIsCiAgICJhOmNhdmVzcGhlcmUiCiAgXSwKICAiQlNoaXBUdWJlcyI6IFsKICAgImE6cm9ib3QiCiAgXSwKICAiQkJvbnVzTWVkaXVtIjogWwogICAiYTpweXJhbWlkIiwKICAgImE6cnVpbnMiLAogICAiYTphcnRpZmFjdCIsCiAgICJhOmJvbnVzIiwKICAgImE6Y2F2ZXNwaGVyZSIsCiAgICJhOmNhdmVydWlucyIsCiAgICJhOmNhdmVib251cyIKICBdLAogICJCQWxpZW5UcmVhc3VyZSI6IFsKICAgImE6cHlyYW1pZCIsCiAgICJhOnJ1aW5zIiwKICAgImE6YXJ0aWZhY3QiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXJ1aW5zIgogIF0sCiAgIkJIYXJkUm9ja1dhbGwiOiBbCiAgICJhOnJ1aW5zIiwKICAgImE6cGl0IiwKICAgImE6ZmVuY2UiLAogICAiYTpjYXZlcnVpbnMiCiAgXSwKICAiQldvb2RQbGFuayI6IFsKICAgImE6cnVpbnMiLAogICAiYTpwaXQiLAogICAiYTpjYXZlcnVpbnMiCiAgXSwKICAiQlJvY2tXYWxsIjogWwogICAiYTpydWlucyIsCiAgICJhOnBpdCIsCiAgICJhOmZlbmNlIiwKICAgImE6Y2F2ZXJ1aW5zIgogIF0sCiAgIkJSb2NrV2FsbFNxdWFyZSI6IFsKICAgImE6cnVpbnMiLAogICAiYTpjYXZlcnVpbnMiCiAgXSwKICAiQldpbnRlcldhbGwiOiBbCiAgICJhOnJ1aW5zIiwKICAgImE6Y2F2ZXJ1aW5zIgogIF0sCiAgIkJNYXJzV2FsbCI6IFsKICAgImE6cnVpbnMiLAogICAiYTpwaXQiLAogICAiYTpjYXZlcnVpbnMiCiAgXSwKICAiQkFjaWRXYWxsIjogWwogICAiYTpydWlucyIsCiAgICJhOmNhdmVydWlucyIKICBdLAogICJCV29vZFBsYXRlIjogWwogICAiYTpydWlucyIsCiAgICJhOmZlbmNlIgogIF0sCiAgIkJTaGlwUGxhdGUiOiBbCiAgICJhOnJ1aW5zIgogIF0sCiAgIkJXb29kQ29sdW1uIjogWwogICAiYTpydWlucyIsCiAgICJhOmZlbmNlIgogIF0sCiAgIkJIYXJkUm9ja0NvbHVtbiI6IFsKICAgImE6cnVpbnMiCiAgXSwKICAiQkhlYWxQbGFudCI6IFsKICAgImE6cnVpbnMiLAogICAiYTphcnRpZmFjdCIsCiAgICJhOm1lYWRvdyIsCiAgICJhOmhlYWwiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXJ1aW5zIiwKICAgImE6Y2F2ZWdhcmRlbiIKICBdLAogICJCQm9udXNMYXJnZSI6IFsKICAgImE6cnVpbnMiLAogICAiYTphcnRpZmFjdCIsCiAgICJhOmNhdmVzcGhlcmUiLAogICAiYTpjYXZlcnVpbnMiLAogICAiYTpjYXZlYm9udXMiCiAgXSwKICAiQkJsYWNrTGlnaHQiOiBbCiAgICJhOnJ1aW5zIiwKICAgImE6YXJ0aWZhY3QiLAogICAiYTpjcmF0ZXIiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXJ1aW5zIgogIF0sCiAgIkJCaWdNdXNoSGVhZCI6IFsKICAgImE6YmlnbXVzaCIKICBdLAogICJCQmlnTXVzaFRydW5rIjogWwogICAiYTpiaWdtdXNoIgogIF0sCiAgIkJNdXNoIjogWwogICAiYTpiaWdtdXNoIiwKICAgImE6bWVhZG93IgogIF0sCiAgIkJGcm96ZW5Sb2NrIjogWwogICAiYTppY2UiLAogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZWZyb3plbiIsCiAgICJhOmNhdmV2ZWlucyIKICBdLAogICJCUGxhbnRTb2lsIjogWwogICAiYTpncm92ZSIsCiAgICJhOm1lYWRvdyIsCiAgICJhOmhlYWwiLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjEiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjIiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjMiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjQiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjUiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJIaWdoSGVyYjYiOiBbCiAgICJhOmdyb3ZlIiwKICAgImE6ZmVuY2UiLAogICAiYTptZWFkb3ciLAogICAiYTpjYXZlZ2FyZGVuIgogIF0sCiAgIkJBcnRpQm9tYiI6IFsKICAgImE6Y3JhdGVyIgogIF0sCiAgIkJTdGFpblJlZCI6IFsKICAgImE6bWVhZG93IgogIF0sCiAgIkJCb251c1NtYWxsIjogWwogICAiYTpib251cyIsCiAgICJhOmNhdmVib251cyIKICBdLAogICJCUGxhbnRSb2NrIjogWwogICAiYTpjYXZlc3BoZXJlIiwKICAgImE6Y2F2ZXZlaW5zIiwKICAgImE6Y2F2ZWNhc2NhZGUiCiAgXSwKICAiQkFjaWRIZXJiQ2VpbCI6IFsKICAgImE6Y2F2ZWdhcmRlbiIsCiAgICJhOmNhdmVjaGFyZ2VzIgogIF0sCiAgIkJDYXZlUGxhbnRDZWlsIjogWwogICAiYTpjYXZlZ2FyZGVuIiwKICAgImE6Y2F2ZWNoYXJnZXMiCiAgXSwKICAiQlllbGxvd0NlaWwiOiBbCiAgICJhOmNhdmVjaGFyZ2VzIgogIF0sCiAgIkJQaW5rQ2hhcmdlIjogWwogICAiYTpjcmF0ZXIiLAogICAiYTptZWFkb3ciLAogICAiYTpydWlucyIsCiAgICJhOmFydGlmYWN0IiwKICAgImE6Y2F2ZXNwaGVyZSIsCiAgICJhOmNhdmVydWlucyIKICBdLAogICJCS3ViZUludmlzaWJsZSI6IFsKICAgImE6aW52aXNpYmxlIgogIF0sCiAgIkJLdWJlQ2hlc3QiOiBbCiAgICJhOmludmlzaWJsZSIKICBdLAogICJCS3ViZU5vZWwiOiBbCiAgICJhOmNocmlzdG1hc3RyZWUiCiAgXSwKICAiQkNocmlzdG1hc0xlYXZlcyI6IFsKICAgImE6Y2hyaXN0bWFzdHJlZSIKICBdLAogICJCQ2hyaXN0bWFzTGVhdmVzQ292ZXIiOiBbCiAgICJhOmNocmlzdG1hc3RyZWUiCiAgXQogfQp9Cg"},{ name : "door.md", data : "ADAAAAAAABw/AAAAAAAAAAAAAAAAAACAPF8aUz8AABw/AAAAAAAAgD8AAAAAAAAAAF8aUz8AAMg+AAAAAAAAAAAAAGA7AACAPF8aUz8AAMg+AAAAAAAAgD8AAGA7AAAAAF8aUz8AAMg+AAAAAAAAAAAAAGA7AACAPC75ZD8AAMg+AAAAAAAAgD8AAGA7AAAAAC75ZD8AAMg+AADAPQAAAAAAAKA7AACAPC75ZD8AAMg+AADAPQAAgD8AAKA7AAAAAC75ZD8AAMg+AADAPQAAAAAAAKA7AACAPF8aUz8AAMg+AADAPQAAgD8AAKA7AAAAAF8aUz8AABw/AADAPQAAAAAAAAg8AACAPF8aUz8AABw/AADAPQAAgD8AAAg8AAAAAF8aUz8AABw/AADAPQAAAAAAAAg8AACAPC75ZD8AABw/AADAPQAAgD8AAAg8AAAAAC75ZD8AABw/AAAAAAAAAAAAACA8AACAPC75ZD8AABw/AAAAAAAAgD8AACA8AAAAAC75ZD8AAMg+AAAAAAAAgD8AACA8AABgOwAAgD8AABw/AAAAAAAAgD8AACA8AAAAAAAAgD8AAMg+AADAPQAAgD8AADg8AABgOwAAgD8AABw/AADAPQAAgD8AADg8AAAAAAAAgD8AAMg+AAAAAAAAAAAAADg8AABgO/MENT8AAMg+AADAPQAAAAAAAFA8AABgO/MENT8AABw/AAAAAAAAAAAAADg8AAAAAPMENT8AABw/AADAPQAAAAAAAFA8AAAAAPMENT8AABw/AACAPwAAAAAAAAAAAACAPF8aUz8AAMg+AACAPwAAAAAAAGA7AACAPF8aUz8AABw/AACAPwAAgD8AAAAAAAAAAF8aUz8AAMg+AACAPwAAgD8AAGA7AAAAAF8aUz8AAMg+AACAPwAAAAAAAGA7AACAPC75ZD8AAMg+AABoPwAAAAAAAKA7AACAPC75ZD8AAMg+AACAPwAAgD8AAGA7AAAAAC75ZD8AAMg+AABoPwAAgD8AAKA7AAAAAC75ZD8AAMg+AABoPwAAAAAAAKA7AACAPF8aUz8AABw/AABoPwAAAAAAAAg8AACAPF8aUz8AAMg+AABoPwAAgD8AAKA7AAAAAF8aUz8AABw/AABoPwAAgD8AAAg8AAAAAF8aUz8AABw/AABoPwAAAAAAAAg8AACAPC75ZD8AABw/AACAPwAAAAAAACA8AACAPC75ZD8AABw/AABoPwAAgD8AAAg8AAAAAC75ZD8AABw/AACAPwAAgD8AACA8AAAAAC75ZD8AAMg+AACAPwAAgD8AACA8AABgOwAAgD8AAMg+AABoPwAAgD8AADg8AABgOwAAgD8AABw/AACAPwAAgD8AACA8AAAAAAAAgD8AABw/AABoPwAAgD8AADg8AAAAAAAAgD8AAMg+AACAPwAAAAAAADg8AABgO/MENT8AABw/AACAPwAAAAAAADg8AAAAAPMENT8AAMg+AABoPwAAAAAAAFA8AABgO/MENT8AABw/AABoPwAAAAAAAFA8AAAAAPMENT/HAgAALy8gV2VsY29tZSB0byBIYXhlIDNEIEVkaXRvcgp0ZXgoIi4uL2NsaWVudC9nZngvdGV4dHVyZS5wbmciLDMyKTsKdmFyIHAgPSAxIC8gMzI7CnZhciBsID0gcCAqIDc7CnZhciByID0gcCAqIDM7CnZhciB4ID0gMC41IC0gbCowLjU7CnZhciB4MiA9IDAuNSArIGwqMC41OwoKLy9zaGFkZSg1KTsKCi8vcXVhZChbMCwwLDBdLFsxLDEsMF0pOwoKdHV2KDE0LDIpOwoKcXVhZChbeDIsMCwwXSxbeCwwLDFdLFtsLDFdKTsKdGRlbHRhKGwpOwpxdWFkKFt4LDAsMF0sW3gsciwxXSxbciwxXSk7CnRkZWx0YShyKTsKcXVhZChbeCxyLDBdLFt4MixyLDFdLFtsLDFdKTsKdGRlbHRhKGwpOwpxdWFkKFt4MixyLDBdLFt4MiwwLDFdLFtyLDFdKTsKdGRlbHRhKHIpOwpxdWFkKFt4LDAsMV0sW3gyLHIsMV0sW3IsbF0pOwp0ZGVsdGEocik7CnF1YWQoW3gyLDAsMF0sW3gsciwwXSxbcixsXSk7CgpmbGlwKC0xLDEpOwpxZmxpcCgpOwp0dXYoMTQsMik7CgpxdWFkKFt4MiwwLDBdLFt4LDAsMV0sW2wsMV0pOwp0ZGVsdGEobCk7CnF1YWQoW3gsMCwwXSxbeCxyLDFdLFtyLDFdKTsKdGRlbHRhKHIpOwpxdWFkKFt4LHIsMF0sW3gyLHIsMV0sW2wsMV0pOwp0ZGVsdGEobCk7CnF1YWQoW3gyLHIsMF0sW3gyLDAsMV0sW3IsMV0pOwp0ZGVsdGEocik7CnF1YWQoW3gsMCwxXSxbeDIsciwxXSxbcixsXSk7CnRkZWx0YShyKTsKcXVhZChbeDIsMCwwXSxbeCxyLDBdLFtyLGxdKTsK"}];
 if(ArrayBuffer.prototype.slice == null) {
 	ArrayBuffer.prototype.slice = js_lib__$ArrayBuffer_ArrayBufferCompat.sliceImpl;
 }
@@ -63030,6 +64155,7 @@ Lang.T = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();
 	_g.h["subtitle"] = ["VERSIÓN OFFLINE","OFFLINE VERSION","VERSION HORS LIGNE"];
+	_g.h["subtitle.web"] = ["VERSIÓN WEB","WEB VERSION","VERSION WEB"];
 	_g.h["continue"] = ["Continuar","Continue","Continuer"];
 	_g.h["new"] = ["Nueva partida","New game","Nouvelle partie"];
 	_g.h["lastgame"] = ["Última partida","Last game","Dernière partie"];
@@ -63296,6 +64422,18 @@ Lang.T = (function($this) {
 	_g.h["saved.error"] = ["No se pudo guardar la partida","The game could not be saved","La partie n'a pas pu être sauvegardée"];
 	_g.h["save.edit.error"] = ["No se pudo modificar la partida","The save could not be changed","La partie n'a pas pu être modifiée"];
 	_g.h["shot.saved"] = ["Captura guardada en %dir%","Screenshot saved to %dir%","Capture d'écran enregistrée dans %dir%"];
+	_g.h["shot.downloaded"] = ["Captura descargada","Screenshot downloaded","Capture d'écran téléchargée"];
+	_g.h["web.play"] = ["Jugar","Play","Jouer"];
+	_g.h["web.mp.online"] = ["Mundo de Eternaltwin  ·  %n% conectados","Eternaltwin world  ·  %n% online","Monde Eternaltwin  ·  %n% connectés"];
+	_g.h["web.solo"] = ["Mundo solitario","Solo world","Monde solitaire"];
+	_g.h["web.solo.title"] = ["MUNDOS SOLITARIOS","SOLO WORLDS","MONDES SOLITAIRES"];
+	_g.h["web.solo.new"] = ["Nuevo mundo solitario","New solo world","Nouveau monde solitaire"];
+	_g.h["web.solo.name"] = ["Mundo %n%","World %n%","Monde %n%"];
+	_g.h["web.solo.create"] = ["Crear el mundo","Create the world","Créer le monde"];
+	_g.h["web.solo.none"] = ["Aún no tienes ningún mundo solitario","No solo world yet","Aucun monde solitaire pour l'instant"];
+	_g.h["web.solo.note"] = ["Este mundo será solo tuyo: nadie podrá unirse nunca.","This world will be yours alone: no one will ever be able to join you.","Ce monde sera rien qu'à toi : personne ne pourra jamais t'y rejoindre."];
+	_g.h["web.solo.listnote"] = ["Nadie más puede entrar en tus mundos solitarios.","No one else can enter your solo worlds.","Personne d'autre ne peut entrer dans tes mondes solitaires."];
+	_g.h["web.savelimit"] = ["Ya tienes %n% mundos solitarios. Borra uno para crear otro.","You already have %n% solo worlds. Delete one to make a new one.","Tu as déjà %n% mondes solitaires. Supprimes-en un pour en créer un nouveau."];
 	_g.h["mainmenu"] = ["Menú principal","Main menu","Menu principal"];
 	_g.h["loading"] = ["Generando el planeta...","Generating the planet...","Génération de la planète..."];
 	_g.h["hud.help"] = ["%move% mover   %jump% saltar y jetpack   %slow% caminar despacio   %helmet% casco   Esc pausa\n%action% excavar o colocar   %slots% / rueda elegir casilla   %digger% excavador   %drop% tirar   %ship% volver a la nave","%move% move   %jump% jump and jetpack   %slow% walk slowly   %helmet% helmet   Esc pause\n%action% dig or place   %slots% / wheel pick slot   %digger% digger   %drop% drop   %ship% back to ship","%move% bouger   %jump% sauter et jetpack   %slow% marcher lentement   %helmet% casque   Échap pause\n%action% creuser ou poser   %slots% / molette choisir   %digger% pelle   %drop% jeter   %ship% retour au vaisseau"];
@@ -63642,8 +64780,14 @@ Lang.T = (function($this) {
 	_g.h["kube.preview.zoom"] = ["Rueda: zoom","Wheel: zoom","Molette : zoom"];
 	_g.h["kube.save"] = ["Guardar","Save","Enregistrer"];
 	_g.h["kube.folder"] = ["Abrir la carpeta","Open folder","Ouvrir le dossier"];
+	_g.h["kube.download"] = ["Descargar","Download","Télécharger"];
+	_g.h["kube.import"] = ["Importar","Import","Importer"];
+	_g.h["kube.imported"] = ["Kube importado: %p%","Kube imported: %p%","Kube importé : %p%"];
+	_g.h["kube.importfail"] = ["Este archivo no es un kube","This file is not a kube","Ce fichier n'est pas un kube"];
+	_g.h["kube.toobig"] = ["Archivo demasiado grande","File too large","Fichier trop gros"];
 	_g.h["kube.new"] = ["Nuevo","New","Nouveau"];
 	_g.h["kube.delete"] = ["Borrar","Delete","Supprimer"];
+	_g.h["kube.saved.web"] = ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.","Saved: %p%. To keep it on your PC, click Download.","Enregistré : %p%. Pour le garder sur ton PC, clique sur Télécharger."];
 	_g.h["kube.saved"] = ["Guardado: %p% (el botón Abrir la carpeta te lleva a él)","Saved: %p% (the Open folder button takes you to it)","Enregistré : %p% (le bouton Ouvrir le dossier y mène)"];
 	_g.h["kube.savefail"] = ["No se pudo guardar: %e%","Could not save: %e%","Impossible d'enregistrer : %e%"];
 	_g.h["kube.folderpath"] = ["Tus kubes están en %p%","Your kubes are in %p%","Tes kubes sont dans %p%"];
@@ -63936,9 +65080,48 @@ NamesGen.EN = [{ name : null},{ name : "Bedrock"},{ name : "Water"},{ name : "Re
 NamesGen.ES = [{ name : null},{ name : "Núcleo"},{ name : "Agua"},{ name : "Tierra roja"},{ name : "Tierra roja"},{ name : "Piedra"},{ name : "Madera"},{ name : "Hojas"},{ name : "Citronox seco"},{ name : "-"},{ name : "-"},{ name : "Florosa"},{ name : "Fosforium"},{ name : "Paja estelar"},{ name : "Liana"},{ name : "-"},{ name : "-"},{ name : "Cactus"},{ name : "Linterna"},{ name : "Citronox"},{ name : "Cargas de citronox"},{ name : "-"},{ name : "Tabla"},{ name : "-"},{ name : "Volcanita"},{ name : "Mineral de aluminio"},{ name : "Raíz de cactus"},{ name : "Cactus florido"},{ name : "Fragmentos de cristal azul"},{ name : "Cristal azul"},{ name : "Carga de eterium"},{ name : "Muro de piedra"},{ name : "Valla de madera"},{ name : "-"},{ name : "Plancha de madera"},{ name : "Bara trenzada"},{ name : "Zócalo de piedra"},{ name : "Test"},{ name : "Pilar de volcanita"},{ name : "Pilar de madera"},{ name : "Muro de volcanita"},{ name : "Tornillo de madera"},{ name : "Cortina de hojas"},{ name : "-"},{ name : "Conglomerado rojo"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Blindaje"},{ name : "Motor espacial"},{ name : "Vidrio blindado"},{ name : "Puerta blindada"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Plancha blindada"},{ name : "Malla blindada"},{ name : "Computadora de bordo"},{ name : "Tubos blindados"},{ name : "Pantalla blindada"},{ name : "Teleportador"},{ name : "Plataforma de ensamblaje"},{ name : "Transmutador"},{ name : "Neón"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Aluminio"},{ name : "Vidrio"},{ name : "Lux"},{ name : "Hojas púrpuras"},{ name : "Hojas marrones"},{ name : "Hojas rosadas"},{ name : "Tierra púrpura"},{ name : "Tierra púrpura"},{ name : "Roca lunar"},{ name : "Arena lunar"},{ name : "Lunimosa"},{ name : "Lunimosa muerta"},{ name : "Tronco de lunimosa"},{ name : "-"},{ name : "Pilar lunar"},{ name : "Roca lunar"},{ name : "Tinte muerto"},{ name : "Tinte púrpura"},{ name : "Tinte rojo"},{ name : "Conglomerado bruto"},{ name : "Conglomerado púrpura"},{ name : "-"},{ name : "-"},{ name : "Madera de Grozarb"},{ name : "Madera hueca de Grozarb"},{ name : "Ojo de Grozarb"},{ name : "Suelo ácido"},{ name : "-"},{ name : "Roca ácida"},{ name : "Agua ácida"},{ name : "Frondosidad"},{ name : "Frondosidad extraterrestre"},{ name : "Hoja alien"},{ name : "Hoja alien especial"},{ name : "Hongo de pantano"},{ name : "Fruto de Grozarb"},{ name : "Savia de Grozarb"},{ name : "Nitrógeno sólido"},{ name : "Hielo"},{ name : "Fuente de catarata"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Tierra glacial"},{ name : "-"},{ name : "Roca escarchada"},{ name : "-"},{ name : "-"},{ name : "A REMPLACER"},{ name : "Hojas de pino"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Madera escarchada"},{ name : "Hielo negro"},{ name : "Corazón negro"},{ name : "-"},{ name : "-"},{ name : "Luz negra"},{ name : "Arena espacial"},{ name : "Arena compacta"},{ name : "Roca espacial"},{ name : "Bloque de meteorito"},{ name : "-"},{ name : "Roca marciana"},{ name : "Roca fósil"},{ name : "Arena movedisa"},{ name : "Cactus salvaje"},{ name : "Cactus fósil"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Roca exótica"},{ name : "Bomba exótica"},{ name : "Tronco de seta"},{ name : "Sombrero de seta"},{ name : "Inversor \ntemporal de gravedad"},{ name : "Lava"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Basalto"},{ name : "Cantina de ESCorp"},{ name : "Cofre antiguo"},{ name : "Cámara"},{ name : "Seta"},{ name : "Coral de oro"},{ name : "Coral de jade"},{ name : "Roca congelada"},{ name : "Restos calcinados"},{ name : "Restos incandescentes"},{ name : "Tierra fértil"},{ name : "Hierba alta"},{ name : "Hierba alta joven"},{ name : "Sbeleleb púrpura"},{ name : "Sbeleleb púrpura joven"},{ name : "Sbeleleb azul"},{ name : "Sbeleleb azul joven"},{ name : "Bolas de nitrógeno"},{ name : "Turbo minero"},{ name : "Setium glacial"},{ name : "Conglomerado blanco"},{ name : "Setium naranja"},{ name : "Conglomerado naranja"},{ name : "Setium verde"},{ name : "Conglomerado verde"},{ name : "Muro de ladrillos"},{ name : "Muro de escarcha"},{ name : "Muro de roca ácida"},{ name : "Roca enjaulada"},{ name : "Dryadia urticante"},{ name : "Dryadia urticante joven"},{ name : "Driadia subterránea"},{ name : "Caléndula salvaje"},{ name : "-"},{ name : "Colgantina"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Pyrita"},{ name : "Hierro"},{ name : "Malla metálica"},{ name : "-"},{ name : "Linterna de minero"},{ name : "Vidrio blindado oscuro"},{ name : "Plancha brillante"},{ name : "Caléndula enjaulada"},{ name : "Bloque de circuitos"},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null},{ name : null}];
 NamesGen.FR = [{ name : "-"},{ name : "Bedrock"},{ name : "Eau"},{ name : "Terre rouge"},{ name : "Terre rouge"},{ name : "Rosh"},{ name : "Bois"},{ name : "Feuillage"},{ name : "Vieux citronox"},{ name : "-"},{ name : "-"},{ name : "Rosade des bois"},{ name : "Phosphomousse"},{ name : "Paille stellaire"},{ name : "Liane pleureuse"},{ name : "-"},{ name : "-"},{ name : "Potoflore"},{ name : "Lanterne"},{ name : "Citronox"},{ name : "Charges de Citronox"},{ name : "-"},{ name : "Planches"},{ name : "-"},{ name : "Rouge'rosh"},{ name : "Bauxite"},{ name : "Racine de potoflore"},{ name : "Potoflore fleurie"},{ name : "Fragments d'etherium bleu"},{ name : "Etherium bleu"},{ name : "Charge d'etherium"},{ name : "Mur de rosh"},{ name : "Barreaux de fenêtre"},{ name : "-"},{ name : "Dalle en bois"},{ name : "Colonne pleureuse"},{ name : "Carrelage en rosh"},{ name : "Test"},{ name : "Colonne en rouge'rosh"},{ name : "Colonne en bois"},{ name : "Mur de rouge'rosh"},{ name : "Vis en bois"},{ name : "Rideau de feuilles"},{ name : "-"},{ name : "Agrégat rouge"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Blindage"},{ name : "Moteur spatial"},{ name : "Vitre blindée"},{ name : "Porte blindée"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Dalle blindée"},{ name : "Blindage strié"},{ name : "Ordinateur de bord"},{ name : "Tuyaux blindés"},{ name : "HUD blindé"},{ name : "Téléporteur"},{ name : "Dalle d'assemblage"},{ name : "Synthétiseur"},{ name : "Néons"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Aluminium"},{ name : "Verre basique"},{ name : "Lumine"},{ name : "Feuillage violet"},{ name : "Feuillage marron"},{ name : "Feuillage rose"},{ name : "Terre violette"},{ name : "Terre violette"},{ name : "Roche lunaire"},{ name : "Sable lunaire"},{ name : "Lunimeuse"},{ name : "Lunimeuse morte"},{ name : "Tronc de lunimeuse"},{ name : "-"},{ name : "Colonne lunaire"},{ name : "Roche lunaire"},{ name : "Champiteinte morte"},{ name : "Champiteinte violette"},{ name : "Champiteinte rouge"},{ name : "Agrégat non teinté"},{ name : "Agrégat violet"},{ name : "-"},{ name : "-"},{ name : "Bois de Grozarb"},{ name : "Bois creux de Grozarb"},{ name : "Oeil de Grozarb"},{ name : "Bouboueuse"},{ name : "-"},{ name : "Roche douce"},{ name : "Eau Acide"},{ name : "Frondaison"},{ name : "Frondaison fruitée"},{ name : "Feuille poitevigne"},{ name : "Feuille poitevigne fruitée"},{ name : "Nouille des marais"},{ name : "Fruit du Grozarb"},{ name : "Sève de Grozarb"},{ name : "Azote solidifié"},{ name : "Glace"},{ name : "Source Cascade"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Terre glaciale"},{ name : "-"},{ name : "Roche du frimas"},{ name : "-"},{ name : "-"},{ name : "A REMPLACER"},{ name : "Touffe de sapin"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Bois Frimas"},{ name : "Glace noire"},{ name : "Coeur noir"},{ name : "-"},{ name : "-"},{ name : "Lumière noire"},{ name : "Sable classicus"},{ name : "Pavés de sable"},{ name : "Roche écailleuse"},{ name : "Lit de météorite"},{ name : "-"},{ name : "Rondouillarde"},{ name : "Fossile"},{ name : "Sable mouvant"},{ name : "Tortillant sauvage"},{ name : "Fossile"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Roche antique"},{ name : "Bombe antique"},{ name : "Tronc de champigros"},{ name : "Chapeau de champigros"},{ name : "Inverseur temporaire de gravité"},{ name : "Lave"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "-"},{ name : "Basalte"}];
 Names.NAMES = NamesGen.ES;
+NodeHttp.SESSION_COOKIE = "g55_session";
+NodeHttp.STATE_COOKIE = "g55_oauth";
+NodeHttp.STATE_SECONDS = 600;
+NodeHttp.FETCH_MS = 15000;
+NodeHttp.PURGE_MS = 3600000;
+NodeHttp.TOKEN = new EReg("^[A-Za-z0-9_\\-]{43}$","");
+NodeHttp.TYPES = (function($this) {
+	var $r;
+	var _g = new haxe_ds_StringMap();
+	_g.h["html"] = "text/html; charset=utf-8";
+	_g.h["js"] = "text/javascript; charset=utf-8";
+	_g.h["mjs"] = "text/javascript; charset=utf-8";
+	_g.h["css"] = "text/css; charset=utf-8";
+	_g.h["json"] = "application/json; charset=utf-8";
+	_g.h["map"] = "application/json; charset=utf-8";
+	_g.h["txt"] = "text/plain; charset=utf-8";
+	_g.h["md"] = "text/plain; charset=utf-8";
+	_g.h["png"] = "image/png";
+	_g.h["jpg"] = "image/jpeg";
+	_g.h["jpeg"] = "image/jpeg";
+	_g.h["gif"] = "image/gif";
+	_g.h["svg"] = "image/svg+xml";
+	_g.h["ico"] = "image/x-icon";
+	_g.h["webp"] = "image/webp";
+	_g.h["wasm"] = "application/wasm";
+	_g.h["mp3"] = "audio/mpeg";
+	_g.h["ogg"] = "audio/ogg";
+	_g.h["wav"] = "audio/wav";
+	_g.h["ttf"] = "font/ttf";
+	_g.h["woff"] = "font/woff";
+	_g.h["woff2"] = "font/woff2";
+	$r = _g;
+	return $r;
+}(this));
 NodeListener.WAITING_MAX = 256;
 NodeServer.stopping = false;
+NodeServer.HTTP_DEFAULT_PORT = 8080;
+NodeServer.wsSource = false;
 NodeTransport.INBOX_MAX = 8388608;
+NodeWsListener.WAITING_MAX = 256;
+NodeWsListener.MAX_PAYLOAD = 4194304;
+NodeWsTransport.INBOX_MAX = 8388608;
 Painting.TE = 0.999;
 Painting.S = 32;
 Painting.cache = new haxe_ds_IntMap();
@@ -64013,6 +65196,14 @@ TutoSetup.PLANET = 0;
 TutoSetup.HOLES = [[4,7,4],[5,7,4]];
 TutoSetup.GIFT = 30;
 UnknownBlocks.BACKUPS = "backups";
+WebStore.SESSION_DAYS = 30;
+WebStore.MAX_FILE = 2097152;
+WebStore.QUOTA = 52428800;
+WebStore.MAX_SAVES = 3;
+WebStore.SCHEMA = ["CREATE TABLE IF NOT EXISTS web_sessions (token_hash BYTEA PRIMARY KEY, etwin_id TEXT NOT NULL, display TEXT NOT NULL, created TIMESTAMPTZ NOT NULL, expires TIMESTAMPTZ NOT NULL)","CREATE INDEX IF NOT EXISTS web_sessions_expires ON web_sessions (expires)","CREATE TABLE IF NOT EXISTS web_files (etwin_id TEXT NOT NULL, path TEXT NOT NULL, data BYTEA NOT NULL, version BIGINT NOT NULL, updated TIMESTAMPTZ NOT NULL," + " prev_data BYTEA, prev_version BIGINT, prev_updated TIMESTAMPTZ, PRIMARY KEY (etwin_id, path))"];
+WebStore.OBJECTS = ["web_sessions","web_sessions_expires","web_files"];
+WebStore.SAVE = new EReg("^saves/[A-Za-z0-9_\\-]{1,64}\\.g55$","");
+WebStore.PATHS = [new EReg("^settings\\.json$",""),new EReg("^identite\\.g55$","")];
 WorldProcess.PLACED = 9;
 WorldProcess.STEPS = 4;
 WorldProcess.HEAT_RADIUS = 4;

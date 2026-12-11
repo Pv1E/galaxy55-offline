@@ -404,14 +404,6 @@ class PgStore implements ServerStore {
 		enqueue({ ops : [{ sql : "INSERT INTO server_files (name, content) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET content = EXCLUDED.content", values : [name, content] }], files : [name] });
 	}
 
-	/** un .kube del editor en la tabla kubes (node server.js --import-kubes); el servidor los lee al arrancar */
-	public function setKube( id : String, data : Bytes ) {
-		kubes = kubes.filter(k -> k.id != id);
-		kubes.push({ id : id, data : data });
-		kubes.sort((a, b) -> a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-		enqueue({ ops : [{ sql : "INSERT INTO kubes (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", values : [id, Buffer.hxFromBytes(data)] }], files : [] });
-	}
-
 	/** server_files otra vez (editada a mano): lo que el servidor aun no ha escrito no cambia */
 	function refreshFiles() {
 		if( refreshing || failing || closed ) return;

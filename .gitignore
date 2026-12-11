@@ -1,7 +1,7 @@
 port/out/
 *.exe
-# servidor de Eternaltwin: build/server.js (port/server_node.hxml) va en el repo, Katal no compila Haxe; lo demas lo hace el
-# despliegue (npm ci, la pagina de public/, el .env de Katal)
+# servidor de Eternaltwin: build/server.js (port/server_node.hxml) y build/web (port/tools/web.ps1 -Release) van en el repo,
+# Katal no compila Haxe; lo demas lo hace el despliegue (npm ci, katal:build copia build/web a public/, el .env de Katal)
 /build/server.js.map
 /node_modules/
 /public/
