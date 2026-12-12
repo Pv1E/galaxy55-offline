@@ -35809,6 +35809,9 @@ Dev.prototype = {
 					break;
 				case "kubeinvite":
 					this.kubeInvite = a[1] != "0";
+					if(this.kubeInvite) {
+						Settings.kubeInvited = false;
+					}
 					break;
 				case "landhome":
 					app.devLandHome();
@@ -50634,7 +50637,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,openKubes: function() {
 		this.show("kubes");
-		if(this.dev == null || this.dev.kubeInvite) {
+		if((this.dev == null || this.dev.kubeInvite) && !Settings.kubeInvited) {
 			this.askKubeInvite(this.current);
 		}
 	}
@@ -50643,6 +50646,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(this.modal != null && this.modal.parent != null) {
 			return;
 		}
+		Settings.kubeInvited = true;
+		Settings.save();
 		var k = ((parent) instanceof KubeEditor) ? parent : null;
 		if(k != null) {
 			k.refreshView();
@@ -98974,9 +98979,13 @@ Settings.load = function() {
 		if(tmp) {
 			Settings.chatCleared = o.chatCleared;
 		}
+		if(o.kubeInvited == true) {
+			Settings.kubeInvited = true;
+		}
 		if(Settings.keysLoad != null) {
 			Settings.keysLoad(o.keys);
 		}
+		Settings.stored = Settings.json();
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
@@ -98989,10 +98998,17 @@ Settings.myPseudo = function() {
 	}
 	return Settings.pseudo;
 };
+Settings.json = function() {
+	return JSON.stringify({ lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, kubeInvited : Settings.kubeInvited, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null},null,"  ");
+};
 Settings.save = function() {
-	var o = { lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null};
+	var s = Settings.json();
+	if(s == Settings.stored) {
+		return;
+	}
 	try {
-		sys_io_File.saveContent(Settings.dir() + "/settings.json",JSON.stringify(o,null,"  "));
+		sys_io_File.saveContent(Settings.dir() + "/settings.json",s);
+		Settings.stored = s;
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
@@ -248588,6 +248604,7 @@ Settings.FPS_STEPS = [0,30,60,120,144,240];
 Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
+Settings.kubeInvited = false;
 ShipStorage.CELL = 60;
 ShipStorage.ROW = 78;
 ShipStorage.GIFT_H = 112;

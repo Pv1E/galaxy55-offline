@@ -57983,9 +57983,13 @@ Settings.load = function() {
 		if(tmp) {
 			Settings.chatCleared = o.chatCleared;
 		}
+		if(o.kubeInvited == true) {
+			Settings.kubeInvited = true;
+		}
 		if(Settings.keysLoad != null) {
 			Settings.keysLoad(o.keys);
 		}
+		Settings.stored = Settings.json();
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
@@ -57998,10 +58002,17 @@ Settings.myPseudo = function() {
 	}
 	return Settings.pseudo;
 };
+Settings.json = function() {
+	return JSON.stringify({ lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, kubeInvited : Settings.kubeInvited, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null},null,"  ");
+};
 Settings.save = function() {
-	var o = { lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null};
+	var s = Settings.json();
+	if(s == Settings.stored) {
+		return;
+	}
 	try {
-		js_node_Fs.writeFileSync(Settings.dir() + "/settings.json",JSON.stringify(o,null,"  "));
+		js_node_Fs.writeFileSync(Settings.dir() + "/settings.json",s);
+		Settings.stored = s;
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
@@ -70580,6 +70591,7 @@ Settings.FPS_STEPS = [0,30,60,120,144,240];
 Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
+Settings.kubeInvited = false;
 Stair.FACE_DX = [0,0,-1,1,0,0];
 Stair.FACE_DY = [0,0,0,0,-1,1];
 Stair.FACE_DZ = [1,-1,0,0,0,0];
