@@ -1,0 +1,39 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_seguridad_host.txt
+setlang fr
+waitfor planet
+pseudo Al\u{200B}ba
+wait 300
+mp join 55284
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+# el terreno cargado antes de ir (si no, "top" cae dentro de la roca)
+wait 400
+tp 67 64 top 3.14 -0.12
+# otra vez, con el terreno de alrededor ya cargado (la primera puede caer en la roca)
+wait 300
+tp 67 64 top 3.14 -0.12
+wait 60
+mp say <font color="#ff9a1f">ADMIN</font> <img src="x.png"> <a href="http://x">lien</a><br>&lt;b&gt; &amp; <b
+wait 40
+mp say Emojis \u{1F600} \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} \u{1F44D}\u{1F3FD} \u{1F1EB}\u{1F1F7} \u{2764}\u{FE0F} 1\u{FE0F}\u{20E3} ok
+wait 40
+mp say Z\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}\u{336}a\u{489}\u{489}\u{489}\u{489}\u{489}\u{489}lgo
+wait 40
+mp say in\u{200B}vi\u{FEFF}sible \u{202E}envers\u{202C} retour\u{2028}ligne\ttab
+wait 40
+mp say WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+waitfor mpsaidLLLLLLLLLL 20000
+tpremote 5
+wait 10
+shot mp_seguridad_bocadillo_inv
+tap t
+wait 5
+shot mp_seguridad_chat_inv
+tap esc
+waitfor mpsaidtermine 30000
+mp leave
+waitfor mpend 600

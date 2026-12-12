@@ -265,6 +265,34 @@ class Dev {
 
 	static function f( s : String ) return Std.parseFloat(s);
 
+	/**
+	 * \u{HEX} (un caracter cualquiera: emoji, U+202E, NUL), \n, \t y \\ en type, mp say y pseudo: los guiones prueban lo que no se
+	 * escribe en un .txt (port/dev/mp_seguridad_host.txt)
+	 */
+	static function unescape( s : String ) : String {
+		if( s.indexOf("\\") < 0 ) return s;
+		var out = new StringBuf(), i = 0;
+		while( i < s.length ) {
+			var c = s.charAt(i++);
+			if( c != "\\" || i >= s.length ) {
+				out.add(c);
+				continue;
+			}
+			var k = s.charAt(i++);
+			switch( k ) {
+			case "n": out.add("\n");
+			case "t": out.add("\t");
+			case "u" if( s.charAt(i) == "{" && s.indexOf("}", i) > i ):
+				var end = s.indexOf("}", i);
+				var v = Std.parseInt("0x" + s.substring(i + 1, end));
+				if( v != null ) out.add(String.fromCharCode(v));
+				i = end + 1;
+			default: out.add(k);
+			}
+		}
+		return out.toString();
+	}
+
 	/** carpeta de las capturas de los guiones: GALAXY55_SHOTS (runall.ps1) o port/out */
 	public static var SHOTS = {
 		var d = Sys.getEnv("GALAXY55_SHOTS");
@@ -985,6 +1013,18 @@ class Dev {
 					g.px += f(a[1]);
 					g.py += f(a[2]);
 					if( a.length > 3 ) g.pz += f(a[3]);
+				case "tpremote":
+					// tpremote [DIST]: a DIST bloques (4) de otro jugador del planeta, un poco mas alto, mirandole: su nombre y su
+					// bocadillo salen en la captura sea cual sea el terreno (port/dev/mp_seguridad_host.txt)
+					var d = a.length > 1 ? f(a[1]) : 4.;
+					if( g.net != null ) for( r in @:privateAccess g.net.remotes.remotes ) {
+						g.px = r.x - d;
+						g.py = r.y;
+						g.pz = r.z + 2.5;
+						g.yaw = 0;
+						g.pitch = Math.atan2(r.z + 2.2 - (g.pz + g.viewZ), d);
+						break;
+					}
 				case "lookat", "lookl":
 					var l = a[0] == "lookl";
 					var dx = f(a[1]) + (l ? sdx : 0) - g.px, dy = f(a[2]) + (l ? sdy : 0) - g.py, dz = f(a[3]) + (l ? sz : 0) - (g.pz + g.viewZ);
@@ -1369,7 +1409,7 @@ class Dev {
 					g.debugStrafe = a.length > 2 ? f(a[2]) * 0.15 : 0;
 				case "jet": g.debugJet = a[1] == "1";
 				// el pseudo del multijugador (antes de mp host o mp join): los guiones del chat escriben a un pseudo conocido
-				case "pseudo": Settings.pseudo = a[1];
+				case "pseudo": Settings.pseudo = unescape(l.substr(l.indexOf(" ") + 1));
 				case "chatopt":
 					// chatopt OPCION 0|1: una de Opciones > Chat (ChatBox.ChatKind), guardada como desde el menu
 					var on = a[2] == "1";
@@ -1388,10 +1428,13 @@ class Dev {
 					keyEvent(true, keyCode(a[1]));
 					tapKey = keyCode(a[1]);
 				case "type":
-					var text = l.substr(l.indexOf(" ") + 1);
-					for( i in 0...text.length ) {
+					// por caracteres, como SDL (un emoji, un evento con todo su punto de codigo, no sus dos mitades)
+					var text = unescape(l.substr(l.indexOf(" ") + 1)), i = 0;
+					while( i < text.length ) {
+						var c = text.charCodeAt(i++);
+						if( c >= 0xD800 && c <= 0xDBFF && i < text.length ) c = (((c - 0xD800) << 10) | (text.charCodeAt(i++) - 0xDC00)) + 0x10000;
 						var e = new hxd.Event(ETextInput);
-						e.charCode = text.charCodeAt(i);
+						e.charCode = c;
 						hxd.Window.getInstance().event(e);
 					}
 				case "wheel":
@@ -1984,7 +2027,7 @@ class Dev {
 			m.autoNewGame = false;
 			app.startMulti(m);
 		case "say":
-			app.mp.say(rest);
+			app.mp.say(unescape(rest));
 		case "pm":
 			app.mp.say(a.slice(3).join(" "), CPrivate, Std.parseInt(a[2]));
 		case "admin":
