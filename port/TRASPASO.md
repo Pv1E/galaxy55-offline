@@ -464,9 +464,6 @@ A tener en cuenta:
   (`ServerCheatLog`, tabla `meta` "cheatlog"); detalles en `port/eternaltwin/README.md`. No se anuncia a los jugadores.
 - Los papeles se llaman Administrador (propietario y operadores) y Moderador (gestores); los moderadores solo expulsan,
   prohíben y levantan la prohibición.
-- Error anterior, visto con el anti-trampas y fuera de esta pila (rama `fix/` aparte): `NodeServer` nunca llama a
-  `PortRules.apply()`, así que en el servidor de Eternaltwin no se aplica lo que el port cambia al arrancar (radio del turbo
-  minero, lo que sueltan algunos bloques). El anti-trampas lo rodea: toma el mayor de los dos radios del turbo.
 - Fuera de la v1.1 (en curso el 2026-12-12, de otra sesión): `fix/mp-followups`. Sube el protocolo: tras la v1.1 tiene que
   pasar al número siguiente.
 
