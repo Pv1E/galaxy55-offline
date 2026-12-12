@@ -672,7 +672,7 @@ class GalaxyApp extends hxd.App {
 		s.add(mu, 110, y + 128);
 		// anadido del port: dibujar kubes nuevos para enviarlos (KubeEditor)
 		var kb = new Button(s, Lang.t("kubes"));
-		kb.onActivate = function() show("kubes");
+		kb.onActivate = openKubes;
 		s.add(kb, 110, y + 192);
 		var op = new Button(s, Lang.t("options"));
 		op.onActivate = function() show("options");
@@ -706,7 +706,7 @@ class GalaxyApp extends hxd.App {
 		solo.onActivate = function() show("load");
 		s.add(solo, 110, y + 64);
 		var kb = new Button(s, Lang.t("kubes"));
-		kb.onActivate = function() show("kubes");
+		kb.onActivate = openKubes;
 		s.add(kb, 110, y + 128);
 		var op = new Button(s, Lang.t("options"));
 		op.onActivate = function() show("options");
@@ -2133,6 +2133,89 @@ class GalaxyApp extends hxd.App {
 		var k = new KubeEditor(ui, atlas);
 		k.onClose = function() show("main");
 		return k;
+	}
+
+	/** invitacion del Discord de Galaxy55 (askKubeInvite) */
+	static inline var DISCORD = "https://discord.gg/7GG3NT3bQz";
+
+	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord
+	    (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
+	    orden kubeinvite */
+	function openKubes() {
+		show("kubes");
+		if( (dev == null || dev.kubeInvite) && !Settings.kubeInvited ) askKubeInvite(current);
+	}
+
+	/**
+	 * Ventana al entrar en el editor de kubes (como askConfirm): que se hagan muchos y se manden al Discord de Galaxy55, que hacen
+	 * falta para las novedades del juego y que se recompensa a quien los manda. A dibujar (con el foco), Esc o Volver la cierran
+	 * y dejan el editor; Ir al Discord abre la invitacion (navegador del sistema; en la version web, otra pestana) y la cierra
+	 * tambien.
+	 */
+	function askKubeInvite( parent : Screen ) {
+		if( modal != null && modal.parent != null ) return;
+		// una sola vez: al volver a entrar en el editor ya no sale
+		Settings.kubeInvited = true;
+		Settings.save();
+		// detras se ve el editor: su lienzo y su vista previa, que update no pinta mientras la ventana esta abierta
+		var k = Std.downcast(parent, KubeEditor);
+		if( k != null ) k.refreshView();
+		parent.active = false;
+		var m = new Screen(ui);
+		var bg = new h2d.Graphics(m);
+		var x = 260, y = 190, w = 760, h = 340;
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, x, y, w, h, Theme.PANEL, 1);
+		Theme.rect(bg, x, y, w, 4, Theme.ACCENT);
+		// titulo, texto y la direccion a la vista (por si el navegador no se abre), centrados encima de los botones
+		var t = Theme.text(m, Lang.t("kube.invite.title"), 2.6, Theme.ACCENT);
+		var n = Theme.text(m, Lang.t("kube.invite.text"), 1.8, Theme.TEXT);
+		var link = Theme.text(m, DISCORD.substr(DISCORD.indexOf("//") + 2), 1.6, Theme.CYAN);
+		var lines = [t, n, link], gaps = [22, 18, 0], tall = 0.;
+		for( i in 0...lines.length ) {
+			var l = lines[i];
+			l.x = x + 30;
+			l.maxWidth = (w - 60) / l.scaleX;
+			l.textAlign = Center;
+			tall += l.textHeight * l.scaleY + gaps[i];
+		}
+		var ty = y + 4 + (h - 4 - 96 - tall) * 0.5;
+		for( i in 0...lines.length ) {
+			lines[i].y = ty;
+			ty += lines[i].textHeight * lines[i].scaleY + gaps[i];
+		}
+		var go = new Button(m, Lang.t("kube.invite.go"), 320, 52);
+		var join = new Button(m, Lang.t("kube.invite.join"), 320, 52);
+		m.add(go, x + 50, y + h - 80);
+		m.add(join, x + w - 370, y + h - 80);
+		m.setFocus(0);
+		var close = function() {
+			m.remove();
+			parent.active = true;
+		};
+		go.onActivate = close;
+		m.onBack = close;
+		join.onActivate = function() {
+			openLink(DISCORD);
+			close();
+		};
+		modal = m;
+	}
+
+	/** abre una direccion fuera del juego: en el navegador del sistema o, en la version web, en otra pestana (desde el clic o la
+	    tecla, que si no el navegador la bloquea) */
+	function openLink( url : String ) {
+		#if web
+		js.Browser.window.open(url, "_blank", "noopener");
+		#else
+		// como Abrir la carpeta del editor de kubes (KubeEditor.openFolder): sin consola ni esperar a que se cierre
+		var cmd = switch( Sys.systemName() ) {
+			case "Windows": "explorer";
+			case "Mac": "open";
+			default: "xdg-open";
+		};
+		try new sys.io.Process(cmd, [url]) catch( e : Dynamic ) {}
+		#end
 	}
 
 	function randomSeed() : Int return 1 + Std.random(999999);
