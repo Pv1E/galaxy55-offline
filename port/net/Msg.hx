@@ -211,13 +211,17 @@ class CheatChecks {
 	public static inline var NOFALL = "nofall";
 	/** sobrevive bajo el agua. a: segundos */
 	public static inline var NOAIR = "noair";
+	/** sobrevive a mas dano del que aguanta (lava, acido, caidas). a: dano como poco; b: su vida */
+	public static inline var NOHURT = "nohurt";
 	/** rompe mas deprisa que el laser. a: ms desde el bloque anterior; b: lo que hace falta como poco */
 	public static inline var FASTMINE = "fastmine";
+	/** rompe un bloque que no ve (detras de bloques enteros). a: bloques hasta el */
+	public static inline var SIGHT = "sight";
 	/** su nave salta. a: bloques */
 	public static inline var SHIP = "ship";
 	/** la partida guarda un sitio inventado. a: bloques hasta el que ha visto el servidor */
 	public static inline var SAVE = "save";
-	public static var ALL = [TELEPORT, ARRIVE, SPEED, FLY, HOVER, NOCLIP, NOFALL, NOAIR, FASTMINE, SHIP, SAVE];
+	public static var ALL = [TELEPORT, ARRIVE, SPEED, FLY, HOVER, NOCLIP, NOFALL, NOAIR, NOHURT, FASTMINE, SIGHT, SHIP, SAVE];
 }
 
 /** lo que corrige el servidor (SCorrect) */
@@ -228,7 +232,9 @@ enum abstract CorrectKind(Int) to Int from Int {
 	var KFall = 1;
 	/** se ahoga (ha seguido bajo el agua sin aire) */
 	var KDrown = 2;
-	public static inline var MAX = 2;
+	/** muere del dano que ha sobrevivido (lava, acido, caidas); x: la causa (DeathCause) */
+	var KHurt = 3;
+	public static inline var MAX = 3;
 }
 
 /** lo que pide la Administracion (CAdminQuery) */

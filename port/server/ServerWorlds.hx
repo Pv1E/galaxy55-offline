@@ -1041,7 +1041,8 @@ class ServerWorlds {
 
 	function near( s : Session, inst : PlanetInstance, x : Int, y : Int, z : Int ) : Bool {
 		var p = s.pos;
-		if( p == null ) return false;
+		// muerto por el anti-triche y aun no en su nave: no toca nada
+		if( p == null || server.cheat.dead(s) ) return false;
 		var size = inst.world.size;
 		inline function d( a : Float, b : Float ) {
 			var v = Math.abs(a - b) % size;
@@ -1076,7 +1077,7 @@ class ServerWorlds {
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
 			// anti-triche: no mas rapido que el laser (antes de gastar la carga)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur)
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur, x, y, z)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
 				// la carga que el juego ya ha quitado de su copia vuelve a verse
