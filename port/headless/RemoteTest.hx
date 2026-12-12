@@ -108,6 +108,8 @@ class RemoteTest {
 		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
 		var b = local.block(bx, by, bz);
 		var key = ((bx + by * local.size) << WorldData.ZBITS) | bz;
+		// como el juego: aparece en su nave y baja por el teletransportador (el anti-triche del servidor, ServerAnticheat.arrive)
+		alice.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : WorldData.SHIP_Z + 2., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		alice.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		// lo que el servidor tiene en esa celda es lo mismo que el cliente: lo rompe, y una segunda vez no (ya no esta)
 		alice.client.send(CBreak(1, bx, by, bz, b.index));
@@ -207,6 +209,7 @@ class RemoteTest {
 			var local = new WorldData(pd.seed, pd.biome, pd.size, null, null, pd.gv, CalendarEvents.decode(pd.events));
 			while( !local.genStep(haxe.Timer.stamp(), 1000) ) {}
 			var sp = local.spawnPoint();
+			bob.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : WorldData.SHIP_Z + 2., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 			bob.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 			until(() -> false, 0.3);
 			bob.client.send(CDeath(false));

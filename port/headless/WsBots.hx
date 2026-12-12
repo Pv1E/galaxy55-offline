@@ -242,6 +242,9 @@ class WsBots {
 						}
 					}
 					var b = local.block(bx, by, bz);
+					// como el juego: aparece en su nave y baja por el teletransportador (si no, el anti-triche lo veria llegar de
+					// la nada: ServerAnticheat.arrive)
+					c.client.send(CState({ id : 0, x : bx + 0.5, y : by + 0.5, z : WorldData.SHIP_Z + 2., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 					c.client.send(CState({ id : 0, x : bx + 0.5, y : by + 0.5, z : bz + 1., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 					c.client.send(CBreak(1, bx, by, bz, b.index));
 					until(() -> c.has(m -> m.match(SSetResult(1, true, _))), 30, function( ok ) {
