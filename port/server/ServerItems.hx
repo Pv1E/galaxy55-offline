@@ -663,9 +663,11 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
+			worlds.server.cheat.onDeath(s);
 			death(s, manual);
 			sendInv(s);
 		case CDied(cause):
+			worlds.server.cheat.onDeath(s);
 			died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
@@ -684,8 +686,13 @@ class ServerItems {
 		case CShipOffset(dx, dy):
 			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
 			var size = s.instance != null ? s.instance.world.size : 0;
-			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
-			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
+			var nx = size > 0 ? ((dx % size) + size) % size : dx;
+			var ny = size > 0 ? ((dy % size) + size) % size : dy;
+			// anti-triche: una nave que salta se queda donde estaba
+			if( worlds.server.cheat.onShipOffset(s, nx, ny) ) {
+				s.shipDX = nx;
+				s.shipDY = ny;
+			}
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):

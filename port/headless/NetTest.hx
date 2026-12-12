@@ -51,6 +51,20 @@ class NetTest {
 	}
 
 	static function main() {
+		// --triche: solo el anti-triche (ServerAnticheat)
+		if( Sys.args().indexOf("--triche") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			anticheatTest("port/out/net_test_triche");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
+		if( Sys.args().indexOf("--textos") >= 0 ) {
+			textTest("port/out/net_test_textes");
+			chatSafetyTest("port/out/net_test_securite");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		messages();
 		deathTextsTest();
 		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
@@ -59,6 +73,7 @@ class NetTest {
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
 		itemsTest(Sys.args().length > 0 ? Sys.args()[0] + "_objets" : "port/out/net_test_objets");
 		econTest(Sys.args().length > 0 ? Sys.args()[0] + "_eco" : "port/out/net_test_eco");
+		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
 		hangarTest(Sys.args().length > 0 ? Sys.args()[0] + "_hangar" : "port/out/net_test_hangar");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
@@ -67,6 +82,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
+		chatSafetyTest(Sys.args().length > 0 ? Sys.args()[0] + "_securite" : "port/out/net_test_securite");
 		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
@@ -1332,6 +1348,565 @@ class NetTest {
 		until(() -> e.has(m -> m.match(SInventory(5, _))));
 		check("progresion: la partida del cliente no da creditos, objetos ni licencias", es.record.credits == c3
 			&& count(lastInv(e), Block.get(BChest).index) == 0 && es.record.uni.licenses.length == lic && es.record.px == 12.5);
+		server.stop();
+	}
+
+	/** en el aire (sin paredes), un tick de 1/32 s en 10 pasos, con la fisica del juego (HeroStats.airStep, como GameView.doMove) */
+	static function airTick( a : { gravity : Float, jetpack : Float, z : Float }, thrust : Bool ) {
+		var h = HeroStats.of(null);
+		for( _ in 0...10 ) {
+			a.z -= a.gravity * 0.1;
+			h.airStep(a, 0.1, thrust, false);
+			if( a.jetpack > 1 ) a.jetpack = 1;
+		}
+	}
+
+	/**
+	 * Anti-triche (ServerAnticheat, el servidor de Eternaltwin). Primero con la fisica del juego (HeroStats: gravedad, salto,
+	 * jetpack, inversor de gravedad) y la hora de la prueba (minutos de juego en un momento): andar y saltar, el jetpack de todas
+	 * las maneras, caer de muy alto y morir, nadar y salir a respirar, pilotar la nave, morir lejos de ella, el lag, volver a donde
+	 * estaba: nada cuenta ni se corrige. Los limites siguen al cuerpo (un jetpack que dura mas, mas vida, oxigeno, velocidad). Luego
+	 * lo imposible, una cosa cada vez, y su correccion (nada se bloquea): vuelve a donde estaba bien (teletransporte, velocidad,
+	 * volar, atravesar bloques, aparecer en otro sitio), muere (caida, aire), la nave no salta, el laser no rompe de mas. Lo que no
+	 * aplica la correccion no cuenta y se le vuelve a mandar. Por ultimo por la red, con la hora de verdad: el laser, la correccion
+	 * y "Accion prohibida", la partida con un sitio inventado, nadie expulsado, los moderadores avisados, y el registro de la
+	 * Administracion (filtros, orden, guardado).
+	 */
+	static function anticheatTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.cheat.enabled = true;
+		server.listen("127.0.0.1", 55108);
+		clients = [];
+		// Sam, el primero: propietario (moderador), sin planeta
+		var sam = add(new TestClient("Sam", secret(180)));
+		sam.tcp(55108);
+		until(() -> sam.welcome != null);
+		sam.client.send(CSetMode(false));
+		var leo = add(new TestClient("Leo", secret(181)));
+		var ana = add(new TestClient("Ana", secret(182)));
+		var tom = add(new TestClient("Tom", secret(183)));
+		for( c in [leo, ana, tom] ) c.tcp(55108);
+		until(() -> leo.welcome != null && ana.welcome != null && tom.welcome != null);
+		for( c in [leo, ana, tom] ) {
+			c.client.send(CNewGame(false));
+			c.client.send(CLand("", TutoSetup.PLANET));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		check("anticheat: planetas listos", until(() -> Lambda.foreach([leo, ana, tom], c -> {
+			var s = sess(c);
+			s != null && s.record != null && s.instance != null && s.instance.ready();
+		}), 60));
+		var cheat = server.cheat;
+		var now = 1000.;
+		ServerAnticheat.clock = () -> now;
+		function counted( k : String ) return cheat.counts.exists(k) ? cheat.counts.get(k) : 0;
+		function total() return Lambda.fold([for( v in cheat.counts ) v], (v, n) -> v + n, 0);
+		function countsText() return [for( k => v in cheat.counts ) k + " " + v].join(", ");
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// un estado cada 0.05 s (lo que manda el juego), con su tick del servidor: el que vale (null: no cuenta)
+		function step( s : GameServer.Session, x : Float, y : Float, z : Float, dt = 0.05 ) : NetState {
+			now += dt;
+			var r = cheat.onState(s, st(x, y, z));
+			cheat.tick();
+			return r;
+		}
+		function wait( secs : Float ) {
+			var t = 0.;
+			while( t < secs ) {
+				now += 0.05;
+				t += 0.05;
+				cheat.tick();
+			}
+		}
+		// llega al planeta (en su nave) y baja por el teletransportador a (x, y, z)
+		function place( s : GameServer.Session, x : Float, y : Float, z : Float ) {
+			cheat.onPlanet(s);
+			step(s, x, y, WorldData.SHIP_Z + 2);
+			step(s, x, y, z);
+		}
+		// el juego aplica la correccion: vuelve alli
+		function obey( s : GameServer.Session ) : NetState return step(s, s.cheat.x, s.cheat.y, s.cheat.z);
+
+		var ls = sess(leo), as = sess(ana), ts = sess(tom);
+		var w = ls.instance.world, size = w.size;
+		inline function ground( x : Float, y : Float ) return w.topCollide(Math.floor(x), Math.floor(y)) + 0.01;
+		// una columna con suelo seco y llano y el cielo libre encima (3 x 3), no muy alta: para volar y caer desde arriba
+		function open( x : Int, y : Int ) : Bool {
+			var top = w.topCollide(x, y);
+			if( top < 4 || top > 64 ) return false;
+			for( dx in -1...3 ) for( dy in -1...2 ) {
+				var b = w.block(x + dx, y + dy, top - 1);
+				if( b == null || b.hasFlag(BFLiquid) || b.hasFlag(BFSlippy) || w.topCollide(x + dx, y + dy) != top ) return false;
+				for( z in top...WorldData.HEIGHT ) if( w.block(x + dx, y + dy, z) != null ) return false;
+			}
+			return true;
+		}
+		function find( ok : (Int, Int) -> Bool ) : { x : Int, y : Int } {
+			var sp = dryPoint(w);
+			var cx = Std.int(sp.x), cy = Std.int(sp.y);
+			for( r in 0...200 )
+				for( dy in -r...r + 1 )
+					for( dx in -r...r + 1 ) {
+						if( Math.abs(dx) != r && Math.abs(dy) != r ) continue;
+						var x = (cx + dx + size) % size, y = (cy + dy + size) % size;
+						if( ok(x, y) ) return { x : x, y : y };
+					}
+			return null;
+		}
+		var col = find(open);
+		// agua con al menos 3 de fondo (los ojos, a 1.5, bajo el agua) y sin nada que cure alrededor
+		var sea = find((x, y) -> {
+			var bot = -1;
+			for( z in 1...WorldData.HEIGHT - 3 ) {
+				var b = w.block(x, y, z);
+				if( b != null && b.type == BTWater && w.collidePoint(x + 0.5, y + 0.5, z - 0.5) ) { bot = z; break; }
+			}
+			bot > 0 && w.block(x, y, bot + 1) != null && w.block(x, y, bot + 1).type == BTWater && w.block(x, y, bot + 2) != null
+				&& w.block(x, y, bot + 2).type == BTWater && !@:privateAccess ServerAnticheat.healAround(w, x + 0.5, y + 0.5, bot);
+		});
+		// bajo tierra: 8 bloques seguidos (de lado) con el cuerpo dentro de algo solido
+		var rock = find((x, y) -> {
+			var z = w.topCollide(x, y) - 8;
+			if( z < 2 ) return false;
+			for( k in 0...8 ) if( !w.collidePoint(x + k + 0.5, y + 0.5, z + 0.6) || !w.collidePoint(x + k + 0.5, y + 0.5, z + 1.2) ) return false;
+			true;
+		});
+		check("anticheat: hay sitio para volar, agua honda y roca", col != null && sea != null && rock != null);
+		if( col == null || sea == null || rock == null ) {
+			ServerAnticheat.clock = haxe.Timer.stamp;
+			server.stop();
+			return;
+		}
+		var gx = col.x + 0.5, gy = col.y + 0.5, gz = ground(gx, gy);
+		var seaBottom = 1;
+		while( !(w.block(sea.x, sea.y, seaBottom) != null && w.block(sea.x, sea.y, seaBottom).type == BTWater) ) seaBottom++;
+
+		// ---- los limites salen del cuerpo (HeroStats), y lo siguen
+		var base = HeroStats.of(null), lim = cheat.limitsOf(base);
+		check("anticheat: limites del cuerpo del juego (subida " + Std.int(lim.rise) + ", caida que mata " + Std.int(lim.lethal) + ", agua "
+			+ Std.int(lim.drown) + " s, flotar " + Std.int(lim.hoverDrop) + " bloques)", lim.rise > 19.3 && lim.rise < 40 && lim.lethal > 40
+			&& lim.lethal < 60 && lim.drown > 43.75 && lim.drown < 75 && lim.hoverDrop > 10 && lim.hoverDrop < 55.8);
+		function body( f : HeroStats -> Void ) : ServerAnticheat.CheatLimits {
+			var h = new HeroStats();
+			f(h);
+			return cheat.limitsOf(h);
+		}
+		var longJet = body(h -> h.jetUse = 0.01), moreLife = body(h -> h.lifeMax = 200), moreAir = body(h -> h.oxygenMax = 200),
+			faster = body(h -> h.walk = 0.3);
+		check("anticheat: un jetpack que dura el doble: se sube y se flota mas sin contar", longJet.rise > lim.rise && longJet.hoverDrop < lim.hoverDrop
+			&& longJet.lethal > lim.lethal, longJet.rise + " " + longJet.hoverDrop + " " + longJet.lethal);
+		check("anticheat: el doble de vida: una caida mas alta, mas tiempo bajo el agua", moreLife.lethal > lim.lethal && moreLife.drown > lim.drown);
+		check("anticheat: el doble de oxigeno: mas tiempo bajo el agua", moreAir.drown > lim.drown + 25);
+		check("anticheat: andar el doble de rapido: el limite tambien", Math.abs(faster.walk - lim.walk * 2) < 0.01);
+
+		// ---- jugando bien (Leo): nada cuenta ni se corrige
+		var fixed = 0;
+		function play( s : GameServer.Session, x : Float, y : Float, z : Float, dt = 0.05 ) {
+			var p = st(x, y, z);
+			now += dt;
+			var r = cheat.onState(s, p);
+			cheat.tick();
+			if( r == null || r.x != x || r.y != y || r.z != z ) fixed++;
+		}
+		// andar a toda velocidad (HeroStats.walk por tick) con un salto cada 1.2 s, 30 s por el terreno que sea
+		place(ls, gx, gy, gz);
+		var x = gx;
+		for( k in 0...600 ) {
+			var t = k * 0.05;
+			x += base.walk * 32 * 0.05;
+			var jt = (t % 1.2) * 32, h = base.jump * jt - base.gravity / 2 * jt * jt;
+			play(ls, x, gy, ground(x, gy) + Math.max(0, h));
+		}
+		check("anticheat: andar y saltar a toda velocidad 30 s: nada", total() == 0 && fixed == 0, countsText());
+		// el jetpack de todas las maneras (empujar mientras cae mas rapido que vt), desde un salto y desde el inversor de gravedad (0.6)
+		place(ls, gx, gy, gz);
+		var flights = 0, top = 0.;
+		for( v0 in [base.jump, 0.6] ) {
+			var vt = -0.6;
+			while( vt <= 0.9 ) {
+				var a = { gravity : -v0, jetpack : 1., z : gz };
+				var acc = 0.;
+				for( tk in 0...32 * 20 ) {
+					airTick(a, a.gravity > vt);
+					if( a.z <= gz && a.gravity >= 0 ) {
+						a.z = gz;
+						break;
+					}
+					if( a.z - gz > top ) top = a.z - gz;
+					acc += 1 / 32;
+					if( acc >= 0.05 ) {
+						play(ls, gx, gy, a.z, acc);
+						acc = 0;
+					}
+				}
+				for( _ in 0...10 ) play(ls, gx, gy, gz);
+				flights++;
+				vt += 0.05;
+			}
+		}
+		check("anticheat: " + flights + " vuelos con el jetpack (hasta " + Std.int(top) + " bloques): nada", total() == 0 && fixed == 0, countsText());
+		// caer desde muy alto (una columna de 50 y pico): la caida mata, y llega la muerte; y desde 45 con el jetpack, sin morir
+		var rockB = Block.get(BRock);
+		var tall = Std.int(Math.min(80, WorldData.HEIGHT - 4 - gz));
+		// una columna de roca de h bloques (subida como se quiera), se baja por un lado; despues se quita
+		function fallFrom( s : GameServer.Session, h : Int, jet : Bool ) {
+			for( z in Std.int(gz)...Std.int(gz) + h ) w.setBlock(col.x, col.y, z, rockB);
+			place(s, gx, gy, gz + h);
+			for( _ in 0...10 ) play(s, gx, gy, gz + h);
+			var a = { gravity : 0., jetpack : 1., z : gz + h };
+			var acc = 0.;
+			while( a.z > gz ) {
+				airTick(a, jet && a.gravity > 0.05);
+				acc += 1 / 32;
+				if( acc >= 0.05 ) {
+					play(s, gx + 1.1, gy, Math.max(gz, a.z), acc);
+					acc = 0;
+				}
+			}
+			play(s, gx + 1.1, gy, gz);
+			for( z in Std.int(gz)...Std.int(gz) + h ) w.setBlock(col.x, col.y, z, null);
+		}
+		fallFrom(ls, 45, true);
+		wait(8);
+		fallFrom(ls, tall, false);
+		wait(0.6);
+		cheat.onDeath(ls);
+		play(ls, gx, gy, WorldData.SHIP_Z + 2);
+		wait(8);
+		check("anticheat: caer " + tall + " bloques y morir, 45 con el jetpack: nada", total() == 0 && fixed == 0, countsText());
+		// nadar: 40 s bajo el agua, salir a respirar, otros 40; luego 50 s y morir ahogado
+		var sx = sea.x + 0.5, sy = sea.y + 0.5;
+		place(ls, sx, sy, seaBottom + 0.01);
+		for( _ in 0...800 ) play(ls, sx, sy, seaBottom + 0.01);
+		var surf = seaBottom;
+		while( w.block(sea.x, sea.y, surf) != null && w.block(sea.x, sea.y, surf).hasFlag(BFLiquid) ) surf++;
+		for( _ in 0...40 ) play(ls, sx, sy, surf - 1.0);
+		for( _ in 0...800 ) play(ls, sx, sy, seaBottom + 0.01);
+		for( _ in 0...40 ) play(ls, sx, sy, surf - 1.0);
+		for( _ in 0...1000 ) play(ls, sx, sy, seaBottom + 0.01);
+		cheat.onDeath(ls);
+		play(ls, sx, sy, WorldData.SHIP_Z + 2);
+		wait(8);
+		check("anticheat: nadar 40 s dos veces, ahogarse a los 50: nada", total() == 0 && fixed == 0, countsText());
+		// pilotar la nave 20 s a toda velocidad y bajar donde se para; morir a 150 bloques de ella y volver a ella
+		place(ls, gx + 3, gy, gz);
+		cheat.onShipOffset(ls, Std.int(gx + 3), Std.int(gy));
+		var px = gx + 3;
+		play(ls, px, gy, WorldData.SHIP_Z + 2);
+		var shipMoved = true;
+		for( k in 0...400 ) {
+			px += base.pilot * 0.05;
+			if( k % 2 == 0 && !cheat.onShipOffset(ls, Math.round(px) % size, Std.int(gy)) ) shipMoved = false;
+			play(ls, px % size, gy, WorldData.SHIP_Z + 2);
+		}
+		play(ls, px % size, gy, ground(px % size, gy));
+		var ship = px % size;
+		var py = gy;
+		for( _ in 0...620 ) {
+			py += base.walk * 32 * 0.05;
+			play(ls, ship, py % size, ground(ship, py % size));
+		}
+		cheat.onDeath(ls);
+		wait(3);
+		play(ls, ship, gy, WorldData.SHIP_Z + 2);
+		// Mayus+K lejos de la nave sin CDeath (en el tutorial no lo manda): tambien
+		play(ls, ship, gy, ground(ship, gy));
+		py = gy;
+		for( _ in 0...620 ) {
+			py += base.walk * 32 * 0.05;
+			play(ls, ship, py % size, ground(ship, py % size));
+		}
+		play(ls, ship, gy, WorldData.SHIP_Z + 2);
+		check("anticheat: pilotar, bajar, morir lejos y volver a la nave; Mayus+K: nada", total() == 0 && fixed == 0 && shipMoved, countsText());
+		// lag: 2.5 s sin noticias y lo de esos 2.5 s de golpe; y mensajes que llegan cuando les toca
+		place(ls, gx + 3, gy, gz);
+		x = gx + 3;
+		for( _ in 0...100 ) {
+			x += 4.8 * 0.05;
+			play(ls, x, gy, ground(x, gy));
+		}
+		now += 2.5;
+		for( _ in 0...50 ) {
+			x += 4.8 * 0.05;
+			play(ls, x, gy, ground(x, gy), 0);
+		}
+		var seed = 7;
+		for( _ in 0...400 ) {
+			seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+			var dt = 0.01 + (seed % 1000) / 1000 * 0.2;
+			x += 4.8 * dt;
+			play(ls, x, gy, ground(x, gy), dt);
+		}
+		check("anticheat: lag de 2.5 s y mensajes desiguales: nada", total() == 0 && fixed == 0, countsText());
+		// en el hielo el juego va mas deprisa cuantas mas imagenes por segundo: alli no se mira la velocidad (ida y vuelta a 18
+		// bloques/s sobre el suelo llano de la columna, cubierto de hielo y vuelto a dejar como estaba)
+		var ice = Block.get(BIce), gb = Std.int(gz) - 1;
+		var under = [for( dx in -1...3 ) for( dy in -1...2 ) w.block(col.x + dx, col.y + dy, gb)];
+		for( dx in -1...3 ) for( dy in -1...2 ) w.setBlock(col.x + dx, col.y + dy, gb, ice);
+		place(ls, col.x - 0.5, gy, gz);
+		x = col.x - 0.5;
+		var slide = 0.9;
+		for( _ in 0...60 ) {
+			if( x + slide > col.x + 2.6 || x + slide < col.x - 0.6 ) slide = -slide;
+			x += slide;
+			play(ls, x, gy, gz);
+		}
+		var k = 0;
+		for( dx in -1...3 ) for( dy in -1...2 ) w.setBlock(col.x + dx, col.y + dy, gb, under[k++]);
+		check("anticheat: deslizarse en el hielo a 18 bloques/s: nada", total() == 0 && fixed == 0, countsText());
+		// volver a entrar donde se dejo (la partida guarda el sitio que ha visto el servidor)
+		x = gx + 50;
+		ls.record.px = x;
+		ls.record.py = gy;
+		cheat.onPlanet(ls);
+		play(ls, x + 0.5, gy, ground(x + 0.5, gy));
+		check("anticheat: volver a entrar donde se estaba: nada", total() == 0 && fixed == 0, countsText());
+		// un moderador vuela en creativo y vuelve a la supervivencia lejos de alli: nada
+		ls.creative = true;
+		for( k in 0...100 ) play(ls, x + k * 2, gy, gz + 40);
+		ls.creative = false;
+		x += 200;
+		play(ls, x, gy, ground(x, gy));
+		for( _ in 0...20 ) play(ls, x, gy, ground(x, gy));
+		check("anticheat: del creativo a la supervivencia lejos de donde estaba: nada", total() == 0 && fixed == 0, countsText());
+		// el laser a su ritmo, con el turbo minero (x3): siempre rompe
+		var minedOk = 0;
+		for( _ in 0...40 ) {
+			now += 1 / base.minePower(3, 1, 1.2) / 32 + 0.01;
+			if( cheat.mine(ls, rockB) ) minedOk++;
+		}
+		check("anticheat: el laser con el turbo minero, 40 bloques: todos", minedOk == 40 && total() == 0, minedOk + " " + countsText());
+		check("anticheat: nadie ha perdido puntos", cheat.score(ls.uid) == 0 && server.cheatLog.size() == 0);
+
+		// ---- lo imposible (Ana), una cosa cada vez: se corrige, nada se bloquea
+		function clear() {
+			@:privateAccess cheat.scores.remove(as.uid);
+			@:privateAccess cheat.pointed = new Map();
+		}
+		function again( k : String, f : Void -> Void ) : Bool {
+			clear();
+			var before = counted(k);
+			f();
+			return counted(k) > before;
+		}
+		function near( p : NetState, x : Float, y : Float, z : Float ) return p != null && Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01 && Math.abs(p.z - z) < 0.01;
+		var back : NetState = null;
+		// de vuelta al suelo: al ultimo sitio con los pies en algo (unas decimas por encima, la posicion llega con retraso)
+		function onGround( p : NetState, x : Float, y : Float ) return p != null && Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01
+			&& p.z >= gz - 0.01 && p.z < gz + 1;
+		check("anticheat: teletransporte de 100 bloques: contado y de vuelta donde estaba", again("teleport", () -> {
+			place(as, gx, gy, gz);
+			for( _ in 0...20 ) step(as, gx, gy, gz);
+			back = step(as, gx + 100, gy, ground(gx + 100, gy));
+		}) && near(back, gx, gy, gz) && as.cheat.correcting);
+		var ignored = 0;
+		for( _ in 0...10 ) if( step(as, gx + 100.5, gy, ground(gx + 100, gy)) == null ) ignored++;
+		check("anticheat: lo que manda antes de aplicar la correccion no cuenta", ignored == 10 && as.cheat.x == gx);
+		var before = counted("teleport");
+		for( _ in 0...80 ) step(as, gx + 100.5, gy, ground(gx + 100, gy));
+		check("anticheat: si no la aplica, se le vuelve a mandar y cuenta otra vez", counted("teleport") > before && as.cheat.correcting);
+		check("anticheat: al aplicarla, sigue jugando", near(obey(as), gx, gy, gz) && !as.cheat.correcting);
+		check("anticheat: no se bloquea nada (rompe al momento)", { now += 1; cheat.mine(as, rockB); });
+		check("anticheat: 10 s quieto y un salto de 60 bloques: contado y corregido", again("teleport", () -> {
+			place(as, gx, gy, gz);
+			for( _ in 0...200 ) step(as, gx, gy, gz);
+			back = step(as, gx + 60, gy, ground(gx + 60, gy));
+		}) && near(back, gx, gy, gz));
+		obey(as);
+		var gone = 0.;
+		check("anticheat: el doble de rapido: contado, y no llega lejos", again("speed", () -> {
+			place(as, gx, gy, gz);
+			x = gx;
+			for( _ in 0...400 ) {
+				if( as.cheat.correcting ) x = as.cheat.x;
+				x += 9.6 * 0.05;
+				step(as, x % size, gy, ground(x % size, gy));
+			}
+			gone = x - gx;
+		}) && gone < 9.6 * 20 * 0.85, "" + gone);
+		obey(as);
+		check("anticheat: quedarse en el aire: contado y de vuelta al suelo", again("hover", () -> {
+			place(as, gx + 3, gy, gz);
+			var z = gz;
+			back = null;
+			for( _ in 0...60 ) step(as, gx + 3, gy, z = Math.min(gz + 6, z + 0.1));
+			for( _ in 0...200 ) {
+				var r = step(as, gx + 3, gy, gz + 6);
+				if( r != null && r.z != gz + 6 ) back = r;
+			}
+		}) && onGround(back, gx + 3, gy), "" + back);
+		obey(as);
+		check("anticheat: subir 40 bloques: contado y de vuelta al suelo", again("fly", () -> {
+			place(as, gx + 3, gy, gz);
+			var z = gz;
+			back = null;
+			for( _ in 0...100 ) {
+				var r = step(as, gx + 3, gy, z = Math.min(gz + 40, z + 0.5));
+				if( r != null && r.z != z && back == null ) back = r;
+			}
+		}) && onGround(back, gx + 3, gy), "" + back);
+		obey(as);
+		var rz = w.topCollide(rock.x, rock.y) - 8;
+		check("anticheat: atravesar la roca: contado y de vuelta fuera", again("noclip", () -> {
+			// llega a un hueco junto a la roca (el ultimo sitio fuera) y entra en ella
+			w.setBlock(rock.x - 1, rock.y, rz, null);
+			w.setBlock(rock.x - 1, rock.y, rz + 1, null);
+			place(as, rock.x - 0.5, rock.y + 0.5, rz);
+			back = null;
+			for( k in 0...16 ) {
+				var r = step(as, rock.x + 0.5 + k * 0.45, rock.y + 0.5, rz);
+				if( r != null && r.x != rock.x + 0.5 + k * 0.45 && back == null ) back = r;
+			}
+		}) && near(back, rock.x - 0.5, rock.y + 0.5, rz), "" + back);
+		obey(as);
+		check("anticheat: sobrevivir a una caida de " + tall + " bloques: contado y muere", again("nofall", () -> {
+			fallFrom(as, tall, false);
+			wait(8);
+		}) && until(() -> ana.has(m -> m.match(SCorrect(1, _, _, _)))));
+		check("anticheat: sin aire mas de lo posible: contado y se ahoga", again("noair", () -> {
+			place(as, sx, sy, seaBottom + 0.01);
+			for( _ in 0...Std.int((lim.drown + 8) * 20) ) step(as, sx, sy, seaBottom + 0.01);
+		}) && until(() -> ana.has(m -> m.match(SCorrect(2, _, _, _)))));
+		var shipStays = true;
+		check("anticheat: la nave salta 200 bloques: contado y no se mueve", again("ship", () -> {
+			place(as, gx + 3, gy, gz);
+			cheat.onShipOffset(as, Std.int(gx + 3), Std.int(gy));
+			now += 0.1;
+			shipStays = !cheat.onShipOffset(as, (Std.int(gx) + 203) % size, Std.int(gy));
+		}) && shipStays);
+		check("anticheat: aparecer lejos de su nave y de su sitio: contado y de vuelta a su sitio", again("arrive", () -> {
+			as.record.px = gx;
+			as.record.py = gy;
+			as.record.pz = gz;
+			cheat.onPlanet(as);
+			back = step(as, (gx + 150) % size, gy, ground((gx + 150) % size, gy));
+		}) && near(back, gx, gy, gz));
+		obey(as);
+		check("anticheat: romper 30 bloques de golpe: los de mas no se rompen", again("fastmine", () -> {
+			wait(3);
+			var ok = 0;
+			for( _ in 0...30 ) if( cheat.mine(as, rockB) ) ok++;
+			if( ok == 0 || ok >= 30 ) throw "rotos " + ok;
+		}));
+		check("anticheat: a Ana, \"Accion prohibida\"", until(() -> ana.notice("ac.denied")));
+		// en creativo (lo da el servidor) no se mira
+		clear();
+		before = total();
+		as.creative = true;
+		place(as, gx, gy, gz);
+		var free = step(as, gx + 200, gy, gz + 50);
+		as.creative = false;
+		check("anticheat: en creativo no se mira ni se corrige", total() == before && near(free, gx + 200, gy, gz + 50));
+
+		// ---- el registro de la Administracion (ServerCheatLog)
+		var log = server.cheatLog;
+		var all = log.query("", "", "d");
+		check("anticheat: lo de Ana en el registro, de lo mas nuevo", all.total > 10 && all.list.length == all.total
+			&& Lambda.foreach(all.list, c -> c.name == "Ana") && all.list[0].t >= all.list[all.list.length - 1].t, "" + all.total);
+		var flies = log.query("an", "fly", "d");
+		check("anticheat: filtrado por tipo y jugador", flies.total >= 1 && Lambda.foreach(flies.list, c -> c.check == "fly" && c.name == "Ana")
+			&& log.query("leo", "", "d").total == 0, flies.total + " " + [for( c in all.list ) c.check].join(","));
+		var byType = log.query("", "", "c");
+		var order = [for( c in byType.list ) CheatChecks.ALL.indexOf(c.check)];
+		var sortedOk = true;
+		for( k in 1...order.length ) if( order[k] < order[k - 1] ) sortedOk = false;
+		check("anticheat: ordenado por tipo", sortedOk && byType.total == all.total);
+		log.flush();
+		check("anticheat: el registro se guarda (al volver a abrir, lo mismo)", new ServerCheatLog(@:privateAccess server.db).size() == log.size());
+
+		// ---- por la red, con la hora de verdad (Tom)
+		ServerAnticheat.clock = haxe.Timer.stamp;
+		@:privateAccess cheat.pointed = new Map();
+		var tw = ts.instance.world;
+		var tx = col.x + 0.5, ty = col.y + 0.5, tz = tw.topCollide(col.x, col.y) + 0.01;
+		for( z in Std.int(tz)...Std.int(tz) + 80 ) tw.setBlock(col.x, col.y, z, null);
+		tom.client.send(CState(st(tx, ty, WorldData.SHIP_Z + 2)));
+		until(() -> false, 0.1);
+		tom.client.send(CState(st(tx, ty, tz)));
+		until(() -> false, 0.3);
+		// 12 bloques de roca a su alrededor, rotos de golpe: unos si, los de mas no (sin gastar su carga)
+		var cells = [];
+		for( dx in -2...3 ) for( dy in -2...3 ) if( cells.length < 12 && (dx != 0 || dy != 0) ) {
+			tw.setBlock(col.x + dx, col.y + dy, Std.int(tz), rockB);
+			cells.push({ x : col.x + dx, y : col.y + dy });
+		}
+		var seq = 100;
+		for( c in cells ) tom.client.send(CBreak(++seq, c.x, c.y, Std.int(tz), rockB.index));
+		until(() -> result(tom, seq) != null);
+		var yes = 0, no = 0;
+		for( k in 101...seq + 1 ) if( result(tom, k) == true ) yes++ else if( result(tom, k) == false ) no++;
+		check("anticheat: por la red, el laser demasiado rapido: unos si, los de mas no", yes > 0 && no > 0 && yes + no == cells.length, yes + " / " + no);
+		check("anticheat: y \"Accion prohibida\" abajo", until(() -> tom.notice("ac.denied")));
+		// teletransporte: de vuelta (SCorrect) y el servidor le tiene donde estaba; romper alli no
+		var far = (tx + 100) % tw.size, fz = tw.topCollide(Std.int(far), Std.int(ty)) + 0.01;
+		tom.client.send(CState(st(far, ty, fz)));
+		check("anticheat: por la red, teletransporte: de vuelta donde estaba", until(() -> tom.has(m -> switch( m ) {
+			case SCorrect(0, cx, cy, _): Math.abs(cx - tx) < 0.01 && Math.abs(cy - ty) < 0.01;
+			default: false;
+		})) && Math.abs(ts.pos.x - tx) < 0.01);
+		tw.setBlock(Std.int(far) + 1, Std.int(ty), Std.int(fz), rockB);
+		tom.client.send(CBreak(++seq, Std.int(far) + 1, Std.int(ty), Std.int(fz), rockB.index));
+		check("anticheat: alli no se rompe nada (no esta alli)", until(() -> result(tom, seq) != null) && result(tom, seq) == false
+			&& tw.block(Std.int(far) + 1, Std.int(ty), Std.int(fz)) == rockB);
+		// la aplica: sigue, y rompe a su lado
+		tom.client.send(CState(st(tx, ty, tz)));
+		until(() -> false, 0.3);
+		tom.client.send(CState(st(tx + 0.3, ty, tz)));
+		until(() -> false, 1);
+		tw.setBlock(col.x + 1, col.y, Std.int(tz), rockB);
+		tom.client.send(CBreak(++seq, col.x + 1, col.y, Std.int(tz), rockB.index));
+		check("anticheat: de vuelta, juega normal (rompe a su lado)", until(() -> result(tom, seq) != null) && result(tom, seq) == true
+			&& Math.abs(ts.pos.x - (tx + 0.3)) < 0.01, "" + result(tom, seq));
+		// la partida con un sitio inventado: se queda el que ha visto el servidor
+		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(ts.record));
+		fake.px = (tx + 300) % tw.size;
+		fake.py = ty;
+		fake.pz = 60;
+		tom.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		check("anticheat: la partida con un sitio inventado: el del servidor", until(() -> Math.abs(ts.record.px - (tx + 0.3)) < 1)
+			&& Math.abs(ts.record.py - ty) < 1, ts.record.px + "," + ts.record.py);
+		// y desde el espacio (al volver apareceria alli): se queda el de antes
+		tom.client.send(CTakeoff);
+		until(() -> ts.instance == null);
+		until(() -> false, 2.1);
+		fake.px = (tx + 50) % tw.size;
+		tom.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		until(() -> false, 0.5);
+		check("anticheat: la partida desde el espacio con un sitio inventado: el de antes", Math.abs(ts.record.px - (tx + 0.3)) < 1, "" + ts.record.px);
+		tom.client.send(CLand("", TutoSetup.PLANET));
+		check("anticheat: vuelve a su planeta", until(() -> ts.instance != null && ts.instance.ready(), 30));
+		tw = ts.instance.world;
+		tom.client.send(CState(st(tx, ty, WorldData.SHIP_Z + 2)));
+		until(() -> false, 0.2);
+		tom.client.send(CState(st(tx, ty, tz)));
+		until(() -> false, 0.2);
+		// sigue haciendo trampas sin aplicar nada: nadie le echa; los moderadores lo saben (los demas no)
+		for( k in 0...3 ) {
+			tom.client.send(CState(st((tx + 100 * (k + 1)) % tw.size, ty, tz)));
+			until(() -> false, 3.2);
+		}
+		check("anticheat: nadie es expulsado", tom.kicked == null && ts.state == SPlay);
+		check("anticheat: los moderadores lo saben", until(() -> sam.notice("ac.flag")));
+		check("anticheat: los demas jugadores no", !leo.notice("ac.flag"));
+		var text = sys.io.File.getContent(dir + "/serveur.log");
+		check("anticheat: en serveur.log, Ana y Tom; de Leo nada", text.indexOf("anticheat: Tom teleport") >= 0
+			&& text.indexOf("anticheat: Ana fly") >= 0 && text.indexOf("anticheat: Leo") < 0);
+		// la Administracion por la red: los moderadores, con su filtro; los demas no
+		sam.client.send(CAdminQuery(QCheats, "c=teleport|p=" + AdminArgs.value("to") + "|o=p"));
+		var got : { total : Int, list : Array<NetCheat> } = null;
+		check("anticheat: Administracion > Antitrampas: los teletransportes de Tom", until(() -> {
+			for( m in sam.msgs ) switch( m ) {
+				case SAdminCheats(t, l): got = { total : t, list : l };
+				default:
+			}
+			got != null;
+		}) && got.total >= 3 && Lambda.foreach(got.list, c -> c.check == "teleport" && c.name == "Tom"), got == null ? "" : "" + got.total);
+		leo.client.send(CAdminQuery(QCheats, ""));
+		check("anticheat: un jugador sin derechos no lo ve", until(() -> leo.notice("mp.admin.denied")) && !leo.has(m -> m.match(SAdminCheats(_, _))));
 		server.stop();
 	}
 
@@ -4019,9 +4594,9 @@ class NetTest {
 		var d = add(new TestClient(rep("L", 30), secret(83)));
 		d.local(server.connectLocal());
 		check("textos: un pseudo demasiado largo se corta antes de mandarlo", until(() -> d.welcome != null) && d.name == rep("L", Msg.NAME_MAX), d.lastEvent());
-		var m200 = rep("c", Msg.CHAT_MAX - 1) + emoji;
-		a.client.send(CTalk(CWorld, 0, m200));
-		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(m200)));
+		var mMax = rep("c", Msg.CHAT_MAX - 1) + emoji;
+		a.client.send(CTalk(CWorld, 0, mMax));
+		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(mMax)));
 		server.consoleSay(rep("s", Msg.CHAT_MAX - 1) + emoji + " y mas");
 		check("textos: la consola corta lo que dice a " + Msg.CHAT_MAX + " caracteres", until(() -> b.heard(rep("s", Msg.CHAT_MAX - 1) + emoji))
 			&& b.kicked == null && !b.closed, b.lastEvent());
@@ -4033,6 +4608,215 @@ class NetTest {
 		e.local(server.connectLocal());
 		check("textos: se entra con ese nombre en el SServerHello", until(() -> e.welcome != null)
 			&& Lambda.exists(e.events, ev -> switch( ev ) { case EServer(n, _, _): n == sn; default: false; }), e.lastEvent());
+		server.stop();
+	}
+
+	/**
+	 * Seguridad de los textos que vienen de los jugadores (chat, pseudos, privados, Administracion) y de lo que el servidor manda:
+	 * emojis de varias piezas (familia con ZWJ, color de piel, banderas, selector de variacion, tecla) cortados en el limite sin
+	 * dejar un trozo; letras con marcas apiladas (zalgo), caracteres invisibles (anchura nula, U+202E, U+FEFF, C1, U+2028) y saltos
+	 * de linea fuera del chat, de los pseudos y de chat.log (una linea por mensaje); UTF-8 roto en una trama hecha a mano (solo esa
+	 * conexion se corta); balizas y comillas que llegan tal cual (el juego las escapa al pintarlas) y se guardan bien en meta
+	 * (JSON); SQL en un pseudo; avisos, motivos, historial y regalos de mas que un cliente no podia leer (le desconectaban); un
+	 * diluvio de mensajes del chat y un privado a un jugador que no existe.
+	 */
+	static function chatSafetyTest( dir : String ) {
+		function rep( c : String, n : Int ) return StringTools.lpad("", c, n);
+		var zwj = "\u200D", emoji = "\u{1F600}";
+		var family = "\u{1F468}" + zwj + "\u{1F469}" + zwj + "\u{1F467}";
+		var thumb = "\u{1F44D}\u{1F3FD}", fr = "\u{1F1EB}\u{1F1F7}", es = "\u{1F1EA}\u{1F1F8}", heart = "\u2764\uFE0F", key = "1\uFE0F\u20E3";
+		var max = Msg.CHAT_MAX;
+		// cortar en el limite: nunca medio emoji de varias piezas (lo cortado se quita entero)
+		check("seguridad: chat de " + max + " caracteres", max == 255, "" + max);
+		check("seguridad: corte en una familia (ZWJ): se quita entera", SafeText.cut(rep("c", max - 2) + family, max) == rep("c", max - 2),
+			SafeText.length(SafeText.cut(rep("c", max - 2) + family, max)) + " caracteres");
+		check("seguridad: corte en un color de piel: se quita el emoji", SafeText.cut(rep("c", max - 1) + thumb, max) == rep("c", max - 1));
+		check("seguridad: corte en una bandera: se quita entera", SafeText.cut(rep("c", max - 1) + fr, max) == rep("c", max - 1)
+			&& SafeText.cut(rep("c", max - 3) + fr + es, max) == rep("c", max - 3) + fr);
+		check("seguridad: corte en un selector de variacion o una tecla", SafeText.cut(rep("c", max - 1) + heart, max) == rep("c", max - 1)
+			&& SafeText.cut(rep("c", max - 2) + key, max) == rep("c", max - 2));
+		check("seguridad: lo que cabe no se toca", SafeText.cut(rep("c", max - 5) + family, max) == rep("c", max - 5) + family
+			&& SafeText.cut(thumb + fr + heart + key, 9) == thumb + fr + heart + key);
+		// limpiar: marcas apiladas, invisibles, saltos de linea, espacios de otros tipos, ZWJ suelto
+		var zalgo = "a" + rep("\u0336", 60) + "b" + rep("\u0489", 30);
+		check("seguridad: zalgo: como mucho 4 marcas seguidas", SafeText.clean(zalgo, max) == "a" + rep("\u0336", 4) + "b" + rep("\u0489", 4),
+			SafeText.length(SafeText.clean(zalgo, max)) + " caracteres");
+		var inv = "ad\u200Bmin\u202E\uFEFF\u2066x\u00AD\u0085y\u061C\u2060z\u{E0041}\u3164";
+		check("seguridad: caracteres invisibles quitados", SafeText.clean(inv, max) == "adminx yz", SafeText.clean(inv, max));
+		check("seguridad: saltos de linea y tabulaciones: un espacio", SafeText.clean("a\nb\tc\r\nd\u2028e", max) == "a b c d e",
+			SafeText.clean("a\nb\tc\r\nd\u2028e", max));
+		check("seguridad: espacios de otros tipos: espacios (y fuera de los lados)", SafeText.clean("\u00A0\u3000h\u2003i\u00A0", max) == "h i");
+		check("seguridad: ZWJ suelto fuera, el de un emoji se queda", SafeText.clean(zwj + "x" + zwj + zwj + "y" + zwj, max) == "x" + zwj + "y"
+			&& SafeText.clean("hola " + family + " " + thumb + fr + heart + key, max) == "hola " + family + " " + thumb + fr + heart + key);
+		// lo que pinta la fuente del juego (Theme.shown, aqui con una que solo tiene ASCII): un "?" por emoji, sin marcas
+		var ascii = function( c : Int ) return c < 128;
+		check("seguridad: para la fuente, un emoji entero es un solo caracter", SafeText.shown("ab" + family + "c" + thumb + fr + "e\u0301" + key, ascii, "?".code)
+			== "ab?c??e1" && SafeText.shown(emoji.substr(0, 1) + "x", ascii, "?".code) == "?x", SafeText.shown("ab" + family + "c" + thumb + fr + "e\u0301" + key, ascii, "?".code));
+		var many = ServerWorlds.nameList([for( i in 0...9 ) rep("N", 31) + i]);
+		check("seguridad: lista de nombres de un aviso: los que caben y ...", SafeText.length(many) <= Msg.NOTICE_MAX && StringTools.endsWith(many, ", ...")
+			&& ServerWorlds.nameList(["Alba", "Brune"]) == "Alba, Brune", many);
+		var enc = function( m : ServerMsg ) return try { Msg.decodeServer(Msg.encodeServer(m)); true; } catch( e : Dynamic ) false;
+		check("seguridad: un aviso con una lista de nombres de mas se lee", enc(SNotice("mp.abandon.occupied", [[for( i in 0...9 ) rep("N", 31) + i].join(", ")])));
+		check("seguridad: un motivo de expulsion largo se lee", enc(SKicked(RProtocol, rep("x", 400))));
+		check("seguridad: un STalk de mas se lee", enc(STalk(1, rep("n", 60), 0, rep("m", 400))));
+		var line : NetChatLine = { t : 0, chan : 0, name : rep("n", 60), role : 0, place : rep("p", 50), to : "", toRole : 0, msg : rep("m", 400) };
+		check("seguridad: historial con lineas y listas de mas se lee", enc(SChatReplay([for( _ in 0...150 ) line])) && enc(SAdminChat(5, [for( _ in 0...150 ) line])));
+		check("seguridad: mas regalos de los que caben se leen", enc(SGifts([for( i in 0...30 ) { id : i, from : "x", t : 0, items : [null, null, null, null] }])));
+		var cm = try Msg.decodeClient(Msg.encodeClient(CTalk(0, 0, rep("m", 10000)))) catch( e : Dynamic ) null;
+		check("seguridad: el cliente corta un mensaje de mas antes de mandarlo", switch( cm ) { case CTalk(_, _, m): m == rep("m", max); default: false; });
+
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55106);
+		clients = [];
+		var a = add(new TestClient("Alba", secret(150)));
+		a.local(server.connectLocal());
+		until(() -> a.welcome != null);
+		var b = add(new TestClient("Brune", secret(151)));
+		b.local(server.connectLocal());
+		until(() -> b.welcome != null);
+		var l = add(new TestClient("Long", secret(159)));
+		l.local(server.connectLocal());
+		until(() -> l.welcome != null);
+		var full = rep("c", max - 1) + emoji;
+		l.client.send(CTalk(CWorld, 0, full));
+		check("seguridad: chat de " + max + " caracteres con un emoji al final, entero", until(() -> b.heard(full)) && l.kicked == null, l.lastEvent());
+		l.client.send(CTalk(CWorld, 0, rep("c", max - 2) + family));
+		check("seguridad: un mensaje que pasa del limite en una familia: sin el trozo", until(() -> b.heard(rep("c", max - 2))), b.lastEvent());
+		// lineas falsas en chat.log: un salto de linea o un separador de linea en un mensaje
+		var fake = "hola\n2026-12-12 10:00:00 [world] Admin (x): falso\u2028\u0085[private] otra";
+		a.client.send(CTalk(CWorld, 0, fake));
+		check("seguridad: salto de linea en un mensaje: una sola linea", until(() -> b.heard("hola 2026-12-12 10:00:00 [world] Admin (x): falso [private] otra")),
+			b.lastEvent());
+		// (en HashLink un "\x00" escrito en el codigo corta ahi la cadena: el NUL se hace con su codigo)
+		a.client.send(CTalk(CWorld, 0, "a" + String.fromCharCode(0) + "b\u202Ec" + rep("\u0301", 20)));
+		check("seguridad: NUL, U+202E y marcas apiladas fuera del chat", until(() -> b.heard("abc" + rep("\u0301", 4))), b.lastEvent());
+		var tags = "<font color=\"#ff8800\">Admin</font> <img src=\"x.png\"> <a href=\"http://x\">y</a><br>&lt;&amp; <b \"\\";
+		a.client.send(CTalk(CWorld, 0, tags));
+		check("seguridad: balizas y entidades llegan tal cual (se escapan al pintarlas)", until(() -> b.heard(tags)), b.lastEvent());
+		a.client.send(CTalk(CPrivate, 999999, "hola"));
+		check("seguridad: privado a nadie: un aviso, sin echar", until(() -> a.notice("mp.chat.nobody")) && a.kicked == null);
+		a.client.send(CTalk(CPrivate, b.id, "\u202Esecreto" + zwj + "\u200B" + rep("\u0336", 10)));
+		check("seguridad: privado (/m, /r) limpio como el chat", until(() -> b.heard("secreto" + rep("\u0336", 4))), b.lastEvent());
+		// Administracion: busquedas y reglas del chat con lo mismo (y los separadores "|" y "="): contesta, nadie sale
+		var weird = emoji + "\u0336\u202E\uFEFF|=" + family;
+		var hq = chatQuery(a, "c=m|s=" + weird);
+		a.client.send(CAdminQuery(QPlayers, "f=|s=" + weird));
+		a.client.send(CAdminQuery(QHistory, "a=" + weird + "|p=" + weird));
+		a.client.send(CAdmin(AChatRule, 0, ChatRules.DEATHS + "=" + weird));
+		a.client.send(CAdmin(AChatRule, 0, weird + "=1"));
+		// (el chat deja 5 seguidos: se espera a que vuelva a dejar)
+		until(() -> false, 1.5);
+		a.client.send(CTalk(CWorld, 0, "tras admin"));
+		check("seguridad: busquedas y reglas raras en la Administracion: contesta, nadie sale", hq != null && hq.notice == null
+			&& until(() -> b.heard("tras admin")) && a.kicked == null && !a.closed, a.lastEvent());
+		// en chat.log: las lineas de los mensajes (las otras son las entradas y salidas, " --- ")
+		var log = sys.io.File.getContent(dir + "/chat.log");
+		var logLines = [for( l in log.split("\n") ) if( l != "" && l.indexOf(" --- ") < 0 ) l];
+		check("seguridad: chat.log: una linea por mensaje, sin separadores de linea", logLines.length == 7 && log.indexOf("\u2028") < 0
+			&& log.indexOf("\u0085") < 0 && log.indexOf("\u202E") < 0, logLines.length + " lineas");
+		// pseudos
+		function login( pseudo : String, n : Int ) : TestClient {
+			var c = add(new TestClient(pseudo, secret(n)));
+			c.local(server.connectLocal());
+			until(() -> c.welcome != null || c.closed);
+			return c;
+		}
+		var c1 = login("Ad\u200Bmin", 152), c2 = login("Admin", 153);
+		check("seguridad: pseudo con un caracter invisible: sin el", c1.name == "Admin" && c2.name == "Admin#2", c1.name + " / " + c2.name);
+		var c3 = login("\u202EnimdA", 154);
+		check("seguridad: pseudo con U+202E: sin el", c3.name == "nimdA", c3.name);
+		var c4 = login("\u00A0\u3164\u00A0", 155);
+		check("seguridad: pseudo invisible: UserNNNNNN", c4.welcome != null && StringTools.startsWith(c4.name, "User") && c4.name.length == 10, c4.name);
+		var c5 = login("Z" + rep("\u0336", 20) + "oe", 156);
+		check("seguridad: pseudo zalgo: como mucho 4 marcas", c5.name == "Z" + rep("\u0336", 4) + "oe", SafeText.length(c5.name) + " caracteres");
+		var c6 = login("x');DROP TABLE players--", 157);
+		check("seguridad: SQL en un pseudo: se guarda tal cual", c6.name == "x');DROP TABLE players--" && server.db.playerInfos().length >= 8
+			&& server.db.displayOf(@:privateAccess server.sessionById(c6.id).uid) == c6.name, c6.name);
+		// sin el "#" (GameServer.cleanPseudo: es el de pseudo#2)
+		var c7 = login("<font color=\"#ff9a1f\">A", 158);
+		check("seguridad: baliza en un pseudo: tal cual", c7.name == "<font color=\"ff9a1f\">A", c7.name);
+		// UTF-8 roto a mano en una trama (CTalk): solo esa conexion se corta, el servidor y los demas siguen
+		var bad = [[0xFF], [0xE2, 0x82], [0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80]];
+		var cut = 0;
+		for( i in 0...bad.length ) {
+			var c = login("Raw" + i, 160 + i);
+			var w = new NetWriter();
+			w.byte(Type.enumIndex(CTalk(0, 0, "")));
+			w.uint(0);
+			w.int(0);
+			var raw = Bytes.alloc(bad[i].length);
+			for( k in 0...bad[i].length ) raw.set(k, bad[i][k]);
+			w.bytes(raw);
+			@:privateAccess c.client.channel.send(w.getBytes());
+			if( until(() -> c.kicked == RProtocol) ) cut++;
+		}
+		check("seguridad: UTF-8 roto en una trama: esa conexion fuera", cut == bad.length, cut + "/" + bad.length);
+		a.client.send(CTalk(CWorld, 0, "sigo aqui"));
+		check("seguridad: UTF-8 roto: el servidor y los demas siguen", until(() -> b.heard("sigo aqui")) && b.kicked == null && !b.closed);
+		// JSON en meta: comillas, barras, emoji, el texto de una etiqueta de cierre
+		var quoted = "\"comillas\" \\barra\\ " + emoji + " </script> ]}{\"";
+		a.client.send(CTalk(CWorld, 0, quoted));
+		until(() -> b.heard(quoted));
+		server.chatLog.flush();
+		var again = new ServerChatLog(server.db).query(false, "", "barra");
+		check("seguridad: meta (JSON): el mensaje vuelve igual", again.list.length == 1 && again.list[0].msg == quoted, "" + again.list);
+		// lo guardado de mas no desconecta: una linea del historial muy larga, regalos de mas
+		server.chatLog.add((CWorld : Int), rep("N", 60), "uidlargo", 0, rep("p", 50), "", rep("m", 400));
+		var h = chatQuery(a, "c=m");
+		check("seguridad: historial con una linea de mas: se lee sin desconectar", h != null && h.notice == null && !a.closed && a.kicked == null, a.lastEvent());
+		var bs = @:privateAccess server.sessionById(b.id);
+		if( bs == null ) {
+			check("seguridad: sigue dentro para lo que queda", false, b.lastEvent());
+			server.stop();
+			return;
+		}
+		var box ={ next : 31, l : [for( i in 1...31 ) { id : i, from : "nadie", name : "Q\"\\" + emoji, t : 0., items : [{ k : 1, n : 1 }, null, null, null] }] };
+		server.db.setMeta(ServerGifts.KEY + bs.uid, haxe.Json.stringify(box));
+		var gotGifts = -1;
+		server.gifts.sendList(bs);
+		until(() -> {
+			for( m in b.msgs ) switch( m ) { case SGifts(l): gotGifts = l.length; default: }
+			gotGifts >= 0 || b.closed;
+		});
+		check("seguridad: regalos de mas en la base: llegan los que caben, sin desconectar", gotGifts == Msg.GIFTS_MAX && !b.closed, gotGifts + " " + b.lastEvent());
+		// volumen: un historial enorme sigue con sus limites
+		for( i in 0...6000 ) server.chatLog.add((CWorld : Int), "Vol", "uidvol", 0, "", "", "mensaje " + i);
+		var q = server.chatLog.query(false, "Vol", "");
+		var blocks = @:privateAccess server.chatLog.pub.blocks;
+		check("seguridad: historial: 6000 mensajes, como mucho 20 bloques de 250", blocks.length <= ServerChatLog.SLOTS
+			&& Lambda.foreach(blocks, b -> b.length <= ServerChatLog.BLOCK) && q.list.length == Msg.ADMIN_CHAT && q.total <= ServerChatLog.SLOTS * ServerChatLog.BLOCK,
+			blocks.length + " bloques, " + q.total);
+		check("seguridad: historial: lo que vuelve al entrar, con su limite", server.chatLog.replay(bs.uid).length <= ServerChatLog.REPLAY_WORLD + ServerChatLog.REPLAY_PRIVATE);
+		// diluvio del chat (por TCP: el jugador del anfitrion no tiene limite): se tira lo de mas con un aviso, sin echar
+		var f = add(new TestClient("Flood", secret(170)));
+		f.tcp(55106);
+		until(() -> f.welcome != null);
+		var heardBefore = Lambda.count(b.msgs, m -> m.match(STalk(_, "Flood", _, _)));
+		for( i in 0...80 ) f.client.send(CTalk(CWorld, 0, "spam " + i));
+		until(() -> false, 1);
+		var heardSpam = Lambda.count(b.msgs, m -> m.match(STalk(_, "Flood", _, _))) - heardBefore;
+		check("seguridad: diluvio: pasan unos pocos, el resto con un aviso, sin echar", heardSpam <= 8 && f.notice("mp.chat.slow") && f.kicked == null,
+			heardSpam + " oidos");
+		until(() -> false, 3);
+		f.client.send(CTalk(CWorld, 0, "ya en calma"));
+		check("seguridad: diluvio: despues se vuelve a hablar", until(() -> b.heard("ya en calma")));
+		// antes de entrar (CHello, sin cifrar): una version con un salto de linea no escribe una linea falsa en serveur.log
+		var hr = rawConnect(55106);
+		var hc = new Channel(new Transport.TcpTransport(hr));
+		hc.send(Msg.encodeClient(CHello(Msg.PROTOCOL, "9\n2026-12-12 10:00 FALSO joins", "x\u2028FALSO2", Bytes.alloc(Nacl.DH))));
+		hc.flush();
+		var refusedV = false;
+		until(() -> {
+			var m = hc.receive();
+			if( m != null ) switch( Msg.decodeServer(m) ) { case SRefuse(r, _): refusedV = r == RVersion; default: }
+			refusedV;
+		});
+		hr.close();
+		var slog = sys.io.File.getContent(dir + "/serveur.log");
+		check("seguridad: version con un salto de linea: rechazada, sin linea falsa en serveur.log", refusedV && slog.indexOf("FALSO joins") > 0
+			&& !Lambda.exists(slog.split("\n"), l -> StringTools.startsWith(l, "2026-12-12 10:00 FALSO")) && slog.indexOf("\u2028") < 0, "" + refusedV);
 		server.stop();
 	}
 
@@ -4237,7 +5021,9 @@ class NetTest {
 				{ t : 1765400001.5, chan : 2, name : "Ana", role : 2, place : "", to : "Bob", toRole : 1, msg : "a|b" }]),
 			SChatRules([{ k : "deaths", v : 0 }, { k : "deathgap", v : 10 }]),
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
-			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }])];
+			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
+			SCorrect(0, 12.5, 300.25, 57.5), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
+				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }])];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];
@@ -4304,6 +5090,7 @@ class NetTest {
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
 		// un regalo tiene siempre Msg.GIFT_SLOTS casillas, ni mas ni menos
 		check("CGiftSend con 5 casillas rechazado al leer", rejects(() -> Msg.decodeClient(Msg.encodeClient(CGiftSend("ab", [null, null, null, null, { k : 5, n : 1 }], [])))));
+		check("SCorrect con un tipo que no existe rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SCorrect(3, 0, 0, 0)))));
 		check("SGifts con 3 casillas rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SGifts([{ id : 1, from : "Ada", t : 0, items : [null, null, { k : 5, n : 1 }] }])))));
 	}
 
