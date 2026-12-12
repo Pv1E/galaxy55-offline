@@ -19,9 +19,9 @@ class WebPage {
 
 	/**
 	 * las novedades del sitio (site/news.json, del repositorio: las mas nuevas primero), en el idioma lang ("es", "en", "fr"):
-	 * fecha (AAAA-MM-DD) y los grandes temas de cada actualizacion. null si no llegan
+	 * fecha (AAAA-MM-DD), version del juego si la tiene ("1.1") y los grandes temas de cada actualizacion. null si no llegan
 	 */
-	public static function news( lang : String, done : Null<Array<{ date : String, lines : Array<String> }>> -> Void ) {
+	public static function news( lang : String, done : Null<Array<{ date : String, version : Null<String>, lines : Array<String> }>> -> Void ) {
 		js.Browser.window.fetch("site/news.json", { credentials : SAME_ORIGIN, cache : NO_CACHE }).then(function( r ) {
 			if( !r.ok ) throw r.status;
 			return r.json();
@@ -32,7 +32,8 @@ class WebPage {
 					var l : Dynamic = Reflect.field(e, lang);
 					if( l == null ) l = Reflect.field(e, "en");
 					if( !Std.isOfType(e.date, String) || !Std.isOfType(l, Array) ) continue;
-					out.push({ date : SafeText.cut(e.date, 10), lines : [for( x in (l : Array<Dynamic>) ) if( Std.isOfType(x, String) ) SafeText.cut(x, 80)] });
+					var v : Dynamic = e.version;
+					out.push({ date : SafeText.cut(e.date, 10), version : Std.isOfType(v, String) ? SafeText.cut(v, 10) : null, lines : [for( x in (l : Array<Dynamic>) ) if( Std.isOfType(x, String) ) SafeText.cut(x, 80)] });
 				}
 			done(out);
 		}).catchError(function( _ ) done(null));
