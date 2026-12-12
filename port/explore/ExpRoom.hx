@@ -193,6 +193,11 @@ class ExpRoom {
 	public static var SUN_COLORS = [0xFF7900, 0xD6A229, 0xFF0000, 0x00A6FF, 0xE38FEF, 0x99D807];
 	public static var REACTOR_COLOR = 0xA482FF;
 
+	/** las partes de un trabajo (perlinNoiseParts, blurSelfParts...) como pasos, en orden, despues del paso que lo pide */
+	static inline function addParts( q : ExpSteps, parts : Array<Void -> Void> ) {
+		for( p in parts ) q.add(p);
+	}
+
 	public function new( s : Int, viewW = 900, viewH = 450 ) {
 		seed = s;
 		this.viewW = viewW;
@@ -239,7 +244,7 @@ class ExpRoom {
 		q.run();
 	}
 
-	/** initStars en pasos (ExpSteps), dos por capa */
+	/** initStars en pasos (ExpSteps), tres por capa */
 	function starsSteps( density : Float, q : ExpSteps ) {
 		var w = 450;
 		var zmin = 0.1;
@@ -260,8 +265,8 @@ class ExpRoom {
 				bd.colorTransform(bd.rect, new ColorTransform(1, 1, 1, z / (zmax * 1.3)));
 				c = Color.interpolateInt(bgColor, starColor, z / zmax);
 				bd.applyFilter(bd, bd.rect, pt0, ExpColor.getColorizeMatrixFilter(c, 1, 0));
-				bd.applyFilter(bd, bd.rect, pt0, new flash.filters.GlowFilter(c, 1, 2, 2, 2, 2));
 			});
+			q.add(function() bd.applyFilter(bd, bd.rect, pt0, new flash.filters.GlowFilter(c, 1, 2, 2, 2, 2)));
 			q.add(function() {
 				bd.applyFilter(bd, bd.rect, pt0, new flash.filters.GlowFilter(c, z / zmax, 8, 8, 2, 2));
 				var l = new ExpLayer(this, bd, z, true);
@@ -277,7 +282,7 @@ class ExpRoom {
 		q.run();
 	}
 
-	/** initClouds en pasos (ExpSteps): el ruido comun y dos por capa */
+	/** initClouds en pasos (ExpSteps): el ruido comun y cuatro por capa */
 	function cloudsSteps( col : Int, zeds : Array<Float>, q : ExpSteps ) {
 		var w = Std.int(200 + 250 * 1 / 1);
 		var noise : BitmapData = null;
@@ -292,14 +297,16 @@ class ExpRoom {
 			q.add(function() {
 				perlin = new BitmapData(w, w, true, 0x0);
 				var pw = Std.int(w * 0.2 + w * 0.3 * z);
-				perlin.perlinNoise(pw, pw, 2, rseed.random(99999), true, true, 1, true);
-				perlin.draw(noise, null, new ColorTransform(1, 1, 1, 0.3));
+				addParts(q, perlin.perlinNoiseParts(pw, pw, 2, rseed.random(99999), true, true, 1, true));
 			});
+			q.add(function() perlin.draw(noise, null, new ColorTransform(1, 1, 1, 0.3)));
+			var cut = 0.5;
 			q.add(function() {
-				var cut = 0.5;
 				var thr = Color.rgbaToInt({ r : Std.int(255 * cut), g : 0, b : 0, a : 255 });
 				perlin.threshold(perlin, perlin.rect, pt0, "<=", thr, 0x0, 0xffff0000, true);
 				perlin.colorTransform(perlin.rect, new ColorTransform(1, 1, 1, 1, -255 * cut, -255 * cut, -255 * cut));
+			});
+			q.add(function() {
 				var f = ExpColor.getColorizeMatrixFilter(col, 0.5, 0);
 				perlin.applyFilter(perlin, perlin.rect, new Point(0, 0), f);
 				new ExpLayer(this, perlin, z, true);
@@ -318,19 +325,12 @@ class ExpRoom {
 		return s;
 	}
 
-	public function makeGalaxyCloud( size : Float ) : BitmapData {
-		var q = new ExpSteps(), galaxy : BitmapData = null;
-		galaxyCloudSteps(size, q, function( g ) galaxy = g);
-		q.run();
-		return galaxy;
-	}
-
-	/** makeGalaxyCloud en pasos (ExpSteps); done recibe la imagen. El azar solo se tira en los pasos, en orden */
+	/** Room.makeGalaxyCloud en pasos (ExpSteps); done recibe la imagen. El azar solo se tira en los pasos, en orden */
 	function galaxyCloudSteps( size : Float, q : ExpSteps, done : BitmapData -> Void ) {
 		var w = Math.ceil(500 * size);
 		var h = Math.ceil(500 * size);
 		var disp = 0, blur = 0;
-		var galaxy : BitmapData = null, mask : BitmapData = null;
+		var galaxy : BitmapData = null, mask : BitmapData = null, distort : BitmapData = null, noise : BitmapData = null;
 
 		q.add(function() {
 			disp = Std.int(size * (rseed.random(64) + 64));
@@ -339,10 +339,14 @@ class ExpRoom {
 			galaxy = new BitmapData(w, h, true, 0x0);
 			var s = safePerlinSeed(rseed);
 			var pw = size * (rseed.random(32) + 16);
-			galaxy.perlinNoise(pw, pw, 3, s, false, true, 7, true);
-			var distort = new BitmapData(w, h, false, 0xffffff);
+			addParts(q, galaxy.perlinNoiseParts(pw, pw, 3, s, false, true, 7, true));
+		});
+		q.add(function() {
+			distort = new BitmapData(w, h, false, 0xffffff);
 			var pw = size * (rseed.random(16) + 32);
-			distort.perlinNoise(pw, pw, 1, safePerlinSeed(rseed), false, true, 7, true);
+			addParts(q, distort.perlinNoiseParts(pw, pw, 1, safePerlinSeed(rseed), false, true, 7, true));
+		});
+		q.add(function() {
 			galaxy.applyFilter(galaxy, galaxy.rect, new Point(0, 0), new flash.filters.DisplacementMapFilter(distort, pt0, flash.display.BitmapDataChannel.RED, flash.display.BitmapDataChannel.RED, rseed.random(32), rseed.random(32), flash.filters.DisplacementMapFilterMode.WRAP));
 			distort.dispose();
 		});
@@ -362,13 +366,16 @@ class ExpRoom {
 				mask.draw(sp);
 			}
 		});
-		q.add(function() mask.applyFilter(mask, mask.rect, pt0, new flash.filters.BlurFilter(blur, blur, 2)));
+		// el desenfoque (mask.applyFilter(mask, mask.rect, pt0, BlurFilter(blur, blur, 2))), en partes
+		q.add(function() addParts(q, mask.blurSelfParts(new flash.filters.BlurFilter(blur, blur, 2))));
 
 		// distorsion
 		q.add(function() {
-			var distort = new BitmapData(w, h, false, 0xffffff);
+			distort = new BitmapData(w, h, false, 0xffffff);
 			var pw = size * (rseed.random(16) + 32);
-			distort.perlinNoise(pw, pw, 1, safePerlinSeed(rseed), false, true, 7, true);
+			addParts(q, distort.perlinNoiseParts(pw, pw, 1, safePerlinSeed(rseed), false, true, 7, true));
+		});
+		q.add(function() {
 			mask.applyFilter(mask, mask.rect, new Point(0, 0), new flash.filters.DisplacementMapFilter(distort, pt0, flash.display.BitmapDataChannel.RED, flash.display.BitmapDataChannel.RED, disp, disp, flash.filters.DisplacementMapFilterMode.WRAP));
 			distort.dispose();
 		});
@@ -379,12 +386,15 @@ class ExpRoom {
 			mask.dispose();
 
 			// ruido
-			var noise = new BitmapData(w, h, true, 0x0);
+			noise = new BitmapData(w, h, true, 0x0);
 			noise.noise(1, 0x60, 0xb0, 7, true);
 			noise.colorTransform(noise.rect, new ColorTransform(1, 1, 1, 0.15 + rseed.rand() * 0.15));
+		});
+		q.add(function() {
 			galaxy.copyPixels(noise, galaxy.rect, pt0, galaxy, pt0, true);
 			noise.dispose();
-
+		});
+		q.add(function() {
 			var gcol = galaxyColors.splice(rseed.random(galaxyColors.length), 1)[0];
 			galaxy.applyFilter(galaxy, galaxy.rect, pt0, ExpColor.getColorizeMatrixFilter(gcol, 0.6, 0.4));
 			done(galaxy);
@@ -393,21 +403,36 @@ class ExpRoom {
 
 	/** fondo del sector: estrellas, nubes y tres capas de galaxia (Room.generateSector, parte de fondos) */
 	public function generateSectorBackground( widthCells = 50, heightCells = 50 ) {
+		var q = new ExpSteps();
+		sectorBackgroundSteps(widthCells, heightCells, q);
+		q.run();
+	}
+
+	/**
+	 * generateSectorBackground en pasos (ExpSteps), con el azar en el mismo orden: el navegador, sin hilos, los reparte entre las
+	 * imagenes de la pantalla de carga al abrir el mapa (Explorer)
+	 */
+	public function sectorBackgroundSteps( widthCells : Int, heightCells : Int, q : ExpSteps ) {
 		setSize(widthCells * GRID_WID, heightCells * GRID_WID);
-		initStars(1);
-		initClouds(bgColor, [0.7, 0.4]);
-		initRandom();
-		galaxyColors = GALAXY_COLORS.copy();
-		var size = quality * 0.8 + 0.2;
-		var scale = rseed.rand() * 1 + 1.25;
-		scale += 1 / size - 1;
-		for( z in [1, 0.75, 0.65] ) {
-			var g = makeGalaxyCloud(size + rseed.rand() * 0.3);
-			g.colorTransform(g.rect, new ColorTransform(1, 1, 1, 0.6 + (1 - quality) * 0.3));
-			var l = new ExpLayer(this, g, z, false, scale);
-			l.xOffset = center.x;
-			l.yOffset = center.y;
-		}
+		starsSteps(1, q);
+		cloudsSteps(bgColor, [0.7, 0.4], q);
+		var size = 0., scale = 0.;
+		q.add(function() {
+			initRandom();
+			galaxyColors = GALAXY_COLORS.copy();
+			size = quality * 0.8 + 0.2;
+			scale = rseed.rand() * 1 + 1.25;
+			scale += 1 / size - 1;
+		});
+		for( z in [1, 0.75, 0.65] )
+			q.add(function() {
+				galaxyCloudSteps(size + rseed.rand() * 0.3, q, function( g ) {
+					g.colorTransform(g.rect, new ColorTransform(1, 1, 1, 0.6 + (1 - quality) * 0.3));
+					var l = new ExpLayer(this, g, z, false, scale);
+					l.xOffset = center.x;
+					l.yOffset = center.y;
+				});
+			});
 	}
 
 	// ---------------------------------------------------------------- sistema solar (Room.generateSolarSystem y compania)
@@ -424,75 +449,111 @@ class ExpRoom {
 	/** estrellas y nubes del fondo del sistema solar (Room.generateSolarStars) */
 	/** Room.generateCommon: fondo comun del sector y de los sistemas; un remolino (60 %) */
 	public function generateCommon() {
-		exitDist = -1;
-		initRandom();
-		if( rseed.random(100) < 60 ) {
-			var l = makeMaelstrom(rseed.rand() * 0.3 + 0.9, starColor, 6, 0.5, 0.2);
-			l.xOffset = rseed.random(width);
-			l.yOffset = rseed.random(height);
-		}
+		var q = new ExpSteps();
+		commonSteps(q);
+		q.run();
 	}
 
-	/** Room.makeMaelstromBitmap: un brazo en espiral pintado con el pincel "brush" (tiles.png 0,368 208x64) */
-	function makeMaelstromBitmap( size : Float, color : Int, rotate : Float, turns : Float, thickness : Float, dir : Int ) {
-		var bd = new BitmapData(Std.int(size * 500), Std.int(size * 500), true, 0x0);
-		var alphaPerlin = bd.clone();
-		alphaPerlin.perlinNoise(128, 128, 1, safePerlinSeed(rseed), false, false, 7, true);
-		var brush = frameBmp(0, 368, 208, 64);
-		if( size < 1 ) thickness *= size;
-		var cx = bd.width * 0.5;
-		var cy = bd.height * 0.5;
+	/** generateCommon en pasos (ExpSteps), con el azar en el mismo orden */
+	public function commonSteps( q : ExpSteps ) {
+		q.add(function() {
+			exitDist = -1;
+			initRandom();
+			if( rseed.random(100) < 60 )
+				maelstromSteps(rseed.rand() * 0.3 + 0.9, starColor, 6, 0.5, 0.2, q, function( l ) {
+					l.xOffset = rseed.random(width);
+					l.yOffset = rseed.random(height);
+				});
+		});
+	}
+
+	/**
+	 * Room.makeMaelstromBitmap en pasos (ExpSteps): un brazo en espiral pintado con el pincel "brush" (tiles.png 0,368 208x64),
+	 * unos trazos en cada paso; done recibe la imagen
+	 */
+	function maelstromBitmapSteps( size : Float, color : Int, rotate : Float, turns : Float, thickness : Float, dir : Int, q : ExpSteps, done : BitmapData -> Void ) {
+		var bd : BitmapData = null, alphaPerlin : BitmapData = null, brush : BitmapData = null;
+		var cx = 0., cy = 0., radiusX = 0., radiusY = 0.;
 		var steps = 200;
 		var baseAng = rotate * Math.PI * 2;
-		var radiusX = bd.width * (rseed.rand() * 0.10 + 0.40);
-		var radiusY = bd.height * (rseed.rand() * 0.10 + 0.40);
-		for( i in 0...steps ) {
-			var step = i / steps;
-			var ang = baseAng + dir * step * (turns * Math.PI * 2);
-			var x = cx + Math.cos(ang) * (step * radiusX);
-			var y = cy + Math.sin(ang) * (step * radiusY);
-			var s = thickness * (1 + (Math.sin(step * Math.PI)) * rseed.rand() * 1);
-			// el pincel esta centrado (setCenter(0.5, 0.5))
-			var m = new flash.geom.Matrix();
-			m.translate(-brush.width * 0.5, -brush.height * 0.5);
-			if( rseed.random(100) < 50 ) m.scale(-1, 1);
-			if( rseed.random(100) < 50 ) m.scale(1, -1);
-			m.scale(s * 0.6, s);
-			m.rotate(ang + Math.PI * (0.50 + 0.10 * thickness));
-			m.translate(x, y);
-			m.translate((rseed.random(2) * 2 - 1) * rseed.random(3), (rseed.random(2) * 2 - 1) * rseed.random(6));
-			var ct = new ColorTransform();
-			ct.color = color;
-			var p : Int = alphaPerlin.getPixel(Std.int(x), Std.int(y));
-			ct.alphaMultiplier = Math.max(0., p / 0xffffff) * (1 - step);
-			bd.draw(brush, m, ct, flash.display.BlendMode.NORMAL);
+		q.add(function() {
+			bd = new BitmapData(Std.int(size * 500), Std.int(size * 500), true, 0x0);
+			alphaPerlin = bd.clone();
+			addParts(q, alphaPerlin.perlinNoiseParts(128, 128, 1, safePerlinSeed(rseed), false, false, 7, true));
+			brush = frameBmp(0, 368, 208, 64);
+			if( size < 1 ) thickness *= size;
+			cx = bd.width * 0.5;
+			cy = bd.height * 0.5;
+			radiusX = bd.width * (rseed.rand() * 0.10 + 0.40);
+			radiusY = bd.height * (rseed.rand() * 0.10 + 0.40);
+		});
+		// los trazos, de STROKES en STROKES
+		var i = 0;
+		while( i < steps ) {
+			var from = i, to = Std.int(Math.min(steps, i + MAELSTROM_STROKES));
+			q.add(function() for( i in from...to ) maelstromStroke(bd, alphaPerlin, brush, i / steps, baseAng, dir, turns, thickness, cx, cy, radiusX, radiusY, color));
+			i = to;
 		}
-		alphaPerlin.dispose();
-		brush.dispose();
-		return bd;
+		q.add(function() {
+			alphaPerlin.dispose();
+			brush.dispose();
+			done(bd);
+		});
 	}
 
-	/** Room.makeMaelstrom */
-	function makeMaelstrom( size : Float, color : Int, count : Int, thickness : Float, z : Float ) {
+	/** trazos del pincel por paso en un brazo del remolino (maelstromBitmapSteps) */
+	static inline var MAELSTROM_STROKES = 25;
+
+	/** un trazo del pincel en el brazo del remolino (el cuerpo del bucle de Room.makeMaelstromBitmap) */
+	function maelstromStroke( bd : BitmapData, alphaPerlin : BitmapData, brush : BitmapData, step : Float, baseAng : Float, dir : Int, turns : Float, thickness : Float, cx : Float, cy : Float, radiusX : Float, radiusY : Float, color : Int ) {
+		var ang = baseAng + dir * step * (turns * Math.PI * 2);
+		var x = cx + Math.cos(ang) * (step * radiusX);
+		var y = cy + Math.sin(ang) * (step * radiusY);
+		var s = thickness * (1 + (Math.sin(step * Math.PI)) * rseed.rand() * 1);
+		// el pincel esta centrado (setCenter(0.5, 0.5))
+		var m = new flash.geom.Matrix();
+		m.translate(-brush.width * 0.5, -brush.height * 0.5);
+		if( rseed.random(100) < 50 ) m.scale(-1, 1);
+		if( rseed.random(100) < 50 ) m.scale(1, -1);
+		m.scale(s * 0.6, s);
+		m.rotate(ang + Math.PI * (0.50 + 0.10 * thickness));
+		m.translate(x, y);
+		m.translate((rseed.random(2) * 2 - 1) * rseed.random(3), (rseed.random(2) * 2 - 1) * rseed.random(6));
+		var ct = new ColorTransform();
+		ct.color = color;
+		var p : Int = alphaPerlin.getPixel(Std.int(x), Std.int(y));
+		ct.alphaMultiplier = Math.max(0., p / 0xffffff) * (1 - step);
+		bd.draw(brush, m, ct, flash.display.BlendMode.NORMAL);
+	}
+
+	/** Room.makeMaelstrom en pasos (ExpSteps): un brazo por vez; done recibe la capa */
+	function maelstromSteps( size : Float, color : Int, count : Int, thickness : Float, z : Float, q : ExpSteps, done : ExpLayer -> Void ) {
 		var size = quality * size;
-		initRandom();
-		var r = rseed.rand();
-		var dir = rseed.sign();
-		var bd = new BitmapData(Std.int(size * 500), Std.int(size * 500), true, 0x0);
-		for( i in 0...count ) {
-			var r = (i + 1) / count;
-			var bd2 = makeMaelstromBitmap(size, color, r, 1.5 + rseed.rand() * 0.5, thickness * (0.55 + rseed.rand() * 0.65), dir);
-			var ct = new ColorTransform();
-			ct.alphaMultiplier = rseed.rand() * 0.5 + 0.4;
-			bd.draw(bd2, null, ct, flash.display.BlendMode.ADD);
-			bd2.dispose();
-		}
-		var scale = 1 / size;
-		var l = new ExpLayer(this, bd, z, false, scale);
-		l.xOffset = center.x;
-		l.yOffset = center.y;
-		l.additive = true;
-		return l;
+		var bd : BitmapData = null, dir = 0;
+		q.add(function() {
+			initRandom();
+			var r = rseed.rand();
+			dir = rseed.sign();
+			bd = new BitmapData(Std.int(size * 500), Std.int(size * 500), true, 0x0);
+		});
+		for( i in 0...count )
+			q.add(function() {
+				var r = (i + 1) / count;
+				maelstromBitmapSteps(size, color, r, 1.5 + rseed.rand() * 0.5, thickness * (0.55 + rseed.rand() * 0.65), dir, q, function( bd2 ) {
+					var ct = new ColorTransform();
+					ct.alphaMultiplier = rseed.rand() * 0.5 + 0.4;
+					bd.draw(bd2, null, ct, flash.display.BlendMode.ADD);
+					bd2.dispose();
+				});
+			});
+		q.add(function() {
+			var scale = 1 / size;
+			var l = new ExpLayer(this, bd, z, false, scale);
+			l.xOffset = center.x;
+			l.yOffset = center.y;
+			l.additive = true;
+			done(l);
+		});
 	}
 
 	public function generateSolarStars() {
@@ -524,41 +585,47 @@ class ExpRoom {
 		var totalWid = wid + filterRadius * 2;
 		var sun : BitmapData = null, mask : BitmapData = null;
 
+		var core : flash.display.Sprite = null, disp : BitmapData = null, tex : BitmapData = null;
 		q.add(function() {
-			var core = new flash.display.Sprite();
+			core = new flash.display.Sprite();
 			core.graphics.beginFill(0x0, 1);
 			core.graphics.drawCircle(filterRadius + wid * 0.5, filterRadius + wid * 0.5, wid * 0.5);
 
 			sun = new BitmapData(totalWid, totalWid, true, 0x0);
 			sun.draw(core);
 
-			var disp = new BitmapData(totalWid, totalWid, true, 0x0);
-			disp.perlinNoise(6, 6, 2, safePerlinSeed(rseed), false, true, 7, true);
-
+			disp = new BitmapData(totalWid, totalWid, true, 0x0);
+			addParts(q, disp.perlinNoiseParts(6, 6, 2, safePerlinSeed(rseed), false, true, 7, true));
+		});
+		q.add(function() {
 			mask = new BitmapData(totalWid, totalWid, true, 0x0);
 			mask.draw(core);
-			mask.applyFilter(mask, mask.rect, pt0, new flash.filters.BlurFilter(8, 8, 2));
+			addParts(q, mask.blurSelfParts(new flash.filters.BlurFilter(8, 8, 2)));
+		});
+		q.add(function() {
 			mask.applyFilter(mask, mask.rect, pt0, new flash.filters.DisplacementMapFilter(disp, pt0, 1, 0, size * 10, size * 10));
 			disp.dispose();
 		});
 
 		q.add(function() {
-			var tex = new BitmapData(totalWid, totalWid, true, 0x0);
-			tex.perlinNoise(size * 8, size * 8, 1, safePerlinSeed(rseed), false, false, 7, true);
+			tex = new BitmapData(totalWid, totalWid, true, 0x0);
+			addParts(q, tex.perlinNoiseParts(size * 8, size * 8, 1, safePerlinSeed(rseed), false, false, 7, true));
+		});
+		q.add(function() {
 			tex.copyChannel(mask, mask.rect, pt0, flash.display.BitmapDataChannel.ALPHA, flash.display.BitmapDataChannel.ALPHA);
 
 			sun.fillRect(sun.rect, 0xffffffff);
 			sun.copyChannel(mask, mask.rect, pt0, 8, 8);
 			mask.dispose();
-			sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 1, size * 32, size * 32, 1, 1, true));
+		});
+		q.add(function() sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 1, size * 32, size * 32, 1, 1, true)));
+		q.add(function() {
 			sun.draw(tex, null, new ColorTransform(1, 1, 1, 0.05 + rseed.rand() * 0.15), flash.display.BlendMode.NORMAL);
 			tex.dispose();
 		});
 
-		q.add(function() {
-			sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 0.7, size * 16, size * 16, 1, 2));
-			sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 1, size * 96, size * 96, 2, 2));
-		});
+		q.add(function() sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 0.7, size * 16, size * 16, 1, 2)));
+		q.add(function() sun.applyFilter(sun, sun.rect, pt0, new flash.filters.GlowFilter(Color.lighten(col, 0.4), 1, size * 96, size * 96, 2, 2)));
 		q.add(function() {
 			sun.applyFilter(sun, sun.rect, pt0, ExpColor.getContrastFilter(0.2));
 			done(sun);
@@ -782,9 +849,9 @@ class ExpRoom {
 			});
 		});
 
+		// un planeta por paso (cada uno empieza su azar: initRandom con su orbita)
+		for( p in infos.planets ) q.add(function() addPlanet(p));
 		q.add(function() {
-			for( p in infos.planets ) addPlanet(p);
-
 			// escombros espaciales
 			initRandom();
 			if( rseed.random(100) < 50 ) makeRockCloud(rseed.random(60) + 20);
@@ -812,36 +879,52 @@ class ExpRoom {
 					});
 			}
 		});
+		// el anillo de salida se dibuja una vez (en el primer sistema), tambien en pasos
+		q.add(function() if( exitRing == null ) exitRingSteps(q));
 		q.add(finalizeSolar);
 	}
 
 	/** anillo de salida: la misma imagen en todos los sistemas (solo cambia la escala de su capa), se dibuja una vez */
 	static var exitRing : BitmapData;
 	static inline var EXIT_RING_WID = 600;
+	/** rayas del anillo de salida por paso (exitRingSteps) */
+	static inline var EXIT_RING_STRIPES = 25;
 
-	static function makeExitRing() : BitmapData {
+	/** el anillo de salida en pasos (ExpSteps): el circulo, las rayas que lo cortan, el brillo y el desenfoque; al acabar queda en exitRing */
+	static function exitRingSteps( q : ExpSteps ) {
 		var wid = EXIT_RING_WID;
 		var fullWid = wid + 32 * 2;
-		var disc = new flash.display.Sprite();
-		disc.graphics.lineStyle(1, REACTOR_COLOR, 0.5);
-		disc.graphics.drawCircle(0, 0, wid * 0.5);
-		var bd = new BitmapData(fullWid, fullWid, true, 0x0);
-		var m = new flash.geom.Matrix();
-		m.translate(bd.width * 0.5, bd.height * 0.5);
-		bd.draw(disc, m);
-		var stripes = new flash.display.Sprite();
-		var g = stripes.graphics;
-		g.lineStyle(10, 0xffffff, 1);
-		for( i in 0...100 ) {
-			var a = Math.PI * 2 * (i / 100);
-			g.moveTo(fullWid * 0.5, fullWid * 0.5);
-			g.lineTo(fullWid * 0.5 + Math.cos(a) * fullWid * 0.5, fullWid * 0.5 + Math.sin(a) * fullWid * 0.5);
-		}
-		bd.draw(stripes, null, null, flash.display.BlendMode.ERASE);
+		var bd : BitmapData = null;
 		var pt0 = new Point(0, 0);
-		bd.applyFilter(bd, bd.rect, pt0, new flash.filters.GlowFilter(REACTOR_COLOR, 1, 8, 8, 3, 2));
-		bd.applyFilter(bd, bd.rect, pt0, new flash.filters.BlurFilter(2, 2, 2));
-		return bd;
+		q.add(function() {
+			var disc = new flash.display.Sprite();
+			disc.graphics.lineStyle(1, REACTOR_COLOR, 0.5);
+			disc.graphics.drawCircle(0, 0, wid * 0.5);
+			bd = new BitmapData(fullWid, fullWid, true, 0x0);
+			var m = new flash.geom.Matrix();
+			m.translate(bd.width * 0.5, bd.height * 0.5);
+			bd.draw(disc, m);
+		});
+		// las 100 rayas, unas cuantas por paso: draw pinta cada forma por separado y en orden, da lo mismo que todas de una vez
+		var i = 0;
+		while( i < 100 ) {
+			var from = i, to = Std.int(Math.min(100, i + EXIT_RING_STRIPES));
+			q.add(function() {
+				var stripes = new flash.display.Sprite();
+				var g = stripes.graphics;
+				g.lineStyle(10, 0xffffff, 1);
+				for( i in from...to ) {
+					var a = Math.PI * 2 * (i / 100);
+					g.moveTo(fullWid * 0.5, fullWid * 0.5);
+					g.lineTo(fullWid * 0.5 + Math.cos(a) * fullWid * 0.5, fullWid * 0.5 + Math.sin(a) * fullWid * 0.5);
+				}
+				bd.draw(stripes, null, null, flash.display.BlendMode.ERASE);
+			});
+			i = to;
+		}
+		q.add(function() bd.applyFilter(bd, bd.rect, pt0, new flash.filters.GlowFilter(REACTOR_COLOR, 1, 8, 8, 3, 2)));
+		q.add(function() addParts(q, bd.blurSelfParts(new flash.filters.BlurFilter(2, 2, 2))));
+		q.add(function() exitRing = bd);
 	}
 
 	/** circulos de orbita y anillo de salida (Room.finalize) */
@@ -851,7 +934,11 @@ class ExpRoom {
 		if( last >= 0 ) exitDist = getOrbitDist(last) + 100;
 		if( exitDist > 0 ) {
 			// las capas no cambian sus imagenes: la del anillo se comparte
-			if( exitRing == null ) exitRing = makeExitRing();
+			if( exitRing == null ) {
+				var q = new ExpSteps();
+				exitRingSteps(q);
+				q.run();
+			}
 			var l = new ExpLayer(this, exitRing, 1, false, (exitDist * 2) / EXIT_RING_WID);
 			l.xOffset = center.x;
 			l.yOffset = center.y;
