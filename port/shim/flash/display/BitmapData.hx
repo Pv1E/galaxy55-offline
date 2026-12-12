@@ -292,7 +292,9 @@ class BitmapData {
 
 	public function perlinNoise( baseX : Float, baseY : Float, numOctaves : Int, randomSeed : Int, stitch : Bool, fractalNoise : Bool, channelOptions = 7, grayScale = false, ?offsets : Array<Point> ) {
 		var chans = [for( c in 0...4 ) (channelOptions & (1 << c)) != 0];
-		var vals = [for( c in 0...4 ) new Vector<Float>(width * height)];
+		// a cero: en JavaScript un Vector nuevo no lo esta (sus casillas son undefined, la suma daba NaN y el ruido salia negro:
+		// sin nubes ni galaxias en el mapa del navegador)
+		var vals = [for( c in 0...4 ) new Vector<Float>(width * height, 0.)];
 		var nch = grayScale ? 1 : 4;
 		for( c in 0...nch ) {
 			if( !chans[c] ) continue;
