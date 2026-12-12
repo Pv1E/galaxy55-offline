@@ -1,0 +1,30 @@
+# iconos de los bloques pequenos (Icons.draw, IconMesh.visibleBox): se agrandan y se centran. Antes el pequeno cristal de
+# hexalita y las boulettes d'azote (modelos en cruz cuya imagen solo llena un rincon de su casilla), el Vieux citronox, la
+# camara y las demas cajas de medio bloque salian diminutos en la paleta, el inventario y la Base de datos ESCorp.
+# Barra de inventario con ellos (iconos_pequenos.png); con -Extra "--dumpicons", cada icono hecho en port/out/icon_<Bloque>.png
+wait 3
+planet
+wait 30
+slot 1
+hand BBonusSmall
+slot 2
+hand BFreezerPlant
+slot 3
+hand BYellowCrystalLight
+slot 4
+hand BBonusMedium
+slot 5
+hand BCamera
+slot 6
+hand BCircuit
+slot 7
+hand BAlienTreasure
+slot 8
+hand BBlackLight
+slot 9
+hand BBonusLarge
+slot 10
+hand BBlueCrystalLight
+wait 30
+shot iconos_pequenos
+quit
