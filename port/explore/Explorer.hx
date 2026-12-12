@@ -77,8 +77,13 @@ private class Spot {
 	public function new() {}
 }
 
-/** Un sistema solar generado (Explorer.generateSystem): sus dos habitaciones y los pixeles de textura de sus capas, en su orden. */
-private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool };
+/**
+ * Un sistema que se genera en segundo plano: sus habitaciones (la del sistema y su fondo de estrellas), los pixeles de textura de
+ * sus capas y, cuando ya esta hecho, sus texturas, que se suben poco a poco mientras la nave vuela hacia el (Explorer.pumpUploads;
+ * null hasta la primera)
+ */
+private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool,
+	roomTiles : Array<h2d.Tile>, starsTiles : Array<h2d.Tile> };
 
 /** Una escena del mapa: una habitacion (fondos con paralaje) y sus capas ya como imagenes. */
 private class View {
@@ -451,8 +456,15 @@ class Explorer extends h2d.Object {
 			startJob.common = startJob.sector = null;
 			for( k in 0...views.length ) {
 				var v = views[k], px = pixels[k];
-				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], px[i]));
+				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], layerTile(v.room.layers[i], px[i])));
 				startSteps.push(function() sortLayers(v));
+			}
+			// las texturas del sistema en el que esta la nave, tambien una por imagen (start las usa): antes se subian todas en la
+			// imagen que muestra el mapa
+			var si = startSystem(), job = si == null ? null : jobs.get(si.id);
+			if( job != null && job.done ) {
+				uploadTarget = si.id;
+				for( _ in 0...job.starsPx.length + job.roomPx.length ) startSteps.push(function() uploadNext(job));
 			}
 			startSteps.push(start);
 			startStepsTotal = startSteps.length;
@@ -566,20 +578,23 @@ class Explorer extends h2d.Object {
 		return v;
 	}
 
-	/** px: los pixeles de las capas, si los hizo el hilo que genero la habitacion (convertLayers) */
-	function buildLayers( v : View, ?px : Array<hxd.Pixels> ) {
-		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], px == null ? null : px[i]);
+	/** las capas de la habitacion de la vista con sus texturas, en su orden (uploadNext) */
+	function buildLayers( v : View, tiles : Array<h2d.Tile> ) {
+		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], tiles[i]);
 		sortLayers(v);
 	}
 
-	function addLayer( v : View, l : ExpLayer, ?px : hxd.Pixels ) {
+	/** la textura de una capa con sus pixeles (px: los que hizo el hilo que genero la habitacion, convertLayers) */
+	function layerTile( l : ExpLayer, ?px : hxd.Pixels ) : h2d.Tile {
 		var t = pixelsTile(px != null ? px : toPixels(l.bd, l.screen));
+		// la textura se repite en la capa (ExpLayer), del tamano del bitmap repetido del original
+		if( l.repeat ) t.setSize(l.texWid * l.repeatX, l.texHei * l.repeatY);
+		return t;
+	}
+
+	function addLayer( v : View, l : ExpLayer, t : h2d.Tile ) {
 		var b = new h2d.Bitmap(t, v.root);
-		if( l.repeat ) {
-			// la textura se repite en la capa (ExpLayer), del tamano del bitmap repetido del original
-			t.setSize(l.texWid * l.repeatX, l.texHei * l.repeatY);
-			b.tileWrap = true;
-		}
+		b.tileWrap = l.repeat;
 		b.blendMode = l.screen ? Screen : (l.additive ? Add : Alpha);
 		v.layers.push({ l : l, b : b });
 	}
@@ -941,9 +956,11 @@ class Explorer extends h2d.Object {
 			centerView();
 			return;
 		}
-		// si el sistema aun se esta generando en segundo plano, se espera (con el icono de carga girando)
+		// si el sistema aun se esta generando en segundo plano o le faltan texturas, se espera (con el icono de carga girando; las
+		// texturas van mas deprisa: pumpUploads)
 		var job = jobs.get(si.id);
-		if( job != null && !job.done ) {
+		if( job != null && (!job.done || !uploaded(job)) ) {
+			targetUploads(si.id);
 			loading(true);
 			tw.delay(50, function() gotoSolar(si, true));
 			return;
@@ -1077,13 +1094,16 @@ class Explorer extends h2d.Object {
 			if( Dev.trace ) Sys.println("tiempos: sistema y fondo=" + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms (sin segundo plano)");
 		}
 		jobs.remove(si.id);
-		var t1 = haxe.Timer.stamp();
+		if( uploadTarget == si.id ) uploadTarget = -1;
+		var t1 = haxe.Timer.stamp(), ready = job.starsTiles == null ? 0 : job.starsTiles.length + job.roomTiles.length;
+		// las texturas que no se han subido mientras la nave volaba hacia el sistema
+		while( uploadNext(job) ) {}
 		var room = job.room;
 		solar = makeView(room);
 		solarStars = makeView(job.stars);
-		buildLayers(solarStars, job.starsPx);
-		buildLayers(solar, job.roomPx);
-		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms");
+		buildLayers(solarStars, job.starsTiles);
+		buildLayers(solar, job.roomTiles);
+		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms (" + ready + " de " + (job.starsTiles.length + job.roomTiles.length) + " ya subidas)");
 		content.addChildAt(solarStars.root, content.getChildIndex(sector.root) + 1);
 		content.addChildAt(solar.root, content.getChildIndex(solarStars.root) + 1);
 		worldSolar = new h2d.Object(content);
@@ -1147,10 +1167,60 @@ class Explorer extends h2d.Object {
 	}
 	#end
 
-	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false };
+	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false, roomTiles : null, starsTiles : null };
+
+	/**
+	 * el sistema cuyas texturas se suben antes de llegar (pumpUploads): el ultimo hacia el que va la nave; -1 = ninguno. Las del
+	 * anterior se sueltan (sus pixeles se quedan: si se vuelve hacia el, se suben otra vez)
+	 */
+	var uploadTarget = -1;
+
+	function targetUploads( id : Int ) {
+		if( uploadTarget == id ) return;
+		var old = jobs.get(uploadTarget);
+		if( old != null && old.starsTiles != null ) {
+			for( t in old.starsTiles.concat(old.roomTiles) ) t.getTexture().dispose();
+			old.starsTiles = old.roomTiles = null;
+		}
+		uploadTarget = id;
+	}
+
+	/** sube la textura de la siguiente capa de un sistema ya generado (las estrellas y luego el sistema); false si ya estaban todas */
+	function uploadNext( job : SystemJob ) : Bool {
+		if( job.starsTiles == null ) {
+			job.starsTiles = [];
+			job.roomTiles = [];
+		}
+		var i = job.starsTiles.length;
+		if( i < job.starsPx.length ) {
+			job.starsTiles.push(layerTile(job.stars.layers[i], job.starsPx[i]));
+			return true;
+		}
+		i = job.roomTiles.length;
+		if( i < job.roomPx.length ) {
+			job.roomTiles.push(layerTile(job.room.layers[i], job.roomPx[i]));
+			return true;
+		}
+		return false;
+	}
+
+	inline function uploaded( job : SystemJob ) return job.starsTiles != null && job.starsTiles.length == job.starsPx.length && job.roomTiles.length == job.roomPx.length;
+
+	/**
+	 * Cambio del port: las texturas del sistema hacia el que va la nave se suben ya generado, unos milisegundos por imagen (por lo
+	 * menos una), mientras vuela. Antes se subian todas al llegar, en la imagen del salto (70-125 ms en este PC). Si ya ha llegado
+	 * y espera (el icono de carga gira), mas por imagen
+	 */
+	function pumpUploads() {
+		var job = jobs.get(uploadTarget);
+		if( job == null || !job.done ) return;
+		var budget = spinner.visible ? 0.012 : 0.003, t0 = haxe.Timer.stamp();
+		while( uploadNext(job) && haxe.Timer.stamp() - t0 < budget ) {}
+	}
 
 	/** empieza a generar un sistema en segundo plano (mientras la nave vuela hacia el) */
 	function pregen( si : ExpSystem ) {
+		targetUploads(si.id);
 		if( jobs.exists(si.id) ) return;
 		var job = newSystemJob();
 		jobs.set(si.id, job);
@@ -1968,6 +2038,7 @@ class Explorer extends h2d.Object {
 		#if web
 		pumpWebJob();
 		#end
+		pumpUploads();
 		tw.update(tmod);
 		ExpPart.updateAll(tmod);
 		if( spinner.visible && spinner.alpha > 0 ) spinner.rotation += 25 * Math.PI / 180 * tmod;
@@ -2176,6 +2247,7 @@ class Explorer extends h2d.Object {
 		#if web
 		webJob = null;
 		#end
+		targetUploads(-1);
 		tw.clear();
 		ExpPart.clearAll();
 		disposeView(common);
