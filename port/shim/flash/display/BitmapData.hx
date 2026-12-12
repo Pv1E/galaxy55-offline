@@ -290,15 +290,23 @@ class BitmapData {
 	/** contraste del ruido Perlin (ajustado a ojo para parecerse al de Flash) */
 	public static var perlinGain = 1.0;
 
+	/**
+	 * Mismo resultado, bit a bit, que gradNoise en cada pixel, pero los gradientes de las esquinas de la rejilla (cos y sin, casi
+	 * todo el tiempo) se calculan una vez por octava, y lo que solo depende de la columna o de la fila, una vez por columna o fila.
+	 * En el navegador el mapa genera los sistemas en el hilo de la pantalla: era la mitad de cada sistema.
+	 */
 	public function perlinNoise( baseX : Float, baseY : Float, numOctaves : Int, randomSeed : Int, stitch : Bool, fractalNoise : Bool, channelOptions = 7, grayScale = false, ?offsets : Array<Point> ) {
-		var chans = [for( c in 0...4 ) (channelOptions & (1 << c)) != 0];
-		// a cero: en JavaScript un Vector nuevo no lo esta (sus casillas son undefined, la suma daba NaN y el ruido salia negro:
-		// sin nubes ni galaxias en el mapa del navegador)
-		var vals = [for( c in 0...4 ) new Vector<Float>(width * height, 0.)];
+		var n = width * height;
+		var c0 = (channelOptions & 1) != 0, c1 = (channelOptions & 2) != 0, c2 = (channelOptions & 4) != 0, c3 = (channelOptions & 8) != 0;
+		var chans = [c0, c1, c2, c3];
 		var nch = grayScale ? 1 : 4;
+		// solo los planos que se calculan; los demas valen 0 (a cero: en JavaScript un Vector nuevo no lo esta)
+		var vals : Array<Vector<Float>> = [for( c in 0...4 ) c < nch && chans[c] ? new Vector<Float>(n, 0.) : null];
+		var colT = new Vector<Float>(width), colU = new Vector<Float>(width);
+		var col0 = new Vector<Int>(width), col1 = new Vector<Int>(width);
 		for( c in 0...nch ) {
-			if( !chans[c] ) continue;
 			var out = vals[c];
+			if( out == null ) continue;
 			for( o in 0...numOctaves ) {
 				var fx = (1 << o) / Math.max(1., baseX), fy = (1 << o) / Math.max(1., baseY);
 				var perX = Std.int(Math.max(1, Math.round(width * fx))), perY = Std.int(Math.max(1, Math.round(height * fy)));
@@ -306,34 +314,69 @@ class BitmapData {
 				fy = perY / height;
 				var amp = 1. / (1 << o);
 				var seed = randomSeed * 31 + c * 977 + o * 7919;
-				for( y in 0...height )
-					for( x in 0...width ) {
-						var n = gradNoise(x * fx, y * fy, perX, perY, seed);
-						out[x + y * width] += (fractalNoise ? n : Math.abs(n) * 2 - 0.5) * amp * perlinGain;
+				if( perX * perY > n ) {
+					// rejilla mas fina que la imagen: no compensa la tabla
+					for( y in 0...height )
+						for( x in 0...width ) {
+							var v = gradNoise(x * fx, y * fy, perX, perY, seed);
+							out[x + y * width] += (fractalNoise ? v : Math.abs(v) * 2 - 0.5) * amp * perlinGain;
+						}
+					continue;
+				}
+				var gx = new Vector<Float>(perX * perY), gy = new Vector<Float>(perX * perY);
+				for( cy in 0...perY )
+					for( cx in 0...perX ) {
+						var h = hash(cx, cy, seed) & 0xFFFF;
+						var a = h / 65536 * Math.PI * 2;
+						gx[cx + cy * perX] = Math.cos(a);
+						gy[cx + cy * perX] = Math.sin(a);
 					}
-			}
-		}
-		for( i in 0...width * height ) {
-			var v = [0, 0, 0, 0];
-			for( c in 0...4 ) {
-				var src = (grayScale && c < 3) ? 0 : c;
-				if( grayScale && c < 3 ) {
-					v[c] = chans[0] ? clamp255((vals[0][i] * 0.5 + 0.5) * 255) : 0;
-				} else if( chans[src] )
-					v[c] = clamp255((vals[src][i] * 0.5 + 0.5) * 255);
-				else
-					v[c] = c == 3 ? 255 : 0;
-			}
-			if( grayScale ) v[3] = chans[3] ? clamp255((vals[3][i] * 0.5 + 0.5) * 255) : 255;
-			if( grayScale && !chans[0] ) {
-				// sin canal rojo: se usa el primero que haya
-				for( c in 1...3 ) if( chans[c] ) {
-					var g = clamp255((vals[c][i] * 0.5 + 0.5) * 255);
-					v[0] = v[1] = v[2] = g;
-					break;
+				for( x in 0...width ) {
+					var xf = x * fx;
+					var x0 = Math.floor(xf);
+					var ix = Std.int(x0);
+					colT[x] = xf - x0;
+					colU[x] = fade(xf - x0);
+					col0[x] = ((ix % perX) + perX) % perX;
+					col1[x] = (((ix + 1) % perX) + perX) % perX;
+				}
+				for( y in 0...height ) {
+					var yf = y * fy;
+					var y0 = Math.floor(yf);
+					var iy = Std.int(y0);
+					var ty = yf - y0, v = fade(yf - y0);
+					var r0 = (((iy % perY) + perY) % perY) * perX, r1 = ((((iy + 1) % perY) + perY) % perY) * perX;
+					var row = y * width;
+					for( x in 0...width ) {
+						var tx = colT[x];
+						var k00 = col0[x] + r0, k10 = col1[x] + r0, k01 = col0[x] + r1, k11 = col1[x] + r1;
+						var n00 = gx[k00] * tx + gy[k00] * ty, n10 = gx[k10] * (tx - 1) + gy[k10] * ty;
+						var n01 = gx[k01] * tx + gy[k01] * (ty - 1), n11 = gx[k11] * (tx - 1) + gy[k11] * (ty - 1);
+						var u = colU[x];
+						var a = n00 + (n10 - n00) * u, b = n01 + (n11 - n01) * u;
+						var nv = a + (b - a) * v;
+						out[row + x] += (fractalNoise ? nv : Math.abs(nv) * 2 - 0.5) * amp * perlinGain;
+					}
 				}
 			}
-			px[i] = transparent ? ((v[3] << 24) | (v[0] << 16) | (v[1] << 8) | v[2]) : (0xFF000000 | (v[0] << 16) | (v[1] << 8) | v[2]);
+		}
+		// un plano sin calcular vale 0: (0 * 0.5 + 0.5) * 255
+		var zero = clamp255(0.5 * 255);
+		inline function level( p : Vector<Float>, i : Int ) return p == null ? zero : clamp255((p[i] * 0.5 + 0.5) * 255);
+		var pr = vals[0], pg = vals[1], pb = vals[2], pa = vals[3];
+		for( i in 0...n ) {
+			var r, g, b;
+			if( grayScale ) {
+				// sin canal rojo, el primero que haya (en gris su plano no se calcula)
+				r = c0 ? level(pr, i) : (c1 || c2 ? zero : 0);
+				g = b = r;
+			} else {
+				r = c0 ? level(pr, i) : 0;
+				g = c1 ? level(pg, i) : 0;
+				b = c2 ? level(pb, i) : 0;
+			}
+			var a = c3 ? level(pa, i) : 255;
+			px[i] = transparent ? ((a << 24) | (r << 16) | (g << 8) | b) : (0xFF000000 | (r << 16) | (g << 8) | b);
 		}
 	}
 
