@@ -1205,6 +1205,20 @@ class Explorer extends h2d.Object {
 		return q;
 	}
 
+	/**
+	 * PC: algun fondo se esta generando en otro hilo (los del mapa al abrirlo o un sistema); mientras, GalaxyApp.limitFps no deja
+	 * que la pantalla vaya sin limite. En el navegador no hay hilos
+	 */
+	public function busy() : Bool {
+		#if web
+		return false;
+		#else
+		if( !startJob.done ) return true;
+		for( j in jobs ) if( !j.done ) return true;
+		return false;
+		#end
+	}
+
 	#if !web
 	/** trabajo de fondo: otro hilo (el navegador no tiene hilos que compartan memoria: alli los fondos van por partes) */
 	static function background( f : Void -> Void ) {
