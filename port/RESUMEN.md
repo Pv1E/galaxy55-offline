@@ -529,7 +529,7 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     `feat/kube-editor-discord` (ventana del Discord; dev `kubeinvite`).
   - `feat/gifts`: `GiftScreen`, `CGiftSend`, `CGiftClaim` y `SGifts`, guardados en `meta` (`gifts:<uid>`).
   - `fix/toast-over-buttons` (`placeToast`), `fix/chat-behind-screens` y `fix/ui-fit` (`UiFit`, `port/dev/ui_fit.ps1`).
-  - `fix/chat-safety` (lote C, protocolo 23; PR desde `fix/chat-safety-pr`, sobre `feat/anticheat`): `Msg.CHAT_MAX` 200 ->
+  - `fix/chat-safety` (lote C, protocolo 24; PR desde `fix/chat-safety-pr`, sobre `feat/anticheat`): `Msg.CHAT_MAX` 200 ->
     255 en puntos de código; `SafeText.cut` no deja trozos de emoji y `SafeText.clean` quita invisibles, U+202E, saltos de
     línea y marcas apiladas (más de 4) en chat, privados, pseudos y nombres de servidor y de kube; `Theme.shown` dibuja un
     emoji como un solo glifo y `Theme.breakLong` corta las palabras largas; todo texto o lista codificado se corta a lo que
@@ -545,11 +545,20 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     texturas del mapa liberadas al cerrarlo, ayuda en pantalla antes de los avisos, iconos de los bloques pequeños, versión
     en el aviso de bloques desconocidos, Abrir carpeta en macOS; `print gpu`/`find lake` en los guiones dev, BOM ignorado,
     `headless_dbg.hxml` compila.
-  - `feat/anticheat` (lote C, sobre la pila; sin cambio de protocolo): `ServerAnticheat` en el servidor (teletransporte,
-    velocidad, vuelo, atravesar bloques, sin daño de caída, sin aire, cadencia del láser, lugar de guardado inventado). No
-    deshace nada: cada trampa da puntos y bloquea las acciones 5 s; a 5 puntos se avisa a los moderadores, a 10 se expulsa.
-    `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest
-    `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
+  - `feat/anticheat` (lote C, sobre la pila; protocolo 23: `SCorrect` 44, `SAdminCheats` 45, `QCheats` 4): `ServerAnticheat`
+    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques, sin daño de caída, sin aire, cadencia del láser,
+    lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida, oxígeno,
+    láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman). Corrige en vez
+    de bloquear o expulsar (`ac.denied`, "Acción prohibida") y lo apunta en `ServerCheatLog` (tabla `meta` "cheatlog"), que
+    se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga),
+    apagado en los demás salvo con 1. NetTest `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni
+    changelog ni README del juego).
+  - - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
+    un sistema subidas durante el vuelo, filtros de los fondos más rápidos (mismos píxeles), capas de estrellas y nubes en
+    una sola baldosa, audio abierto en un hilo al arrancar, mallas de los trozos de un planeta en varios hilos (mismas
+    mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
+    de flujo solo en las columnas con su bloque, separación de los árboles del bosque ácido y `removeBlobs` más cortos, con
+    los mismos mundos (GENREF OK, sumas por paso iguales). Sin cambio de protocolo, de generador ni de partidas.
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |
