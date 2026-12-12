@@ -37,6 +37,10 @@ class MultiSession {
 	public var kubes = new Array<KubeCore.NetKube>();
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
 	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
+	/** Administracion: la ultima respuesta del servidor de Gestion de derechos, Estadisticas e Historial */
+	public var adminPlayers : { total : Int, list : Array<NetAdminPlayer> };
+	public var adminStats : Array<NetStat>;
+	public var adminHistory : { total : Int, list : Array<NetFind> };
 	public var onMessage : ServerMsg -> Void;
 	/** jugador nuevo en el servidor: empezar sin preguntar (false = sin tutorial; pruebas). null = la interfaz pregunta */
 	public var autoNewGame : Null<Bool>;
@@ -171,6 +175,12 @@ class MultiSession {
 				kubes[i] = k;
 			case SServerInfo(name, lan, dd, pw, banned):
 				serverInfo = { name : name, lan : lan, deathDrop : dd, password : pw, banned : banned };
+			case SAdminPlayers(total, list):
+				adminPlayers = { total : total, list : list };
+			case SAdminStats(list):
+				adminStats = list;
+			case SAdminHistory(total, list):
+				adminHistory = { total : total, list : list };
 			default:
 			}
 			if( onMessage != null ) onMessage(m);

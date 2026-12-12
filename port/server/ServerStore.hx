@@ -30,6 +30,8 @@ interface ServerStore {
 	function uidOfDisplay( name : String ) : Null<String>;
 	function playerCount() : Int;
 	function playerUids() : Array<String>;
+	/** todos los jugadores sin su partida: uid, nombre y ultima entrada (Administracion) */
+	function playerInfos() : Array<{ uid : String, display : String, last : Float }>;
 
 	function allPlanets() : Array<PlanetRow>;
 	function getPlanet( gkey : String ) : Null<PlanetRow>;

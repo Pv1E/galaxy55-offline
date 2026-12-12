@@ -262,6 +262,9 @@ class ServerWorlds {
 			ru.pos = u.pos;
 			ru.robot = u.robot;
 			ru.ship = u.ship;
+			// Administracion: lo recorrido en el espacio desde la ultima partida mandada
+			var dt = (u.traveled == null ? 0. : u.traveled) - (ru.traveled == null ? 0. : ru.traveled);
+			if( dt < 1e6 ) server.stats.add("ship", dt);
 			ru.traveled = u.traveled;
 			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
 			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
@@ -962,6 +965,7 @@ class ServerWorlds {
 			items.onBreak(inst, x, y, z, cur, s.creative);
 			inst.process.onSet(x, y, z, cur, null);
 			s.send(SSetResult(seq, true, 0));
+			server.stats.add("break", 1);
 		case CPlace(seq, x, y, z, gi, level, slot):
 			if( z >= WorldData.SHIP_Z ) { s.send(SSetResult(seq, true, gi)); return; }
 			var w = inst.world;
@@ -991,6 +995,7 @@ class ServerWorlds {
 			s.send(SSetResult(seq, true, gi));
 			s.ack = seq;
 			if( !s.creative ) items.sendInv(s);
+			server.stats.add("place", 1);
 		default:
 		}
 	}
@@ -1008,7 +1013,9 @@ class ServerWorlds {
 			takeoff(s);
 		case CState(p):
 			p.id = s.id;
+			var old = s.pos;
 			s.pos = p;
+			moved(s, old, p);
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
 			blockChange(s, m);
 		case CAccess(_, _, _, _, _), CInvite(_, _, _), CGuest(_, _, _), CTransfer(_, _), CAbandon(_), CGetAccess(_):
@@ -1107,6 +1114,8 @@ class ServerWorlds {
 			}
 			// aun generandose (en otro hilo): ni sueltos ni cambios (los sueltos guardados miraban un mundo sin celdas)
 			if( !inst.ready() ) continue;
+			// Administracion: sus anomalias, la primera vez que se genera
+			if( !isComet(inst) && !server.stats.planetCounted(inst.key) ) server.stats.planetReady(inst.key, inst.world.anomalies().length);
 			var dropped = inst.tick(TICK);
 			items.tick(inst, TICK);
 			var ch = inst.takeChanges();
@@ -1123,6 +1132,20 @@ class ServerWorlds {
 			if( states.length > 1 )
 				for( p in inst.players ) p.send(SStates([for( st in states ) if( st.id != p.id ) st]));
 		}
+	}
+
+	/**
+	 * Administracion: el jugador se ha movido (CState) en un planeta: lo andado (no en la nave) y la primera vez que entra en una de
+	 * sus anomalias (como Kubindex.encounter en el juego: no en creativo, ni en una cometa, ni a la altura de la nave)
+	 */
+	function moved( s : Session, old : NetState, p : NetState ) {
+		var inst = s.instance;
+		if( inst == null || !inst.ready() || isComet(inst) || p.flags & (FInShip : Int) != 0 || p.z >= WorldData.SHIP_Z ) return;
+		var size = inst.world.size;
+		if( old != null && old.flags & (FInShip : Int) == 0 && old.z < WorldData.SHIP_Z ) server.stats.walked(old.x, old.y, old.z, p.x, p.y, p.z, size);
+		if( s.creative ) return;
+		var f = server.stats.check(s.uid, inst.key, inst.row.biome, size, inst.world.anomalies(), p.x, p.y, p.z);
+		if( f != null ) server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
 	}
 
 	function unload( inst : PlanetInstance ) {

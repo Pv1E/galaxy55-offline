@@ -149,6 +149,16 @@ within 2 seconds.
 - The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. Put the owner's id in `GALAXY55_OWNER`
   and restart: the owner names moderators, kicks, bans and unbans in the game (Pause > Multiplayer options), without the
   operators' rights.
+- Pause > Administration (administrators and moderators):
+  - **Rights**: every player who ever joined, online or not: the 20 last ones, a search by name and filters (staff, banned).
+    Administrators name and remove moderators, give creative mode, unlimited licenses and bonus licenses, also to offline
+    players; moderators kick, ban and unban. Every action asks for a confirmation.
+  - **Statistics**: players (registered, online, per day, averages, peak, play time), exploration (planets and comets per type,
+    anomalies generated and discovered), activity (blocks placed, broken and walked, ship distance, market) and the top players.
+    Counted from the version that added them; planets and play time also include what was there before.
+  - **History**: anomaly discoveries (the first time each player enters each anomaly, seen by the server), newest first: the last
+    100 matching the filters (anomaly, planet type, period, player).
+  - Everything is kept in the `meta` table: nothing to create in PostgreSQL (no `--db-sync`).
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:
   `help`, `list`, `kick`, `ban`, `unban`, `op`, `deop`, `say`, `save`, `stop`.
 
