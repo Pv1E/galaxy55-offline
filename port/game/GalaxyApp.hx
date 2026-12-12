@@ -3984,6 +3984,9 @@ class GalaxyApp extends hxd.App {
 			m.remove();
 			backFromHangar();
 		};
+		// el modal se actualiza desde update(): antes no estaba ni en modal ni en current y la ventana no hacia caso al teclado ni
+		// al mando (Esc no la cerraba, las flechas no movian el foco)
+		modal = m;
 	}
 
 	/** vuelta de la nave nodriza: lo comprado y vendido al robot (inventario, creditos, mercado) se lleva a la partida */

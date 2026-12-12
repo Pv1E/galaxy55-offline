@@ -1685,7 +1685,11 @@ class Dev {
 					while( z > 0 && w.block(x, y, z) == null ) z--;
 					w.setBlock(x, y, z + 1, bk(a[3]));
 					Sys.println("settop " + x + "," + y + "," + (z + 1));
-				case "hangarexit": if( g != null && g.onHangarExit != null ) g.onHangarExit(); // sin partida (en el mapa) no hace nada
+				case "hangarexit":
+					// sin partida (en el mapa) no hace nada; con la nave no valida abre la ventana de salir sin guardar (el juego en
+					// pausa): el guion sigue en ella
+					if( g != null && g.onHangarExit != null ) g.onHangarExit();
+					if( Type.enumConstructor(@:privateAccess app.state) == "Paused" ) inPause = true;
 				case "chestclick":
 					// chestclick LADO N: clic de verdad en la casilla N de la cantina (0) o del inventario (1), como slots click
 					if( app.chest != null ) slots(app, ["slots", "click", a[1] + ":" + a[2]]);
