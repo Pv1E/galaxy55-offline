@@ -43,7 +43,9 @@ a:hover { color: #ffd76a; }
 	text-shadow: 0 2px 2px #000; }
 #siteHeader nav a + a { border-left: 1px dashed var(--gold-dim); }
 #siteHeader nav a.mid { border-left: 1px dashed var(--gold-dim); border-right: 1px dashed var(--gold-dim); }
-#siteHeader nav a:hover, #siteHeader nav a.current { color: #fff; }
+#siteHeader nav a:hover, #siteHeader nav a.current, html.on-about #siteHeader nav a.about, html.on-play #siteHeader nav a.mid { color: #fff; }
+/* index.html es las dos paginas: Presentation (/) y Jouer (/play), segun la ruta */
+html.on-about #page-play, html.on-play #page-about { display: none; }
 #siteHeader .tools { position: absolute; right: 8px; top: 8px; font-size: 12px; color: var(--cream); text-shadow: 0 1px 2px #000; }
 #siteHeader .tools a { color: var(--cream); text-decoration: none; padding: 0 3px; }
 #siteHeader .tools a.on { color: var(--gold); font-weight: bold; }

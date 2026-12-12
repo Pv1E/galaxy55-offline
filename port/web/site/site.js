@@ -1,4 +1,4 @@
-// Site de Galaxy55 (version web) : langue (fr, en, es), menu selon la session Eternaltwin, galerie. Commun a index.html y play.html.
+// Site de Galaxy55 (version web) : langue (fr, en, es), menu selon la session Eternaltwin, galerie. Pour index.html (/ et /play).
 (function() {
 	"use strict";
 
@@ -349,7 +349,7 @@
 		var login = document.getElementById("nav-login");
 		var acc = document.getElementById("account");
 		if( login ) login.style.display = user ? "none" : "";
-		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play.html");
+		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play");
 		if( acc ) {
 			acc.style.display = user ? "" : "none";
 			if( user ) document.getElementById("account-name").textContent = user.name;
@@ -373,12 +373,13 @@
 	// galeria: la miniatura elegida pasa a la imagen grande, con su leyenda
 	function gallery() {
 		var main = document.getElementById("shot-main");
-		if( !main ) return;
+		// en /play la galerie esta escondida: sin cargar sus imagenes
+		if( !main || document.documentElement.className == "on-play" ) return;
 		var cap = document.getElementById("shot-caption");
 		var thumbs = document.querySelectorAll(".media .thumbs button");
 		function show( b ) {
 			for( var i = 0; i < thumbs.length; i++ ) thumbs[i].classList.toggle("on", thumbs[i] === b);
-			main.src = "site/img/shots/" + b.getAttribute("data-shot") + ".jpg";
+			main.src = "/site/img/shots/" + b.getAttribute("data-shot") + ".jpg";
 			cap.setAttribute("data-t", "shot." + b.getAttribute("data-shot"));
 			cap.textContent = t("shot." + b.getAttribute("data-shot"));
 		}
