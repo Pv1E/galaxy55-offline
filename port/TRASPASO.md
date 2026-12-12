@@ -432,10 +432,12 @@ A tener en cuenta:
   mete `\r\n` en las cadenas del juego).
 
 ## Lote Eternaltwin para la v1.1 (2026-12-12, por fusionar)
-22 ramas de Cornor923 que se fusionan en este orden, cada una sin conflicto sobre las anteriores: `fix/web-perlin-noise`,
-`fix/map-click-freeze`, `fix/remote-players-display`, `fix/eternaltwin-playtest`, `feat/eternaltwin-admin`,
-`feat/site-nav-discord`, `feat/clean-urls`, `feat/web-news`, `feat/chat-kube`, `feat/death-messages`,
-`feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
+`fix/web-perlin-noise` ya está en upstream (PR 196). Después, `fix/options-save` (desde `upstream/main`: `settings.json` solo
+se escribe si algo ha cambiado) y 21 ramas de Cornor923 en este orden, cada una sin conflicto sobre las anteriores
+(`feat/kube-editor-discord`, `feat/chat-options` y `feat/admin-chat-log` llevan fusionada la anterior: la línea `var o` de
+`Settings` va en `Settings.json()`): `fix/map-click-freeze`, `fix/remote-players-display`, `fix/eternaltwin-playtest`,
+`feat/eternaltwin-admin`, `feat/site-nav-discord`, `feat/clean-urls`, `feat/web-news`, `feat/chat-kube`,
+`feat/death-messages`, `feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
 `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs`, `feat/kube-editor-discord`, `feat/chat-options`,
 `feat/admin-chat-log`, `feat/gifts`, `fix/toast-over-buttons` y `fix/chat-behind-screens`; después `fix/ui-fit` y, al final,
 `chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado, en este orden (cada uno se fusiona
@@ -452,7 +454,10 @@ A tener en cuenta:
   `SHidden`, `SAdminChat`, `SChatRules`, `SChatReplay`, `SGifts`.
 - Lo nuevo que guarda el servidor (estadísticas, historial de anomalías, historial y reglas del chat, regalos) va en la tabla
   `meta`: ni SQLite ni PostgreSQL necesitan tablas nuevas.
-- `settings.json`: `chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet` y `chatCleared` (en la web, en la cuenta).
+- `settings.json`: `chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet`, `chatCleared` y `kubeInvited` (en la web, en la
+  cuenta). `Settings.save` solo lo escribe si algo ha cambiado (`Settings.json()` comparado con lo último leído o escrito,
+  `fix/options-save`): antes cada salida de Opciones lo reescribía y en el navegador lo subía a la cuenta con el aviso
+  "Sauvegarde…".
 - Anti-trampas (`feat/anticheat`): `GALAXY55_ANTICHEAT` lo enciende (1) o lo apaga (0); por defecto solo en el servidor de
   Node. No expulsa ni bloquea: corrige (vuelta al sitio bueno, bloque sin romper, `SCorrect`) o mata (caída mortal, sin aire,
   más daño que la vida; si el juego no aplica la muerte, el servidor la aplica 5 s después con `ServerItems.forceDeath` y no

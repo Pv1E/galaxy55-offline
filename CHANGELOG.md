@@ -40,11 +40,11 @@
   la niebla como el terreno y su nombre se ve a cualquier distancia (antes "?"). Los papeles se llaman ahora Administrador y
   Moderador, y el equipo del servidor tiene herramientas de administración y moderación (PR 193 y 194).
 - **Editor de kubes: página Bloque** (añadido del port, PR 179): junto a Modelo, el nombre del kube en francés, inglés y
-  español, "Fabricable" y su receta del sintetizador (hasta 4 capas, cada una con un bloque del juego u otro kube del editor, y
-  cuántos da), con un aviso si la receta no puede funcionar. El juego usa ese nombre según el idioma y la receta en el
-  sintetizador y en la Base de datos ESCorp, también en multijugador. Al abrir el editor, una ventana invita a crear muchos kubes
-  y a mandarlos al Discord de Galaxy55. Las plantas en caja ya no salen en la lista de kubes del juego (como modelo solo daban la
-  caja).
+  español, "Fabricable" y su receta del sintetizador (hasta 4 capas, cada una con un bloque del juego u otro kube del editor,
+  y cuántos da), con un aviso si la receta no puede funcionar. El juego usa ese nombre según el idioma y la receta en el
+  sintetizador y en la Base de datos ESCorp, también en multijugador. La primera vez que se abre el editor, una ventana
+  invita a crear muchos kubes y a mandarlos al Discord de Galaxy55. Las plantas en caja ya no salen en la lista de kubes del
+  juego (como modelo solo daban la caja).
 - La nave necesita sus losas de ensamblaje juntas (cambio del port, PR 186: antes bastaba con una): todas se tocan por un lado,
   forman un cuadrado de 2x2 como la nave de serie y cada una tiene 2 bloques vacíos encima y se alcanza a pie. Las zonas de
   fabricación son las losas que se tocan (una losa de más junto al cuadrado ya no lo parte en tiras). Las naves de antes siguen
@@ -74,7 +74,8 @@
   nombres de los jugadores ya no se ven por encima de las pantallas de menú; un emoji ya no se corta en trozos al final de un
   mensaje y sale como un solo carácter; el chat y los pseudos quitan los caracteres invisibles, la inversión de derecha a
   izquierda y los acentos apilados; una palabra muy larga ya no se sale del chat ni de las burbujas; una lista de nombres, un
-  historial o unos regalos demasiado largos ya no desconectan del servidor.
+  historial o unos regalos demasiado largos ya no desconectan del servidor; las opciones ya no se vuelven a guardar cuando
+  nada ha cambiado (en el navegador, ya no sale "Guardando…" al salir de las opciones sin tocar nada).
 - Banco de pruebas y servidor (PR 177, 178 y 189): el servidor multijugador también se compila para Node.js con PostgreSQL y se
   despliega con Katal (`port/eternaltwin/README.md`); la Base de datos ESCorp puede mostrar una descripción de cada bloque
   (todavía sin textos), con una herramienta de exportación e importación para quien los escriba; WsBots prueba un servidor por

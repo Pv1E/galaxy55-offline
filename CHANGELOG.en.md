@@ -40,9 +40,9 @@
 - **Kube editor: Block page** (port addition, PR 179): next to Model, the kube's name in French, English and Spanish,
   "Craftable" and its synthesizer recipe (up to 4 layers, each with a game block or another editor kube, and how many it
   makes), with a warning when the recipe cannot work. The game uses that name in the current language and the recipe in the
-  synthesizer and in the ESCorp database, also in multiplayer. Opening the editor shows a window inviting players to make lots of
-  kubes and send them on the Galaxy55 Discord. Boxed plants are no longer listed in the editor's game kubes (as a model they only
-  gave the box).
+  synthesizer and in the ESCorp database, also in multiplayer. The first time the editor opens, a window invites players to
+  make lots of kubes and send them on the Galaxy55 Discord. Boxed plants are no longer listed in the editor's game kubes (as
+  a model they only gave the box).
 - The ship needs its assembly slabs together (port change, PR 186: one was enough before): they all touch side by side, form a
   2x2 square like the default ship, and each has 2 empty blocks above it and can be reached on foot. Craft zones are the slabs
   touching each other (an extra slab next to the square no longer splits it into strips). Ships from before keep flying as they
@@ -70,7 +70,8 @@
   names no longer show over menu screens; an emoji is no longer cut into pieces at the end of a message and shows as one
   character; the chat and pseudos drop invisible characters, right-to-left overrides and stacked accents; a very long word no
   longer runs out of the chat or the bubbles; a name list, a history or gifts that are too long no longer disconnect from the
-  server.
+  server; the options are no longer saved again when nothing changed (in the browser, no more "Saving…" when leaving the
+  options without touching anything).
 - Test bench and server (PRs 177, 178 and 189): the multiplayer server also compiles for Node.js with PostgreSQL and deploys with
   Katal (`port/eternaltwin/README.md`); the ESCorp database can show a description for each block (no texts yet), with an export
   and import tool for whoever writes them; WsBots checks a server through its WebSocket and `port/dev/ui_fit.ps1` checks that

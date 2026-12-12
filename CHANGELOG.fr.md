@@ -42,10 +42,10 @@
   Administrateur et Modérateur, et l'équipe du serveur a des outils d'administration et de modération (PR 193 et 194).
 - **Éditeur de Kubes : page Bloc** (ajout du port, PR 179) : à côté de Modèle, le nom du kube en français, en anglais et en
   espagnol, « Fabricable » et sa recette du synthétiseur (jusqu'à 4 couches, chacune avec un bloc du jeu ou un autre kube de
-  l'éditeur, et combien elle en donne), avec un avertissement si la recette ne peut pas marcher. Le jeu utilise ce nom selon la
-  langue et la recette dans le synthétiseur et dans la base de données ESCorp, aussi en multijoueur. À l'ouverture de l'éditeur,
-  une fenêtre invite à créer beaucoup de kubes et à les envoyer sur le Discord de Galaxy55. Les plantes en boîte ne sont plus
-  dans la liste des kubes du jeu (comme modèle, elles ne donnaient que la boîte).
+  l'éditeur, et combien elle en donne), avec un avertissement si la recette ne peut pas marcher. Le jeu utilise ce nom selon
+  la langue et la recette dans le synthétiseur et dans la base de données ESCorp, aussi en multijoueur. À la première
+  ouverture de l'éditeur, une fenêtre invite à créer beaucoup de kubes et à les envoyer sur le Discord de Galaxy55. Les
+  plantes en boîte ne sont plus dans la liste des kubes du jeu (comme modèle, elles ne donnaient que la boîte).
 - Le vaisseau a besoin de ses dalles d'assemblage groupées (changement du portage, PR 186 : avant, une seule suffisait) : elles se
   touchent toutes par un côté, forment un carré de 2x2 comme le vaisseau de départ, et chacune a 2 blocs vides au-dessus et
   s'atteint à pied. Les zones de fabrication sont les dalles qui se touchent (une dalle de plus à côté du carré ne le coupe plus
@@ -76,7 +76,8 @@
   et les noms des joueurs ne passent plus par-dessus les écrans de menu ; un émoji n'est plus coupé en morceaux à la fin d'un
   message et s'affiche comme un seul caractère ; le chat et les pseudos retirent les caractères invisibles, l'inversion
   droite-gauche et les accents empilés ; un mot très long ne sort plus du chat ni des bulles ; une liste de noms, un
-  historique ou des cadeaux trop longs ne déconnectent plus du serveur.
+  historique ou des cadeaux trop longs ne déconnectent plus du serveur ; les options ne sont plus réenregistrées quand rien
+  n'a changé (dans le navigateur, plus de « Sauvegarde… » en sortant des options sans rien toucher).
 - Banc d'essai et serveur (PR 177, 178 et 189) : le serveur multijoueur se compile aussi pour Node.js avec PostgreSQL et se
   déploie avec Katal (`port/eternaltwin/README.md`) ; la base de données ESCorp peut afficher une description pour chaque bloc
   (pas encore de textes), avec un outil d'export et d'import pour qui les écrira ; WsBots vérifie un serveur par son WebSocket et
