@@ -6,8 +6,9 @@ JavaScript by Haxe; everything it keeps goes to PostgreSQL, never to files.
 
 - Players log in with their Eternaltwin account: it is required, even to play alone.
 - **The Eternaltwin world** is the multiplayer world of the server: each player has their own planets and can open them to the
-  others. Classic adventure only (no creative mode, no unlimited licenses), and only the official blocks of the game: kubes made
-  with the kube editor never go to the server.
+  others. Classic adventure: creative mode and unlimited licenses only for the operators and the players they give them to.
+  Items are always dropped on death, and the name of the world is fixed: neither can be changed in the game. Only the official
+  blocks of the game: kubes made with the kube editor never go to the server.
 - **Lonely worlds**: up to three solo worlds per account, in adventure or creative mode. The browser runs them; the server only
   keeps their files on the account, with the settings.
 - **Kube editor**: its kubes stay in the browser (download and import of `.kube` files) and only appear in creative lonely worlds.
@@ -139,12 +140,15 @@ within 2 seconds.
 
 - Operators: the Eternaltwin accounts listed in `GALAXY55_OPERATORS` (their ids, such as
   `0c2a5b6e-1f3d-4e8a-9b7c-2d4e6f8a0b1c`: the end of the profile address on eternaltwin.org, or `user.id` in
-  `/api/session` of the game while logged in). In the game they are owners: they name managers, kick and ban (Pause >
-  Multiplayer options), nobody can kick, ban or demote them, and they have creative mode and unlimited licenses, also in the
-  Eternaltwin world (they start in survival: the mode is switched in Pause > Multiplayer options). The log marks them:
+  `/api/session` of the game while logged in). In the game they are administrators: they name moderators, kick, ban and unban
+  (Pause > Multiplayer options, each with a confirmation; banned players are listed at the end), nobody can kick, ban or demote
+  them, and they have creative mode and unlimited licenses, also in the Eternaltwin world (they start in survival: the mode is
+  switched in Pause > Multiplayer options). They can give both rights to other players (Rights on a player): unlimited licenses
+  replace any bonus licenses. The log marks them:
   `Alice joins (855a930961f0dfb8, ...) (operator)`. The list is read at start: after a change, restart.
 - The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. Put the owner's id in `GALAXY55_OWNER`
-  and restart: the owner names managers, kicks and bans in the game (Pause > Multiplayer options).
+  and restart: the owner names moderators, kicks, bans and unbans in the game (Pause > Multiplayer options), without the
+  operators' rights.
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:
   `help`, `list`, `kick`, `ban`, `unban`, `op`, `deop`, `say`, `save`, `stop`.
 

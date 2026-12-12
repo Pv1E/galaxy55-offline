@@ -216,6 +216,11 @@ class ServerRow extends Widget {
 	public var actions(default, null) : Array<String>;
 	public var action(default, set) = 0;
 	public var onAction : String -> Void;
+	/**
+	 * un clic en la fila (fuera de sus botones) solo la elige y ensena sus acciones. Opciones multijugador: un clic en un jugador
+	 * lo nombraba gestionnaire (su primera accion, sin confirmacion); un servidor se sigue uniendo con un clic
+	 */
+	public var clickSelects = false;
 	var status : h2d.Text;
 	var acts : h2d.Object;
 	var actBg : Array<h2d.Graphics>;
@@ -258,6 +263,7 @@ class ServerRow extends Widget {
 		onActivate = function() if( onAction != null && actions.length > 0 ) onAction(actions[action]);
 		inter.onClick = function(_) if( enabled ) {
 			if( onPress != null ) onPress(this);
+			if( clickSelects ) return;
 			action = 0;
 			activate();
 		};

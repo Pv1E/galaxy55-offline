@@ -52,7 +52,9 @@ enum abstract AdminOp(Int) to Int from Int {
 	var ALicenses = 9;
 	/** licencias de mas del jugador target (Licenses.bonus): arg = cuantas, de 0 a Licenses.BONUS_MAX */
 	var ALicenseBonus = 10;
-	public static inline var MAX = 10;
+	/** readmitir al jugador prohibido arg (su uid, de la lista de SServerInfo) */
+	var AUnban = 11;
+	public static inline var MAX = 11;
 }
 
 /**
@@ -134,6 +136,9 @@ enum abstract GuestRole(Int) to Int from Int {
 
 /** invitado de un planeta (id publico del jugador, su ultimo pseudo, su papel) */
 typedef NetGuest = { pub : String, name : String, role : Int };
+
+/** un jugador prohibido en el servidor (SServerInfo, para los gestionnaires): su uid y su nombre */
+typedef NetBanned = { uid : String, name : String };
 
 /** planeta de otra galaxia al que el jugador tiene acceso y su estado para el (ExpData: PInvited, PVisit, PForbidden...) */
 typedef NetForeignPlanet = { pid : Int, status : Int };
@@ -281,8 +286,8 @@ enum ServerMsg {
 	SPatch( key : String, json : String );
 	/** su nave: celdas cambiadas por el servidor (clave de la nave, como SChanges) */
 	SShipCells( list : Array<NetChange> );
-	/** a los gestionnaires: las opciones del servidor (para Pausa > Opciones multijugador) */
-	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool );
+	/** a los gestionnaires: las opciones del servidor y los jugadores prohibidos (para Pausa > Opciones multijugador) */
+	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> );
 	/** el propietario ha llevado su nave a (x, y): cada uno lleva alli la suya */
 	SShipMove( x : Int, y : Int );
 	/** al entrar: el kube del editor numero i del servidor, en bruto (KubeCore.NetKube: nada que descomprimir ni guardar) */
@@ -298,7 +303,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 15;
+	public static inline var PROTOCOL = 16;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -669,8 +674,10 @@ class Msg {
 		case SShipCells(list):
 			w.uint(list.length);
 			for( c in list ) { w.uint(c.key); w.uint(c.v); }
-		case SServerInfo(name, lan, deathDrop, password):
+		case SServerInfo(name, lan, deathDrop, password, banned):
 			w.string(name); w.bool(lan); w.bool(deathDrop); w.bool(password);
+			w.uint(banned.length);
+			for( b in banned ) { w.string(b.uid); w.string(b.name); }
 		case SShipMove(x, y):
 			w.uint(x); w.uint(y);
 		case SKubeDef(i, k):
@@ -807,7 +814,9 @@ class Msg {
 			SShipCells([for( _ in 0...n ) { var k = r.uint(); var v = r.uint(); { key : k, v : v }; }]);
 		case 32:
 			var name = r.string(SERVER_NAME_MAX); var lan = r.bool(); var dd = r.bool(); var pw = r.bool();
-			SServerInfo(name, lan, dd, pw);
+			var n = r.count(PLAYERS_MAX, 2);
+			var banned = [for( _ in 0...n ) { var uid = r.string(16); var bn = r.string(NAME_MAX + 8); { uid : uid, name : bn }; }];
+			SServerInfo(name, lan, dd, pw, banned);
 		case 33:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX);
 			SShipMove(x, y);

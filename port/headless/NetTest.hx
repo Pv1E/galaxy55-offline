@@ -2119,6 +2119,39 @@ class NetTest {
 		check("aventura compartida: el anfitrion tiene el limite de licencias", lands(h) == false);
 		server.stop();
 
+		// el mundo de Eternaltwin (NodeServer: adventureGrants, fixedOptions): de aventura, pero los derechos dados (por un operador,
+		// o en droits.txt) valen; el propietario no los tiene por serlo; nombre y deposito a la muerte fijos
+		h = host("_eternaltwin", true, false, false);
+		server.adventureGrants = true;
+		server.fixedOptions = true;
+		check("mundo de Eternaltwin: el propietario sin derechos", seenGrants(h) == 0 && server.grantsOf(uidOf(h)) == 0);
+		g = guest();
+		sys.io.File.saveContent(dir + "_eternaltwin/droits.txt", uidOf(g) + " creative licenses # Gina\n");
+		check("mundo de Eternaltwin: los derechos dados valen", until(() -> seenGrants(g) == Grant.ALL, 4), "" + seenGrants(g));
+		g.client.send(CSetMode(true));
+		check("mundo de Eternaltwin: con el derecho pasa a creativo", until(() -> g.has(m -> m.match(SMode(true)))));
+		fillLicenses(uidOf(g));
+		check("mundo de Eternaltwin: con el derecho, sin limite de licencias", lands(g) == true);
+		var sname = server.files.options.name;
+		h.client.send(CAdmin(AServerName, 0, "Otro nombre"));
+		h.client.send(CAdmin(ADeathDrop, 0, "0"));
+		until(() -> false, 0.3);
+		check("mundo de Eternaltwin: nombre y deposito a la muerte no se cambian en el juego", server.files.options.name == sname && server.files.options.deathDrop,
+			server.files.options.name + " " + server.files.options.deathDrop);
+		// prohibir y readmitir desde el juego: el prohibido sale en SServerInfo (a los gestionnaires) y AUnban lo readmite
+		var gu = uidOf(g);
+		h.client.send(CAdmin(ABan, g.id, ""));
+		check("prohibir: el prohibido sale", until(() -> g.kicked == RBanned), g.lastEvent());
+		check("prohibir: los gestionnaires lo ven en la lista de prohibidos", until(() -> h.has(m -> switch( m ) {
+			case SServerInfo(_, _, _, _, b): Lambda.exists(b, x -> x.uid == gu && x.name != "");
+			default: false;
+		})));
+		h.client.send(CAdmin(AUnban, 0, gu));
+		check("readmitir: ya no esta prohibido", until(() -> !server.files.banned.exists(gu)));
+		g = guest();
+		check("readmitir: vuelve a entrar", g.welcome != null && g.kicked == null, g.lastEvent());
+		server.stop();
+
 		h = host("_creatif", false, true, false);
 		check("creativa compartida: el anfitrion empieza en creativo con todos los derechos", h.creative == true && seenGrants(h) == Grant.ALL,
 			h.creative + " " + seenGrants(h));
@@ -2729,7 +2762,7 @@ class NetTest {
 			&& b.kicked == null && !b.closed, b.lastEvent());
 		var sn = rep("S", Msg.SERVER_NAME_MAX - 1) + emoji;
 		a.client.send(CAdmin(AServerName, 0, sn + "T"));
-		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _): n == sn; default: false; })),
+		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _, _): n == sn; default: false; })),
 			server.files.options.name);
 		var e = add(new TestClient("Eli", secret(84)));
 		e.local(server.connectLocal());
@@ -2926,7 +2959,7 @@ class NetTest {
 			SInventory(3, { t : [{ k : 5, n : 2 }, null], charges : [{ c : 0, n : 4 }] }),
 			SAddLoot({ id : 1, x : 1.5, y : 2.5, z : 3.5, vx : 0.25, vy : -0.25, vz : 0, gi : 5, n : 2, delay : 0, container : true }),
 			SDeleteLoot(1), SLootCount(1, 2), SLootRest(1, 1.5, 2.5, 3.5), SChest(1, 2, 3, 4, [null, { k : 5, n : 1 }], "Bob"), SHit(20), SBomb(1.5, 2.5, 3.5),
-			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true), SShipMove(12, 34),
+			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true, [{ uid : "0123456789abcdef", name : "Pepe" }]), SShipMove(12, 34),
 			SKubeDef(3, { id : "acier", name : "Acier", names : ["Acero", "Steel", ""], recipe : { count : 2, layers : [{ shape : 1, size : 2, ref : "BRock" },
 				{ shape : 0, size : 1, ref : "kube:beton" }] }, shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4)];

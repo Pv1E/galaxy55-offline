@@ -133,6 +133,13 @@ class GameServer {
 	 * nadie, el anfitrion tampoco (grantsOf). Una partida creativa compartida y el servidor dedicado: los derechos de droits.txt
 	 */
 	public var adventureWorld = false;
+	/**
+	 * el mundo de Eternaltwin (NodeServer): de aventura, pero los derechos dados en el juego por un operador (que los tiene todos)
+	 * valen, como los de droits.txt; nadie mas los tiene, el propietario tampoco (grantsOf)
+	 */
+	public var adventureGrants = false;
+	/** el mundo de Eternaltwin (NodeServer): nombre, contrasena, red local y deposito a la muerte fijos, nadie los cambia en el juego */
+	public var fixedOptions = false;
 	/** kubes del editor que manda a los jugadores (loadKubes) */
 	public var kubes(default, null) : ServerKubes;
 	var dir : String;
@@ -855,10 +862,13 @@ class GameServer {
 	/** los operadores, todos; los demas, grantsOf */
 	function grantsFor( s : Session ) : Int return isOperator(s) ? Grant.ALL : grantsOf(s.uid);
 
-	/** derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida, ninguno */
+	/**
+	 * derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida,
+	 * ninguno; en el mundo de Eternaltwin (adventureGrants), solo los de droits.txt
+	 */
 	public function grantsOf( uid : String ) : Int {
-		if( adventureWorld ) return 0;
-		if( uid == files.ownerUid ) return Grant.ALL;
+		if( adventureWorld && !adventureGrants ) return 0;
+		if( uid == files.ownerUid && !adventureWorld ) return Grant.ALL;
 		var g = files.grants.get(uid);
 		return g == null ? 0 : g;
 	}
@@ -950,10 +960,12 @@ class GameServer {
 		for( o in sessions ) if( o.state == SPlay && seesRights(o, t) ) o.send(SUserJoin(netPlayer(t, o)));
 	}
 
-	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor */
+	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor, y los prohibidos (para readmitirlos) */
 	public function serverInfo() : ServerMsg {
 		var o = files.options;
-		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword());
+		var banned = [for( u in files.banned.keys() ) { uid : u, name : SafeText.cut(files.nameOf(u), Msg.NAME_MAX + 8) }];
+		banned.sort(function(a, b) return Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
+		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword(), banned);
 	}
 
 	function byId( id : Int ) : Session {
@@ -1009,6 +1021,14 @@ class GameServer {
 			applyFiles();
 		case ALicenseBonus:
 			licenseBonus(s, t, arg);
+		case AUnban:
+			if( !files.banned.exists(arg) ) return;
+			var name = files.nameOf(arg);
+			files.setBanned(arg, false);
+			files.log(s.display + " unbans " + name + " (" + arg + ")");
+		case APassword, AServerName, ALanVisible, ADeathDrop if( fixedOptions ):
+			// el mundo de Eternaltwin: su nombre y sus opciones no se cambian desde el juego (NodeServer)
+			return;
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));

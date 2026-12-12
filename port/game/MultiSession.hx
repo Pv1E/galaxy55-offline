@@ -36,7 +36,7 @@ class MultiSession {
 	/** kubes del editor del servidor (SKubeDef), por su numero */
 	public var kubes = new Array<KubeCore.NetKube>();
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
-	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool };
+	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
 	public var onMessage : ServerMsg -> Void;
 	/** jugador nuevo en el servidor: empezar sin preguntar (false = sin tutorial; pruebas). null = la interfaz pregunta */
 	public var autoNewGame : Null<Bool>;
@@ -169,8 +169,8 @@ class MultiSession {
 				creative = c;
 			case SKubeDef(i, k):
 				kubes[i] = k;
-			case SServerInfo(name, lan, dd, pw):
-				serverInfo = { name : name, lan : lan, deathDrop : dd, password : pw };
+			case SServerInfo(name, lan, dd, pw, banned):
+				serverInfo = { name : name, lan : lan, deathDrop : dd, password : pw, banned : banned };
 			default:
 			}
 			if( onMessage != null ) onMessage(m);
