@@ -930,15 +930,7 @@ class GameView {
 	}
 
 	/** lo que mata un bloque que hace dano (BFDamage) */
-	static function blockCause( b : Block ) : DeathCause {
-		if( b.hasFlag(BFIsLava) ) return DLava;
-		return switch( b.k ) {
-		case BAcidWater: DAcid;
-		case BCoalHot: DEmbers;
-		case BAcidHerb1, BAcidHerbCeil, BAcidHerbBox: DDryad;
-		default: DOther;
-		}
-	}
+	static inline function blockCause( b : Block ) : DeathCause return DeathCause.ofBlock(b);
 
 	/** las curas de b (BFHeal), cada una con la suya, para updateLife */
 	function healFrom( b : Block ) {
@@ -1394,8 +1386,10 @@ class GameView {
 			gravity = 0;
 			oldSpeedX = oldSpeedY = 0;
 			standingBlock = null;
-		} else if( life > 0 && (fadeFX == null || !fadeFX.lock) )
-			hit(life, kind == 1 ? DFall : DDrown);
+		} else if( life > 0 && (fadeFX == null || !fadeFX.lock) ) {
+			var c = Std.int(x);
+			hit(life, kind == 1 ? DFall : kind == 2 ? DDrown : c >= 0 && c <= DeathCause.MAX ? (c : DeathCause) : DOther);
+		}
 	}
 
 	public function netShipMoved( x : Int, y : Int ) {

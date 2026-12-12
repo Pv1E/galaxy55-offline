@@ -175,15 +175,24 @@ physics with every way of using the jetpack, with margins a normal player never 
 jetpack used well, gravity inverters, swimming, piloting, lag, ice: `NetTest --triche` plays them all). An upgrade that changes
 the body only changes `HeroStats.of`: the game and the anti-cheat follow. Creative mode is not checked at all.
 
-- teleporting (a single update never jumps: the game sends small steps, even after lag) or moving too fast: back to the last
-  good place;
+- teleporting (on foot an update moves less than a block: the game sends small steps, even after lag) or moving too fast:
+  back to the last good place;
 - flying (rising more than a gravity inverter and a full jetpack allow, or 8 s in the air without falling): back to the ground;
-- walking through solid blocks: back outside;
+- walking or falling through solid blocks (in one big step or many small ones; a single block, like a door closing behind,
+  does not count): back outside;
 - appearing on a planet neither in the ship nor where the player was: back to the saved place;
-- surviving a fall that always kills, or staying under water with no air: the player dies;
-- breaking blocks faster than the laser: those blocks are not broken (nothing drops);
+- surviving a fall that always kills, staying under water with no air, or taking more damage than the player's life (lava,
+  acid, falls, bombs): the player dies. If the game does not apply it, the server does 5 s later (the gear, as for any death)
+  and, until the player is back in the ship, ignores them and lets them touch nothing;
+- breaking blocks faster than the laser (with the mining turbo only near one), or a block the laser cannot reach (behind
+  whole blocks; water, plants and partial blocks such as aluminium let it through): those blocks are not broken (nothing
+  drops);
 - the ship jumping while piloting: it stays where it was;
 - a saved game with an invented place: the server keeps the place it saw.
+
+Time under water and in lava is the game's time, counted with its updates: a game that stops (a tab in the background) does
+not drown. When in doubt, nothing counts: one block not seen counts only if another follows within 10 s, and no path is checked
+for 3 s after a refused block (the game had removed it from its copy).
 
 Nothing is blocked and nobody is kicked: each case is corrected and the player reads "Action not allowed" at the bottom. Until
 the game applies a correction, what it sends does not count (a modified game that ignores it stays where it was for everyone,
