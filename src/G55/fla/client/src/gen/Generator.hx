@@ -1024,10 +1024,15 @@ class Generator {
 	 * removeBlobRec con stepRetry, que llegaban a lo mismo salvo en el borde del mapa)
 	 */
 	function removeBlobs() {
+		// anadido del port: por columna, de donde a donde hay celdas marcadas (lo, hi); despues de este bucle no hay TMP (ni CAVE,
+		// que es el mismo bit) en ningun otro sitio, y las dos pasadas por todas las celdas solo miran ahi, en el mismo orden
+		var lo = new haxe.ds.Vector<Int>(size * size), hi = new haxe.ds.Vector<Int>(size * size);
 		gcFree(true);
 		for( y in 0...size )
 			for( x in 0...size ) {
-				var addr = (x + y * size) << HBITS;
+				var c = x + y * size;
+				var addr = c << HBITS;
+				lo[c] = hi[c] = 0;
 				for( z in 0...HEIGHT ) {
 					var b = fget(addr++);
 					if( b == CAVE )
@@ -1039,8 +1044,11 @@ class Generator {
 						var b = fget(addr);
 						if( b == CAVE )
 							fset(addr, EMPTY);
-						else if( b != EMPTY )
+						else if( b != EMPTY ) {
 							fset(addr, b | TMP);
+							if( lo[c] == hi[c] ) lo[c] = i;
+							hi[c] = i + 1;
+						}
 						addr++;
 					}
 					break;
@@ -1049,12 +1057,14 @@ class Generator {
 		gcFree(false);
 		// lo marcado que toca algo apoyado (lleno y sin TMP), y desde ahi todo lo marcado que se toca
 		var queue = new Array<Int>();
-		var total = size * size * HEIGHT;
-		for( addr in 0...total )
-			if( fget(addr) & TMP != 0 && supported(addr) ) {
-				fset(addr, fget(addr) & TMASK);
-				queue.push(addr);
-			}
+		for( c in 0...size * size ) {
+			var base = c << HBITS;
+			for( addr in base + lo[c]...base + hi[c] )
+				if( fget(addr) & TMP != 0 && supported(addr) ) {
+					fset(addr, fget(addr) & TMASK);
+					queue.push(addr);
+				}
+		}
 		while( queue.length > 0 ) {
 			var addr = queue.pop();
 			var c = addr >> HBITS, z = addr & (HEIGHT - 1);
@@ -1073,9 +1083,12 @@ class Generator {
 			if( z < HEIGHT - 1 ) visit(addr + 1);
 		}
 		gcFree(true);
-		for( addr in 0...total )
-			if( fget(addr) & TMP != 0 )
-				fset(addr, EMPTY);
+		for( c in 0...size * size ) {
+			var base = c << HBITS;
+			for( addr in base + lo[c]...base + hi[c] )
+				if( fget(addr) & TMP != 0 )
+					fset(addr, EMPTY);
+		}
 		gcFree(false);
 	}
 
