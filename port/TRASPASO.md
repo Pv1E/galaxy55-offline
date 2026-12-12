@@ -454,12 +454,19 @@ A tener en cuenta:
   `meta`: ni SQLite ni PostgreSQL necesitan tablas nuevas.
 - `settings.json`: `chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet` y `chatCleared` (en la web, en la cuenta).
 - Anti-trampas (`feat/anticheat`): `GALAXY55_ANTICHEAT` lo enciende (1) o lo apaga (0); por defecto solo en el servidor de
-  Node. No expulsa ni bloquea: corrige (vuelta al sitio bueno, muerte por caída o ahogo, bloque sin romper, `SCorrect`) y el
-  jugador ve "Acción prohibida". Los límites salen de `HeroStats` (el cuerpo del jugador, que usan también `GameView` y
-  `Ship`). Diario en Administración > Antitrampas (`ServerCheatLog`, tabla `meta` "cheatlog"); detalles en
-  `port/eternaltwin/README.md`. No se anuncia a los jugadores.
+  Node. No expulsa ni bloquea: corrige (vuelta al sitio bueno, bloque sin romper, `SCorrect`) o mata (caída mortal, sin aire,
+  más daño que la vida; si el juego no aplica la muerte, el servidor la aplica 5 s después con `ServerItems.forceDeath` y no
+  deja tocar nada hasta la vuelta a la nave), y el jugador ve "Acción prohibida". Comprobaciones `nohurt` (daño) y `sight`
+  (bloque que el láser no alcanza); el turbo minero solo cuenta cerca de un turbo. Ante la duda no cuenta: el tiempo bajo el
+  agua sale de las actualizaciones del juego (una pestaña en segundo plano no se ahoga) y un bloque no visto solo cuenta si
+  sigue otro antes de 10 s. Los límites salen de `HeroStats` (el cuerpo del jugador, que usan también `GameView` y `Ship`);
+  `DeathCause.ofBlock` y `damageOf` son comunes al juego y al servidor. Diario en Administración > Antitrampas
+  (`ServerCheatLog`, tabla `meta` "cheatlog"); detalles en `port/eternaltwin/README.md`. No se anuncia a los jugadores.
 - Los papeles se llaman Administrador (propietario y operadores) y Moderador (gestores); los moderadores solo expulsan,
   prohíben y levantan la prohibición.
+- Error anterior, visto con el anti-trampas y fuera de esta pila (rama `fix/` aparte): `NodeServer` nunca llama a
+  `PortRules.apply()`, así que en el servidor de Eternaltwin no se aplica lo que el port cambia al arrancar (radio del turbo
+  minero, lo que sueltan algunos bloques). El anti-trampas lo rodea: toma el mayor de los dos radios del turbo.
 - Fuera de la v1.1 (en curso el 2026-12-12, de otra sesión): `fix/mp-followups`. Sube el protocolo: tras la v1.1 tiene que
   pasar al número siguiente.
 
