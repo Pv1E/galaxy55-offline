@@ -374,6 +374,10 @@ class GalaxyApp extends hxd.App {
 
 	override function init() {
 		var tInit = haxe.Timer.stamp();
+		#if hl
+		// el audio se abre ya, en otro hilo (Snd.open): al primer sonido ya no se para el juego
+		Snd.open();
+		#end
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();
