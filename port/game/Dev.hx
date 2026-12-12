@@ -2466,7 +2466,11 @@ class Dev {
 			Sys.println("teclas info: " + (ks == null ? "cerrada" : @:privateAccess ks.info.text));
 		case "hud":
 			// texto de arriba a la izquierda (coordenadas y fps de la tecla F, ayuda en pantalla) en una linea
-			Sys.println("hud: " + @:privateAccess app.hud.text.split("\n").join(" | "));
+			var h = @:privateAccess app.hud;
+			Sys.println("hud: " + h.text.split("\n").join(" | "));
+			// donde acaba el texto a la derecha (ancho de lo que se ve, partido en lineas) y donde empiezan los avisos de arriba a la
+			// derecha (KubNotify)
+			Sys.println("hud: borde derecho " + Std.int(h.x + h.textWidth * h.scaleX) + ", avisos desde x=" + Std.int(app.kubNotify.leftX()) + " (" + app.kubNotify.devInfo() + ")");
 		case "zones":
 			for( i in 0...g.ship.crafts.length ) {
 				var c = g.ship.crafts[i];

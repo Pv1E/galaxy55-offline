@@ -5813,6 +5813,25 @@ class GalaxyApp extends hxd.App {
 		oxyBar.y = offY + visH - 35 / scale + hudShake;
 	}
 
+	/** parte las lineas del texto de arriba a la izquierda entre dos grupos de teclas (separados por tres espacios) para que no
+	    pasen de maxW (medidas sin hud.maxWidth); lo que aun no cabe lo parte hud.maxWidth */
+	function fitHud( text : String, maxW : Float ) : String {
+		var out = [];
+		for( line in text.split("\n") ) {
+			var cur = "";
+			for( g in line.split("   ") ) {
+				var next = cur == "" ? g : cur + "   " + g;
+				if( cur != "" && hud.calcTextWidth(next) * hud.scaleX > maxW ) {
+					out.push(cur);
+					cur = g;
+				} else
+					cur = next;
+			}
+			out.push(cur);
+		}
+		return out.join("\n");
+	}
+
 	/** Barra de combustible y brillo del jetpack, como Interface.updateJetpack y el HUD del original. */
 	function updateJetHud( p : GameView ) {
 		var ratio = 1 - p.jetpack;
@@ -6335,7 +6354,12 @@ class GalaxyApp extends hxd.App {
 				if( here != null && here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
 				// con la cantina abierta, la ayuda de las teclas del juego no (casi todas estan desactivadas; la ventana tiene la suya)
 				if( Settings.showHelp && chest == null ) lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
-				hud.text = lines.join("\n");
+				// cambio del port: la ayuda no llega a los avisos de arriba a la derecha (KubNotify); antes, sin ancho maximo, su linea
+				// larga pasaba por debajo de ellos
+				var maxW = kubNotify.leftX() - 16 - hud.x;
+				hud.maxWidth = null;
+				hud.text = fitHud(lines.join("\n"), maxW);
+				hud.maxWidth = maxW / hud.scaleX;
 				msgText.visible = game.message != null;
 				if( game.message != null ) {
 					msgText.text = game.message;

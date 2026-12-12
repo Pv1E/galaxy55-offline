@@ -139,6 +139,12 @@ class KubNotify extends h2d.Object {
 		}
 	}
 
+	/** borde izquierdo de los avisos de la derecha: lo de arriba a la izquierda (la ayuda en pantalla) no pasa de ahi */
+	public function leftX() : Float {
+		var va = Theme.visibleArea();
+		return va.x + va.w - W - 12;
+	}
+
 	/** pruebas (print kub): los avisos en pantalla y los que esperan */
 	public function devInfo() : String
 		return [for( n in list ) cast(n.o.getChildAt(n.o.numChildren - 1), h2d.Text).text].join(" | ") + (waiting.length > 0 ? " (esperan " + waiting.length + ")" : "");
