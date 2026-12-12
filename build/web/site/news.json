@@ -1,5 +1,27 @@
 [
 	{
+		"date": "2026-12-13",
+		"version": "1.1",
+		"fr": [
+			"Chat refait : l'heure, les noms en couleur, des bulles, 255 caractères",
+			"Une phrase pour chaque mort, selon sa cause",
+			"Accès aux planètes plus simple, et chacun voit où sont les autres",
+			"Chargements plus rapides et nombreuses corrections"
+		],
+		"en": [
+			"Reworked chat: time, coloured names, bubbles, 255 characters",
+			"A line for every death, by cause",
+			"Simpler planet access, and everyone sees where the others are",
+			"Faster loading and many fixes"
+		],
+		"es": [
+			"Chat renovado: la hora, nombres en color, burbujas, 255 caracteres",
+			"Una frase para cada muerte, según su causa",
+			"Acceso a los planetas más sencillo, y se ve dónde está cada uno",
+			"Cargas más rápidas y muchas correcciones"
+		]
+	},
+	{
 		"date": "2026-12-12",
 		"fr": [
 			"Galaxy55 dans le navigateur, sur le serveur Eternaltwin",

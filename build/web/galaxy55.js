@@ -48297,7 +48297,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			if(y + 24 + 22 > 670.) {
 				break;
 			}
-			Theme.text(box,d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date,1.35,8819635,796,y);
+			var day = d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date;
+			Theme.text(box,e.version != null ? "v" + e.version + "  ·  " + day : day,1.35,8819635,796,y);
 			y += 24;
 			var _g2 = 0;
 			var _g3 = e.lines;
@@ -108008,7 +108009,9 @@ WebPage.news = function(lang,done) {
 				if(typeof(e.date) != "string" || !((l) instanceof Array)) {
 					continue;
 				}
+				var v = e.version;
 				var tmp = SafeText.cut(e.date,10);
+				var tmp1 = typeof(v) == "string" ? SafeText.cut(v,10) : null;
 				var _g2 = [];
 				var _g3 = 0;
 				var _g4 = l;
@@ -108019,7 +108022,7 @@ WebPage.news = function(lang,done) {
 						_g2.push(SafeText.cut(x,80));
 					}
 				}
-				out.push({ date : tmp, lines : _g2});
+				out.push({ date : tmp, version : tmp1, lines : _g2});
 			}
 		}
 		done(out);
