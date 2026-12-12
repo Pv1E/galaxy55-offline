@@ -249,6 +249,12 @@ class Dev {
 	public function new( path : String ) {
 		UiFit.track();
 		lines = sys.io.File.getContent(path).split("\n").map(StringTools.trim).filter(function(l) return l != "" && l.charAt(0) != "#");
+		// un guion guardado con el BOM de UTF-8 (por un editor): su primera linea no era ni comentario ni orden conocida. Sin el BOM
+		// se vuelve a mirar
+		if( lines.length > 0 && StringTools.startsWith(lines[0], "\u{FEFF}") ) {
+			var l = StringTools.trim(lines[0].substr(1));
+			if( l == "" || l.charAt(0) == "#" ) lines.shift() else lines[0] = l;
+		}
 	}
 
 	static function bk( name : String ) : Block {
@@ -354,9 +360,34 @@ class Dev {
 					found = { x : x, y : y, z : w.waterLevel() - 1 };
 				}
 			if( found == null ) Sys.println("find shore: no hay orilla");
+		case "lake":
+			// find lake [R]: agua del mar de al menos 4 de hondo con agua en la superficie (y aire encima) en un radio R (8) alrededor;
+			// la celda de arriba del primero (fz = la capa de arriba del agua, la del nivel del mar). No depende del sitio del lago en
+			// la version del generador
+			var r = a.length > 2 ? Std.parseInt(a[2]) : 8;
+			found = null;
+			for( y in 0...w.size )
+				for( x in 0...w.size )
+					if( found == null && isLake(w, x, y, r) ) found = { x : x, y : y, z : w.waterLevel() };
+			if( found == null ) Sys.println("find lake: no hay lago de radio " + r);
 		default:
 			return false;
 		}
+		return true;
+	}
+
+	/** lago de find lake: 4 capas de agua desde la de arriba (la del nivel del mar) en x y, y esa capa con agua y aire encima en un
+	    radio r */
+	static function isLake( w : World, x : Int, y : Int, r : Int ) : Bool {
+		var wl = w.waterLevel();
+		inline function water( x : Int, y : Int, z : Int ) {
+			var b = w.block(x, y, z);
+			return b != null && b.type == BTWater;
+		}
+		for( d in 0...4 ) if( !water(x, y, wl - d) ) return false;
+		for( dy in -r...r + 1 )
+			for( dx in -r...r + 1 )
+				if( dx * dx + dy * dy <= r * r && (!water(x + dx, y + dy, wl) || w.block(x + dx, y + dy, wl + 1) != null) ) return false;
 		return true;
 	}
 
@@ -865,12 +896,12 @@ class Dev {
 			// el mapa ya hecho y conectado con la partida (al rehacerse, p. ej. tras SForeign, "map" ya se cumple mientras carga)
 			case "mapready": g == null && app.explorer != null && app.explorer.ready && @:privateAccess app.space != null;
 			// en el sector y con la animacion de salida del sistema ya terminada (mientras dura, el mapa no hace caso)
-			case "sector": app.explorer != null && app.explorer.shipPos() != null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "sector": app.explorer != null && !app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "window": app.explorer != null && app.explorer.devWindowOpen();
 			// la nave saltando: del destello de salida (entrada o salida de un sistema) a su llegada
 			case "jump": app.explorer != null && !@:privateAccess app.explorer.shipVisible;
 			// dentro de un sistema solar, con la animacion de entrada ya terminada
-			case "system": app.explorer != null && app.explorer.shipPos() == null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "system": app.explorer != null && app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "planet": playing && g != null && g.info.mothership != true && g.hangar == null;
 			case "mother": playing && g != null && g.info.mothership == true;
 			case "ready": playing || (g == null && app.explorer != null);
@@ -1685,7 +1716,11 @@ class Dev {
 					while( z > 0 && w.block(x, y, z) == null ) z--;
 					w.setBlock(x, y, z + 1, bk(a[3]));
 					Sys.println("settop " + x + "," + y + "," + (z + 1));
-				case "hangarexit": if( g != null && g.onHangarExit != null ) g.onHangarExit(); // sin partida (en el mapa) no hace nada
+				case "hangarexit":
+					// sin partida (en el mapa) no hace nada; con la nave no valida abre la ventana de salir sin guardar (el juego en
+					// pausa): el guion sigue en ella
+					if( g != null && g.onHangarExit != null ) g.onHangarExit();
+					if( Type.enumConstructor(@:privateAccess app.state) == "Paused" ) inPause = true;
 				case "chestclick":
 					// chestclick LADO N: clic de verdad en la casilla N de la cantina (0) o del inventario (1), como slots click
 					if( app.chest != null ) slots(app, ["slots", "click", a[1] + ":" + a[2]]);
@@ -2116,6 +2151,18 @@ class Dev {
 			Sys.println(app.devMenuInfo());
 			return;
 		}
+		if( a[1] == "gpu" ) {
+			// texturas y buffers vivos en la tarjeta grafica (h3d MemoryManager), tambien en el mapa y en el menu: para ver fugas
+			var s = h3d.Engine.getCurrent().mem.stats();
+			Sys.println("gpu: texturas " + s.textureCount + " (" + Std.int(s.textureMemory / 1024) + " KB) buffers " + s.bufferCount + " (" + Std.int(s.bufferMemory / 1024) + " KB)");
+			return;
+		}
+		if( a[1] == "waves" ) {
+			// olas del agua del planeta a la vista (el de la partida o el del fondo del menu): tiempo y amplitud
+			var w = g != null ? g.world : @:privateAccess (app.bgIndex < app.bgWorlds.length ? app.bgWorlds[app.bgIndex] : null);
+			Sys.println(w == null || w.wave == null ? "olas: ninguna" : "olas " + w.biomeName + ": tiempo " + Math.round(w.wave.time * 100) / 100 + " amplitud " + w.wave.amp);
+			return;
+		}
 		if( a[1] == "saves" ) {
 			Sys.println(app.devSavesInfo());
 			return;
@@ -2231,7 +2278,7 @@ class Dev {
 		if( g == null ) {
 			// en el mapa de estrellas
 			var u = app.curInfo().uni;
-			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) : "") + " recorrido " + Std.int(u.traveled));
+			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "") + " recorrido " + Std.int(u.traveled));
 			return;
 		}
 		var w = g.world;
@@ -2450,7 +2497,11 @@ class Dev {
 			Sys.println("teclas info: " + (ks == null ? "cerrada" : @:privateAccess ks.info.text));
 		case "hud":
 			// texto de arriba a la izquierda (coordenadas y fps de la tecla F, ayuda en pantalla) en una linea
-			Sys.println("hud: " + @:privateAccess app.hud.text.split("\n").join(" | "));
+			var h = @:privateAccess app.hud;
+			Sys.println("hud: " + h.text.split("\n").join(" | "));
+			// donde acaba el texto a la derecha (ancho de lo que se ve, partido en lineas) y donde empiezan los avisos de arriba a la
+			// derecha (KubNotify)
+			Sys.println("hud: borde derecho " + Std.int(h.x + h.textWidth * h.scaleX) + ", avisos desde x=" + Std.int(app.kubNotify.leftX()) + " (" + app.kubNotify.devInfo() + ")");
 		case "zones":
 			for( i in 0...g.ship.crafts.length ) {
 				var c = g.ship.crafts[i];
@@ -2481,6 +2532,9 @@ class Dev {
 			}
 			Sys.println("celdas de la zona: " + out.join("  ") + "   texto: " + c.curText);
 		case "mode": Sys.println("modo: " + modeInfo(app, g));
+		case "bars":
+			// barras de vida y de oxigeno del casco (solo se ven si no estan llenas; en creativo, nunca la de vida)
+			Sys.println("barras: vida " + (@:privateAccess app.lifeBar.visible ? "visible" : "oculta") + " oxigeno " + (@:privateAccess app.oxyBar.visible ? "visible" : "oculta"));
 		case "hit": Sys.println(g.debugPick());
 		case "charges":
 			// contadores de cargas (cantidad / maximo), el aviso que hay junto a ellas (InvBar: lo recogido en el tutorial) y los de

@@ -27,6 +27,20 @@ class Hangar {
 		return { x : (2 + ((SX - sx) >> 1) + x + OX) & Const.MASK, y : 2 + ((SY - sy) >> 1) + y, z : 1 + z };
 	}
 
+	/**
+	 * Celda local de la nave en vuelo (la clave de sus cantinas, GameView.chestKey) de una celda (x, y, z) de la zona construible,
+	 * con la nave ship en el hangar: la inversa de shedData (centrada en la zona) y de ShipData.parse (centrada en su volumen).
+	 */
+	public static function flightCell( x : Int, y : Int, z : Int, ship : haxe.io.Bytes ) : { x : Int, y : Int, z : Int } {
+		var sx = SX, sy = SY;
+		var raw = try haxe.zip.Uncompress.run(ship) catch( e : Dynamic ) null;
+		if( raw != null && raw.get(0) <= SX && raw.get(1) <= SY && raw.get(2) <= SZ ) {
+			sx = raw.get(0);
+			sy = raw.get(1);
+		}
+		return { x : x - OX - 2 - ((SX - sx) >> 1) + ((Const.SIZE - sx) >> 1), y : y - 2 - ((SY - sy) >> 1) + ((Const.SIZE - sy) >> 1), z : z };
+	}
+
 	/** dentro de la zona construible (EditShip.checkSelect) */
 	public static function inZone( x : Int, y : Int, z : Int ) {
 		x -= OX;

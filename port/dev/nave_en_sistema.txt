@@ -1,0 +1,44 @@
+# posicion de la nave dentro de un sistema solar: se guarda con la partida (UniInfo.ship con sys) y al volver a cargarla la nave
+# sale donde estaba. Antes Explorer.shipPos daba null en un sistema y la nave salia junto al planeta del que despego o, si habia
+# entrado desde el sector, en la entrada del sistema (al este)
+wait 3
+ship
+wait 10
+# 1) en el sistema del despegue (pos [2, planeta])
+explore
+wait 300
+waitfor system
+expgor -150 120
+wait 150
+expinfo
+closewin
+reload
+waitfor ready
+wait 60
+expinfo
+print pos
+# 2) fuera del sistema (por el borde): el sitio del sector se sigue guardando como antes
+expgor 0 -2000
+waitfor sector
+wait 120
+expinfo
+closewin
+reload
+waitfor ready
+wait 60
+expinfo
+print pos
+# 3) en otro sistema, entrando desde el sector (pos [1, sistema])
+expsys 3
+wait 400
+waitfor system
+expgor 120 100
+wait 150
+expinfo
+closewin
+reload
+waitfor ready
+wait 60
+expinfo
+print pos
+quit

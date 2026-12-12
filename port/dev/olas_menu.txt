@@ -1,0 +1,10 @@
+# olas del planeta de fondo del menu: su tiempo avanza como en la partida (GalaxyApp.bgCamera). Antes solo avanzaba en
+# GameView.update y en el menu el agua se quedaba quieta (tiempo 0)
+wait 3
+menu
+waitfor menu
+wait 30
+print waves
+wait 60
+print waves
+quit

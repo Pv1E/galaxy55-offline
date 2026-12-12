@@ -19,6 +19,9 @@ typedef UniPlanet = {
 	@:optional var size : Null<Int>;
 }
 
+/** sitio de la nave en el mapa: en el sector o, con sys, dentro de ese sistema */
+typedef MapShip = { x : Float, y : Float, ?sys : Int };
+
 /**
  * Universo de la partida: el sector del mapa de estrellas, el planeta en el que estas y donde esta la nave en el mapa.
  * `start` es el planeta con el que empezo la partida (sistema 0, planeta 0 del mapa).
@@ -37,8 +40,9 @@ typedef UniInfo = {
 	@:optional var robot : { x : Float, y : Float };
 	/** la partida esta en el espacio (despegaste y no has aterrizado): al cargarla se abre el mapa */
 	@:optional var space : Bool;
-	/** en el espacio, fuera de un sistema: donde esta la nave en el sector */
-	@:optional var ship : { x : Float, y : Float };
+	/** en el espacio: donde esta la nave en el sector o, con sys, dentro de ese sistema (anadido del port; antes no se guardaba y al
+	    cargar la partida la nave salia en la entrada del sistema) */
+	@:optional var ship : MapShip;
 	/** distancia recorrida en el mapa (Space.travel; base para el combustible y otras ideas del viaje) */
 	@:optional var traveled : Float;
 	/** licencias de la ESCorp (Licenses, anadido del port): planetas escaneados, el principal incluido */
@@ -338,7 +342,7 @@ class SaveData {
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
 			space : o.space == true ? true : null,
-			ship : o.ship != null ? { x : num(o.ship.x), y : num(o.ship.y) } : null,
+			ship : readMapShip(o.ship),
 			traveled : o.traveled != null ? num(o.traveled) : 0,
 			licenses : ints(o.licenses),
 			main : o.main != null ? int(o.main) : null,
@@ -349,6 +353,14 @@ class SaveData {
 			gone : ints(o.gone),
 			comets : ints(o.comets),
 		};
+	}
+
+	/** sitio de la nave en el mapa (UniInfo.ship): null si no lo hay */
+	static function readMapShip( o : Dynamic ) : MapShip {
+		if( o == null ) return null;
+		var s : MapShip = { x : num(o.x), y : num(o.y) };
+		if( o.sys != null ) s.sys = int(o.sys);
+		return s;
 	}
 
 	/** donde estaba el jugador al guardar dentro de la nave nodriza: null si no estaba dentro */
