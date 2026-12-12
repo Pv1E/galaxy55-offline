@@ -438,11 +438,11 @@ A tener en cuenta:
 `feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
 `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs`, `feat/kube-editor-discord`, `feat/chat-options`,
 `feat/admin-chat-log`, `feat/gifts`, `fix/toast-over-buttons` y `fix/chat-behind-screens`; después `fix/ui-fit` y, al final,
-`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado: `fix/chat-safety`,
-`fix/hangar-stair-turns` (escaleras, puertas y cuadros girados en el hangar), `fix/solo-followups` (su PR sale de
-`fix/solo-followups-pr`, los mismos commits sobre la pila) y `feat/anticheat`. Después, `docs/release-v1.1` y
-`chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los números de PR se ponen aquí, en RESUMEN y en los changelogs cuando
-existan.
+`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado: `fix/chat-safety` (su PR sale de
+`fix/chat-safety-pr`: sus 3 commits sobre `feat/anticheat`, que chocaba con ella en `NetTest.main`), `fix/hangar-stair-turns`
+(escaleras, puertas y cuadros girados en el hangar), `fix/solo-followups` (su PR sale de `fix/solo-followups-pr`, los mismos
+commits sobre la pila) y `feat/anticheat`. Después, `docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1).
+Los números de PR se ponen aquí, en RESUMEN y en los changelogs cuando existan.
 A tener en cuenta:
 - Protocolo 22 (23 con `fix/chat-safety`: `CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`,
   `CLeaveAccess`, `CWhere`, `CStaffJoin`, `CHide`, `CGiftSend`, `CGiftClaim`; servidor 36-43: `SAdminPlayers`, `SAdminStats`,
