@@ -2460,6 +2460,7 @@ gen_Generator.prototype = {
 		if(this.version >= 3) {
 			ids = this.chainOrder(_g);
 		}
+		this.initColumnMasks(ids);
 		var _g = 0;
 		while(_g < ids.length) {
 			var id = ids[_g];
@@ -2473,6 +2474,7 @@ gen_Generator.prototype = {
 				this.addPropagate(id,tid,b.hasFlag(BlockFlag.BFFallCopy) ? id : tid);
 			}
 		}
+		this.colMask = null;
 	}
 	,chainOrder: function(ids) {
 		var _gthis = this;
@@ -2539,34 +2541,71 @@ gen_Generator.prototype = {
 		});
 		return out;
 	}
+	,initColumnMasks: function(ids) {
+		this.colBit = new Array(256);
+		var _g = 0;
+		while(_g < 256) this.colBit[_g++] = -1;
+		var all = ids.length > 30;
+		var _g = 0;
+		var _g1 = ids.length;
+		while(_g < _g1) {
+			var k = _g++;
+			this.colBit[ids[k]] = all ? 0 : k;
+		}
+		this.colMask = new Array(this.size * this.size);
+		flash_Memory.select(this.perlin.buf);
+		var addr = 0;
+		var _g = 0;
+		var _g1 = this.size * this.size;
+		while(_g < _g1) {
+			var c = _g++;
+			var m = 0;
+			var _g2 = 0;
+			while(_g2 < 128) {
+				++_g2;
+				var k = this.colBit[flash_Memory.cur.b[addr++ + this.outPos]];
+				if(k >= 0) {
+					m |= 1 << k;
+				}
+			}
+			this.colMask[c] = all ? 1 : m;
+		}
+	}
+	,markColumn: function(c,id) {
+		var k = this.colBit[id];
+		if(k >= 0) {
+			this.colMask[c] |= 1 << k;
+		}
+	}
 	,addCover: function(bid,bid2) {
 		flash_Memory.select(this.perlin.buf);
 		var transp = this.btrans;
-		var addr = 0;
+		var bit = 1 << this.colBit[bid];
 		var _g = 0;
-		var _g1 = this.size;
+		var _g1 = this.size * this.size;
 		while(_g < _g1) {
-			++_g;
-			var _g2 = 0;
-			var _g3 = this.size;
-			while(_g2 < _g3) {
+			var c = _g++;
+			if((this.colMask[c] & bit) == 0) {
+				continue;
+			}
+			var addr = (c << 7) + 128 - 1;
+			var over = 0;
+			var _g2 = 1;
+			while(_g2 < 128) {
 				++_g2;
-				addr += 127;
-				var over = 0;
-				var _g4 = 1;
-				while(_g4 < 128) {
-					++_g4;
-					var b = flash_Memory.cur.b[addr + this.outPos];
-					if(b == bid && (over == 0 || transp[over])) {
-						if(this.tracking) {
-							this.trackCell(addr,bid2);
-						}
-						flash_Memory.cur.b[addr + this.outPos] = bid2 & 255;
+				var b = flash_Memory.cur.b[addr + this.outPos];
+				if(b == bid && (over == 0 || transp[over])) {
+					if(this.tracking) {
+						this.trackCell(addr,bid2);
 					}
-					over = b;
-					--addr;
+					flash_Memory.cur.b[addr + this.outPos] = bid2 & 255;
+					var k = this.colBit[bid2];
+					if(k >= 0) {
+						this.colMask[c] |= 1 << k;
+					}
 				}
-				addr += 128;
+				over = b;
+				--addr;
 			}
 		}
 	}
@@ -2578,66 +2617,89 @@ gen_Generator.prototype = {
 			brk[t] = t == 0 || this.version >= 2 && t < this.blocks.length && gen_Generator.flowBreaks(this.blocks[bid],this.blocks[t]);
 		}
 		flash_Memory.select(this.perlin.buf);
-		var addr = 0;
+		var bit = 1 << this.colBit[bid];
 		var _g = 0;
-		var _g1 = this.size;
+		var _g1 = this.size * this.size;
 		while(_g < _g1) {
-			var y = _g++;
+			var c = _g++;
+			if((this.colMask[c] & bit) == 0) {
+				continue;
+			}
+			var x = c % this.size;
+			var y = c / this.size | 0;
+			var addr = (c << 7) + 128;
 			var _g2 = 0;
-			var _g3 = this.size;
-			while(_g2 < _g3) {
-				var x = _g2++;
-				addr += 128;
-				var _g4 = 0;
-				while(_g4 < 128) {
-					var z = _g4++;
-					if(flash_Memory.cur.b[--addr + this.outPos] == bid) {
-						if(z < 127 && (brk[flash_Memory.cur.b[addr - 1 + this.outPos]] || flash_Memory.cur.b[addr - 1 + this.outPos] == fallId)) {
-							var addr1 = addr - 1;
+			while(_g2 < 128) {
+				var z = _g2++;
+				if(flash_Memory.cur.b[--addr + this.outPos] == bid) {
+					if(z < 127 && (brk[flash_Memory.cur.b[addr - 1 + this.outPos]] || flash_Memory.cur.b[addr - 1 + this.outPos] == fallId)) {
+						var addr1 = addr - 1;
+						if(this.tracking) {
+							this.trackCell(addr1,fallId);
+						}
+						flash_Memory.cur.b[addr1 + this.outPos] = fallId & 255;
+						var k = this.colBit[fallId];
+						if(k >= 0) {
+							this.colMask[c] |= 1 << k;
+						}
+					} else if(bid2 != bid) {
+						if(brk[flash_Memory.cur.b[addr + 128 * (x == 0 ? this.size - 1 : -1) + this.outPos]]) {
+							var addr2 = addr + 128 * (x == 0 ? this.size - 1 : -1);
 							if(this.tracking) {
-								this.trackCell(addr1,fallId);
+								this.trackCell(addr2,bid2);
 							}
-							flash_Memory.cur.b[addr1 + this.outPos] = fallId & 255;
-						} else if(bid2 != bid) {
-							if(brk[flash_Memory.cur.b[addr + 128 * (x == 0 ? this.size - 1 : -1) + this.outPos]]) {
-								var addr2 = addr + 128 * (x == 0 ? this.size - 1 : -1);
-								if(this.tracking) {
-									this.trackCell(addr2,bid2);
-								}
-								flash_Memory.cur.b[addr2 + this.outPos] = bid2 & 255;
+							flash_Memory.cur.b[addr2 + this.outPos] = bid2 & 255;
+							var k1 = this.colBit[bid2];
+							if(k1 >= 0) {
+								this.colMask[c + (x == 0 ? this.size - 1 : -1)] |= 1 << k1;
 							}
-							if(brk[flash_Memory.cur.b[addr + 128 * (x == this.size - 1 ? 1 - this.size : 1) + this.outPos]]) {
-								var addr3 = addr + 128 * (x == this.size - 1 ? 1 - this.size : 1);
-								if(this.tracking) {
-									this.trackCell(addr3,bid2);
-								}
-								flash_Memory.cur.b[addr3 + this.outPos] = bid2 & 255;
+						}
+						if(brk[flash_Memory.cur.b[addr + 128 * (x == this.size - 1 ? 1 - this.size : 1) + this.outPos]]) {
+							var addr3 = addr + 128 * (x == this.size - 1 ? 1 - this.size : 1);
+							if(this.tracking) {
+								this.trackCell(addr3,bid2);
 							}
-							if(brk[flash_Memory.cur.b[addr + 128 * (x == 0 ? this.size - 1 : -1) + this.outPos]]) {
-								var addr4 = addr + 128 * (x == 0 ? this.size - 1 : -1);
-								if(this.tracking) {
-									this.trackCell(addr4,bid2);
-								}
-								flash_Memory.cur.b[addr4 + this.outPos] = bid2 & 255;
+							flash_Memory.cur.b[addr3 + this.outPos] = bid2 & 255;
+							var k2 = this.colBit[bid2];
+							if(k2 >= 0) {
+								this.colMask[c + (x == this.size - 1 ? 1 - this.size : 1)] |= 1 << k2;
 							}
-							if(brk[flash_Memory.cur.b[addr + 128 * this.size * (y == this.size - 1 ? 1 - this.size : 1) + this.outPos]]) {
-								var addr5 = addr + 128 * this.size * (y == this.size - 1 ? 1 - this.size : 1);
-								if(this.tracking) {
-									this.trackCell(addr5,bid2);
-								}
-								flash_Memory.cur.b[addr5 + this.outPos] = bid2 & 255;
+						}
+						if(brk[flash_Memory.cur.b[addr + 128 * (x == 0 ? this.size - 1 : -1) + this.outPos]]) {
+							var addr4 = addr + 128 * (x == 0 ? this.size - 1 : -1);
+							if(this.tracking) {
+								this.trackCell(addr4,bid2);
 							}
-							if(brk[flash_Memory.cur.b[addr + 128 * this.size * (y == 0 ? this.size - 1 : -1) + this.outPos]]) {
-								var addr6 = addr + 128 * this.size * (y == 0 ? this.size - 1 : -1);
-								if(this.tracking) {
-									this.trackCell(addr6,bid2);
-								}
-								flash_Memory.cur.b[addr6 + this.outPos] = bid2 & 255;
+							flash_Memory.cur.b[addr4 + this.outPos] = bid2 & 255;
+							var k3 = this.colBit[bid2];
+							if(k3 >= 0) {
+								this.colMask[c + (x == 0 ? this.size - 1 : -1)] |= 1 << k3;
+							}
+						}
+						if(brk[flash_Memory.cur.b[addr + 128 * this.size * (y == this.size - 1 ? 1 - this.size : 1) + this.outPos]]) {
+							var addr5 = addr + 128 * this.size * (y == this.size - 1 ? 1 - this.size : 1);
+							if(this.tracking) {
+								this.trackCell(addr5,bid2);
+							}
+							flash_Memory.cur.b[addr5 + this.outPos] = bid2 & 255;
+							var k4 = this.colBit[bid2];
+							if(k4 >= 0) {
+								this.colMask[c + this.size * (y == this.size - 1 ? 1 - this.size : 1)] |= 1 << k4;
+							}
+						}
+						if(brk[flash_Memory.cur.b[addr + 128 * this.size * (y == 0 ? this.size - 1 : -1) + this.outPos]]) {
+							var addr6 = addr + 128 * this.size * (y == 0 ? this.size - 1 : -1);
+							if(this.tracking) {
+								this.trackCell(addr6,bid2);
+							}
+							flash_Memory.cur.b[addr6 + this.outPos] = bid2 & 255;
+							var k5 = this.colBit[bid2];
+							if(k5 >= 0) {
+								this.colMask[c + this.size * (y == 0 ? this.size - 1 : -1)] |= 1 << k5;
 							}
 						}
 					}
 				}
-				addr += 128;
 			}
 		}
 	}
@@ -3294,64 +3356,27 @@ gen_Generator.prototype = {
 				var h1 = flash_Memory.cur.b[p + _gthis.outHeight];
 				var min = hstart + 1;
 				var addr = (p << 7) + min;
+				var _this = _gthis.perlin;
+				var x1 = x * _gthis.curScale;
+				var y1 = y * _gthis.curScale;
+				_this.colX = x1;
+				_this.colY = y1;
+				_this.colIx = x1 | 0;
+				var a = x1 - _this.colIx;
+				var a2 = a * a;
+				_this.colXs = a2 * a * (6.0 * a2 - 15.0 * a + 10.0);
+				_this.colIy = y1 | 0;
+				var a1 = y1 - _this.colIy;
+				var a21 = a1 * a1;
+				_this.colYs = a21 * a1 * (6.0 * a21 - 15.0 * a1 + 10.0);
+				_this.colIz = -1;
 				var _g2 = min;
 				while(_g2 < h1) {
 					var z = _g2++;
 					if(flash_Memory.cur.b[addr + _gthis.outPos] == 0) {
 						break;
 					}
-					var _this = _gthis.perlin;
-					var x1 = x * _gthis.curScale;
-					var y1 = y * _gthis.curScale;
-					var z1 = z * _gthis.curScale;
-					var ix = x1 | 0;
-					var a = x1 - ix;
-					var a2 = a * a;
-					var xs = a2 * a * (6.0 * a2 - 15.0 * a + 10.0);
-					var iy = y1 | 0;
-					var a1 = y1 - iy;
-					var a21 = a1 * a1;
-					var ys = a21 * a1 * (6.0 * a21 - 15.0 * a1 + 10.0);
-					var iz = z1 | 0;
-					var a3 = z1 - iz;
-					var a22 = a3 * a3;
-					var zs = a22 * a3 * (6.0 * a22 - 15.0 * a3 + 10.0);
-					var index = _this.seed * 1013 + ix % _this.repeat * 1619 + iy % _this.repeat * 31337 + iz * 6971;
-					index = ((index ^ index >>> 8) & 255) << 5;
-					var ga = flash_Memory.cur.getDouble(index) * (x1 - ix) + flash_Memory.cur.getDouble(index + 8) * (y1 - iy) + flash_Memory.cur.getDouble(index + 16) * (z1 - iz);
-					var ix1 = ix + 1;
-					var index1 = _this.seed * 1013 + ix1 % _this.repeat * 1619 + iy % _this.repeat * 31337 + iz * 6971;
-					index1 = ((index1 ^ index1 >>> 8) & 255) << 5;
-					var gb = flash_Memory.cur.getDouble(index1) * (x1 - ix1) + flash_Memory.cur.getDouble(index1 + 8) * (y1 - iy) + flash_Memory.cur.getDouble(index1 + 16) * (z1 - iz);
-					var iy1 = iy + 1;
-					var index2 = _this.seed * 1013 + ix % _this.repeat * 1619 + iy1 % _this.repeat * 31337 + iz * 6971;
-					index2 = ((index2 ^ index2 >>> 8) & 255) << 5;
-					var gc = flash_Memory.cur.getDouble(index2) * (x1 - ix) + flash_Memory.cur.getDouble(index2 + 8) * (y1 - iy1) + flash_Memory.cur.getDouble(index2 + 16) * (z1 - iz);
-					var ix2 = ix + 1;
-					var iy2 = iy + 1;
-					var index3 = _this.seed * 1013 + ix2 % _this.repeat * 1619 + iy2 % _this.repeat * 31337 + iz * 6971;
-					index3 = ((index3 ^ index3 >>> 8) & 255) << 5;
-					var v11 = (ga * (1.0 - xs) + gb * xs) * (1.0 - ys) + (gc * (1.0 - xs) + (flash_Memory.cur.getDouble(index3) * (x1 - ix2) + flash_Memory.cur.getDouble(index3 + 8) * (y1 - iy2) + flash_Memory.cur.getDouble(index3 + 16) * (z1 - iz)) * xs) * ys;
-					var iz1 = iz + 1;
-					var index4 = _this.seed * 1013 + ix % _this.repeat * 1619 + iy % _this.repeat * 31337 + iz1 * 6971;
-					index4 = ((index4 ^ index4 >>> 8) & 255) << 5;
-					var ga1 = flash_Memory.cur.getDouble(index4) * (x1 - ix) + flash_Memory.cur.getDouble(index4 + 8) * (y1 - iy) + flash_Memory.cur.getDouble(index4 + 16) * (z1 - iz1);
-					var ix3 = ix + 1;
-					var iz2 = iz + 1;
-					var index5 = _this.seed * 1013 + ix3 % _this.repeat * 1619 + iy % _this.repeat * 31337 + iz2 * 6971;
-					index5 = ((index5 ^ index5 >>> 8) & 255) << 5;
-					var gb1 = flash_Memory.cur.getDouble(index5) * (x1 - ix3) + flash_Memory.cur.getDouble(index5 + 8) * (y1 - iy) + flash_Memory.cur.getDouble(index5 + 16) * (z1 - iz2);
-					var iy3 = iy + 1;
-					var iz3 = iz + 1;
-					var index6 = _this.seed * 1013 + ix % _this.repeat * 1619 + iy3 % _this.repeat * 31337 + iz3 * 6971;
-					index6 = ((index6 ^ index6 >>> 8) & 255) << 5;
-					var gc1 = flash_Memory.cur.getDouble(index6) * (x1 - ix) + flash_Memory.cur.getDouble(index6 + 8) * (y1 - iy3) + flash_Memory.cur.getDouble(index6 + 16) * (z1 - iz3);
-					var ix4 = ix + 1;
-					var iy4 = iy + 1;
-					var iz4 = iz + 1;
-					var index7 = _this.seed * 1013 + ix4 % _this.repeat * 1619 + iy4 % _this.repeat * 31337 + iz4 * 6971;
-					index7 = ((index7 ^ index7 >>> 8) & 255) << 5;
-					if(v11 * (1.0 - zs) + ((ga1 * (1.0 - xs) + gb1 * xs) * (1.0 - ys) + (gc1 * (1.0 - xs) + (flash_Memory.cur.getDouble(index7) * (x1 - ix4) + flash_Memory.cur.getDouble(index7 + 8) * (y1 - iy4) + flash_Memory.cur.getDouble(index7 + 16) * (z1 - iz4)) * xs) * ys) * zs < heights[z]) {
+					if(_gthis.perlin.columnAt(z * _gthis.curScale) < heights[z]) {
 						if(_gthis.tracking) {
 							_gthis.trackCell(addr,block);
 						}
@@ -3363,6 +3388,8 @@ gen_Generator.prototype = {
 		};
 	}
 	,removeBlobs: function() {
+		var lo = new Array(this.size * this.size);
+		var hi = new Array(this.size * this.size);
 		var _g = 0;
 		var _g1 = this.size;
 		while(_g < _g1) {
@@ -3370,7 +3397,10 @@ gen_Generator.prototype = {
 			var _g2 = 0;
 			var _g3 = this.size;
 			while(_g2 < _g3) {
-				var addr = _g2++ + y * this.size << 7;
+				var c = _g2++ + y * this.size;
+				var addr = c << 7;
+				hi[c] = 0;
+				lo[c] = 0;
 				var _g4 = 0;
 				while(_g4 < 128) {
 					var z = _g4++;
@@ -3386,7 +3416,7 @@ gen_Generator.prototype = {
 					}
 					var _g5 = z + 1;
 					while(_g5 < 128) {
-						++_g5;
+						var i = _g5++;
 						var b1 = flash_Memory.cur.b[addr + this.outPos];
 						if(b1 == 128) {
 							if(this.tracking) {
@@ -3399,6 +3429,10 @@ gen_Generator.prototype = {
 								this.trackCell(addr,v);
 							}
 							flash_Memory.cur.b[addr + this.outPos] = v & 255;
+							if(lo[c] == hi[c]) {
+								lo[c] = i;
+							}
+							hi[c] = i + 1;
 						}
 						++addr;
 					}
@@ -3407,17 +3441,23 @@ gen_Generator.prototype = {
 			}
 		}
 		var queue = [];
-		var total = this.size * this.size * 128;
 		var _g = 0;
-		while(_g < total) {
-			var addr = _g++;
-			if((flash_Memory.cur.b[addr + this.outPos] & 128) != 0 && this.supported(addr)) {
-				var v = flash_Memory.cur.b[addr + this.outPos] & 127;
-				if(this.tracking) {
-					this.trackCell(addr,v);
+		var _g1 = this.size * this.size;
+		while(_g < _g1) {
+			var c = _g++;
+			var base = c << 7;
+			var _g2 = base + lo[c];
+			var _g3 = base + hi[c];
+			while(_g2 < _g3) {
+				var addr = _g2++;
+				if((flash_Memory.cur.b[addr + this.outPos] & 128) != 0 && this.supported(addr)) {
+					var v = flash_Memory.cur.b[addr + this.outPos] & 127;
+					if(this.tracking) {
+						this.trackCell(addr,v);
+					}
+					flash_Memory.cur.b[addr + this.outPos] = v & 255;
+					queue.push(addr);
 				}
-				flash_Memory.cur.b[addr + this.outPos] = v & 255;
-				queue.push(addr);
 			}
 		}
 		while(queue.length > 0) {
@@ -3486,13 +3526,20 @@ gen_Generator.prototype = {
 			}
 		}
 		var _g = 0;
-		while(_g < total) {
-			var addr = _g++;
-			if((flash_Memory.cur.b[addr + this.outPos] & 128) != 0) {
-				if(this.tracking) {
-					this.trackCell(addr,0);
+		var _g1 = this.size * this.size;
+		while(_g < _g1) {
+			var c = _g++;
+			var base = c << 7;
+			var _g2 = base + lo[c];
+			var _g3 = base + hi[c];
+			while(_g2 < _g3) {
+				var addr = _g2++;
+				if((flash_Memory.cur.b[addr + this.outPos] & 128) != 0) {
+					if(this.tracking) {
+						this.trackCell(addr,0);
+					}
+					flash_Memory.cur.b[addr + this.outPos] = 0;
 				}
-				flash_Memory.cur.b[addr + this.outPos] = 0;
 			}
 		}
 	}
@@ -4772,7 +4819,7 @@ gen_Generator.prototype = {
 					}
 				}
 			}
-		},{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 1517, className : "gen.Generator", methodName : "showCaves"});
+		},{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 1583, className : "gen.Generator", methodName : "showCaves"});
 	}
 	,checkWater: function() {
 		var addr = 0;
@@ -10477,6 +10524,72 @@ gen_BiomeGenerator.prototype = $extend(gen_Generator.prototype,{
 		var champi = this.alloc(BlockKind.BAcidMush);
 		var fruit = this.alloc(BlockKind.BStainGreen);
 		var trees = [];
+		var gn = this.size >> 4;
+		var grid;
+		if(this.size % 16 == 0) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = gn * gn;
+			while(_g1 < _g2) {
+				++_g1;
+				_g.push([]);
+			}
+			grid = _g;
+		} else {
+			grid = null;
+		}
+		var near = function(list,x,y) {
+			var _g = 0;
+			while(_g < list.length) {
+				var t = list[_g];
+				++_g;
+				var d = t.x - x;
+				var half = _gthis.size >> 1;
+				var dx = d <= -half ? d + _gthis.size : d > half ? d - _gthis.size : d;
+				var d1 = t.y - y;
+				var half1 = _gthis.size >> 1;
+				var dy = d1 <= -half1 ? d1 + _gthis.size : d1 > half1 ? d1 - _gthis.size : d1;
+				if(dx * dx + dy * dy < 225) {
+					return true;
+				}
+			}
+			return false;
+		};
+		var found = function(x,y) {
+			if(grid == null) {
+				return near(trees,x,y);
+			}
+			var cx = x >> 4;
+			var cy = y >> 4;
+			if(near(grid[(cx + (-1) + gn) % gn + (cy + (-1) + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + gn) % gn + (cy + (-1) + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + 1 + gn) % gn + (cy + (-1) + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + (-1) + gn) % gn + (cy + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + gn) % gn + (cy + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + 1 + gn) % gn + (cy + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + (-1) + gn) % gn + (cy + 1 + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + gn) % gn + (cy + 1 + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			if(near(grid[(cx + 1 + gn) % gn + (cy + 1 + gn) % gn * gn],x,y)) {
+				return true;
+			}
+			return false;
+		};
 		var _g = 0;
 		var _g1 = Math.ceil(this.size * this.size / 200) | 0;
 		while(_g < _g1) {
@@ -10571,26 +10684,14 @@ gen_BiomeGenerator.prototype = $extend(gen_Generator.prototype,{
 				if(h < 30) {
 					continue;
 				}
-				var found = false;
-				var _g2 = 0;
-				while(_g2 < trees.length) {
-					var t = trees[_g2];
-					++_g2;
-					var d = t.x - x;
-					var half = this.size >> 1;
-					var dx = d <= -half ? d + this.size : d > half ? d - this.size : d;
-					var d1 = t.y - y;
-					var half1 = this.size >> 1;
-					var dy = d1 <= -half1 ? d1 + this.size : d1 > half1 ? d1 - this.size : d1;
-					if(dx * dx + dy * dy < 225) {
-						found = true;
-						break;
-					}
-				}
-				if(found) {
+				if(found(x,y)) {
 					continue;
 				}
-				trees.push({ x : x, y : y, z : z, h : h});
+				var t = { x : x, y : y, z : z, h : h};
+				trees.push(t);
+				if(grid != null) {
+					grid[(x >> 4) + (y >> 4) * gn].push(t);
+				}
 				break;
 			}
 		}
@@ -30479,6 +30580,7 @@ var GameServer = function(dir,store,name) {
 	this.cheat = new ServerAnticheat(this);
 	var tmp = process.env["GALAXY55_ANTICHEAT"];
 	this.cheat.enabled = tmp == "1";
+	this.cheatLog = new ServerCheatLog(this.db);
 	this.gifts = new ServerGifts(this,this.db);
 	this.kubes = new ServerKubes(this.files);
 	this.dir = dir;
@@ -30758,6 +30860,14 @@ GameServer.prototype = {
 			var _g1 = haxe_Exception.caught(_g).unwrap();
 			this.db.rollback();
 			this.error("the chat history",_g1);
+		}
+		try {
+			this.cheatLog.tick(dt);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			this.db.rollback();
+			this.error("the anti-cheat history",_g1);
 		}
 		var _g = 0;
 		var _g1 = this.sessions.slice();
@@ -31168,6 +31278,13 @@ GameServer.prototype = {
 			this.files.log("server error [saving the chat history]: " + Std.string(_g1));
 		}
 		try {
+			this.cheatLog.flush();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			this.files.log("server error [saving the anti-cheat history]: " + Std.string(_g1));
+		}
+		try {
 			this.db.close();
 		} catch( _g ) {
 			haxe_NativeStackTrace.lastError = _g;
@@ -31186,7 +31303,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 23 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
+				if(_g != 24 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.1"));
 					this.files.log("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")");
 					this.close(s);
@@ -31957,6 +32074,11 @@ GameServer.prototype = {
 			var h = this.chatLog.query(isPrivate,Object.prototype.hasOwnProperty.call(f.h,"p") ? f.h["p"] : "",Object.prototype.hasOwnProperty.call(f.h,"s") ? f.h["s"] : "",(Object.prototype.hasOwnProperty.call(f.h,"o") ? f.h["o"] : "") == "p");
 			s.send(ServerMsg.SAdminChat(h.total,h.list));
 			break;
+		case 4:
+			var c = Object.prototype.hasOwnProperty.call(f.h,"c") ? f.h["c"] : "";
+			var h = this.cheatLog.query(Object.prototype.hasOwnProperty.call(f.h,"p") ? f.h["p"] : "",CheatChecks.ALL.indexOf(c) >= 0 ? c : "",Object.prototype.hasOwnProperty.call(f.h,"o") ? f.h["o"] : "");
+			s.send(ServerMsg.SAdminCheats(h.total,h.list));
+			break;
 		}
 	}
 	,adminPlayers: function(filter,search) {
@@ -32105,9 +32227,6 @@ GameServer.prototype = {
 			s.send(ServerMsg.SRefuse(r,detail));
 		}
 		this.leave(s,"closed (" + GameServer.reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
-	}
-	,cheatKick: function(s,check) {
-		this.drop(s,5,"anticheat " + check);
 	}
 	,leave: function(s,why) {
 		if(s.state == _$GameServer_SessionState.SClosed) {
@@ -33218,6 +33337,87 @@ Hangar.prototype = {
 		return z1 + 1 - z2 > 1.7;
 	}
 	,__class__: Hangar
+};
+var HeroStats = function() {
+	this.pilot = 18.;
+	this.laser = 1.;
+	this.fallHurt = 15.;
+	this.safeFall = 0.4;
+	this.drownEvery = 4.;
+	this.drownHit = 1.;
+	this.oxygenBack = 0.5;
+	this.oxygenUse = 0.1;
+	this.oxygenMax = 100.;
+	this.lifeMax = 100.;
+	this.jetLand = 0.3;
+	this.jetGround = 7.;
+	this.jetSwim = 0.7;
+	this.jetAir = 0.2;
+	this.jetRise = 0.005;
+	this.jetFall = 0.025;
+	this.jetUse = 0.02;
+	this.maxFall = 0.9;
+	this.gravity = 0.014;
+	this.jump = 0.23;
+	this.walk = 0.15;
+};
+$hxClasses["HeroStats"] = HeroStats;
+HeroStats.__name__ = true;
+HeroStats.of = function(info) {
+	return HeroStats.BASE;
+};
+HeroStats.prototype = {
+	key: function() {
+		return [this.walk,this.jump,this.gravity,this.maxFall,this.jetUse,this.jetFall,this.jetRise,this.jetAir,this.jetSwim,this.jetGround,this.jetLand,this.lifeMax,this.oxygenMax,this.oxygenUse,this.oxygenBack,this.drownHit,this.drownEvery,this.safeFall,this.fallHurt,this.laser,this.pilot].join(",");
+	}
+	,airStep: function(a,dt,useJetpack,swimming) {
+		var thrust = false;
+		if(useJetpack) {
+			if(a.jetpack > 0) {
+				thrust = true;
+				a.jetpack -= this.jetUse * dt;
+				if(a.gravity > -0.05) {
+					a.gravity += -(this.jetFall / Math.pow(1 + Math.abs(a.gravity),2)) * dt;
+				} else {
+					a.gravity += -this.jetRise * dt;
+				}
+			}
+		} else {
+			a.jetpack += this.jetUse * (swimming ? this.jetSwim : this.jetAir) * dt;
+		}
+		if(swimming) {
+			a.gravity += 0.005 * dt;
+			if(a.gravity > 0.07) {
+				a.gravity *= Math.pow(0.95,dt);
+			}
+		} else {
+			a.gravity += this.gravity * dt;
+			if(a.gravity > this.maxFall) {
+				a.gravity = this.maxFall;
+			}
+		}
+		return thrust;
+	}
+	,fallPower: function(g) {
+		var p = g / this.maxFall;
+		if(p <= this.safeFall) {
+			return 0;
+		} else {
+			return (p - this.safeFall) / (1 - this.safeFall);
+		}
+	}
+	,fallDamage: function(g) {
+		var p = this.fallPower(g);
+		if(p <= 0) {
+			return 0;
+		} else {
+			return 1 + Math.pow(p * this.fallHurt,2);
+		}
+	}
+	,minePower: function(miningPower,charge,req) {
+		return this.laser * miningPower * charge / (req * 40);
+	}
+	,__class__: HeroStats
 };
 var HxOverrides = function() { };
 $hxClasses["HxOverrides"] = HxOverrides;
@@ -36890,6 +37090,10 @@ ChatRules.get = function(l,k) {
 var Grant = {};
 var EconOp = {};
 var Rights = {};
+var CheatChecks = function() { };
+$hxClasses["CheatChecks"] = CheatChecks;
+CheatChecks.__name__ = true;
+var CorrectKind = {};
 var AdminQuery = {};
 var AdminArgs = function() { };
 $hxClasses["AdminArgs"] = AdminArgs;
@@ -37042,8 +37246,10 @@ var ServerMsg = $hxEnums["ServerMsg"] = { __ename__:true,__constructs__:null
 	,SChatRules: ($_=function(rules) { return {_hx_index:41,rules:rules,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SChatRules",$_.__params__ = ["rules"],$_)
 	,SChatReplay: ($_=function(list) { return {_hx_index:42,list:list,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SChatReplay",$_.__params__ = ["list"],$_)
 	,SGifts: ($_=function(list) { return {_hx_index:43,list:list,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SGifts",$_.__params__ = ["list"],$_)
+	,SCorrect: ($_=function(kind,x,y,z) { return {_hx_index:44,kind:kind,x:x,y:y,z:z,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SCorrect",$_.__params__ = ["kind","x","y","z"],$_)
+	,SAdminCheats: ($_=function(total,list) { return {_hx_index:45,total:total,list:list,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SAdminCheats",$_.__params__ = ["total","list"],$_)
 };
-ServerMsg.__constructs__ = [ServerMsg.SServerHello,ServerMsg.SWelcome,ServerMsg.SRefuse,ServerMsg.SPong,ServerMsg.SPlayers,ServerMsg.SUserJoin,ServerMsg.SUserLeave,ServerMsg.STalk,ServerMsg.SNotice,ServerMsg.SMode,ServerMsg.SKicked,ServerMsg.SRecord,ServerMsg.SPlanetData,ServerMsg.SChanges,ServerMsg.SSetResult,ServerMsg.SStates,ServerMsg.SGone,ServerMsg.SReduceWater,ServerMsg.SAccess,ServerMsg.SForeign,ServerMsg.SPlanetLost,ServerMsg.SRights,ServerMsg.SInventory,ServerMsg.SAddLoot,ServerMsg.SDeleteLoot,ServerMsg.SLootCount,ServerMsg.SLootRest,ServerMsg.SChest,ServerMsg.SHit,ServerMsg.SBomb,ServerMsg.SPatch,ServerMsg.SShipCells,ServerMsg.SServerInfo,ServerMsg.SShipMove,ServerMsg.SKubeDef,ServerMsg.SKubesEnd,ServerMsg.SAdminPlayers,ServerMsg.SAdminStats,ServerMsg.SAdminHistory,ServerMsg.SHidden,ServerMsg.SAdminChat,ServerMsg.SChatRules,ServerMsg.SChatReplay,ServerMsg.SGifts];
+ServerMsg.__constructs__ = [ServerMsg.SServerHello,ServerMsg.SWelcome,ServerMsg.SRefuse,ServerMsg.SPong,ServerMsg.SPlayers,ServerMsg.SUserJoin,ServerMsg.SUserLeave,ServerMsg.STalk,ServerMsg.SNotice,ServerMsg.SMode,ServerMsg.SKicked,ServerMsg.SRecord,ServerMsg.SPlanetData,ServerMsg.SChanges,ServerMsg.SSetResult,ServerMsg.SStates,ServerMsg.SGone,ServerMsg.SReduceWater,ServerMsg.SAccess,ServerMsg.SForeign,ServerMsg.SPlanetLost,ServerMsg.SRights,ServerMsg.SInventory,ServerMsg.SAddLoot,ServerMsg.SDeleteLoot,ServerMsg.SLootCount,ServerMsg.SLootRest,ServerMsg.SChest,ServerMsg.SHit,ServerMsg.SBomb,ServerMsg.SPatch,ServerMsg.SShipCells,ServerMsg.SServerInfo,ServerMsg.SShipMove,ServerMsg.SKubeDef,ServerMsg.SKubesEnd,ServerMsg.SAdminPlayers,ServerMsg.SAdminStats,ServerMsg.SAdminHistory,ServerMsg.SHidden,ServerMsg.SAdminChat,ServerMsg.SChatRules,ServerMsg.SChatReplay,ServerMsg.SGifts,ServerMsg.SCorrect,ServerMsg.SAdminCheats];
 var NetWriter = function(size) {
 	if(size == null) {
 		size = 256;
@@ -37857,7 +38063,7 @@ Msg.decodeClient = function(b) {
 		m = ClientMsg.CAdminUid(r.uintIn(0,12),r.string(16),r.string(64));
 		break;
 	case 38:
-		m = ClientMsg.CAdminQuery(r.uintIn(0,3),r.string(240));
+		m = ClientMsg.CAdminQuery(r.uintIn(0,4),r.string(240));
 		break;
 	case 39:
 		m = ClientMsg.CDied(r.uintIn(0,8));
@@ -38306,6 +38512,29 @@ Msg.encodeServer = function(m) {
 			Msg.writeSlots(w,g.items);
 		}
 		break;
+	case 44:
+		w.uint(m.kind);
+		w.float(m.x);
+		w.float(m.y);
+		w.float(m.z);
+		break;
+	case 45:
+		var _g = m.list;
+		var n = _g.length < 100 ? _g.length : 100;
+		w.uint(m.total);
+		w.uint(n);
+		var _g1 = 0;
+		var _g2 = n;
+		while(_g1 < _g2) {
+			var c = _g[_g1++];
+			w.double(c.t);
+			w.string(SafeText.cut(c.check,16));
+			w.string(SafeText.cut(c.name,32));
+			w.double(c.a);
+			w.double(c.b);
+			w.string(SafeText.cut(c.place,40));
+		}
+		break;
 	}
 	return w.getBytes();
 };
@@ -38626,6 +38855,20 @@ Msg.decodeServer = function(b) {
 			_g1.push({ id : id, from : from, t : t, items : items});
 		}
 		m = ServerMsg.SGifts(_g1);
+		break;
+	case 44:
+		m = ServerMsg.SCorrect(r.uintIn(0,2),r.floatIn(-1e5,1e5),r.floatIn(-1e5,1e5),r.floatIn(-1e3,1e4));
+		break;
+	case 45:
+		var total = r.uint();
+		var n = r.count(100,27);
+		var _g1 = [];
+		var _g2 = 0;
+		while(_g2 < n) {
+			++_g2;
+			_g1.push({ t : r.double(), check : r.string(16), name : r.string(32), a : r.double(), b : r.double(), place : r.string(40)});
+		}
+		m = ServerMsg.SAdminCheats(total,_g1);
 		break;
 	default:
 		throw haxe_Exception.thrown(new NetError("unknown server message " + _g));
@@ -43515,7 +43758,9 @@ NodeServer.run = function(host,port,webPort) {
 	NodeServer.server.loadKubes(null);
 	var tmp = NodeServer.env("GALAXY55_ANTICHEAT");
 	NodeServer.server.cheat.enabled = tmp != "0";
-	if(!NodeServer.server.cheat.enabled) {
+	if(NodeServer.server.cheat.enabled) {
+		NodeServer.server.cheat.limitsOf(HeroStats.of(null));
+	} else {
 		files.log("anticheat off (GALAXY55_ANTICHEAT=0)");
 	}
 	NodeServer.server.onListenError = function(_) {
@@ -49804,8 +50049,14 @@ SecureRandom.osEntropy = function(force) {
 	return js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_Crypto.randomBytes(64));
 };
 var CheatTrack = function() {
-	this.holdUntil = 0.;
-	this.mineRefused = 0;
+	this.deniedAt = -100.;
+	this.fixB = 0.;
+	this.fixA = 0.;
+	this.fixPoints = 0.;
+	this.fixCheck = "";
+	this.correctAt = 0.;
+	this.correcting = false;
+	this.lastBreak = -100.;
 	this.mineAt = 0.;
 	this.mine = 0.;
 	this.shipBudget = 0.;
@@ -49821,12 +50072,16 @@ var CheatTrack = function() {
 	this.embedded = 0.;
 	this.airLog = [];
 	this.peakZ = 0.;
-	this.groundZ = 0.;
 	this.air = false;
+	this.freeZ = 0.;
+	this.freeY = 0.;
+	this.freeX = 0.;
+	this.groundZ = 0.;
+	this.groundY = 0.;
+	this.groundX = 0.;
 	this.fromCreative = false;
 	this.anchorY = -1.;
 	this.anchorX = -1.;
-	this.strikes = 0.;
 	this.budget = 0.;
 	this.at = 0.;
 	this.ship = false;
@@ -49849,9 +50104,187 @@ CheatTrack.prototype = {
 		this.embedded = 0;
 		this.underSince = -1;
 		this.lethalAt = -1;
-		this.strikes = 0;
+		this.correcting = false;
 	}
 	,__class__: CheatTrack
+};
+var _$ServerAnticheat_SimAir = function(g,z) {
+	this.z = 0.;
+	this.jetpack = 0.;
+	this.gravity = 0.;
+	this.gravity = g;
+	this.jetpack = 1;
+	this.z = z;
+};
+$hxClasses["_ServerAnticheat.SimAir"] = _$ServerAnticheat_SimAir;
+_$ServerAnticheat_SimAir.__name__ = true;
+_$ServerAnticheat_SimAir.prototype = {
+	__class__: _$ServerAnticheat_SimAir
+};
+var CheatLimits = function(h,topJump) {
+	this.drown = 0.;
+	this.lethal = 0.;
+	this.hoverDrop = 0.;
+	this.rise = 0.;
+	this.ship = 0.;
+	this.walk = 0.;
+	this.hero = h;
+	this.walk = h.walk * 32 * 1.35;
+	this.ship = Math.max(h.pilot,h.walk * 32) * 1.45;
+	var up = Math.max(h.jump,topJump);
+	this.rise = CheatLimits.maxRise(h,up) * 1.45 + 1;
+	this.hoverDrop = Math.max(0,Math.min(CheatLimits.minDrop(h,h.jump),CheatLimits.minDrop(h,up)) * 0.45);
+	this.lethal = CheatLimits.lethalFall(h) * 1.25;
+	this.drown = (h.oxygenMax / h.oxygenUse + h.lifeMax / h.drownHit * h.drownEvery) / 32 * 1.4;
+};
+$hxClasses["CheatLimits"] = CheatLimits;
+CheatLimits.__name__ = true;
+CheatLimits.tick = function(h,a,thrust) {
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+	a.z -= a.gravity * 0.1;
+	h.airStep(a,0.1,thrust,false);
+	if(a.jetpack > 1) {
+		a.jetpack = 1;
+	}
+};
+CheatLimits.maxRise = function(h,v0) {
+	var best = 0.;
+	var _g = 0;
+	var _g1 = CheatLimits.THRESHOLDS;
+	while(_g < _g1.length) {
+		var vt = _g1[_g++];
+		var a = new _$ServerAnticheat_SimAir(-v0,0);
+		var _g2 = 0;
+		while(_g2 < 4000) {
+			++_g2;
+			CheatLimits.tick(h,a,a.gravity > vt);
+			if(a.z > best) {
+				best = a.z;
+			}
+			if(a.z < 0) {
+				break;
+			}
+		}
+	}
+	return best;
+};
+CheatLimits.minDrop = function(h,v0) {
+	var worst = -1e9;
+	var _g = 0;
+	var _g1 = CheatLimits.THRESHOLDS;
+	while(_g < _g1.length) {
+		var vt = _g1[_g++];
+		var a = new _$ServerAnticheat_SimAir(-v0,1000);
+		var zs = [a.z];
+		var _g2 = 0;
+		while(_g2 < 1920) {
+			++_g2;
+			CheatLimits.tick(h,a,a.gravity > vt);
+			zs.push(a.z);
+			if(a.z < 0) {
+				break;
+			}
+		}
+		var _g3 = 0;
+		var _g4 = zs.length - 256;
+		while(_g3 < _g4) {
+			var i = _g3++;
+			if(zs[i + 256] - zs[i] > worst) {
+				worst = zs[i + 256] - zs[i];
+			}
+		}
+	}
+	return -worst;
+};
+CheatLimits.bestLanding = function(h,H) {
+	var best = 1e9;
+	var _g = 0;
+	var _g1 = CheatLimits.THRESHOLDS;
+	while(_g < _g1.length) {
+		var vt = _g1[_g];
+		++_g;
+		if(vt < -0.1) {
+			continue;
+		}
+		var a = new _$ServerAnticheat_SimAir(0,H);
+		var n = 0;
+		while(a.z > 0 && n++ < 20000) CheatLimits.tick(h,a,a.gravity > vt);
+		var d = h.fallDamage(a.gravity);
+		if(d < best) {
+			best = d;
+		}
+		var a1 = new _$ServerAnticheat_SimAir(0,H);
+		var n1 = 0;
+		while(a1.z > 0 && n1++ < 20000) CheatLimits.tick(h,a1,a1.gravity > vt && a1.z < H * 0.3);
+		var d1 = h.fallDamage(a1.gravity);
+		if(d1 < best) {
+			best = d1;
+		}
+	}
+	return best;
+};
+CheatLimits.lethalFall = function(h) {
+	var lo = 2.;
+	var hi = 600.;
+	if(CheatLimits.bestLanding(h,600.) < h.lifeMax) {
+		return Infinity;
+	}
+	while(hi - lo > 0.5) {
+		var mid = (lo + hi) * 0.5;
+		if(CheatLimits.bestLanding(h,mid) >= h.lifeMax) {
+			hi = mid;
+		} else {
+			lo = mid;
+		}
+	}
+	return hi;
+};
+CheatLimits.prototype = {
+	__class__: CheatLimits
 };
 var haxe_Timer = function() { };
 $hxClasses["haxe.Timer"] = haxe_Timer;
@@ -49862,34 +50295,13 @@ haxe_Timer.stamp = function() {
 };
 var ServerAnticheat = function(server) {
 	this.counts = new haxe_ds_StringMap();
-	this.maxRise = 28.;
+	this.limitCache = new haxe_ds_StringMap();
+	this.topJumpOf = -1;
+	this.topJump = 0.;
 	this.pointed = new haxe_ds_StringMap();
-	this.logged = new haxe_ds_StringMap();
 	this.scores = new haxe_ds_StringMap();
 	this.enabled = false;
 	this.server = server;
-	var top = 0.23;
-	var _g = 0;
-	var _g1 = Block.all;
-	while(_g < _g1.length) {
-		var b = _g1[_g];
-		++_g;
-		if(b != null) {
-			var _g2 = 0;
-			var _g3 = b.flags;
-			while(_g2 < _g3.length) {
-				var f = _g3[_g2];
-				++_g2;
-				if(f._hx_index == 29) {
-					var _g4 = f.pow;
-					if(_g4 > top) {
-						top = _g4;
-					}
-				}
-			}
-		}
-	}
-	this.maxRise = Math.max(28.,top * top / 0.018 * 1.45);
 };
 $hxClasses["ServerAnticheat"] = ServerAnticheat;
 ServerAnticheat.__name__ = true;
@@ -49963,6 +50375,31 @@ ServerAnticheat.supported = function(w,x,y,z) {
 		}
 	}
 	return z < 1;
+};
+ServerAnticheat.slippy = function(w,x,y,z) {
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		var z1 = z - 0.05;
+		var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + f.x) | 0,Math.floor(y + f.y) | 0,z1 | 0);
+		if(b != null && b.hasFlag(BlockFlag.BFSlippy)) {
+			return true;
+		}
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		var z1 = z - 0.35;
+		var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + f.x) | 0,Math.floor(y + f.y) | 0,z1 | 0);
+		if(b != null && b.hasFlag(BlockFlag.BFSlippy)) {
+			return true;
+		}
+	}
+	return false;
 };
 ServerAnticheat.healAround = function(w,x,y,z) {
 	var z1 = z + (-1);
@@ -50282,6 +50719,41 @@ ServerAnticheat.healAround = function(w,x,y,z) {
 	}
 	return false;
 };
+ServerAnticheat.english = function(check,a,b) {
+	var na = "" + (Math.floor(a + 0.5) | 0);
+	var nb = "" + (Math.floor(b + 0.5) | 0);
+	if(check == "teleport" || check == "speed") {
+		return na + " blocks in " + nb + " ms";
+	}
+	if(check == "arrive") {
+		return na + " blocks from their place";
+	}
+	if(check == "fly") {
+		return "rises " + na + " blocks";
+	}
+	if(check == "hover") {
+		return na + " s in the air, " + nb + " blocks down";
+	}
+	if(check == "noclip") {
+		return na + " blocks inside blocks";
+	}
+	if(check == "nofall") {
+		return "survives a " + na + "-block fall";
+	}
+	if(check == "noair") {
+		return na + " s under water";
+	}
+	if(check == "fastmine") {
+		return "a block in " + na + " ms (at least " + nb + ")";
+	}
+	if(check == "ship") {
+		return "the ship jumps " + na + " blocks";
+	}
+	if(check == "save") {
+		return "saved place " + na + " blocks away";
+	}
+	return na + " " + nb;
+};
 ServerAnticheat.prototype = {
 	watched: function(s) {
 		if(this.enabled && !s.local && !s.creative) {
@@ -50296,16 +50768,45 @@ ServerAnticheat.prototype = {
 		}
 		return s.cheat;
 	}
-	,canAct: function(s) {
-		if(!(!(this.enabled && !s.local && !s.creative && s.record != null) || s.cheat == null)) {
-			return ServerAnticheat.clock() >= s.cheat.holdUntil;
-		} else {
-			return true;
+	,limitsOf: function(h) {
+		if(this.topJumpOf != Block.all.length) {
+			this.topJumpOf = Block.all.length;
+			this.topJump = 0;
+			var _g = 0;
+			var _g1 = Block.all;
+			while(_g < _g1.length) {
+				var b = _g1[_g];
+				++_g;
+				if(b != null) {
+					var _g2 = 0;
+					var _g3 = b.flags;
+					while(_g2 < _g3.length) {
+						var f = _g3[_g2];
+						++_g2;
+						if(f._hx_index == 29) {
+							var _g4 = f.pow;
+							if(_g4 > this.topJump) {
+								this.topJump = _g4;
+							}
+						}
+					}
+				}
+			}
 		}
+		var key = h.key() + "|" + this.topJump;
+		var l = this.limitCache.h[key];
+		if(l == null) {
+			l = new CheatLimits(h,this.topJump);
+			this.limitCache.h[key] = l;
+		}
+		return l;
+	}
+	,limits: function(s) {
+		return this.limitsOf(HeroStats.of(s.record));
 	}
 	,onState: function(s,p) {
 		if(!this.enabled) {
-			return;
+			return p;
 		}
 		var tr = this.track(s);
 		var inst = s.instance;
@@ -50314,56 +50815,100 @@ ServerAnticheat.prototype = {
 			if(s.creative) {
 				tr.fromCreative = true;
 			}
-			return;
+			return p;
 		}
 		var now = ServerAnticheat.clock();
 		var w = inst.world;
 		var size = w.size;
+		var lim = this.limitsOf(HeroStats.of(s.record));
 		var ship = p.z >= 129;
 		if(!tr.has) {
-			this.arrive(s,tr,p,ship,now,size);
-			return;
+			return this.arrive(s,tr,p,ship,now,size,lim);
+		}
+		if(tr.correcting) {
+			if(ship || ServerAnticheat.dist(p.x,p.y,tr.x,tr.y,size) <= 3. && Math.abs(p.z - tr.z) <= 4.) {
+				tr.correcting = false;
+				this.place(tr,p.x,p.y,p.z,now,lim);
+				return p;
+			}
+			if(now - tr.correctAt > 1.5) {
+				tr.correctAt = now;
+				this.flag(s,tr.fixCheck,tr.fixPoints,tr.fixA,tr.fixB);
+				s.send(ServerMsg.SCorrect(0,tr.x,tr.y,tr.z));
+				this.denied(s);
+			}
+			return null;
 		}
 		var dt = now - tr.at;
 		if(dt < 0) {
 			dt = 0;
 		}
 		var d = ServerAnticheat.dist(tr.x,tr.y,p.x,p.y,size);
-		var cap = ship || tr.ship ? 26. : 6.5;
+		var cap = ship || tr.ship ? lim.ship : lim.walk;
 		tr.budget = Math.min(tr.budget + cap * dt,cap * 6.);
-		tr.strikes = Math.max(0,tr.strikes - dt / 5);
 		if(ship != tr.ship) {
 			if(!ship && d > 64.) {
-				this.flag(s,"teleport",3,(d | 0) + " blocks out of the ship");
+				return this.correct(s,tr,p,"teleport",3,d,dt * 1000,tr.x,tr.y,tr.z);
 			}
-			tr.air = false;
-			tr.embedded = 0;
+			this.place(tr,p.x,p.y,p.z,now,lim);
 			tr.underSince = -1;
-		} else if(d - cap * dt > 24.) {
-			this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
+			return p;
+		}
+		if(d - cap * dt > 24.) {
+			if(!ship) {
+				return this.correct(s,tr,p,"teleport",3,d,dt * 1000,tr.x,tr.y,tr.z);
+			}
+			this.flag(s,"teleport",3,d,dt * 1000);
 			tr.budget = 0;
-		} else {
+		} else if(ship || !(ServerAnticheat.slippy(w,p.x,p.y,p.z) || ServerAnticheat.slippy(w,tr.x,tr.y,tr.z))) {
 			tr.budget -= d;
 			if(tr.budget < -1.5) {
-				if(-tr.budget - 1.5 > 24.) {
-					this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
-				} else if(++tr.strikes >= 4) {
-					tr.strikes = 0;
-					this.flag(s,"speed",1,"faster than " + 6.5 + " blocks/s for several seconds");
-				}
 				tr.budget = 0;
+				if(!ship) {
+					return this.correct(s,tr,p,"speed",1,d,dt * 1000,tr.x,tr.y,tr.z);
+				}
+				this.flag(s,"speed",1,d,dt * 1000);
 			}
 		}
-		if(!ship && !tr.ship) {
-			this.body(s,tr,w,p,d,now);
+		if(!ship) {
+			var fix = this.body(s,tr,w,p,d,now,lim);
+			if(fix != null) {
+				return fix;
+			}
 		}
 		tr.x = p.x;
 		tr.y = p.y;
 		tr.z = p.z;
-		tr.ship = ship;
 		tr.at = now;
+		return p;
 	}
-	,arrive: function(s,tr,p,ship,now,size) {
+	,place: function(tr,x,y,z,now,lim) {
+		tr.has = true;
+		tr.x = tr.groundX = tr.freeX = x;
+		tr.y = tr.groundY = tr.freeY = y;
+		tr.z = tr.groundZ = tr.freeZ = tr.peakZ = z;
+		tr.ship = z >= 129;
+		tr.at = now;
+		tr.budget = lim.walk;
+		tr.air = false;
+		tr.airLog = [];
+		tr.embedded = 0;
+	}
+	,correct: function(s,tr,p,check,points,a,b,x,y,z) {
+		var now = ServerAnticheat.clock();
+		this.flag(s,check,points,a,b);
+		this.place(tr,x,y,z,now,this.limitsOf(HeroStats.of(s.record)));
+		tr.correcting = true;
+		tr.correctAt = now;
+		tr.fixCheck = check;
+		tr.fixPoints = points;
+		tr.fixA = a;
+		tr.fixB = b;
+		s.send(ServerMsg.SCorrect(0,x,y,z));
+		this.denied(s);
+		return { id : p.id, x : x, y : y, z : z, yaw : p.yaw, pitch : p.pitch, flags : p.flags, charge : p.charge, hx : p.hx, hy : p.hy, hz : p.hz};
+	}
+	,arrive: function(s,tr,p,ship,now,size,lim) {
 		var r = s.record;
 		var near = ship || tr.fromCreative;
 		tr.fromCreative = false;
@@ -50374,33 +50919,31 @@ ServerAnticheat.prototype = {
 			near = true;
 		}
 		if(!near) {
-			this.flag(s,"teleport",3,"arrives " + (p.x | 0) + "," + (p.y | 0) + " instead of the ship or the saved place");
+			if(r.px >= 0 && r.pz < 129) {
+				return this.correct(s,tr,p,"arrive",3,ServerAnticheat.dist(p.x,p.y,r.px,r.py,size),0,r.px,r.py,r.pz);
+			}
+			this.flag(s,"arrive",3,0,0);
 		}
-		tr.has = true;
-		tr.x = p.x;
-		tr.y = p.y;
-		tr.z = p.z;
-		tr.ship = ship;
-		tr.at = now;
-		tr.budget = 6.5;
-		tr.air = false;
-		tr.embedded = 0;
+		this.place(tr,p.x,p.y,p.z,now,lim);
 		tr.underSince = -1;
+		return p;
 	}
-	,body: function(s,tr,w,p,d,now) {
+	,body: function(s,tr,w,p,d,now,lim) {
 		if(w.collidePoint(p.x,p.y,p.z + 0.6) && w.collidePoint(p.x,p.y,p.z + 1.2)) {
 			tr.embedded += d + Math.abs(p.z - tr.z);
 			if(tr.embedded > 3.) {
-				this.flag(s,"noclip",2,"walks " + (tr.embedded | 0) + " blocks inside solid blocks");
-				tr.embedded = 0;
+				return this.correct(s,tr,p,"noclip",2,tr.embedded,0,tr.freeX,tr.freeY,tr.freeZ);
 			}
 		} else {
 			tr.embedded = 0;
+			tr.freeX = p.x;
+			tr.freeY = p.y;
+			tr.freeZ = p.z;
 		}
 		var tuto = s.record.tuto != null;
 		if(ServerAnticheat.supported(w,p.x,p.y,p.z)) {
 			var tmp;
-			if(tr.air && !tuto && tr.peakZ - p.z >= 50.) {
+			if(tr.air && !tuto && tr.peakZ - p.z >= lim.lethal) {
 				var z = p.z + 0.1;
 				var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
 				tmp = !(b != null && b.hasFlag(BlockFlag.BFLiquid) && b.k != BlockKind.BMarsQuickSand);
@@ -50413,21 +50956,21 @@ ServerAnticheat.prototype = {
 			}
 			tr.air = false;
 			tr.airLog = [];
+			tr.groundX = p.x;
+			tr.groundY = p.y;
 			tr.groundZ = p.z;
 			tr.peakZ = p.z;
 		} else {
 			if(!tr.air) {
 				tr.air = true;
-				tr.groundZ = tr.z;
 				tr.peakZ = Math.max(tr.z,p.z);
 				tr.airLog = [now,p.z];
 			}
 			if(p.z > tr.peakZ) {
 				tr.peakZ = p.z;
 			}
-			if(tr.peakZ - tr.groundZ > this.maxRise) {
-				this.flag(s,"fly",2,"rises " + (tr.peakZ - tr.groundZ | 0) + " blocks above the last ground");
-				tr.groundZ = tr.peakZ;
+			if(tr.peakZ - tr.groundZ > lim.rise) {
+				return this.correct(s,tr,p,"fly",2,tr.peakZ - tr.groundZ,0,tr.groundX,tr.groundY,tr.groundZ);
 			}
 			var log = tr.airLog;
 			if(now - log[log.length - 2] >= 0.5) {
@@ -50446,9 +50989,8 @@ ServerAnticheat.prototype = {
 			if(i > 0) {
 				log.splice(0,i);
 			}
-			if(old != null && p.z > old - 25.) {
-				this.flag(s,"fly",2,"stays " + 8 + " s in the air without falling");
-				tr.airLog = [now,p.z];
+			if(lim.hoverDrop > 0 && old != null && p.z > old - lim.hoverDrop) {
+				return this.correct(s,tr,p,"hover",2,8.,old - p.z,tr.groundX,tr.groundY,tr.groundZ);
 			}
 		}
 		var tmp;
@@ -50478,31 +51020,35 @@ ServerAnticheat.prototype = {
 		} else {
 			tr.underSince = -1;
 		}
+		return null;
 	}
 	,onShipOffset: function(s,dx,dy) {
 		if(!this.enabled) {
-			return;
+			return true;
 		}
 		var tr = this.track(s);
 		var inst = s.instance;
 		var now = ServerAnticheat.clock();
 		if(this.enabled && !s.local && !s.creative && s.record != null && tr.hasShip && inst != null && inst.isReady && !CometRules.isComet(inst.row.biome)) {
-			tr.shipBudget = Math.min(tr.shipBudget + 26. * Math.max(0,now - tr.shipAt),156.);
-			var d = ServerAnticheat.dist(tr.shipX,tr.shipY,dx,dy,inst.world.size);
-			tr.shipBudget -= d;
-			if(tr.shipBudget < -6.) {
-				if(-tr.shipBudget - 6. > 48.) {
-					this.flag(s,"ship",2,"the ship jumps " + (d | 0) + " blocks");
-				}
-				tr.shipBudget = 0;
+			var size = inst.world.size;
+			var cap = this.limitsOf(HeroStats.of(s.record)).ship;
+			tr.shipBudget = Math.min(tr.shipBudget + cap * Math.max(0,now - tr.shipAt),cap * 6.);
+			var d = ServerAnticheat.dist(tr.shipX,tr.shipY,dx,dy,size);
+			if(d - tr.shipBudget - 6. > 48.) {
+				this.flag(s,"ship",2,d,0);
+				this.denied(s);
+				tr.shipAt = now;
+				return false;
 			}
+			tr.shipBudget = Math.max(0,tr.shipBudget - d);
 		} else {
-			tr.shipBudget = 26.;
+			tr.shipBudget = this.limitsOf(HeroStats.of(s.record)).ship;
 		}
 		tr.hasShip = true;
 		tr.shipX = dx;
 		tr.shipY = dy;
 		tr.shipAt = now;
+		return true;
 	}
 	,onPlanet: function(s) {
 		if(s.cheat == null) {
@@ -50529,6 +51075,7 @@ ServerAnticheat.prototype = {
 		tr.lethalAt = -1;
 		tr.air = false;
 		tr.underSince = -1;
+		tr.correcting = false;
 	}
 	,mine: function(s,b) {
 		if(!(this.enabled && !s.local && !s.creative && s.record != null)) {
@@ -50557,18 +51104,18 @@ ServerAnticheat.prototype = {
 				}
 			}
 		}
-		var cost = req * 40 / (3. * mult) / 32 * 0.7;
+		var least = 1 / HeroStats.of(s.record).minePower(3.,mult,req) / 32;
+		var cost = least * 0.7;
 		var now = ServerAnticheat.clock();
-		tr.mine = Math.min(tr.mine + (now - tr.mineAt),2.5);
+		tr.mine = Math.min(tr.mine + (now - tr.mineAt),Math.max(2.5,cost));
 		tr.mineAt = now;
 		if(tr.mine >= cost) {
 			tr.mine -= cost;
+			tr.lastBreak = now;
 			return true;
 		}
-		if(++tr.mineRefused >= 5) {
-			tr.mineRefused = 0;
-			this.flag(s,"fastmine",1,"breaks blocks faster than the laser",false);
-		}
+		this.flag(s,"fastmine",1,Math.floor((now - tr.lastBreak) * 1000 + 0.5) | 0,Math.floor(least * 1000 + 0.5) | 0);
+		this.denied(s);
 		return false;
 	}
 	,recordPlace: function(s,info,old) {
@@ -50587,8 +51134,12 @@ ServerAnticheat.prototype = {
 		if(tr == null || !tr.has || tr.ship || p == null) {
 			return;
 		}
-		if(ServerAnticheat.dist(info.px,info.py,p.x,p.y,s.instance.world.size) <= 4 && Math.abs(info.pz - p.z) <= 4) {
+		var off = ServerAnticheat.dist(info.px,info.py,p.x,p.y,s.instance.world.size);
+		if(off <= 4 && Math.abs(info.pz - p.z) <= 4) {
 			return;
+		}
+		if(off > 48.) {
+			this.flag(s,"save",1,off,0);
 		}
 		info.px = p.x;
 		info.py = p.y;
@@ -50610,13 +51161,16 @@ ServerAnticheat.prototype = {
 			}
 			if(tr.lethalAt >= 0 && now - tr.lethalAt > 5.) {
 				tr.lethalAt = -1;
-				if(tr.deathAt < now - 5. - 2) {
-					this.flag(s,"nofall",4,"survives a fall of " + (tr.lethalFall | 0) + " blocks");
-				}
+				this.flag(s,"nofall",4,tr.lethalFall,0);
+				s.send(ServerMsg.SCorrect(1,0,0,0));
+				this.denied(s);
 			}
-			if(tr.underSince >= 0 && !tr.healNear && now - tr.underSince > 65.) {
+			if(tr.underSince >= 0 && !tr.healNear && now - tr.underSince > this.limitsOf(HeroStats.of(s.record)).drown + 5.) {
+				var t = now - tr.underSince;
 				tr.underSince = now;
-				this.flag(s,"noair",4,"stays more than " + 60 + " s under water");
+				this.flag(s,"noair",4,t,0);
+				s.send(ServerMsg.SCorrect(2,0,0,0));
+				this.denied(s);
 			}
 		}
 	}
@@ -50630,17 +51184,20 @@ ServerAnticheat.prototype = {
 		sc.at = now;
 		return sc.v;
 	}
-	,flag: function(s,check,points,detail,hold) {
-		if(hold == null) {
-			hold = true;
-		}
+	,denied: function(s) {
+		var tr = this.track(s);
 		var now = ServerAnticheat.clock();
-		if(hold) {
-			this.track(s).holdUntil = now + 5.;
+		if(now - tr.deniedAt < 2.) {
+			return;
 		}
+		tr.deniedAt = now;
+		s.send(ServerMsg.SNotice("ac.denied",[]));
+	}
+	,flag: function(s,check,points,a,b) {
+		var now = ServerAnticheat.clock();
 		var key = s.uid + " " + check;
-		var lastPoints = this.pointed.h[key];
-		if(lastPoints != null && now - lastPoints < 3.) {
+		var last = this.pointed.h[key];
+		if(last != null && now - last < 3.) {
 			return;
 		}
 		this.pointed.h[key] = now;
@@ -50654,17 +51211,10 @@ ServerAnticheat.prototype = {
 		}
 		var v = this.score(s.uid) + points;
 		sc.v = v;
-		var last = this.logged.h[key];
-		if(last == null || now - last >= 10 || v >= 10.) {
-			this.logged.h[key] = now;
-			this.server.files.log("anticheat: " + s.display + " " + check + " (" + detail + (s.instance != null ? " on " + s.instance.key : "") + "), " + (v * 10 | 0) / 10 + " points");
-		}
-		if(v >= 10.) {
-			sc.v = 5.;
-			this.server.files.log("anticheat: " + s.display + " kicked (" + check + ")");
-			this.staffNotice(s,"ac.kick");
-			this.server.cheatKick(s,check);
-		} else if(v >= 5. && now - sc.warned > 600) {
+		var inst = s.instance;
+		this.server.files.log("anticheat: " + s.display + " " + check + " (" + ServerAnticheat.english(check,a,b) + (inst != null ? " on " + inst.key : "") + "), " + (v * 10 | 0) / 10 + " points");
+		this.server.cheatLog.add(check,s.display,s.uid,a,b,inst != null ? inst.row.biome : "",inst != null ? inst.key : "");
+		if(v >= 5. && now - sc.warned > 600) {
 			sc.warned = now;
 			this.staffNotice(s,"ac.flag");
 		}
@@ -51048,6 +51598,214 @@ _$ServerChatLog_ChatRing.prototype = {
 		this.headChanged = false;
 	}
 	,__class__: _$ServerChatLog_ChatRing
+};
+var ServerCheatLog = function(db) {
+	this.unsaved = 0.;
+	this.saveIn = -1.;
+	this.dirty = new haxe_ds_IntMap();
+	this.headChanged = false;
+	this.head = -1;
+	this.blocks = [];
+	this.db = db;
+	var h = Std.parseInt(db.meta("cheatlog") == null ? "" : db.meta("cheatlog"));
+	if(h == null || h < 0) {
+		return;
+	}
+	this.head = h;
+	var b = Math.max(0,h - 20 + 1) | 0;
+	while(b <= h) {
+		var raw = db.meta(ServerCheatLog.slotKey(b));
+		var list;
+		if(raw == null || raw == "") {
+			list = null;
+		} else {
+			try {
+				list = JSON.parse(raw);
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				list = null;
+			}
+		}
+		var block = [];
+		if(((list) instanceof Array)) {
+			var _g1 = 0;
+			var _g2 = list;
+			while(_g1 < _g2.length) {
+				var l = ServerCheatLog.fromJson(_g2[_g1++]);
+				if(l != null) {
+					block.push(l);
+				}
+			}
+		}
+		this.blocks.push(block);
+		++b;
+	}
+};
+$hxClasses["ServerCheatLog"] = ServerCheatLog;
+ServerCheatLog.__name__ = true;
+ServerCheatLog.slotKey = function(b) {
+	return "cheatlog" + ":" + b % 20;
+};
+ServerCheatLog.net = function(l) {
+	return { t : l.t, check : l.check, name : l.name, a : l.a, b : l.b, place : l.place};
+};
+ServerCheatLog.fromJson = function(v) {
+	if(!((v) instanceof Array)) {
+		return null;
+	}
+	var a = v;
+	if(a.length < 8) {
+		return null;
+	}
+	var num = function(x) {
+		if(typeof(x) == "number" && ((x | 0) === x) || typeof(x) == "number") {
+			return x;
+		} else {
+			return NaN;
+		}
+	};
+	var str = function(x) {
+		if(typeof(x) == "string") {
+			return x;
+		} else {
+			return null;
+		}
+	};
+	var t = num(a[0]);
+	var va = num(a[4]);
+	var vb = num(a[5]);
+	var check = str(a[1]);
+	var name = str(a[2]);
+	var uid = str(a[3]);
+	var place = str(a[6]);
+	var gkey = str(a[7]);
+	if(!isFinite(t) || !isFinite(va) || !isFinite(vb) || check == null || name == null || uid == null || place == null || gkey == null || CheatChecks.ALL.indexOf(check) < 0) {
+		return null;
+	}
+	return { t : t, check : check, name : name, uid : uid, a : va, b : vb, place : place, gkey : gkey, fName : ServerStats.fold(name)};
+};
+ServerCheatLog.toJson = function(l) {
+	return [l.t,l.check,l.name,l.uid,l.a,l.b,l.place,l.gkey];
+};
+ServerCheatLog.prototype = {
+	size: function() {
+		var n = 0;
+		var _g = 0;
+		var _g1 = this.blocks;
+		while(_g < _g1.length) n += _g1[_g++].length;
+		return n;
+	}
+	,add: function(check,name,uid,a,b,place,gkey) {
+		var l = { t : Date.now() / 1000, check : check, name : name, uid : uid, a : a, b : b, place : place == null ? "" : place, gkey : gkey == null ? "" : gkey, fName : ServerStats.fold(name)};
+		if(this.head < 0 || this.blocks.length == 0 || this.blocks[this.blocks.length - 1].length >= 250) {
+			this.head++;
+			this.blocks.push([]);
+			if(this.blocks.length > 20) {
+				this.blocks.shift();
+			}
+			this.headChanged = true;
+		}
+		this.blocks[this.blocks.length - 1].push(l);
+		this.dirty.h[this.head] = true;
+		if(this.saveIn < 0) {
+			this.unsaved = 0;
+		}
+		this.saveIn = 3.;
+	}
+	,query: function(player,check,order) {
+		var who = ServerStats.fold(StringTools.trim(player));
+		var total = 0;
+		var found = [];
+		var sorted = order == "p" || order == "c";
+		var bi = this.blocks.length;
+		while(--bi >= 0) {
+			var b = this.blocks[bi];
+			var i = b.length;
+			while(--i >= 0) {
+				var l = b[i];
+				if(check != "" && l.check != check) {
+					continue;
+				}
+				if(who != "" && l.fName.indexOf(who) < 0) {
+					continue;
+				}
+				++total;
+				if(sorted || found.length < 100) {
+					found.push(l);
+				}
+			}
+		}
+		if(sorted) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = found.length;
+			while(_g1 < _g2) _g.push(_g1++);
+			var kinds = CheatChecks.ALL;
+			_g.sort(function(a,b) {
+				var la = found[a];
+				var lb = found[b];
+				var c = order == "p" ? Reflect.compare(la.fName,lb.fName) : kinds.indexOf(la.check) - kinds.indexOf(lb.check);
+				if(c == 0 && order == "p") {
+					c = Reflect.compare(la.name,lb.name);
+				}
+				if(c != 0) {
+					return c;
+				} else {
+					return a - b;
+				}
+			});
+			var _g1 = [];
+			var _g2 = 0;
+			while(_g2 < _g.length) _g1.push(found[_g[_g2++]]);
+			found = _g1;
+		}
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = Math.min(found.length,100) | 0;
+		while(_g1 < _g2) _g.push(ServerCheatLog.net(found[_g1++]));
+		return { total : total, list : _g};
+	}
+	,tick: function(dt) {
+		if(this.saveIn < 0) {
+			return;
+		}
+		this.saveIn -= dt;
+		this.unsaved += dt;
+		if(this.saveIn <= 0 || this.unsaved >= 10.) {
+			this.flush();
+		}
+	}
+	,flush: function() {
+		if(!this.headChanged && !this.dirty.keys().hasNext()) {
+			this.saveIn = -1;
+			return;
+		}
+		this.saveIn = 3.;
+		this.unsaved = 0;
+		this.db.begin();
+		var first = this.head - this.blocks.length + 1;
+		var b = this.dirty.keys();
+		while(b.hasNext()) {
+			var b1 = b.next();
+			if(b1 >= first) {
+				var tmp = this.db;
+				var tmp1 = ServerCheatLog.slotKey(b1);
+				var _g = [];
+				var _g1 = 0;
+				var _g2 = this.blocks[b1 - first];
+				while(_g1 < _g2.length) _g.push(ServerCheatLog.toJson(_g2[_g1++]));
+				tmp.setMeta(tmp1,JSON.stringify(_g));
+			}
+		}
+		if(this.headChanged) {
+			this.db.setMeta("cheatlog","" + this.head);
+		}
+		this.db.commit();
+		this.dirty = new haxe_ds_IntMap();
+		this.headChanged = false;
+		this.saveIn = -1;
+	}
+	,__class__: ServerCheatLog
 };
 var ServerDb = function(path,store) {
 	this.namesLen = -1;
@@ -53226,10 +53984,6 @@ ServerItems.prototype = {
 		case 21:
 			var _g = m.id;
 			s.ack = m.seq;
-			if(!this.worlds.server.cheat.canAct(s)) {
-				this.sendInv(s);
-				return true;
-			}
 			if(_g >= 268435456) {
 				this.worlds.shipOf(s).pick(_g);
 			} else {
@@ -53285,17 +54039,18 @@ ServerItems.prototype = {
 			this.release(s);
 			break;
 		case 29:
-			if(this.worlds.server.cheat.canAct(s)) {
-				this.activate(s,m.x,m.y,m.z);
-			}
+			this.activate(s,m.x,m.y,m.z);
 			break;
 		case 31:
 			var _g = m.dx;
 			var _g1 = m.dy;
 			var size = s.instance != null ? s.instance.world.size : 0;
-			s.shipDX = size > 0 ? (_g % size + size) % size : _g;
-			s.shipDY = size > 0 ? (_g1 % size + size) % size : _g1;
-			this.worlds.server.cheat.onShipOffset(s,s.shipDX,s.shipDY);
+			var nx = size > 0 ? (_g % size + size) % size : _g;
+			var ny = size > 0 ? (_g1 % size + size) % size : _g1;
+			if(this.worlds.server.cheat.onShipOffset(s,nx,ny)) {
+				s.shipDX = nx;
+				s.shipDY = ny;
+			}
 			break;
 		case 32:
 			this.worlds.shipOf(s).set(m.seq,m.x,m.y,m.z,m.expect,m.gi,m.slot);
@@ -56234,7 +56989,7 @@ ServerWorlds.prototype = {
 			var w = inst.world;
 			var key = _g1 + _g2 * w.size << 7 | _g3;
 			var cur = _g1 < w.size && _g2 < w.size && _g3 < 128 ? w.blockAtKey(key) : null;
-			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.canAct(s) || !this.server.cheat.mine(s,cur) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
+			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.mine(s,cur) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
 				s.send(ServerMsg.SSetResult(_g,false,_g1 < w.size && _g2 < w.size && _g3 < 128 ? w.valueAt(key) : 0));
 				this.items.sendInv(s);
 				return;
@@ -56262,11 +57017,6 @@ ServerWorlds.prototype = {
 			var cur = inside ? w.blockAtKey(key) : null;
 			if(b == null || !inside || cur != null && !cur.canOverride() && cur.type != BlockType.BTWater || !this.near(s,inst,_g1,_g2,_g3)) {
 				s.send(ServerMsg.SSetResult(_g,false,inside ? w.valueAt(key) : 0));
-				return;
-			}
-			if(!this.server.cheat.canAct(s)) {
-				s.send(ServerMsg.SSetResult(_g,false,w.valueAt(key)));
-				this.items.sendInv(s);
 				return;
 			}
 			if(WorldProcess.repelled(b) && inst.process.heated(_g1,_g2,_g3)) {
@@ -56311,10 +57061,12 @@ ServerWorlds.prototype = {
 		case 10:
 			var _g = m.s;
 			_g.id = s.id;
-			this.server.cheat.onState(s,_g);
-			var old = s.pos;
-			s.pos = _g;
-			this.moved(s,old,_g);
+			var q = this.server.cheat.onState(s,_g);
+			if(q != null) {
+				var old = s.pos;
+				s.pos = q;
+				this.moved(s,old,q);
+			}
 			break;
 		case 11:
 			this.blockChange(s,m);
@@ -60074,27 +60826,76 @@ flash_display_BitmapData.gradNoise = function(x,y,perX,perY,seed) {
 	var a1 = n00 + (n10 - n00) * u;
 	return a1 + (n01 + (Math.cos(a) * (fx - 1) + Math.sin(a) * (fy - 1) - n01) * u - a1) * (fy * fy * fy * (fy * (fy * 6 - 15) + 10));
 };
+flash_display_BitmapData.runFilter = function(b,filter) {
+	if(((filter) instanceof flash_filters_ColorMatrixFilter)) {
+		return flash_display_BitmapData.filterMatrix(b,filter);
+	}
+	if(((filter) instanceof flash_filters_BlurFilter)) {
+		return flash_display_BitmapData.filterBlur(b,filter);
+	}
+	if(((filter) instanceof flash_filters_GlowFilter)) {
+		return flash_display_BitmapData.filterGlow(b,filter);
+	}
+	if(((filter) instanceof flash_filters_DropShadowFilter)) {
+		return flash_display_BitmapData.filterShadow(b,filter);
+	}
+	if(((filter) instanceof flash_filters_DisplacementMapFilter)) {
+		return flash_display_BitmapData.filterDisplace(b,filter);
+	}
+	return b;
+};
 flash_display_BitmapData.filterMatrix = function(b,f) {
 	var m = f.matrix;
+	var m0 = m[0];
+	var m1 = m[1];
+	var m2 = m[2];
+	var m3 = m[3];
+	var m4 = m[4];
+	var m5 = m[5];
+	var m6 = m[6];
+	var m7 = m[7];
+	var m8 = m[8];
+	var m9 = m[9];
+	var m10 = m[10];
+	var m11 = m[11];
+	var m12 = m[12];
+	var m13 = m[13];
+	var m14 = m[14];
+	var m15 = m[15];
+	var m16 = m[16];
+	var m17 = m[17];
+	var m18 = m[18];
+	var m19 = m[19];
+	var p = b.px;
+	var last = 0;
+	var lastOut = 0;
+	var has = false;
 	var _g = 0;
 	var _g1 = b.width * b.height;
 	while(_g < _g1) {
 		var i = _g++;
-		var c = b.px[i];
-		var a = c >>> 24 & 255;
-		var r = c >> 16 & 255;
-		var g = c >> 8 & 255;
-		var bl = c & 255;
-		var v = m[0] * r + m[1] * g + m[2] * bl + m[3] * a + m[4];
-		var v1 = m[5] * r + m[6] * g + m[7] * bl + m[8] * a + m[9];
-		var v2 = m[10] * r + m[11] * g + m[12] * bl + m[13] * a + m[14];
-		var v3 = m[15] * r + m[16] * g + m[17] * bl + m[18] * a + m[19];
-		b.px[i] = (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0) << 24 | (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 16 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 8 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0);
+		var c = p[i];
+		if(!has || c != last) {
+			var a = c >>> 24 & 255;
+			var r = c >> 16 & 255;
+			var g = c >> 8 & 255;
+			var bl = c & 255;
+			var v = m0 * r + m1 * g + m2 * bl + m3 * a + m4;
+			var v1 = m5 * r + m6 * g + m7 * bl + m8 * a + m9;
+			var v2 = m10 * r + m11 * g + m12 * bl + m13 * a + m14;
+			var v3 = m15 * r + m16 * g + m17 * bl + m18 * a + m19;
+			last = c;
+			lastOut = (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0) << 24 | (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 16 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 8 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0);
+			has = true;
+		}
+		p[i] = lastOut;
 	}
 	return b;
 };
 flash_display_BitmapData.boxBlur = function(plane,w,h,bx,by,quality) {
-	var tmp = new Array(Math.max(w,h) | 0);
+	var tmp = new Array(w);
+	var sums = null;
+	var prev = null;
 	var _g = 0;
 	var _g1 = Math.max(1,quality) | 0;
 	while(_g < _g1) {
@@ -60103,38 +60904,29 @@ flash_display_BitmapData.boxBlur = function(plane,w,h,bx,by,quality) {
 		if(kx > 1) {
 			var _g2 = 0;
 			while(_g2 < h) {
-				var y = _g2++;
-				var sum = 0.;
 				var lo = -(kx >> 1);
 				var hi = lo + kx - 1;
+				var row = _g2++ * w;
 				var _g3 = 0;
 				while(_g3 < w) {
 					var x = _g3++;
-					tmp[x] = plane[x + y * w];
+					tmp[x] = plane[row + x];
 				}
+				var sum = 0.;
 				var _g4 = lo;
 				var _g5 = hi + 1;
 				while(_g4 < _g5) {
-					var x1 = _g4++;
-					if(x1 >= 0 && x1 < w) {
-						sum += tmp[x1];
-					}
-				}
-				sum = 0;
-				var _g6 = lo;
-				var _g7 = hi + 1;
-				while(_g6 < _g7) {
-					var i = _g6++;
+					var i = _g4++;
 					if(i >= 0 && i < w) {
 						sum += tmp[i];
 					}
 				}
-				var _g8 = 0;
-				while(_g8 < w) {
-					var x2 = _g8++;
-					plane[x2 + y * w] = sum / kx;
-					var rm = x2 + lo;
-					var ad = x2 + hi + 1;
+				var _g6 = 0;
+				while(_g6 < w) {
+					var x1 = _g6++;
+					plane[row + x1] = sum / kx;
+					var rm = x1 + lo;
+					var ad = x1 + hi + 1;
 					if(rm >= 0 && rm < w) {
 						sum -= tmp[rm];
 					}
@@ -60146,36 +60938,54 @@ flash_display_BitmapData.boxBlur = function(plane,w,h,bx,by,quality) {
 		}
 		var ky = Math.max(1,Math.floor(by + 0.5) | 0) | 0;
 		if(ky > 1) {
-			var _g9 = 0;
-			while(_g9 < w) {
-				var x3 = _g9++;
-				var lo1 = -(ky >> 1);
-				var hi1 = lo1 + ky - 1;
-				var _g10 = 0;
-				while(_g10 < h) {
-					var y1 = _g10++;
-					tmp[y1] = plane[x3 + y1 * w];
-				}
-				var sum1 = 0.;
-				var _g11 = lo1;
-				var _g12 = hi1 + 1;
-				while(_g11 < _g12) {
-					var i1 = _g11++;
-					if(i1 >= 0 && i1 < h) {
-						sum1 += tmp[i1];
+			var n = w * h;
+			if(sums == null) {
+				sums = new Array(w);
+				prev = new Array(n);
+			}
+			haxe_ds_Vector.blit(plane,0,prev,0,n);
+			var _g7 = 0;
+			while(_g7 < w) sums[_g7++] = 0.;
+			var lo1 = -(ky >> 1);
+			var hi1 = lo1 + ky - 1;
+			var _g8 = lo1;
+			var _g9 = hi1 + 1;
+			while(_g8 < _g9) {
+				var i1 = _g8++;
+				if(i1 >= 0 && i1 < h) {
+					var r = i1 * w;
+					var _g10 = 0;
+					while(_g10 < w) {
+						var x2 = _g10++;
+						sums[x2] += prev[r + x2];
 					}
 				}
-				var _g13 = 0;
-				while(_g13 < h) {
-					var y2 = _g13++;
-					plane[x3 + y2 * w] = sum1 / ky;
-					var rm1 = y2 + lo1;
-					var ad1 = y2 + hi1 + 1;
-					if(rm1 >= 0 && rm1 < h) {
-						sum1 -= tmp[rm1];
+			}
+			var _g11 = 0;
+			while(_g11 < h) {
+				var y = _g11++;
+				var row1 = y * w;
+				var _g12 = 0;
+				while(_g12 < w) {
+					var x3 = _g12++;
+					plane[row1 + x3] = sums[x3] / ky;
+				}
+				var rm1 = y + lo1;
+				var ad1 = y + hi1 + 1;
+				if(rm1 >= 0 && rm1 < h) {
+					var r1 = rm1 * w;
+					var _g13 = 0;
+					while(_g13 < w) {
+						var x4 = _g13++;
+						sums[x4] -= prev[r1 + x4];
 					}
-					if(ad1 >= 0 && ad1 < h) {
-						sum1 += tmp[ad1];
+				}
+				if(ad1 >= 0 && ad1 < h) {
+					var r2 = ad1 * w;
+					var _g14 = 0;
+					while(_g14 < w) {
+						var x5 = _g14++;
+						sums[x5] += prev[r2 + x5];
 					}
 				}
 			}
@@ -60183,58 +60993,85 @@ flash_display_BitmapData.boxBlur = function(plane,w,h,bx,by,quality) {
 	}
 };
 flash_display_BitmapData.filterBlur = function(b,f) {
+	var _g = 0;
+	var _g1 = flash_display_BitmapData.blurParts(b,f);
+	while(_g < _g1.length) _g1[_g++]();
+	return b;
+};
+flash_display_BitmapData.blurParts = function(b,f) {
 	var w = b.width;
 	var h = b.height;
 	var n = w * h;
-	var pa = new Array(n);
-	var pr = new Array(n);
-	var pg = new Array(n);
-	var pb = new Array(n);
-	var _g = 0;
-	while(_g < n) {
-		var i = _g++;
-		var c = b.px[i];
-		var a = (c >>> 24 & 255) / 255;
-		pa[i] = a;
-		pr[i] = (c >> 16 & 255) * a;
-		pg[i] = (c >> 8 & 255) * a;
-		pb[i] = (c & 255) * a;
-	}
-	flash_display_BitmapData.boxBlur(pa,w,h,f.blurX,f.blurY,f.quality);
-	flash_display_BitmapData.boxBlur(pr,w,h,f.blurX,f.blurY,f.quality);
-	flash_display_BitmapData.boxBlur(pg,w,h,f.blurX,f.blurY,f.quality);
-	flash_display_BitmapData.boxBlur(pb,w,h,f.blurX,f.blurY,f.quality);
-	var _g = 0;
-	while(_g < n) {
-		var i = _g++;
-		var a = pa[i];
-		if(a <= 0.0001) {
-			b.px[i] = 0;
-			continue;
+	var pa = null;
+	var pr = null;
+	var pg = null;
+	var pb = null;
+	return [function() {
+		pa = new Array(n);
+		pr = new Array(n);
+		pg = new Array(n);
+		pb = new Array(n);
+		var _g = 0;
+		var _g1 = n;
+		while(_g < _g1) {
+			var i = _g++;
+			var c = b.px[i];
+			var a = (c >>> 24 & 255) / 255;
+			pa[i] = a;
+			pr[i] = (c >> 16 & 255) * a;
+			pg[i] = (c >> 8 & 255) * a;
+			pb[i] = (c & 255) * a;
 		}
-		var v = a * 255 + 0.5;
-		var v1 = pr[i] / a + 0.5;
-		var v2 = pg[i] / a + 0.5;
-		var v3 = pb[i] / a + 0.5;
-		b.px[i] = (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 24 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 16 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0) << 8 | (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0);
-	}
-	return b;
+	},function() {
+		flash_display_BitmapData.boxBlur(pa,w,h,f.blurX,f.blurY,f.quality);
+	},function() {
+		flash_display_BitmapData.boxBlur(pr,w,h,f.blurX,f.blurY,f.quality);
+	},function() {
+		flash_display_BitmapData.boxBlur(pg,w,h,f.blurX,f.blurY,f.quality);
+	},function() {
+		flash_display_BitmapData.boxBlur(pb,w,h,f.blurX,f.blurY,f.quality);
+	},function() {
+		var _g = 0;
+		var _g1 = n;
+		while(_g < _g1) {
+			var i = _g++;
+			var a = pa[i];
+			if(a <= 0.0001) {
+				b.px[i] = 0;
+				continue;
+			}
+			var v = a * 255 + 0.5;
+			var v1 = pr[i] / a + 0.5;
+			var v2 = pg[i] / a + 0.5;
+			var v3 = pb[i] / a + 0.5;
+			b.px[i] = (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 24 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 16 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0) << 8 | (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0);
+		}
+	}];
 };
 flash_display_BitmapData.glowCommon = function(b,color,alpha,blurX,blurY,strength,quality,inner,knockout,dx,dy,hide) {
 	var w = b.width;
 	var h = b.height;
 	var n = w * h;
 	var plane = new Array(n);
-	var _g = 0;
-	while(_g < h) {
-		var y = _g++;
-		var _g1 = 0;
-		while(_g1 < w) {
-			var x = _g1++;
-			var sx = x - dx;
-			var sy = y - dy;
-			var a = sx < 0 || sy < 0 || sx >= w || sy >= h ? 0. : (b.px[sx + sy * w] >>> 24 & 255) / 255;
-			plane[x + y * w] = inner ? 1 - a : a;
+	if(dx == 0 && dy == 0) {
+		var _g = 0;
+		while(_g < n) {
+			var i = _g++;
+			var a = (b.px[i] >>> 24 & 255) / 255;
+			plane[i] = inner ? 1 - a : a;
+		}
+	} else {
+		var _g = 0;
+		while(_g < h) {
+			var y = _g++;
+			var _g1 = 0;
+			while(_g1 < w) {
+				var x = _g1++;
+				var sx = x - dx;
+				var sy = y - dy;
+				var a = sx < 0 || sy < 0 || sx >= w || sy >= h ? 0. : (b.px[sx + sy * w] >>> 24 & 255) / 255;
+				plane[x + y * w] = inner ? 1 - a : a;
+			}
 		}
 	}
 	flash_display_BitmapData.boxBlur(plane,w,h,blurX,blurY,quality);
@@ -60403,19 +61240,27 @@ flash_display_BitmapData.prototype = {
 		var x0 = Math.max(0,r.x) | 0;
 		var x1 = Math.min(this.width,r.x + r.width) | 0;
 		var y1 = Math.min(this.height,r.y + r.height) | 0;
+		var last = 0;
+		var lastOut = 0;
+		var has = false;
+		var opaque = this.transparent ? 0 : -16777216;
 		var _g = Math.max(0,r.y) | 0;
 		while(_g < y1) {
-			var y = _g++;
+			var i = x0 + _g++ * this.width;
 			var _g1 = x0;
 			while(_g1 < x1) {
-				var i = _g1++ + y * this.width;
+				++_g1;
 				var c = this.px[i];
-				var v = (c >>> 24 & 255) * ct.alphaMultiplier + ct.alphaOffset;
-				var v1 = (c >> 16 & 255) * ct.redMultiplier + ct.redOffset;
-				var v2 = (c >> 8 & 255) * ct.greenMultiplier + ct.greenOffset;
-				var v3 = (c & 255) * ct.blueMultiplier + ct.blueOffset;
-				var c1 = (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 24 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 16 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0) << 8 | (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0);
-				this.px[i] = this.transparent ? c1 : c1 | -16777216;
+				if(!has || c != last) {
+					last = c;
+					var v = (c >>> 24 & 255) * ct.alphaMultiplier + ct.alphaOffset;
+					var v1 = (c >> 16 & 255) * ct.redMultiplier + ct.redOffset;
+					var v2 = (c >> 8 & 255) * ct.greenMultiplier + ct.greenOffset;
+					var v3 = (c & 255) * ct.blueMultiplier + ct.blueOffset;
+					lastOut = (v < 0 ? 0 : v > 255 ? 255 : v | 0) << 24 | (v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0) << 16 | (v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0) << 8 | (v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0) | opaque;
+					has = true;
+				}
+				this.px[i++] = lastOut;
 			}
 		}
 	}
@@ -60454,12 +61299,7 @@ flash_display_BitmapData.prototype = {
 					s = ((s >>> 24 & 255) * ((x2 < 0 || y2 < 0 || x2 >= alphaBitmap.width || y2 >= alphaBitmap.height ? 0 : alphaBitmap.px[x2 + y2 * alphaBitmap.width]) >>> 24 & 255) / 255 | 0) << 24 | s & 16777215;
 				}
 				var i = dx + dy * this.width;
-				var o = (mergeAlpha || !src.transparent) && src.transparent ? flash_display_BitmapData.over(this.px[i],s) : s;
-				if(mergeAlpha) {
-					o = flash_display_BitmapData.over(this.px[i],s);
-				} else {
-					o = s;
-				}
+				var o = mergeAlpha ? flash_display_BitmapData.over(this.px[i],s) : s;
 				this.px[i] = this.transparent ? o : o | -16777216;
 			}
 		}
@@ -60512,6 +61352,29 @@ flash_display_BitmapData.prototype = {
 		var dx0 = dest.x | 0;
 		var dy0 = dest.y | 0;
 		var t = thr & mask;
+		var op;
+		switch(operation) {
+		case "!=":
+			op = 5;
+			break;
+		case "<":
+			op = 0;
+			break;
+		case "<=":
+			op = 1;
+			break;
+		case "==":
+			op = 4;
+			break;
+		case ">":
+			op = 2;
+			break;
+		case ">=":
+			op = 3;
+			break;
+		default:
+			op = -1;
+		}
 		var _g = 0;
 		while(_g < sh) {
 			var y = _g++;
@@ -60528,24 +61391,24 @@ flash_display_BitmapData.prototype = {
 				var s = x1 < 0 || y1 < 0 || x1 >= src.width || y1 >= src.height ? 0 : src.px[x1 + y1 * src.width];
 				var v = s & mask;
 				var ok;
-				switch(operation) {
-				case "!=":
-					ok = v != t;
-					break;
-				case "<":
+				switch(op) {
+				case 0:
 					ok = UInt.gt(t,v);
 					break;
-				case "<=":
+				case 1:
 					ok = UInt.gte(t,v);
 					break;
-				case "==":
-					ok = v == t;
-					break;
-				case ">":
+				case 2:
 					ok = UInt.gt(v,t);
 					break;
-				case ">=":
+				case 3:
 					ok = UInt.gte(v,t);
+					break;
+				case 4:
+					ok = v == t;
+					break;
+				case 5:
+					ok = v != t;
 					break;
 				default:
 					ok = false;
@@ -60622,238 +61485,306 @@ flash_display_BitmapData.prototype = {
 		if(channelOptions == null) {
 			channelOptions = 7;
 		}
+		var _g = 0;
+		var _g1 = this.perlinNoiseParts(baseX,baseY,numOctaves,randomSeed,stitch,fractalNoise,channelOptions,grayScale,offsets);
+		while(_g < _g1.length) _g1[_g++]();
+	}
+	,perlinNoiseParts: function(baseX,baseY,numOctaves,randomSeed,stitch,fractalNoise,channelOptions,grayScale,offsets) {
+		if(grayScale == null) {
+			grayScale = false;
+		}
+		if(channelOptions == null) {
+			channelOptions = 7;
+		}
+		var _gthis = this;
 		var n = this.width * this.height;
 		var c0 = (channelOptions & 1) != 0;
 		var c1 = (channelOptions & 2) != 0;
 		var c2 = (channelOptions & 4) != 0;
 		var c3 = (channelOptions & 8) != 0;
+		var chans = [c0,c1,c2,c3];
 		var nch = grayScale ? 1 : 4;
-		var _g = [];
-		var tmp;
-		if(0 < nch && c0) {
-			var _g1 = [];
-			var _g2 = 0;
-			while(_g2 < n) {
-				++_g2;
-				_g1.push(0.);
+		var parts = [];
+		var vals = null;
+		var colT = null;
+		var colU = null;
+		var col0 = null;
+		var col1 = null;
+		parts.push(function() {
+			var _g = [];
+			var vals1;
+			if(0 < nch && chans[0]) {
+				var _g1 = [];
+				var _g2 = 0;
+				var _g3 = n;
+				while(_g2 < _g3) {
+					++_g2;
+					_g1.push(0.);
+				}
+				vals1 = _g1;
+			} else {
+				vals1 = null;
 			}
-			tmp = _g1;
-		} else {
-			tmp = null;
-		}
-		_g.push(tmp);
-		var tmp;
-		if(1 < nch && c1) {
-			var _g1 = [];
-			var _g2 = 0;
-			while(_g2 < n) {
-				++_g2;
-				_g1.push(0.);
+			_g.push(vals1);
+			var vals1;
+			if(1 < nch && chans[1]) {
+				var _g1 = [];
+				var _g2 = 0;
+				var _g3 = n;
+				while(_g2 < _g3) {
+					++_g2;
+					_g1.push(0.);
+				}
+				vals1 = _g1;
+			} else {
+				vals1 = null;
 			}
-			tmp = _g1;
-		} else {
-			tmp = null;
-		}
-		_g.push(tmp);
-		var tmp;
-		if(2 < nch && c2) {
-			var _g1 = [];
-			var _g2 = 0;
-			while(_g2 < n) {
-				++_g2;
-				_g1.push(0.);
+			_g.push(vals1);
+			var vals1;
+			if(2 < nch && chans[2]) {
+				var _g1 = [];
+				var _g2 = 0;
+				var _g3 = n;
+				while(_g2 < _g3) {
+					++_g2;
+					_g1.push(0.);
+				}
+				vals1 = _g1;
+			} else {
+				vals1 = null;
 			}
-			tmp = _g1;
-		} else {
-			tmp = null;
-		}
-		_g.push(tmp);
-		var tmp;
-		if(3 < nch && c3) {
-			var _g1 = [];
-			var _g2 = 0;
-			while(_g2 < n) {
-				++_g2;
-				_g1.push(0.);
+			_g.push(vals1);
+			var vals1;
+			if(3 < nch && chans[3]) {
+				var _g1 = [];
+				var _g2 = 0;
+				var _g3 = n;
+				while(_g2 < _g3) {
+					++_g2;
+					_g1.push(0.);
+				}
+				vals1 = _g1;
+			} else {
+				vals1 = null;
 			}
-			tmp = _g1;
-		} else {
-			tmp = null;
-		}
-		_g.push(tmp);
-		var colT = new Array(this.width);
-		var colU = new Array(this.width);
-		var col0 = new Array(this.width);
-		var col1 = new Array(this.width);
-		var _g1 = 0;
-		var _g2 = nch;
-		while(_g1 < _g2) {
-			var c = _g1++;
-			var out = _g[c];
-			if(out == null) {
+			_g.push(vals1);
+			vals = _g;
+			colT = new Array(_gthis.width);
+			colU = new Array(_gthis.width);
+			col0 = new Array(_gthis.width);
+			col1 = new Array(_gthis.width);
+		});
+		var rows = Math.max(1,60000 / Math.max(1,this.width)) | 0;
+		var _g = 0;
+		var _g1 = nch;
+		while(_g < _g1) {
+			var c = [_g++];
+			if(!chans[c[0]]) {
 				continue;
 			}
-			var _g3 = 0;
-			while(_g3 < numOctaves) {
-				var o = _g3++;
-				var fx = (1 << o) / Math.max(1.,baseX);
-				var fy = (1 << o) / Math.max(1.,baseY);
-				var perX = Math.max(1,Math.floor(this.width * fx + 0.5) | 0) | 0;
-				var perY = Math.max(1,Math.floor(this.height * fy + 0.5) | 0) | 0;
-				fx = perX / this.width;
-				fy = perY / this.height;
-				var amp = 1. / (1 << o);
-				var seed = randomSeed * 31 + c * 977 + o * 7919;
-				if(perX * perY > n) {
-					var _g4 = 0;
-					var _g5 = this.height;
-					while(_g4 < _g5) {
-						var y = _g4++;
-						var _g6 = 0;
-						var _g7 = this.width;
-						while(_g6 < _g7) {
-							var x = _g6++;
-							var v = flash_display_BitmapData.gradNoise(x * fx,y * fy,perX,perY,seed);
-							out[x + y * this.width] += (fractalNoise ? v : Math.abs(v) * 2 - 0.5) * amp * flash_display_BitmapData.perlinGain;
-						}
+			var _g2 = 0;
+			while(_g2 < numOctaves) {
+				var o = _g2++;
+				var fx = [(1 << o) / Math.max(1.,baseX)];
+				var fy = [(1 << o) / Math.max(1.,baseY)];
+				var perX = [Math.max(1,Math.floor(this.width * fx[0] + 0.5) | 0) | 0];
+				var perY = [Math.max(1,Math.floor(this.height * fy[0] + 0.5) | 0) | 0];
+				fx[0] = perX[0] / this.width;
+				fy[0] = perY[0] / this.height;
+				var amp = [1. / (1 << o)];
+				var seed = [randomSeed * 31 + c[0] * 977 + o * 7919];
+				if(perX[0] * perY[0] > n) {
+					var y = 0;
+					while(y < this.height) {
+						var y1 = [Math.min(this.height,y + rows) | 0];
+						parts.push((function(y1,y0,seed,amp,perY,perX,fy,fx,c) {
+							return function() {
+								var out = vals[c[0]];
+								var _g = y0[0];
+								var _g1 = y1[0];
+								while(_g < _g1) {
+									var y = _g++;
+									var _g2 = 0;
+									var _g3 = _gthis.width;
+									while(_g2 < _g3) {
+										var x = _g2++;
+										var v = flash_display_BitmapData.gradNoise(x * fx[0],y * fy[0],perX[0],perY[0],seed[0]);
+										out[x + y * _gthis.width] += (fractalNoise ? v : Math.abs(v) * 2 - 0.5) * amp[0] * flash_display_BitmapData.perlinGain;
+									}
+								}
+							};
+						})(y1,[y],seed,amp,perY,perX,fy,fx,c));
+						y = y1[0];
 					}
 					continue;
 				}
-				var gx = new Array(perX * perY);
-				var gy = new Array(perX * perY);
-				var _g8 = 0;
-				while(_g8 < perY) {
-					var cy = _g8++;
-					var _g9 = 0;
-					while(_g9 < perX) {
-						var cx = _g9++;
-						var h = Math.imul(cx, 374761393) + Math.imul(cy, 668265263) + Math.imul(seed, 1274126177);
-						h = Math.imul((h ^ h >>> 13), 1274126177);
-						var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
-						gx[cx + cy * perX] = Math.cos(a);
-						gy[cx + cy * perX] = Math.sin(a);
-					}
-				}
-				var _g10 = 0;
-				var _g11 = this.width;
-				while(_g10 < _g11) {
-					var x1 = _g10++;
-					var xf = x1 * fx;
-					var x0 = Math.floor(xf) | 0;
-					var ix = x0 | 0;
-					colT[x1] = xf - x0;
-					var t = xf - x0;
-					colU[x1] = t * t * t * (t * (t * 6 - 15) + 10);
-					col0[x1] = (ix % perX + perX) % perX;
-					col1[x1] = ((ix + 1) % perX + perX) % perX;
-				}
-				var _g12 = 0;
-				var _g13 = this.height;
-				while(_g12 < _g13) {
-					var y1 = _g12++;
-					var yf = y1 * fy;
-					var y0 = Math.floor(yf) | 0;
-					var iy = y0 | 0;
-					var ty = yf - y0;
-					var t1 = yf - y0;
-					var v1 = t1 * t1 * t1 * (t1 * (t1 * 6 - 15) + 10);
-					var r0 = (iy % perY + perY) % perY * perX;
-					var r1 = ((iy + 1) % perY + perY) % perY * perX;
-					var row = y1 * this.width;
-					var _g14 = 0;
-					var _g15 = this.width;
-					while(_g14 < _g15) {
-						var x2 = _g14++;
-						var tx = colT[x2];
-						var k00 = col0[x2] + r0;
-						var k10 = col1[x2] + r0;
-						var k01 = col0[x2] + r1;
-						var k11 = col1[x2] + r1;
-						var n00 = gx[k00] * tx + gy[k00] * ty;
-						var n01 = gx[k01] * tx + gy[k01] * (ty - 1);
-						var u = colU[x2];
-						var a1 = n00 + (gx[k10] * (tx - 1) + gy[k10] * ty - n00) * u;
-						var nv = a1 + (n01 + (gx[k11] * (tx - 1) + gy[k11] * (ty - 1) - n01) * u - a1) * v1;
-						out[row + x2] += (fractalNoise ? nv : Math.abs(nv) * 2 - 0.5) * amp * flash_display_BitmapData.perlinGain;
-					}
+				var gx = [null];
+				var gy = [null];
+				parts.push((function(gy,gx,seed,perY,perX,fx) {
+					return function() {
+						gx[0] = new Array(perX[0] * perY[0]);
+						gy[0] = new Array(perX[0] * perY[0]);
+						var _g = 0;
+						var _g1 = perY[0];
+						while(_g < _g1) {
+							var cy = _g++;
+							var _g2 = 0;
+							var _g3 = perX[0];
+							while(_g2 < _g3) {
+								var cx = _g2++;
+								var h = Math.imul(cx, 374761393) + Math.imul(cy, 668265263) + Math.imul(seed[0], 1274126177);
+								h = Math.imul((h ^ h >>> 13), 1274126177);
+								var a = ((h ^ h >>> 16) & 65535) / 65536 * Math.PI * 2;
+								gx[0][cx + cy * perX[0]] = Math.cos(a);
+								gy[0][cx + cy * perX[0]] = Math.sin(a);
+							}
+						}
+						var _g = 0;
+						var _g1 = _gthis.width;
+						while(_g < _g1) {
+							var x = _g++;
+							var xf = x * fx[0];
+							var x0 = Math.floor(xf) | 0;
+							var ix = x0 | 0;
+							colT[x] = xf - x0;
+							var t = xf - x0;
+							colU[x] = t * t * t * (t * (t * 6 - 15) + 10);
+							col0[x] = (ix % perX[0] + perX[0]) % perX[0];
+							col1[x] = ((ix + 1) % perX[0] + perX[0]) % perX[0];
+						}
+					};
+				})(gy,gx,seed,perY,perX,fx));
+				var y2 = 0;
+				while(y2 < this.height) {
+					var yb = [Math.min(this.height,y2 + rows) | 0];
+					parts.push((function(yb,ya,gy,gx,amp,perY,perX,fy,c) {
+						return function() {
+							var out = vals[c[0]];
+							var _g = ya[0];
+							var _g1 = yb[0];
+							while(_g < _g1) {
+								var y = _g++;
+								var yf = y * fy[0];
+								var y0 = Math.floor(yf) | 0;
+								var iy = y0 | 0;
+								var ty = yf - y0;
+								var t = yf - y0;
+								var v = t * t * t * (t * (t * 6 - 15) + 10);
+								var r0 = (iy % perY[0] + perY[0]) % perY[0] * perX[0];
+								var r1 = ((iy + 1) % perY[0] + perY[0]) % perY[0] * perX[0];
+								var row = y * _gthis.width;
+								var _g2 = 0;
+								var _g3 = _gthis.width;
+								while(_g2 < _g3) {
+									var x = _g2++;
+									var tx = colT[x];
+									var k00 = col0[x] + r0;
+									var k10 = col1[x] + r0;
+									var k01 = col0[x] + r1;
+									var k11 = col1[x] + r1;
+									var n00 = gx[0][k00] * tx + gy[0][k00] * ty;
+									var n01 = gx[0][k01] * tx + gy[0][k01] * (ty - 1);
+									var u = colU[x];
+									var a = n00 + (gx[0][k10] * (tx - 1) + gy[0][k10] * ty - n00) * u;
+									var nv = a + (n01 + (gx[0][k11] * (tx - 1) + gy[0][k11] * (ty - 1) - n01) * u - a) * v;
+									out[row + x] += (fractalNoise ? nv : Math.abs(nv) * 2 - 0.5) * amp[0] * flash_display_BitmapData.perlinGain;
+								}
+							}
+						};
+					})(yb,[y2],gy,gx,amp,perY,perX,fy,c));
+					y2 = yb[0];
 				}
 			}
 		}
-		var zero = 127.5 | 0;
-		var pr = _g[0];
-		var pg = _g[1];
-		var pb = _g[2];
-		var pa = _g[3];
-		var _g = 0;
-		while(_g < n) {
-			var i = _g++;
-			var r;
-			var g;
-			var b;
-			if(grayScale) {
-				if(c0) {
-					if(pr == null) {
-						r = zero;
+		parts.push(function() {
+			var zero = 127.5 | 0;
+			var pr = vals[0];
+			var pg = vals[1];
+			var pb = vals[2];
+			var pa = vals[3];
+			var _g = 0;
+			var _g1 = n;
+			while(_g < _g1) {
+				var i = _g++;
+				var r;
+				var g;
+				var b;
+				if(grayScale) {
+					if(c0) {
+						if(pr == null) {
+							r = zero;
+						} else {
+							var v = (pr[i] * 0.5 + 0.5) * 255;
+							r = v < 0 ? 0 : v > 255 ? 255 : v | 0;
+						}
 					} else {
-						var v = (pr[i] * 0.5 + 0.5) * 255;
-						r = v < 0 ? 0 : v > 255 ? 255 : v | 0;
+						r = c1 || c2 ? zero : 0;
+					}
+					b = r;
+					g = b;
+				} else {
+					if(c0) {
+						if(pr == null) {
+							r = zero;
+						} else {
+							var v1 = (pr[i] * 0.5 + 0.5) * 255;
+							r = v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0;
+						}
+					} else {
+						r = 0;
+					}
+					if(c1) {
+						if(pg == null) {
+							g = zero;
+						} else {
+							var v2 = (pg[i] * 0.5 + 0.5) * 255;
+							g = v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0;
+						}
+					} else {
+						g = 0;
+					}
+					if(c2) {
+						if(pb == null) {
+							b = zero;
+						} else {
+							var v3 = (pb[i] * 0.5 + 0.5) * 255;
+							b = v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0;
+						}
+					} else {
+						b = 0;
+					}
+				}
+				var a;
+				if(c3) {
+					if(pa == null) {
+						a = zero;
+					} else {
+						var v4 = (pa[i] * 0.5 + 0.5) * 255;
+						a = v4 < 0 ? 0 : v4 > 255 ? 255 : v4 | 0;
 					}
 				} else {
-					r = c1 || c2 ? zero : 0;
+					a = 255;
 				}
-				b = r;
-				g = b;
-			} else {
-				if(c0) {
-					if(pr == null) {
-						r = zero;
-					} else {
-						var v1 = (pr[i] * 0.5 + 0.5) * 255;
-						r = v1 < 0 ? 0 : v1 > 255 ? 255 : v1 | 0;
-					}
-				} else {
-					r = 0;
-				}
-				if(c1) {
-					if(pg == null) {
-						g = zero;
-					} else {
-						var v2 = (pg[i] * 0.5 + 0.5) * 255;
-						g = v2 < 0 ? 0 : v2 > 255 ? 255 : v2 | 0;
-					}
-				} else {
-					g = 0;
-				}
-				if(c2) {
-					if(pb == null) {
-						b = zero;
-					} else {
-						var v3 = (pb[i] * 0.5 + 0.5) * 255;
-						b = v3 < 0 ? 0 : v3 > 255 ? 255 : v3 | 0;
-					}
-				} else {
-					b = 0;
-				}
+				_gthis.px[i] = _gthis.transparent ? a << 24 | r << 16 | g << 8 | b : -16777216 | r << 16 | g << 8 | b;
 			}
-			var a;
-			if(c3) {
-				if(pa == null) {
-					a = zero;
-				} else {
-					var v4 = (pa[i] * 0.5 + 0.5) * 255;
-					a = v4 < 0 ? 0 : v4 > 255 ? 255 : v4 | 0;
-				}
-			} else {
-				a = 255;
-			}
-			this.px[i] = this.transparent ? a << 24 | r << 16 | g << 8 | b : -16777216 | r << 16 | g << 8 | b;
-		}
+			vals = null;
+		});
+		return parts;
 	}
 	,applyFilter: function(src,srcRect,dest,filter) {
 		var sx0 = srcRect.x | 0;
 		var sy0 = srcRect.y | 0;
 		var sw = srcRect.width | 0;
 		var sh = srcRect.height | 0;
+		var dx0 = dest.x | 0;
+		var dy0 = dest.y | 0;
+		if(src == this && this.transparent && sx0 == 0 && sy0 == 0 && dx0 == 0 && dy0 == 0 && sw == this.width && sh == this.height) {
+			var out = flash_display_BitmapData.runFilter(this,filter);
+			if(out != this) {
+				this.px = out.px;
+			}
+			return;
+		}
 		var tmp = new flash_display_BitmapData(sw,sh,true,0);
 		var _g = 0;
 		while(_g < sh) {
@@ -60866,22 +61797,7 @@ flash_display_BitmapData.prototype = {
 				tmp.px[x + y * sw] = x1 < 0 || y1 < 0 || x1 >= src.width || y1 >= src.height ? 0 : src.px[x1 + y1 * src.width];
 			}
 		}
-		var out = null;
-		if(((filter) instanceof flash_filters_ColorMatrixFilter)) {
-			out = flash_display_BitmapData.filterMatrix(tmp,filter);
-		} else if(((filter) instanceof flash_filters_BlurFilter)) {
-			out = flash_display_BitmapData.filterBlur(tmp,filter);
-		} else if(((filter) instanceof flash_filters_GlowFilter)) {
-			out = flash_display_BitmapData.filterGlow(tmp,filter);
-		} else if(((filter) instanceof flash_filters_DropShadowFilter)) {
-			out = flash_display_BitmapData.filterShadow(tmp,filter);
-		} else if(((filter) instanceof flash_filters_DisplacementMapFilter)) {
-			out = flash_display_BitmapData.filterDisplace(tmp,filter);
-		} else {
-			out = tmp;
-		}
-		var dx0 = dest.x | 0;
-		var dy0 = dest.y | 0;
+		var out = flash_display_BitmapData.runFilter(tmp,filter);
 		var _g = 0;
 		while(_g < sh) {
 			var y = _g++;
@@ -60897,6 +61813,12 @@ flash_display_BitmapData.prototype = {
 				this.px[dx + dy * this.width] = this.transparent ? c : c | -16777216;
 			}
 		}
+	}
+	,blurSelfParts: function(f) {
+		if(!this.transparent) {
+			throw haxe_Exception.thrown("blurSelfParts: imagen sin transparencia");
+		}
+		return flash_display_BitmapData.blurParts(this,f);
 	}
 	,draw: function(source,matrix,ct,blendMode,clipRect,smoothing) {
 		if(smoothing == null) {
@@ -63192,6 +64114,15 @@ format_tools_Inflate.run = function(bytes) {
 	return haxe_zip_Uncompress.run(bytes);
 };
 var gen_FPerlin = function(size) {
+	this.colGz = new Array(8);
+	this.colPart = new Array(8);
+	this.colIz = -1;
+	this.colYs = 0.;
+	this.colXs = 0.;
+	this.colIy = 0;
+	this.colIx = 0;
+	this.colY = 0.;
+	this.colX = 0.;
 	this.seed = 0;
 	this.z = 0.;
 	this.y = 0.;
@@ -63417,6 +64348,43 @@ gen_FPerlin.prototype = {
 		var index = this.seed * 1013 + ix1 % this.repeat * 1619 + iy1 % this.repeat * 31337 + iz1 * 6971;
 		index = ((index ^ index >>> 8) & 255) << 5;
 		return v1 * (1.0 - zs) + ((ga * (1.0 - xs) + gb * xs) * (1.0 - ys) + (gc * (1.0 - xs) + (flash_Memory.cur.getDouble(index) * (x - ix1) + flash_Memory.cur.getDouble(index + 8) * (y - iy1) + flash_Memory.cur.getDouble(index + 16) * (z - iz1)) * xs) * ys) * zs;
+	}
+	,startColumn: function(x,y) {
+		this.colX = x;
+		this.colY = y;
+		this.colIx = x | 0;
+		var a = x - this.colIx;
+		var a2 = a * a;
+		this.colXs = a2 * a * (6.0 * a2 - 15.0 * a + 10.0);
+		this.colIy = y | 0;
+		var a = y - this.colIy;
+		var a2 = a * a;
+		this.colYs = a2 * a * (6.0 * a2 - 15.0 * a + 10.0);
+		this.colIz = -1;
+	}
+	,columnAt: function(z) {
+		var iz = z | 0;
+		var a = z - iz;
+		var a2 = a * a;
+		var zs = a2 * a * (6.0 * a2 - 15.0 * a + 10.0);
+		if(iz != this.colIz) {
+			this.colIz = iz;
+			var _g = 0;
+			while(_g < 8) {
+				var k = _g++;
+				var ix = this.colIx + (k & 1);
+				var iy = this.colIy + (k >> 1 & 1);
+				var index = this.seed * 1013 + ix % this.repeat * 1619 + iy % this.repeat * 31337 + (iz + (k >> 2)) * 6971;
+				index = ((index ^ index >>> 8) & 255) << 5;
+				this.colPart[k] = flash_Memory.cur.getDouble(index) * (this.colX - ix) + flash_Memory.cur.getDouble(index + 8) * (this.colY - iy);
+				this.colGz[k] = flash_Memory.cur.getDouble(index + 16);
+			}
+		}
+		var d0 = z - iz;
+		var d1 = z - (iz + 1);
+		var xs = this.colXs;
+		var ys = this.colYs;
+		return (((this.colPart[0] + this.colGz[0] * d0) * (1.0 - xs) + (this.colPart[1] + this.colGz[1] * d0) * xs) * (1.0 - ys) + ((this.colPart[2] + this.colGz[2] * d0) * (1.0 - xs) + (this.colPart[3] + this.colGz[3] * d0) * xs) * ys) * (1.0 - zs) + (((this.colPart[4] + this.colGz[4] * d1) * (1.0 - xs) + (this.colPart[5] + this.colGz[5] * d1) * xs) * (1.0 - ys) + ((this.colPart[6] + this.colGz[6] * d1) * (1.0 - xs) + (this.colPart[7] + this.colGz[7] * d1) * xs) * ys) * zs;
 	}
 	,gradient2DAt: function(x,y) {
 		var ix = x | 0;
@@ -67479,6 +68447,8 @@ Hangar.WZ = 16;
 Hangar.DX = 1;
 Hangar.DY = 21;
 Hangar.DZ = 441;
+HeroStats.FPS = 32;
+HeroStats.BASE = new HeroStats();
 KubData.editorBlocks = [];
 KubData.DESCRIPTION_FALLBACK = ["en","fr","es"];
 KubData.PLANETS = ["BIAutumn","BIMoon","BIMars","BIWinterPeaks","BIAcidForest"];
@@ -68215,7 +69185,29 @@ Lang.T = (function($this) {
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
 	_g.h["ac.flag"] = ["Antitrampas: %n% hace cosas imposibles.","Anti-cheat: %n% is doing impossible things.","Anti-triche : %n% fait des choses impossibles."];
-	_g.h["ac.kick"] = ["%n% expulsado por el antitrampas.","%n% was kicked by the anti-cheat.","%n% a été expulsé par l'anti-triche."];
+	_g.h["ac.denied"] = ["Acción prohibida","Action not allowed","Action interdite"];
+	_g.h["ac.t.teleport"] = ["Teletransporte","Teleport","Téléportation"];
+	_g.h["ac.t.arrive"] = ["Llegada imposible","Impossible arrival","Arrivée impossible"];
+	_g.h["ac.t.speed"] = ["Velocidad","Speed","Vitesse"];
+	_g.h["ac.t.fly"] = ["Vuelo","Flying","Vol"];
+	_g.h["ac.t.hover"] = ["Flota","Hovering","Vol stationnaire"];
+	_g.h["ac.t.noclip"] = ["Atraviesa bloques","Through blocks","Traverse les blocs"];
+	_g.h["ac.t.nofall"] = ["Caída sin daño","No fall damage","Chute sans dégâts"];
+	_g.h["ac.t.noair"] = ["Aire sin fin","Endless air","Air infini"];
+	_g.h["ac.t.fastmine"] = ["Láser demasiado rápido","Laser too fast","Laser trop rapide"];
+	_g.h["ac.t.ship"] = ["Nave que salta","Ship jump","Vaisseau qui saute"];
+	_g.h["ac.t.save"] = ["Partida falseada","Forged save","Sauvegarde truquée"];
+	_g.h["ac.d.teleport"] = ["%a% bloques en %b% ms","%a% blocks in %b% ms","%a% blocs en %b% ms"];
+	_g.h["ac.d.arrive"] = ["a %a% bloques de su sitio","%a% blocks from their place","à %a% blocs de sa place"];
+	_g.h["ac.d.speed"] = ["%a% bloques en %b% ms","%a% blocks in %b% ms","%a% blocs en %b% ms"];
+	_g.h["ac.d.fly"] = ["sube %a% bloques","rises %a% blocks","monte de %a% blocs"];
+	_g.h["ac.d.hover"] = ["%a% s en el aire","%a% s in the air","%a% s en l'air"];
+	_g.h["ac.d.noclip"] = ["%a% bloques dentro de bloques","%a% blocks inside blocks","%a% blocs dans les blocs"];
+	_g.h["ac.d.nofall"] = ["caída de %a% bloques","%a%-block fall","chute de %a% blocs"];
+	_g.h["ac.d.noair"] = ["%a% s bajo el agua","%a% s under water","%a% s sous l'eau"];
+	_g.h["ac.d.fastmine"] = ["un bloque en %a% ms (%b% ms como poco)","a block in %a% ms (at least %b% ms)","un bloc en %a% ms (%b% ms au moins)"];
+	_g.h["ac.d.ship"] = ["la nave salta %a% bloques","the ship jumps %a% blocks","le vaisseau saute de %a% blocs"];
+	_g.h["ac.d.save"] = ["sitio a %a% bloques del real","place %a% blocks from the real one","position à %a% blocs de la vraie"];
 	_g.h["mp.chat.slow"] = ["Envías demasiados mensajes seguidos.","You are sending too many messages too fast.","Vous envoyez trop de messages rapidement."];
 	_g.h["mp.chat.nobody"] = ["Nadie con ese pseudo conectado.","Nobody with that nickname is online.","Personne avec ce pseudo n'est connecté."];
 	_g.h["mp.admin.denied"] = ["Solo los moderadores pueden hacerlo.","Only moderators can do that.","Seuls les modérateurs peuvent le faire."];
@@ -68375,6 +69367,14 @@ Lang.T = (function($this) {
 	_g.h["adm.c.sort"] = ["Orden","Sort","Tri"];
 	_g.h["adm.c.bydate"] = ["Fecha","Date","Date"];
 	_g.h["adm.c.byplayer"] = ["Jugador","Player","Joueur"];
+	_g.h["adm.cheats"] = ["Antitrampas","Anti-cheat","Anti-triche"];
+	_g.h["adm.ac.type"] = ["Tipo","Type","Type"];
+	_g.h["adm.ac.all"] = ["Todos","All","Tous"];
+	_g.h["adm.ac.bytype"] = ["Tipo","Type","Type"];
+	_g.h["adm.ac.none"] = ["Nada detectado","Nothing detected","Rien de détecté"];
+	_g.h["adm.ac.count"] = ["%n% detecciones","%n% detections","%n% détections"];
+	_g.h["adm.ac.one"] = ["1 detección","1 detection","1 détection"];
+	_g.h["adm.ac.some"] = ["%n% de %t% detecciones","%n% of %t% detections","%n% détections sur %t%"];
 	_g.h["adm.r.deaths"] = ["Muertes","Deaths","Avis de mort"];
 	_g.h["adm.r.deathgap"] = ["Plazo","Delay","Délai"];
 	_g.h["adm.r.nogap"] = ["Ninguno","None","Aucun"];
@@ -68801,16 +69801,33 @@ Rights.ROwner = 32;
 Rights.RVisitor = 64;
 Rights.ALL = 63;
 Rights.EXPLORER = 31;
+CheatChecks.TELEPORT = "teleport";
+CheatChecks.ARRIVE = "arrive";
+CheatChecks.SPEED = "speed";
+CheatChecks.FLY = "fly";
+CheatChecks.HOVER = "hover";
+CheatChecks.NOCLIP = "noclip";
+CheatChecks.NOFALL = "nofall";
+CheatChecks.NOAIR = "noair";
+CheatChecks.FASTMINE = "fastmine";
+CheatChecks.SHIP = "ship";
+CheatChecks.SAVE = "save";
+CheatChecks.ALL = ["teleport","arrive","speed","fly","hover","noclip","nofall","noair","fastmine","ship","save"];
+CorrectKind.KPlace = 0;
+CorrectKind.KFall = 1;
+CorrectKind.KDrown = 2;
+CorrectKind.MAX = 2;
 AdminQuery.QPlayers = 0;
 AdminQuery.QStats = 1;
 AdminQuery.QHistory = 2;
 AdminQuery.QChat = 3;
-AdminQuery.MAX = 3;
+AdminQuery.QCheats = 4;
+AdminQuery.MAX = 4;
 ClientPlace.WNone = 0;
 ClientPlace.WHangar = 1;
 ClientPlace.WMother = 2;
 ClientPlace.MAX = 2;
-Msg.PROTOCOL = 23;
+Msg.PROTOCOL = 24;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -68830,6 +69847,7 @@ Msg.ADMIN_PLAYERS = 50;
 Msg.ADMIN_STATS = 400;
 Msg.ADMIN_FINDS = 100;
 Msg.ADMIN_CHAT = 100;
+Msg.ADMIN_CHEATS = 100;
 Msg.ADMIN_ARG_MAX = 240;
 Msg.ADMIN_SEARCH = 40;
 Msg.CHAT_RULES = 32;
@@ -68979,27 +69997,38 @@ SecureRandom.osMixed = false;
 SecureRandom.source = "";
 SecureRandom.lastKeyWeak = false;
 SecureRandom.weakPending = false;
-ServerAnticheat.WALK_SPEED = 6.5;
-ServerAnticheat.SHIP_SPEED = 26.;
+CheatLimits.SPEED_MARGIN = 1.35;
+CheatLimits.SHIP_MARGIN = 1.45;
+CheatLimits.RISE_MARGIN = 1.45;
+CheatLimits.HOVER_MARGIN = 0.45;
+CheatLimits.LETHAL_MARGIN = 1.25;
+CheatLimits.DROWN_MARGIN = 1.4;
+CheatLimits.THRESHOLDS = (function($this) {
+	var $r;
+	var _g = [];
+	{
+		var _g1 = 0;
+		while(_g1 < 39) _g.push(-0.6 + _g1++ * 0.04);
+	}
+	$r = _g;
+	return $r;
+}(this));
 ServerAnticheat.BURST = 6.;
 ServerAnticheat.TELEPORT = 24.;
 ServerAnticheat.SLACK = 1.5;
 ServerAnticheat.SHIP_SPAN = 64.;
 ServerAnticheat.ARRIVAL = 16.;
-ServerAnticheat.MAX_RISE = 28.;
 ServerAnticheat.HOVER_TIME = 8.;
-ServerAnticheat.HOVER_DROP = 25.;
-ServerAnticheat.LETHAL_FALL = 50.;
-ServerAnticheat.DROWN = 60.;
 ServerAnticheat.LETHAL_GRACE = 5.;
 ServerAnticheat.NOCLIP = 3.;
 ServerAnticheat.TURBO = 3.;
 ServerAnticheat.MINE_MARGIN = 0.7;
 ServerAnticheat.MINE_BURST = 2.5;
-ServerAnticheat.HOLD = 5.;
+ServerAnticheat.RESEND = 1.5;
+ServerAnticheat.BACK = 3.;
 ServerAnticheat.COOLDOWN = 3.;
+ServerAnticheat.DENIED = 2.;
 ServerAnticheat.WARN = 5.;
-ServerAnticheat.KICK = 10.;
 ServerAnticheat.DECAY = 1.;
 ServerAnticheat.clock = haxe_Timer.stamp;
 ServerAnticheat.FEET = (function($this) {
@@ -69032,6 +70061,11 @@ ServerChatLog.SAVE_MAX = 10.;
 ServerChatLog.REPLAY_WORLD = 20;
 ServerChatLog.REPLAY_PRIVATE = 50;
 ServerChatLog.REPLAY_PLANET = 20;
+ServerCheatLog.BLOCK = 250;
+ServerCheatLog.SLOTS = 20;
+ServerCheatLog.SAVE_DELAY = 3.;
+ServerCheatLog.SAVE_MAX = 10.;
+ServerCheatLog.KEY = "cheatlog";
 ServerDb.VERSION = 2;
 ServerDb.GIFTS_KEY = "gifts:";
 ServerGifts.KEY = "gifts:";
@@ -69126,6 +70160,7 @@ flash_Lib.start = (function($this) {
 	return $r;
 }(this));
 flash_display_BitmapData.perlinGain = 1.0;
+flash_display_BitmapData.PERLIN_PART_PIXELS = 60000;
 gen_FPerlin.BIG = 1073741824.0;
 gen_FPerlin.NGRADS = 256;
 gen_FPerlin.GPREC = 65536;
