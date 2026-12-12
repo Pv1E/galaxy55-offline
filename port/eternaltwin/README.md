@@ -169,26 +169,32 @@ within 2 seconds.
 ## Anti-cheat
 
 The game moves the player and tells the server 20 times a second; inventory, money, contracts and blocks are already the
-server's. The anti-cheat checks what only the game says, with the game's own physics and margins a normal player never reaches
-(walking, jumping, free fall, the jetpack used well, gravity inverters, swimming, piloting, lag: `NetTest --triche` plays them all):
+server's. The anti-cheat checks what only the game says. Its limits come from the player's body (`port/core/HeroStats.hx`:
+walking, jump, gravity, jetpack, life, oxygen, laser, piloting, the values the game itself uses), by simulating the game's
+physics with every way of using the jetpack, with margins a normal player never reaches (walking, jumping, free fall, the
+jetpack used well, gravity inverters, swimming, piloting, lag, ice: `NetTest --triche` plays them all). An upgrade that changes
+the body only changes `HeroStats.of`: the game and the anti-cheat follow. Creative mode is not checked at all.
 
-- teleporting (a single update never jumps: the game sends small steps, even after lag) and moving too fast (4.8 blocks/s
-  walking, 18 piloting), leaving the ship far from it, appearing on a planet neither in the ship nor where the player was;
-- flying: rising more than a gravity inverter and a full jetpack allow (19 blocks), or 8 s in the air without falling;
-- walking through solid blocks;
-- surviving a fall that always kills (50 blocks, whatever the jetpack does) or 60 s under water;
-- breaking blocks faster than the laser (with the mining turbo and the charge used); those blocks are not broken;
+- teleporting (a single update never jumps: the game sends small steps, even after lag) or moving too fast: back to the last
+  good place;
+- flying (rising more than a gravity inverter and a full jetpack allow, or 8 s in the air without falling): back to the ground;
+- walking through solid blocks: back outside;
+- appearing on a planet neither in the ship nor where the player was: back to the saved place;
+- surviving a fall that always kills, or staying under water with no air: the player dies;
+- breaking blocks faster than the laser: those blocks are not broken (nothing drops);
+- the ship jumping while piloting: it stays where it was;
 - a saved game with an invented place: the server keeps the place it saw.
 
-Nobody is ever moved back. An impossible move gives points (a check at most once every 3 s) and, for 5 s, breaks, places, picks
-up and uses nothing. Points fade (1 a minute); at 5 the moderators and administrators online are told, at 10 the player is
-kicked (they can come back with half the points; banning is up to the moderators). Creative mode (given by the server) is not
-checked. Each case is in the log:
+Nothing is blocked and nobody is kicked: each case is corrected and the player reads "Action not allowed" at the bottom. Until
+the game applies a correction, what it sends does not count (a modified game that ignores it stays where it was for everyone,
+and gets it again). Each case is in Administration > Anti-cheat (moderators and administrators: by player or type, sorted by
+date, player or type; the last 4,750 to 5,000 are kept) and in the log:
 
 ```
 anticheat: Alice teleport (100 blocks in 49 ms on <planet>), 3 points
-anticheat: Alice kicked (teleport)
 ```
+
+Points fade (1 a minute); at 5 the moderators and administrators online are told. Banning is up to them.
 
 Seeing through walls cannot be stopped: the game generates the whole planet from its seed.
 

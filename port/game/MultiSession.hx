@@ -52,6 +52,8 @@ class MultiSession {
 	public var adminHistory : { total : Int, list : Array<NetFind> };
 	/** Administracion, Chat: la ultima respuesta del servidor */
 	public var adminChat : { total : Int, list : Array<NetChatLine> };
+	/** Administracion, Antitrampas: la ultima respuesta del servidor */
+	public var adminCheats : { total : Int, list : Array<NetCheat> };
 	public var onMessage : ServerMsg -> Void;
 	/** jugador nuevo en el servidor: empezar sin preguntar (false = sin tutorial; pruebas). null = la interfaz pregunta */
 	public var autoNewGame : Null<Bool>;
@@ -201,6 +203,8 @@ class MultiSession {
 				adminHistory = { total : total, list : list };
 			case SAdminChat(total, list):
 				adminChat = { total : total, list : list };
+			case SAdminCheats(total, list):
+				adminCheats = { total : total, list : list };
 			case SChatRules(l):
 				chatRules = l;
 			case SChatReplay(l):
