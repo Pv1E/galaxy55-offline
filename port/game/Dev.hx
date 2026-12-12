@@ -2120,6 +2120,12 @@ class Dev {
 			Sys.println(app.devMenuInfo());
 			return;
 		}
+		if( a[1] == "waves" ) {
+			// olas del agua del planeta a la vista (el de la partida o el del fondo del menu): tiempo y amplitud
+			var w = g != null ? g.world : @:privateAccess (app.bgIndex < app.bgWorlds.length ? app.bgWorlds[app.bgIndex] : null);
+			Sys.println(w == null || w.wave == null ? "olas: ninguna" : "olas " + w.biomeName + ": tiempo " + Math.round(w.wave.time * 100) / 100 + " amplitud " + w.wave.amp);
+			return;
+		}
 		if( a[1] == "saves" ) {
 			Sys.println(app.devSavesInfo());
 			return;

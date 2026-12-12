@@ -6703,6 +6703,11 @@ class GalaxyApp extends hxd.App {
 		c.up.set(0, 0, 1);
 		w.sky.follow(x, y, bgCamZ);
 		w.updateWrap(x, y);
+		// olas del agua, como en GameView.update (antes solo alli: en el planeta del menu se quedaban quietas)
+		if( w.wave != null ) {
+			w.wave.time += dt * 0.5;
+			w.wave.amp = Settings.waterWaves ? World.WAVE_AMP : 0;
+		}
 	}
 
 	// ---------------------------------------------------------------- pruebas automaticas
