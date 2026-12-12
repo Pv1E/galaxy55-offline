@@ -1,6 +1,7 @@
-# multijugador (anadido del port): el invitado de port/dev/mp_triche_host.txt. Primero juega normal, sin ningun tp: baja de su
+# multijugador (anadido del port): el invitado de port/dev/mp_triche_host.txt. Primero juega normal, sin ningun salto: baja de su
 # nave por el teletransportador, anda, salta, vuela con el jetpack, muere, vuelve a su nave, la pilota y baja otra vez. Despues
-# ("fin") se teletransporta lejos varias veces y el servidor le echa.
+# ("fin") salta 60 bloques de golpe tres veces: el servidor le devuelve cada vez a donde estaba ("Action interdite",
+# mp_triche_corrige) y sigue jugando.
 setlang fr
 waitfor planet
 pseudo Gil
@@ -66,14 +67,19 @@ walk 0
 wait 60
 print remotes
 mp say fin
-wait 120
-# trampas: 4 saltos de 60 bloques de golpe (cada uno cuenta, como mucho uno cada 3 s): fuera
+wait 60
+print pos
+# trampas: 3 saltos de 60 bloques de golpe; cada vez, de vuelta donde estaba
 nudge 60 0
-wait 240
+wait 20
+shot mp_triche_corrige
+wait 100
+print pos
 nudge 0 60
-wait 240
+wait 120
 nudge -60 0
-wait 240
-nudge 0 -60
-waitfor mpend 3000
+wait 120
+print pos
+mp say triche
+waitfor mpend 6000
 print mp
