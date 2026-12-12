@@ -249,6 +249,12 @@ class Dev {
 	public function new( path : String ) {
 		UiFit.track();
 		lines = sys.io.File.getContent(path).split("\n").map(StringTools.trim).filter(function(l) return l != "" && l.charAt(0) != "#");
+		// un guion guardado con el BOM de UTF-8 (por un editor): su primera linea no era ni comentario ni orden conocida. Sin el BOM
+		// se vuelve a mirar
+		if( lines.length > 0 && StringTools.startsWith(lines[0], "\u{FEFF}") ) {
+			var l = StringTools.trim(lines[0].substr(1));
+			if( l == "" || l.charAt(0) == "#" ) lines.shift() else lines[0] = l;
+		}
 	}
 
 	static function bk( name : String ) : Block {
