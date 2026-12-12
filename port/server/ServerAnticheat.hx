@@ -60,6 +60,30 @@ class CheatTrack {
 	public var fixB = 0.;
 	/** ultimo "Accion prohibida" */
 	public var deniedAt = -100.;
+	/** dano que ha tenido que recibir como poco (caidas, lava, acido, bombas) desde la vida llena, y de que (DeathCause) */
+	public var hurt = 0.;
+	public var hurtCause = 0;
+	/** con los pies en un bloque que hace dano (BFDamage): estados seguidos, su tiempo (gameTime) y los golpes ya contados */
+	public var burnRun = 0;
+	public var burnTime = 0.;
+	public var burnHits = 0;
+	/** bajo el agua: estados y su tiempo (gameTime) */
+	public var underRun = 0;
+	public var underTime = 0.;
+	/** lo que se ha movido en el ultimo estado (deprisa, la posicion del servidor no vale para ver: mine) */
+	public var lastStep = 0.;
+	/** mas dano del que aguanta desde (-1: no) */
+	public var hurtAt = -1.;
+	/** la muerte pedida (SCorrect de una caida, del agua o del dano) desde (-1: no), y su causa (DeathCause) */
+	public var dieAt = -1.;
+	public var dieCause = 0;
+	/** el servidor le ha matado (el juego no lo hacia): hasta que aparece en su nave, lo que manda no cuenta y no toca nada */
+	public var dead = false;
+	/** ultima vez con un turbo minero cerca, y ultimo bloque roto que no se veia */
+	public var turboAt = -100.;
+	public var sightAt = -100.;
+	/** ultimo bloque que no se le ha dejado romper: el juego lo ha quitado de su copia un momento y puede haber entrado en el */
+	public var refusedAt = -100.;
 
 	public function new() {}
 
@@ -76,6 +100,9 @@ class CheatTrack {
 		underSince = -1;
 		lethalAt = -1;
 		correcting = false;
+		hurt = 0;
+		burnRun = burnHits = 0;
+		hurtAt = -1;
 	}
 }
 
@@ -111,6 +138,8 @@ class CheatLimits {
 	/** segundos bajo el agua que matan siempre (oxigeno y luego la vida) */
 	public var drown(default, null) : Float;
 	public var hero(default, null) : HeroStats;
+	/** el dano mas pequeno de una caida de FALL_STEP * i bloques o mas (hasta la que mata), para fallHurt */
+	var falls : Array<Float> = [];
 
 	/** margenes: velocidades, subida, bajada en el aire, caida, agua */
 	static inline var SPEED_MARGIN = 1.35;
@@ -119,6 +148,9 @@ class CheatLimits {
 	static inline var HOVER_MARGIN = 0.45;
 	static inline var LETHAL_MARGIN = 1.25;
 	static inline var DROWN_MARGIN = 1.4;
+	/** caidas que no matan: de FALL_STEP en FALL_STEP bloques, y se cuenta FALL_SHARE del dano (con la altura entre LETHAL_MARGIN) */
+	static inline var FALL_STEP = 2;
+	static inline var FALL_SHARE = 0.6;
 
 	/** topJump: el salto mas fuerte de los bloques (BFJump, el inversor de gravedad) */
 	public function new( h : HeroStats, topJump : Float ) {
@@ -128,8 +160,27 @@ class CheatLimits {
 		var up = Math.max(h.jump, topJump);
 		rise = maxRise(h, up) * RISE_MARGIN + 1;
 		hoverDrop = Math.max(0, Math.min(minDrop(h, h.jump), minDrop(h, up)) * HOVER_MARGIN);
-		lethal = lethalFall(h) * LETHAL_MARGIN;
+		var lf = lethalFall(h);
+		lethal = lf * LETHAL_MARGIN;
+		var i = 1;
+		while( i * FALL_STEP < Math.min(lf, 200) ) falls.push(bestLanding(h, i++ * FALL_STEP));
+		// de cada altura, lo menos de las de encima (mas alto no hace menos dano)
+		var k = falls.length - 2;
+		while( k >= 0 ) {
+			if( falls[k + 1] < falls[k] ) falls[k] = falls[k + 1];
+			k--;
+		}
 		drown = (h.oxygenMax / h.oxygenUse + h.lifeMax / h.drownHit * h.drownEvery) / HeroStats.FPS * DROWN_MARGIN;
+	}
+
+	/**
+	 * el dano que hace como poco una caida de fall bloques que no mata, con margen: la de una altura LETHAL_MARGIN veces menor
+	 * (la posicion llega con retraso), con el jetpack usado lo mejor posible, y solo FALL_SHARE de el
+	 */
+	public function fallHurt( fall : Float ) : Float {
+		var i = Std.int(fall / LETHAL_MARGIN / FALL_STEP) - 1;
+		if( i < 0 || falls.length == 0 ) return 0;
+		return falls[i < falls.length ? i : falls.length - 1] * FALL_SHARE;
 	}
 
 	/** un tick en el aire en 10 pasos (GameView.stepPhysics): baja gravity y despues el jetpack y la gravedad */
@@ -213,9 +264,10 @@ class CheatLimits {
  * En creativo no se mira nada.
  *
  * Nada se bloquea: lo imposible se corrige. Teletransporte, velocidad, vuelo o atravesar bloques: vuelve a donde estaba bien
- * (SCorrect; los demas le ven alli) y lo que manda hasta llegar no cuenta; romper mas deprisa que el laser no rompe ese bloque
- * (nunca suelta nada); una caida que mata o el agua sin aire le matan; su nave no salta; su partida guarda el sitio que ha visto
- * el servidor. Al jugador, "Accion prohibida" abajo. Cada cosa queda en el registro (serveur.log, "anticheat: ...") y en la
+ * (SCorrect; los demas le ven alli) y lo que manda hasta llegar no cuenta; romper mas deprisa que el laser, o un bloque que no
+ * se ve, no rompe ese bloque (nunca suelta nada); una caida que mata, el agua sin aire o mas dano del que se aguanta le matan (si
+ * el juego no lo hace, el servidor: su equipo, y a su nave); su nave no salta; su partida guarda el sitio que ha visto el
+ * servidor. Ante la duda, nada: los margenes son los de un jugador normal en el peor caso, y algo mas. Al jugador, "Accion prohibida" abajo. Cada cosa queda en el registro (serveur.log, "anticheat: ...") y en la
  * Administracion (ServerCheatLog); con WARN puntos (se olvidan con el tiempo) se avisa a los moderadores conectados.
  *
  * No se puede impedir ver a traves de las paredes: el juego genera el planeta entero con su semilla.
@@ -226,6 +278,16 @@ class ServerAnticheat {
 	public static inline var BURST = 6.;
 	/** un estado que salta mas de esto por encima de lo que podia andar: teletransporte */
 	public static inline var TELEPORT = 24.;
+	/**
+	 * a pie (fuera del hielo), un estado no se mueve mas de esto de lado: el juego manda uno cada 0.05 s y una imagen mueve 0.1 s
+	 * como mucho (menos de un bloque andando); lo que llega tarde llega en pasos cortos
+	 */
+	public static inline var STEP = 4.;
+	/**
+	 * de un estado al siguiente (o desde el ultimo sitio fuera de los bloques), el cuerpo no recorre mas de esto dentro de bloques
+	 * solidos: un bloque (una puerta que se cierra justo detras, uno que alguien pone alli) no cuenta
+	 */
+	public static inline var PASS = 1.5;
 	/** margen del recorrido (redondeos, empujones de las paredes) */
 	static inline var SLACK = 1.5;
 	/** entrar o salir de su nave (teletransportador): como mucho esto de lado */
@@ -238,8 +300,27 @@ class ServerAnticheat {
 	public static inline var LETHAL_GRACE = 5.;
 	/** lo andado dentro de bloques solidos que ya no es quedarse atascado */
 	public static inline var NOCLIP = 3.;
-	/** el laser: turbo minero (x3) siempre, y un 30 % de margen */
+	/** el laser: turbo minero (x3) si hay uno cerca, y un 30 % de margen */
 	static inline var TURBO = 3.;
+	/** el turbo vale a su radio y TURBO_EXTRA bloques mas de su posicion, y TURBO_KEEP s despues (el juego lo mira con la suya) */
+	static inline var TURBO_EXTRA = 3.;
+	static inline var TURBO_KEEP = 5.;
+	/** tras un bloque que no se le deja romper, REFUSED_GRACE s sin mirar el camino (el juego lo ha quitado un momento) */
+	static inline var REFUSED_GRACE = 3.;
+	/** un bloque que no se ve cuenta si ya habia otro hace menos de SIGHT_AGAIN s (uno suelto puede ser uno recien puesto) */
+	static inline var SIGHT_AGAIN = 10.;
+	/** mas dano que su vida por HURT_MARGIN: tiene que haber muerto */
+	static inline var HURT_MARGIN = 1.5;
+	/** un bloque que hace dano golpea cada BURN_EVERY s (GameView.updateLife: 10 ticks); el juego manda un estado cada 0.05 s o mas */
+	static inline var BURN_EVERY = 10. / 32;
+	static inline var STATE_EVERY = 0.05;
+	/**
+	 * el tiempo de juego que cuenta un estado: lo que ha pasado desde el anterior, como mucho GAP_MAX (un juego parado, en una
+	 * pestana de fondo, no corre); seguidos, lo mayor de eso y de STATE_EVERY por estado (lo que llega de golpe tras el lag)
+	 */
+	static inline var GAP_MAX = 0.25;
+	/** tras un paso de mas de esto, no se mira si ve el bloque que rompe (no se sabe bien desde donde) */
+	static inline var SIGHT_STEP = 0.8;
 	static inline var MINE_MARGIN = 0.7;
 	/** segundos de minado que se pueden juntar (y un bloque entero, si tarda mas) */
 	static inline var MINE_BURST = 2.5;
@@ -356,6 +437,104 @@ class ServerAnticheat {
 		return false;
 	}
 
+	/** de a a b, con la vuelta del planeta */
+	static inline function wrapD( v : Float, size : Int ) : Float {
+		v %= size;
+		return v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v;
+	}
+
+	static inline function wrapF( v : Float, size : Int ) : Float {
+		v %= size;
+		return v < 0 ? v + size : v;
+	}
+
+	/** lo que recorre el cuerpo (a 0.6 y a 1.2 sobre los pies, los dos) dentro de bloques solidos en linea recta de a a b */
+	static function solidRun( w : WorldData, ax : Float, ay : Float, az : Float, bx : Float, by : Float, bz : Float ) : Float {
+		var size = w.size;
+		var dx = wrapD(bx - ax, size), dy = wrapD(by - ay, size), dz = bz - az;
+		var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if( len < 0.1 ) return 0;
+		var n = Math.ceil(len / 0.1), run = 0.;
+		for( i in 1...n ) {
+			var t = i / n;
+			var x = wrapF(ax + dx * t, size), y = wrapF(ay + dy * t, size), z = az + dz * t;
+			if( w.collidePoint(x, y, z + 0.6) && w.collidePoint(x, y, z + 1.2) ) run += len / n;
+		}
+		return run;
+	}
+
+	/** un bloque entero que para el laser (GameView.pick: lo que se apunta, sin caja propia ni dibujo). El agua, las plantas, los
+	    bloques a medias (su caja), las escaleras, las placas y los modelos no: el rayo puede pasar por su hueco */
+	static function stopsLaser( b : Block ) : Bool {
+		return b != null && b.hasProp(PCanPick) && b.size == null && b.type != BTModel && b.type != BTModel2Side && b.type != BTSprite
+			&& b.stair < 0 && b.wall < 0 && !b.hasFlag(BFLiquid);
+	}
+
+	/** ojos posibles: la posicion llega con retraso (0.3 de lado) y los ojos suben y bajan (1.5, el temblor, los fundidos) */
+	static var EYES = [for( o in [[0., 0.], [0.3, 0.], [-0.3, 0.], [0., 0.3], [0., -0.3]] ) for( h in [1.5, 1.3, 1.7] ) { x : o[0], y : o[1], z : h }];
+	/** puntos del bloque: su centro, el de cada cara y cerca de cada esquina */
+	static var AIMS = [{ x : 0.5, y : 0.5, z : 0.5 }].concat([for( a in 0...3 ) for( v in [0.03, 0.97] ) { x : a == 0 ? v : 0.5, y : a == 1 ? v : 0.5, z : a == 2 ? v : 0.5 }])
+		.concat([for( cx in [0.08, 0.92] ) for( cy in [0.08, 0.92] ) for( cz in [0.08, 0.92] ) { x : cx, y : cy, z : cz }]);
+
+	/**
+	 * el bloque (x, y, z) se ve desde un jugador en (px, py, pz): algun rayo de alguno de sus ojos posibles (EYES) a algun punto
+	 * del bloque (AIMS), recto o con la curvatura del planeta (GameView.pick: World.curve), sin cruzar un bloque que pare el
+	 * laser. Ante la duda, se ve
+	 */
+	static function sees( w : WorldData, px : Float, py : Float, pz : Float, x : Int, y : Int, z : Int ) : Bool {
+		var size = w.size;
+		var curve = 1.2 / size;
+		for( e in EYES ) {
+			var ex = px + e.x, ey = py + e.y, ez = pz + e.z;
+			var sx = Math.floor(ex), sy = Math.floor(ey), sz = Math.floor(ez);
+			for( a in AIMS ) {
+				var dx = wrapD(x + a.x - ex, size), dy = wrapD(y + a.y - ey, size), dz = z + a.z - ez;
+				var r2 = dx * dx + dy * dy;
+				var n = Math.ceil(Math.sqrt(r2 + dz * dz) / 0.1);
+				for( c in [0., curve] ) {
+					// z(t) = ez + slope * t + r2 * t^2 * c, de los ojos (t = 0) al punto (t = 1)
+					var slope = dz - r2 * c;
+					var clear = true;
+					for( i in 1...n ) {
+						var t = i / n;
+						var cx = Math.floor(ex + dx * t), cy = Math.floor(ey + dy * t), cz = Math.floor(ez + slope * t + r2 * t * t * c);
+						if( cx == sx && cy == sy && cz == sz ) continue;
+						var wx = ((cx % size) + size) % size, wy = ((cy % size) + size) % size;
+						if( wx == x && wy == y && cz == z ) break;
+						if( cz < 0 || cz >= WorldData.HEIGHT ) continue;
+						if( stopsLaser(w.block(wx, wy, cz)) ) {
+							clear = false;
+							break;
+						}
+					}
+					if( clear ) return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * tiempo de juego de run estados seguidos que han tardado time (cada uno, como mucho GAP_MAX): lo mayor de los dos. El juego
+	 * manda un estado cada STATE_EVERY s o mas de su tiempo, aunque lleguen de golpe; parado, no manda nada
+	 */
+	static inline function gameTime( run : Int, time : Float ) : Float {
+		return Math.max((run - 1) * STATE_EVERY, time);
+	}
+
+	/** dano que ha tenido que recibir; con mas que su vida por HURT_MARGIN, tiene que morir (tick) */
+	function hurt( tr : CheatTrack, dmg : Float, cause : DeathCause, now : Float, lim : CheatLimits ) {
+		tr.hurt += dmg;
+		tr.hurtCause = cause;
+		if( tr.hurtAt < 0 && tr.hurt >= lim.hero.lifeMax * HURT_MARGIN ) tr.hurtAt = now;
+	}
+
+	/** el servidor le hace dano (una bomba: ServerItems, SHit) */
+	public function onHurt( s : Session, dmg : Float, cause : DeathCause ) {
+		if( !watched(s) || s.cheat == null || !s.cheat.has || s.cheat.ship || dmg <= 0 ) return;
+		hurt(s.cheat, dmg, cause, clock(), limits(s));
+	}
+
 	/** algo que cura (BFHeal) alrededor: bajo el agua se puede aguantar mas */
 	static function healAround( w : WorldData, x : Float, y : Float, z : Float ) : Bool {
 		for( dx in -1...2 ) for( dy in -1...2 ) for( dz in -1...3 ) {
@@ -385,12 +564,22 @@ class ServerAnticheat {
 		var w = inst.world, size = w.size;
 		var lim = limits(s);
 		var ship = p.z >= WorldData.SHIP_Z - 1;
+		if( tr.dead ) {
+			// muerto por el servidor: hasta que aparece en su nave, lo que manda no cuenta
+			if( !ship ) return null;
+			tr.dead = false;
+			place(tr, p.x, p.y, p.z, now, lim);
+			return p;
+		}
 		if( !tr.has ) return arrive(s, tr, p, ship, now, size, lim);
 		if( tr.correcting ) {
 			// lo que llega antes de que el juego aplique la correccion no cuenta: hasta que vuelve alli (o a su nave, que siempre vale)
 			if( ship || (dist(p.x, p.y, tr.x, tr.y, size) <= BACK && Math.abs(p.z - tr.z) <= BACK + 1) ) {
+				// lo que debia de su presupuesto (demasiado deprisa) lo sigue debiendo, y paga lo que se aparta de alli
+				var owed = Math.min(tr.budget + lim.walk * (now - tr.at), lim.walk * BURST) - dist(p.x, p.y, tr.x, tr.y, size);
 				tr.correcting = false;
 				place(tr, p.x, p.y, p.z, now, lim);
+				if( !ship ) tr.budget = owed;
 				return p;
 			}
 			if( now - tr.correctAt > RESEND ) {
@@ -415,6 +604,9 @@ class ServerAnticheat {
 			tr.underSince = -1;
 			return p;
 		}
+		var slip = !ship && (slippy(w, p.x, p.y, p.z) || slippy(w, tr.x, tr.y, tr.z));
+		// a pie un estado no salta; en el hielo el juego va mas deprisa cuantas mas imagenes por segundo: alli solo TELEPORT
+		if( !ship && !slip && d > Math.max(STEP, lim.walk * 0.5) ) return correct(s, tr, p, CheatChecks.TELEPORT, 3, d, dt * 1000, tr.x, tr.y, tr.z);
 		if( d - cap * dt > TELEPORT ) {
 			// un solo estado no salta: el juego no recupera el tiempo perdido (0.1 s por imagen como mucho), y lo que llega tarde
 			// (lag) llega en tandas de pasos cortos. Lo ahorrado quieto no vale para un salto. En su nave solo cuenta (su capa no
@@ -422,19 +614,26 @@ class ServerAnticheat {
 			if( !ship ) return correct(s, tr, p, CheatChecks.TELEPORT, 3, d, dt * 1000, tr.x, tr.y, tr.z);
 			flag(s, CheatChecks.TELEPORT, 3, d, dt * 1000);
 			tr.budget = 0;
-		} else if( ship || !(slippy(w, p.x, p.y, p.z) || slippy(w, tr.x, tr.y, tr.z)) ) {
-			// lo andado sale del presupuesto, que puede quedar en -SLACK (redondeos); pasado eso, demasiado rapido
+		} else if( !slip ) {
+			// lo andado sale del presupuesto, que puede quedar en -SLACK (redondeos); pasado eso, demasiado rapido: ese paso no se da
+			// (vuelve a donde estaba) y lo que debe se queda (la correccion no le da mas: no va mas deprisa que el limite)
 			tr.budget -= d;
 			if( tr.budget < -SLACK ) {
-				tr.budget = 0;
-				if( !ship ) return correct(s, tr, p, CheatChecks.SPEED, 1, d, dt * 1000, tr.x, tr.y, tr.z);
+				var owed = tr.budget + d;
+				if( !ship ) {
+					var fix = correct(s, tr, p, CheatChecks.SPEED, 1, d, dt * 1000, tr.x, tr.y, tr.z);
+					tr.budget = owed;
+					return fix;
+				}
+				tr.budget = owed;
 				flag(s, CheatChecks.SPEED, 1, d, dt * 1000);
 			}
 		}
 		if( !ship ) {
-			var fix = body(s, tr, w, p, d, now, lim);
+			var fix = body(s, tr, w, p, d, Math.min(dt, GAP_MAX), now, lim);
 			if( fix != null ) return fix;
 		}
+		tr.lastStep = d + Math.abs(p.z - tr.z);
 		tr.x = p.x;
 		tr.y = p.y;
 		tr.z = p.z;
@@ -454,6 +653,7 @@ class ServerAnticheat {
 		tr.air = false;
 		tr.airLog = [];
 		tr.embedded = 0;
+		tr.lastStep = 0;
 	}
 
 	/**
@@ -497,13 +697,19 @@ class ServerAnticheat {
 	}
 
 	/** en el planeta (no en su nave): dentro de bloques, en el aire, bajo el agua. Una correccion, o null */
-	function body( s : Session, tr : CheatTrack, w : WorldData, p : NetState, d : Float, now : Float, lim : CheatLimits ) : NetState {
+	function body( s : Session, tr : CheatTrack, w : WorldData, p : NetState, d : Float, gap : Float, now : Float, lim : CheatLimits ) : NetState {
 		// el cuerpo dentro de algo solido (las paredes del juego lo apartan a 0.45): quedarse atascado no, atravesar si. Vuelve al
 		// ultimo sitio fuera
 		if( w.collidePoint(p.x, p.y, p.z + 0.6) && w.collidePoint(p.x, p.y, p.z + 1.2) ) {
 			tr.embedded += d + Math.abs(p.z - tr.z);
 			if( tr.embedded > NOCLIP ) return correct(s, tr, p, CheatChecks.NOCLIP, 2, tr.embedded, 0, tr.freeX, tr.freeY, tr.freeZ);
 		} else {
+			// el camino desde el ultimo sitio fuera de los bloques: una pared o un suelo atravesados de un paso, o de varios cortos
+			// (no justo despues de un bloque que no se le ha dejado romper: el juego lo ha quitado de su copia hasta saberlo)
+			var from = tr.embedded > 0;
+			var fx = from ? tr.freeX : tr.x, fy = from ? tr.freeY : tr.y, fz = from ? tr.freeZ : tr.z;
+			var run = now - tr.refusedAt < REFUSED_GRACE ? 0 : solidRun(w, fx, fy, fz, p.x, p.y, p.z);
+			if( run > PASS ) return correct(s, tr, p, CheatChecks.NOCLIP, 2, run, 0, fx, fy, fz);
 			tr.embedded = 0;
 			tr.freeX = p.x;
 			tr.freeY = p.y;
@@ -515,6 +721,10 @@ class ServerAnticheat {
 			if( tr.air && !tuto && tr.peakZ - p.z >= lim.lethal && !softLiquid(cellAt(w, p.x, p.y, p.z + 0.1)) && now - tr.deathAt > 2 ) {
 				tr.lethalAt = now;
 				tr.lethalFall = tr.peakZ - p.z;
+			} else if( tr.air && !tuto && !softLiquid(cellAt(w, p.x, p.y, p.z + 0.1)) && now - tr.deathAt > 2 ) {
+				// una caida que no mata tambien hace dano (GameView.fallImpact)
+				var dmg = lim.fallHurt(tr.peakZ - p.z);
+				if( dmg > 0 ) hurt(tr, dmg, DFall, now, lim);
 			}
 			tr.air = false;
 			tr.airLog = [];
@@ -551,12 +761,35 @@ class ServerAnticheat {
 			if( lim.hoverDrop > 0 && old != null && p.z > old - lim.hoverDrop )
 				return correct(s, tr, p, CheatChecks.HOVER, 2, HOVER_TIME, old - p.z, tr.groundX, tr.groundY, tr.groundZ);
 		}
+		// los pies en un bloque que hace dano (lava, agua acida...): un golpe cada BURN_EVERY s seguidos de tiempo de juego (gameTime);
+		// algo que cura cerca lo borra todo
+		var feet = cellAt(w, p.x, p.y, p.z + 0.1);
+		var burn = DeathCause.damageOf(feet);
+		if( burn > 0 && !tuto ) {
+			if( tr.burnRun++ == 0 ) tr.burnTime = 0 else tr.burnTime += gap;
+			var hits = Std.int(gameTime(tr.burnRun, tr.burnTime) / BURN_EVERY);
+			if( hits > tr.burnHits ) {
+				hurt(tr, burn * (hits - tr.burnHits), DeathCause.ofBlock(feet), now, lim);
+				tr.burnHits = hits;
+			}
+		} else {
+			tr.burnRun = tr.burnHits = 0;
+			tr.burnTime = 0;
+		}
+		if( tr.hurt > 0 && healAround(w, p.x, p.y, p.z) ) {
+			tr.hurt = 0;
+			tr.hurtAt = -1;
+		}
 		// los ojos (1.5, con margen) bajo un liquido
 		if( !tuto && liquid(cellAt(w, p.x, p.y, p.z + 1.3)) && liquid(cellAt(w, p.x, p.y, p.z + 1.6)) ) {
 			if( tr.underSince < 0 ) {
 				tr.underSince = now;
 				tr.healNear = false;
-			}
+				tr.underRun = 0;
+				tr.underTime = 0;
+			} else
+				tr.underTime += gap;
+			tr.underRun++;
 			if( !tr.healNear && healAround(w, p.x, p.y, p.z) ) tr.healNear = true;
 		} else
 			tr.underSince = -1;
@@ -601,6 +834,8 @@ class ServerAnticheat {
 		s.cheat.anchorX = -1;
 		s.cheat.hasShip = false;
 		s.cheat.fromCreative = false;
+		s.cheat.dead = false;
+		s.cheat.dieAt = -1;
 	}
 
 	/** las naves del planeta van a otro sitio (SShipMove): la de cada uno, y quien este dentro, con ella */
@@ -610,24 +845,39 @@ class ServerAnticheat {
 		s.cheat.hasShip = false;
 	}
 
-	/** ha muerto o vuelve a la nave (CDeath, CDied): aparece en su nave, sin nada pendiente */
-	public function onDeath( s : Session ) {
-		if( s.cheat == null ) return;
+	/**
+	 * ha muerto o vuelve a la nave (CDeath, CDied): aparece en su nave, sin nada pendiente. false: ya le ha matado el servidor
+	 * (su muerte llega tarde), no otra vez
+	 */
+	public function onDeath( s : Session ) : Bool {
+		if( s.cheat == null ) return true;
 		var tr = s.cheat;
+		if( tr.dead ) return false;
 		tr.deathAt = clock();
 		tr.lethalAt = -1;
 		tr.air = false;
 		tr.underSince = -1;
 		tr.correcting = false;
+		tr.dieAt = -1;
+		tr.hurt = 0;
+		tr.hurtAt = -1;
+		tr.burnRun = tr.burnHits = 0;
+		return true;
+	}
+
+	/** muerto por el servidor y aun no en su nave: no toca nada (ServerWorlds.near, ServerItems) */
+	public inline function dead( s : Session ) : Bool {
+		return s.cheat != null && s.cheat.dead;
 	}
 
 	// ---------------------------------------------------------------- acciones
 
 	/**
-	 * el laser rompe b (CBreak): como mucho al ritmo del juego (HeroStats.minePower), con el turbo minero siempre y la carga que
-	 * gastara el servidor (ServerItems.mineCharge). false: demasiado rapido, ese bloque no se rompe (ni suelta nada)
+	 * el laser rompe b en (x, y, z) (CBreak): como mucho al ritmo del juego (HeroStats.minePower), con el turbo minero si hay
+	 * uno cerca y la carga que gastara el servidor (ServerItems.mineCharge), y un bloque que se ve (sees). false: ese bloque no se
+	 * rompe (ni suelta nada)
 	 */
-	public function mine( s : Session, b : Block ) : Bool {
+	public function mine( s : Session, b : Block, x : Int, y : Int, z : Int ) : Bool {
 		if( !watched(s) ) return true;
 		var tr = track(s);
 		var m = b.matter != null ? b.matter : b;
@@ -643,18 +893,30 @@ class ServerAnticheat {
 					break;
 				}
 		}
-		// segundos que tarda como poco (con el margen)
-		var least = 1 / HeroStats.of(s.record).minePower(TURBO, mult, req) / HeroStats.FPS;
-		var cost = least * MINE_MARGIN;
 		var now = clock();
+		var inst = s.instance, p = s.pos;
+		if( inst != null && p != null && inst.process.turboNear(p.x, p.y, p.z + 0.75, TURBO_EXTRA) ) tr.turboAt = now;
+		// segundos que tarda como poco (con el margen)
+		var least = 1 / HeroStats.of(s.record).minePower(now - tr.turboAt <= TURBO_KEEP ? TURBO : 1, mult, req) / HeroStats.FPS;
+		var cost = least * MINE_MARGIN;
 		tr.mine = Math.min(tr.mine + (now - tr.mineAt), Math.max(MINE_BURST, cost));
 		tr.mineAt = now;
 		if( tr.mine >= cost ) {
 			tr.mine -= cost;
+			// no se sabe bien donde esta mientras se le corrige: alli no se mira
+			if( !tr.correcting && tr.lastStep <= SIGHT_STEP && inst != null && p != null && !sees(inst.world, p.x, p.y, p.z, x, y, z) ) {
+				if( now - tr.sightAt < SIGHT_AGAIN )
+					flag(s, CheatChecks.SIGHT, 1, dist(p.x, p.y, x + 0.5, y + 0.5, inst.world.size), 0);
+				tr.sightAt = now;
+				tr.refusedAt = now;
+				denied(s);
+				return false;
+			}
 			tr.lastBreak = now;
 			return true;
 		}
 		flag(s, CheatChecks.FASTMINE, 1, Math.round((now - tr.lastBreak) * 1000), Math.round(least * 1000));
+		tr.refusedAt = now;
 		denied(s);
 		return false;
 	}
@@ -693,21 +955,59 @@ class ServerAnticheat {
 		for( s in server.playing() ) {
 			var tr = s.cheat;
 			if( tr == null || !watched(s) ) continue;
+			if( tr.dead ) continue;
+			if( tr.dieAt >= 0 ) {
+				// la muerte pedida no llega (el juego no la aplica): la aplica el servidor
+				if( now - tr.dieAt > LETHAL_GRACE ) kill(s, tr, now);
+				continue;
+			}
 			// lo que mata sin que llegue la muerte (vida u oxigeno sin fin): muere
 			if( tr.lethalAt >= 0 && now - tr.lethalAt > LETHAL_GRACE ) {
 				tr.lethalAt = -1;
 				flag(s, CheatChecks.NOFALL, 4, tr.lethalFall, 0);
-				s.send(SCorrect(KFall, 0, 0, 0));
-				denied(s);
-			}
-			if( tr.underSince >= 0 && !tr.healNear && now - tr.underSince > limits(s).drown + LETHAL_GRACE ) {
-				var t = now - tr.underSince;
+				orderDeath(s, tr, KFall, DFall, now);
+			} else if( tr.hurtAt >= 0 && now - tr.hurtAt > LETHAL_GRACE ) {
+				tr.hurtAt = -1;
+				flag(s, CheatChecks.NOHURT, 4, tr.hurt, limits(s).hero.lifeMax);
+				orderDeath(s, tr, KHurt, tr.hurtCause, now);
+			} else if( tr.underSince >= 0 && !tr.healNear && gameTime(tr.underRun, tr.underTime) > limits(s).drown + LETHAL_GRACE ) {
+				// el tiempo bajo el agua es el del juego (estados): con el juego parado no se ahoga
+				var t = gameTime(tr.underRun, tr.underTime);
 				tr.underSince = now;
+				tr.underRun = 0;
+				tr.underTime = 0;
 				flag(s, CheatChecks.NOAIR, 4, t, 0);
-				s.send(SCorrect(KDrown, 0, 0, 0));
-				denied(s);
+				orderDeath(s, tr, KDrown, DDrown, now);
 			}
 		}
+	}
+
+	/** que muera (SCorrect): el juego lo hace y lo dice (CDied, CDeath); si no, el servidor tras LETHAL_GRACE s (kill) */
+	function orderDeath( s : Session, tr : CheatTrack, kind : CorrectKind, cause : DeathCause, now : Float ) {
+		tr.dieAt = now;
+		tr.dieCause = cause;
+		s.send(SCorrect(kind, kind == KHurt ? (cause : Int) : 0, 0, 0));
+		denied(s);
+	}
+
+	/**
+	 * el juego no aplica la muerte: la aplica el servidor (ServerItems.forceDeath: su equipo como al morir, el aviso). Hasta que
+	 * aparece en su nave, lo que manda no cuenta y no toca nada (dead)
+	 */
+	function kill( s : Session, tr : CheatTrack, now : Float ) {
+		var cause : DeathCause = tr.dieCause;
+		tr.dieAt = -1;
+		server.files.log("anticheat: " + s.display + " dies by the server (the game did not apply it)");
+		server.worlds.items.forceDeath(s, cause);
+		tr.dead = true;
+		tr.correcting = false;
+		tr.deathAt = now;
+		tr.lethalAt = -1;
+		tr.underSince = -1;
+		tr.air = false;
+		tr.hurt = 0;
+		tr.hurtAt = -1;
+		tr.burnRun = tr.burnHits = 0;
 	}
 
 	// ---------------------------------------------------------------- lo que cuenta
@@ -766,6 +1066,8 @@ class ServerAnticheat {
 		if( check == CheatChecks.NOCLIP ) return na + " blocks inside blocks";
 		if( check == CheatChecks.NOFALL ) return "survives a " + na + "-block fall";
 		if( check == CheatChecks.NOAIR ) return na + " s under water";
+		if( check == CheatChecks.NOHURT ) return na + " damage with " + nb + " life";
+		if( check == CheatChecks.SIGHT ) return "a hidden block " + na + " blocks away";
 		if( check == CheatChecks.FASTMINE ) return "a block in " + na + " ms (at least " + nb + ")";
 		if( check == CheatChecks.SHIP ) return "the ship jumps " + na + " blocks";
 		if( check == CheatChecks.SAVE ) return "saved place " + na + " blocks away";

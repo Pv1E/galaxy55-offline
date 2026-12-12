@@ -53,6 +53,8 @@ class NetTest {
 	static function main() {
 		// --triche: solo el anti-triche (ServerAnticheat)
 		if( Sys.args().indexOf("--triche") >= 0 ) {
+			// las reglas del port, como el servidor (ServerMain) y el juego: el radio del turbo minero, lo que sueltan los bloques
+			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			anticheatTest("port/out/net_test_triche");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
@@ -1411,6 +1413,7 @@ class NetTest {
 		function step( s : GameServer.Session, x : Float, y : Float, z : Float, dt = 0.05 ) : NetState {
 			now += dt;
 			var r = cheat.onState(s, st(x, y, z));
+			if( r != null ) s.pos = r;
 			cheat.tick();
 			return r;
 		}
@@ -1432,8 +1435,50 @@ class NetTest {
 		function obey( s : GameServer.Session ) : NetState return step(s, s.cheat.x, s.cheat.y, s.cheat.z);
 
 		var ls = sess(leo), as = sess(ana), ts = sess(tom);
+		// cada uno en su planeta (el mismo terreno: la misma semilla); lo que se pone para Ana, en el suyo
+		var aw = as.instance.world;
 		var w = ls.instance.world, size = w.size;
 		inline function ground( x : Float, y : Float ) return w.topCollide(Math.floor(x), Math.floor(y)) + 0.01;
+		/**
+		 * anda a (x, y) por el suelo como en el juego: a un escalon mas alto, subiendo en el sitio antes de avanzar (saltando, con el
+		 * inversor y el jetpack: 0.9 bloques por estado; mas de 20, poniendo bloques debajo); a uno mas bajo, avanzando y cayendo
+		 * despues, con el dano de verdad (sin vida, muere y sigue alli). send: play o step
+		 */
+		var walkLife = HeroStats.of(null).lifeMax;
+		function walkTo( s : GameServer.Session, send : (Float, Float, Float, Float) -> Void, x : Float, y : Float, dt : Float ) {
+			var h = HeroStats.of(null);
+			var p = s.pos, to = ground(x, y);
+			var z = p.z;
+			var pillar = to - z > 20;
+			while( to > z + 0.01 ) {
+				if( pillar ) {
+					var cell = Std.int(z);
+					s.instance.world.setBlock(Math.floor(p.x), Math.floor(p.y), cell, Block.get(BRock));
+					z = cell + 1.01;
+				} else
+					z = Math.min(to, z + 0.9);
+				send(p.x, p.y, z, dt);
+			}
+			send(x, y, z, dt);
+			if( to < z - 0.01 ) {
+				var a = { gravity : 0., jetpack : 1., z : z };
+				var acc = 0.;
+				while( a.z > to ) {
+					airTick(a, false);
+					acc += 1 / 32;
+					if( acc >= 0.05 ) {
+						send(x, y, Math.max(to, a.z), acc);
+						acc = 0;
+					}
+				}
+				send(x, y, to, acc);
+				if( h.fallPower(a.gravity) > 0 ) walkLife -= h.fallDamage(a.gravity);
+				if( walkLife <= 0 ) {
+					cheat.onDeath(s);
+					walkLife = h.lifeMax;
+				}
+			}
+		}
 		// una columna con suelo seco y llano y el cielo libre encima (3 x 3), no muy alta: para volar y caer desde arriba
 		function open( x : Int, y : Int ) : Bool {
 			var top = w.topCollide(x, y);
@@ -1505,12 +1550,15 @@ class NetTest {
 
 		// ---- jugando bien (Leo): nada cuenta ni se corrige
 		var fixed = 0;
-		function play( s : GameServer.Session, x : Float, y : Float, z : Float, dt = 0.05 ) {
+		function play( s : GameServer.Session, x : Float, y : Float, z : Float, dt = 0.05 ) : Void {
 			var p = st(x, y, z);
 			now += dt;
 			var r = cheat.onState(s, p);
+			if( r != null ) s.pos = r;
 			cheat.tick();
-			if( r == null || r.x != x || r.y != y || r.z != z ) fixed++;
+			if( r == null || r.x != x || r.y != y || r.z != z ) {
+				fixed++;
+			}
 		}
 		// andar a toda velocidad (HeroStats.walk por tick) con un salto cada 1.2 s, 30 s por el terreno que sea
 		place(ls, gx, gy, gz);
@@ -1524,7 +1572,7 @@ class NetTest {
 		check("anticheat: andar y saltar a toda velocidad 30 s: nada", total() == 0 && fixed == 0, countsText());
 		// el jetpack de todas las maneras (empujar mientras cae mas rapido que vt), desde un salto y desde el inversor de gravedad (0.6)
 		place(ls, gx, gy, gz);
-		var flights = 0, top = 0.;
+		var flights = 0, top = 0., life = base.lifeMax, deaths = 0;
 		for( v0 in [base.jump, 0.6] ) {
 			var vt = -0.6;
 			while( vt <= 0.9 ) {
@@ -1534,6 +1582,7 @@ class NetTest {
 					airTick(a, a.gravity > vt);
 					if( a.z <= gz && a.gravity >= 0 ) {
 						a.z = gz;
+						if( base.fallPower(a.gravity) > 0 ) life -= base.fallDamage(a.gravity);
 						break;
 					}
 					if( a.z - gz > top ) top = a.z - gz;
@@ -1544,16 +1593,24 @@ class NetTest {
 					}
 				}
 				for( _ in 0...10 ) play(ls, gx, gy, gz);
+				if( life <= 0 ) {
+					// muere y vuelve (aqui mismo, para seguir)
+					cheat.onDeath(ls);
+					life = base.lifeMax;
+					deaths++;
+				}
 				flights++;
 				vt += 0.05;
 			}
 		}
-		check("anticheat: " + flights + " vuelos con el jetpack (hasta " + Std.int(top) + " bloques): nada", total() == 0 && fixed == 0, countsText());
+		check("anticheat: " + flights + " vuelos con el jetpack (hasta " + Std.int(top) + " bloques, " + deaths + " muertes): nada", total() == 0
+			&& fixed == 0, countsText() + " dano " + ls.cheat.hurt);
 		// caer desde muy alto (una columna de 50 y pico): la caida mata, y llega la muerte; y desde 45 con el jetpack, sin morir
 		var rockB = Block.get(BRock);
 		var tall = Std.int(Math.min(80, WorldData.HEIGHT - 4 - gz));
 		// una columna de roca de h bloques (subida como se quiera), se baja por un lado; despues se quita
 		function fallFrom( s : GameServer.Session, h : Int, jet : Bool ) {
+			var w = s.instance.world;
 			for( z in Std.int(gz)...Std.int(gz) + h ) w.setBlock(col.x, col.y, z, rockB);
 			place(s, gx, gy, gz + h);
 			for( _ in 0...10 ) play(s, gx, gy, gz + h);
@@ -1592,6 +1649,15 @@ class NetTest {
 		play(ls, sx, sy, WorldData.SHIP_Z + 2);
 		wait(8);
 		check("anticheat: nadar 40 s dos veces, ahogarse a los 50: nada", total() == 0 && fixed == 0, countsText());
+		// bajo el agua 30 s, el juego parado 2 min (una pestana de fondo: no manda nada) y otros 30 s: el juego no ha corrido, nada
+		place(ls, sx, sy, seaBottom + 0.01);
+		for( _ in 0...600 ) play(ls, sx, sy, seaBottom + 0.01);
+		now += 120;
+		cheat.tick();
+		for( _ in 0...600 ) play(ls, sx, sy, seaBottom + 0.01);
+		for( _ in 0...40 ) play(ls, sx, sy, surf - 1.0);
+		wait(8);
+		check("anticheat: bajo el agua con el juego parado 2 min (pestana de fondo): nada", total() == 0 && fixed == 0, countsText());
 		// pilotar la nave 20 s a toda velocidad y bajar donde se para; morir a 150 bloques de ella y volver a ella
 		place(ls, gx + 3, gy, gz);
 		cheat.onShipOffset(ls, Std.int(gx + 3), Std.int(gy));
@@ -1606,9 +1672,10 @@ class NetTest {
 		play(ls, px % size, gy, ground(px % size, gy));
 		var ship = px % size;
 		var py = gy;
+		var leoPlays = (x, y, z, dt) -> play(ls, x, y, z, dt);
 		for( _ in 0...620 ) {
 			py += base.walk * 32 * 0.05;
-			play(ls, ship, py % size, ground(ship, py % size));
+			walkTo(ls, leoPlays, ship, py % size, 0.05);
 		}
 		cheat.onDeath(ls);
 		wait(3);
@@ -1618,7 +1685,7 @@ class NetTest {
 		py = gy;
 		for( _ in 0...620 ) {
 			py += base.walk * 32 * 0.05;
-			play(ls, ship, py % size, ground(ship, py % size));
+			walkTo(ls, leoPlays, ship, py % size, 0.05);
 		}
 		play(ls, ship, gy, WorldData.SHIP_Z + 2);
 		check("anticheat: pilotar, bajar, morir lejos y volver a la nave; Mayus+K: nada", total() == 0 && fixed == 0 && shipMoved, countsText());
@@ -1627,19 +1694,19 @@ class NetTest {
 		x = gx + 3;
 		for( _ in 0...100 ) {
 			x += 4.8 * 0.05;
-			play(ls, x, gy, ground(x, gy));
+			walkTo(ls, leoPlays, x % size, gy, 0.05);
 		}
 		now += 2.5;
 		for( _ in 0...50 ) {
 			x += 4.8 * 0.05;
-			play(ls, x, gy, ground(x, gy), 0);
+			walkTo(ls, leoPlays, x % size, gy, 0);
 		}
 		var seed = 7;
 		for( _ in 0...400 ) {
 			seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
 			var dt = 0.01 + (seed % 1000) / 1000 * 0.2;
 			x += 4.8 * dt;
-			play(ls, x, gy, ground(x, gy), dt);
+			walkTo(ls, leoPlays, x % size, gy, dt);
 		}
 		check("anticheat: lag de 2.5 s y mensajes desiguales: nada", total() == 0 && fixed == 0, countsText());
 		// en el hielo el juego va mas deprisa cuantas mas imagenes por segundo: alli no se mira la velocidad (ida y vuelta a 18
@@ -1673,13 +1740,70 @@ class NetTest {
 		play(ls, x, gy, ground(x, gy));
 		for( _ in 0...20 ) play(ls, x, gy, ground(x, gy));
 		check("anticheat: del creativo a la supervivencia lejos de donde estaba: nada", total() == 0 && fixed == 0, countsText());
-		// el laser a su ritmo, con el turbo minero (x3): siempre rompe
+		// el laser a su ritmo, con un turbo minero a 12 bloques (x3) y sin el: siempre rompe. El bloque, a sus pies, delante
+		var top = w.topCollide(col.x, col.y);
+		place(ls, col.x - 0.5, gy, gz);
+		for( _ in 0...10 ) play(ls, col.x - 0.5, gy, gz);
+		var turbo = Block.get(BMiningGenerator);
+		function setCell( x : Int, y : Int, z : Int, b : Block ) {
+			var old = w.block(x, y, z);
+			w.setBlock(x, y, z, b);
+			ls.instance.process.onSet(x, y, z, old, b);
+		}
+		setCell(col.x + 11, col.y, top, turbo);
 		var minedOk = 0;
 		for( _ in 0...40 ) {
 			now += 1 / base.minePower(3, 1, 1.2) / 32 + 0.01;
-			if( cheat.mine(ls, rockB) ) minedOk++;
+			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
 		}
-		check("anticheat: el laser con el turbo minero, 40 bloques: todos", minedOk == 40 && total() == 0, minedOk + " " + countsText());
+		check("anticheat: el laser con el turbo minero cerca, 40 bloques: todos", minedOk == 40 && total() == 0, minedOk + " " + countsText());
+		setCell(col.x + 11, col.y, top, null);
+		now += 6;
+		minedOk = 0;
+		for( _ in 0...20 ) {
+			now += 1 / base.minePower(1, 1, 1.2) / 32 + 0.01;
+			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
+		}
+		check("anticheat: el laser sin turbo, a su ritmo, 20 bloques: todos", minedOk == 20 && total() == 0, minedOk + " " + countsText());
+		// un bloque a 3 de lado, a la altura de los pies, detras de agua, de una planta y de aluminio (no paran el laser): se rompe
+		var water = Block.get(BWater), alu = Block.get(BAluminium);
+		var plant : Block = null;
+		for( b in Block.all ) if( plant == null && b != null && b.type == BTSprite && b.hasProp(PCanPick) && !b.hasFlag(BFLiquid) ) plant = b;
+		w.setBlock(col.x + 2, col.y, top, rockB);
+		function screen( b : Block ) for( dx in 0...2 ) for( dz in 0...3 ) w.setBlock(col.x + dx, col.y, top + dz, b);
+		var seen = 0;
+		for( b in [water, plant, alu] ) {
+			screen(b);
+			now += 2;
+			if( cheat.mine(ls, rockB, col.x + 2, col.y, top) ) seen++;
+		}
+		screen(null);
+		w.setBlock(col.x + 2, col.y, top, null);
+		check("anticheat: el laser a traves del agua, de una planta (" + plant.k + ") y del aluminio: se rompe", seen == 3 && total() == 0, seen + " "
+			+ countsText());
+		// una puerta que se cierra justo al pasar (un bloque solido en el camino): nada
+		place(ls, col.x - 0.5, gy, gz);
+		x = col.x - 0.5;
+		for( k in 0...14 ) {
+			x += 0.24;
+			if( k == 3 ) for( dz in 0...2 ) w.setBlock(col.x, col.y, top + dz, rockB);
+			play(ls, x, gy, gz);
+		}
+		for( dz in 0...2 ) w.setBlock(col.x, col.y, top + dz, null);
+		check("anticheat: una puerta que se cierra al pasar: nada", total() == 0 && fixed == 0, countsText());
+		// pisar la lava un momento (de pasada) y 20 s en el agua acida (64 de dano de 100): nada
+		var lava = Block.get(BLava), acid = Block.get(BAcidWater);
+		w.setBlock(col.x, col.y, top, lava);
+		place(ls, col.x - 0.5, gy, gz);
+		for( k in 0...4 ) play(ls, col.x - 0.5 + (k + 1) * 0.24, gy, gz);
+		for( k in 0...4 ) play(ls, col.x + 0.46 + (k + 1) * 0.24, gy, gz);
+		w.setBlock(col.x, col.y, top, acid);
+		for( _ in 0...400 ) play(ls, col.x + 0.5, gy, gz);
+		w.setBlock(col.x, col.y, top, null);
+		for( _ in 0...10 ) play(ls, col.x + 1.5, gy, gz);
+		wait(12);
+		check("anticheat: pasar por la lava, 20 s en el agua acida: nada", total() == 0 && fixed == 0 && ls.cheat.hurt < base.lifeMax,
+			countsText() + " dano " + ls.cheat.hurt);
 		check("anticheat: nadie ha perdido puntos", cheat.score(ls.uid) == 0 && server.cheatLog.size() == 0);
 
 		// ---- lo imposible (Ana), una cosa cada vez: se corrige, nada se bloquea
@@ -1710,7 +1834,7 @@ class NetTest {
 		for( _ in 0...80 ) step(as, gx + 100.5, gy, ground(gx + 100, gy));
 		check("anticheat: si no la aplica, se le vuelve a mandar y cuenta otra vez", counted("teleport") > before && as.cheat.correcting);
 		check("anticheat: al aplicarla, sigue jugando", near(obey(as), gx, gy, gz) && !as.cheat.correcting);
-		check("anticheat: no se bloquea nada (rompe al momento)", { now += 1; cheat.mine(as, rockB); });
+		check("anticheat: no se bloquea nada (rompe al momento)", { now += 2; cheat.mine(as, rockB, col.x + 1, col.y, w.topCollide(col.x, col.y) - 1); });
 		check("anticheat: 10 s quieto y un salto de 60 bloques: contado y corregido", again("teleport", () -> {
 			place(as, gx, gy, gz);
 			for( _ in 0...200 ) step(as, gx, gy, gz);
@@ -1718,16 +1842,57 @@ class NetTest {
 		}) && near(back, gx, gy, gz));
 		obey(as);
 		var gone = 0.;
-		check("anticheat: el doble de rapido: contado, y no llega lejos", again("speed", () -> {
+		check("anticheat: un paso de 10 bloques tras 5 s quieto: contado y de vuelta", again("teleport", () -> {
 			place(as, gx, gy, gz);
-			x = gx;
+			for( _ in 0...100 ) step(as, gx, gy, gz);
+			back = step(as, gx + 10, gy, ground(gx + 10, gy));
+		}) && near(back, gx, gy, gz));
+		obey(as);
+		var top = w.topCollide(col.x, col.y);
+		function wall( b : Block ) for( dx in 0...2 ) for( dy in -1...2 ) for( dz in 0...3 ) aw.setBlock(col.x + dx, col.y + dy, top + dz, b);
+		wall(rockB);
+		check("anticheat: atravesar una pared de 2 bloques a paso normal: contado y de vuelta", again("noclip", () -> {
+			place(as, col.x - 0.5, gy, gz);
+			x = col.x - 0.5;
+			back = null;
+			for( _ in 0...12 ) {
+				x += 0.24;
+				var r = step(as, x, gy, gz);
+				if( r != null && r.x != x && back == null ) back = r;
+			}
+		}) && back != null && back.x < col.x, "" + back);
+		obey(as);
+		check("anticheat: atravesarla de un paso de 3.5: contado y de vuelta", again("noclip", () -> {
+			place(as, col.x - 0.6, gy, gz);
+			for( _ in 0...10 ) step(as, col.x - 0.6, gy, gz);
+			back = step(as, col.x + 2.9, gy, gz);
+		}) && near(back, col.x - 0.6, gy, gz), "" + back);
+		obey(as);
+		wall(null);
+		for( dx in -1...3 ) for( dy in -1...2 ) for( dz in 10...13 ) aw.setBlock(col.x + dx, col.y + dy, top + dz, rockB);
+		check("anticheat: bajar de golpe a traves de un suelo de 3: contado y de vuelta arriba", again("noclip", () -> {
+			place(as, gx, gy, top + 13.01);
+			for( _ in 0...10 ) step(as, gx, gy, top + 13.01);
+			back = step(as, gx, gy, gz);
+		}) && near(back, gx, gy, top + 13.01), "" + back);
+		obey(as);
+		for( dx in -1...3 ) for( dy in -1...2 ) for( dz in 10...13 ) aw.setBlock(col.x + dx, col.y + dy, top + dz, null);
+		var spent = 0.;
+		check("anticheat: el doble de rapido (ida y vuelta en el llano): contado, y no llega lejos", again("speed", () -> {
+			place(as, col.x - 0.5, gy, gz);
+			var t0 = now;
+			x = col.x - 0.5;
+			var run = 9.6 * 0.05;
 			for( _ in 0...400 ) {
 				if( as.cheat.correcting ) x = as.cheat.x;
-				x += 9.6 * 0.05;
-				step(as, x % size, gy, ground(x % size, gy));
+				if( x + run > col.x + 2.6 || x + run < col.x - 0.6 ) run = -run;
+				var before = as.pos.x;
+				x += run;
+				var r = step(as, x, gy, gz);
+				if( r != null && r.x == x ) gone += Math.abs(r.x - before);
 			}
-			gone = x - gx;
-		}) && gone < 9.6 * 20 * 0.85, "" + gone);
+			spent = now - t0;
+		}) && gone < 9.6 * spent * 0.85, gone + " en " + spent + " s");
 		obey(as);
 		check("anticheat: quedarse en el aire: contado y de vuelta al suelo", again("hover", () -> {
 			place(as, gx + 3, gy, gz);
@@ -1753,8 +1918,8 @@ class NetTest {
 		var rz = w.topCollide(rock.x, rock.y) - 8;
 		check("anticheat: atravesar la roca: contado y de vuelta fuera", again("noclip", () -> {
 			// llega a un hueco junto a la roca (el ultimo sitio fuera) y entra en ella
-			w.setBlock(rock.x - 1, rock.y, rz, null);
-			w.setBlock(rock.x - 1, rock.y, rz + 1, null);
+			aw.setBlock(rock.x - 1, rock.y, rz, null);
+			aw.setBlock(rock.x - 1, rock.y, rz + 1, null);
 			place(as, rock.x - 0.5, rock.y + 0.5, rz);
 			back = null;
 			for( k in 0...16 ) {
@@ -1767,10 +1932,64 @@ class NetTest {
 			fallFrom(as, tall, false);
 			wait(8);
 		}) && until(() -> ana.has(m -> m.match(SCorrect(1, _, _, _)))));
+		// no la aplica: la aplica el servidor, y hasta que vuelve a su nave no cuenta ni toca nada
+		wait(4);
+		var text = sys.io.File.getContent(dir + "/serveur.log");
+		check("anticheat: no muere: el servidor le mata", cheat.dead(as) && text.indexOf("anticheat: Ana dies by the server") >= 0);
+		check("anticheat: muerto, no toca nada", step(as, gx, gy, gz) == null
+			&& !@:privateAccess server.worlds.near(as, as.instance, col.x, col.y, w.topCollide(col.x, col.y) - 1));
+		check("anticheat: su muerte llega tarde: no otra vez", !cheat.onDeath(as));
+		check("anticheat: en su nave, sigue", step(as, gx, gy, WorldData.SHIP_Z + 2) != null && !cheat.dead(as) && cheat.onDeath(as));
 		check("anticheat: sin aire mas de lo posible: contado y se ahoga", again("noair", () -> {
 			place(as, sx, sy, seaBottom + 0.01);
 			for( _ in 0...Std.int((lim.drown + 8) * 20) ) step(as, sx, sy, seaBottom + 0.01);
 		}) && until(() -> ana.has(m -> m.match(SCorrect(2, _, _, _)))));
+		check("anticheat: 10 s en la lava sin morir: contado y muere", again("nohurt", () -> {
+			aw.setBlock(col.x, col.y, top, lava);
+			place(as, gx, gy, gz);
+			for( _ in 0...200 ) step(as, gx, gy, gz);
+			aw.setBlock(col.x, col.y, top, null);
+		}) && until(() -> ana.has(m -> switch( m ) {
+			case SCorrect(3, c, _, _): c == 2;
+			default: false;
+		})));
+		place(as, gx, gy, gz);
+		// (el aterrizaje se ve hasta 0.6 por encima del suelo: se cuenta una caida algo menor)
+		var fall40 = lim.fallHurt(38), falls = Math.ceil(base.lifeMax * 1.5 / Math.max(fall40, 1)) + 1;
+		check("anticheat: " + falls + " caidas de 40 bloques sin morir: contado y muere", fall40 > 0 && again("nohurt", () -> {
+			for( z in Std.int(gz)...Std.int(gz) + 40 ) aw.setBlock(col.x, col.y, z, rockB);
+			for( _ in 0...falls ) {
+				// sube por su nave (el teletransportador) a lo alto de la columna y se tira
+				step(as, gx, gy, WorldData.SHIP_Z + 2);
+				step(as, gx, gy, gz + 40);
+				var a = { gravity : 0., jetpack : 1., z : gz + 40 };
+				var acc = 0.;
+				while( a.z > gz ) {
+					airTick(a, false);
+					acc += 1 / 32;
+					if( acc >= 0.05 ) {
+						step(as, gx + 1.1, gy, Math.max(gz, a.z), acc);
+						acc = 0;
+					}
+				}
+				for( _ in 0...10 ) step(as, gx + 1.1, gy, gz);
+			}
+			for( z in Std.int(gz)...Std.int(gz) + 40 ) aw.setBlock(col.x, col.y, z, null);
+			wait(6);
+		}), fall40 + " x " + falls);
+		// romper un bloque que no se ve (detras de dos de roca): no se rompe; el segundo cuenta
+		var hidden = 0;
+		aw.setBlock(col.x + 2, col.y, top, rockB);
+		for( dx in 0...2 ) for( dz in 0...3 ) aw.setBlock(col.x + dx, col.y, top + dz, rockB);
+		check("anticheat: romper un bloque que no se ve: no se rompe, el segundo cuenta", again("sight", () -> {
+			place(as, col.x - 0.5, gy, gz);
+			for( _ in 0...10 ) step(as, col.x - 0.5, gy, gz);
+			for( _ in 0...2 ) {
+				now += 2;
+				if( !cheat.mine(as, rockB, col.x + 2, col.y, top) ) hidden++;
+			}
+		}) && hidden == 2);
+		for( dx in 0...3 ) for( dz in 0...3 ) aw.setBlock(col.x + dx, col.y, top + dz, null);
 		var shipStays = true;
 		check("anticheat: la nave salta 200 bloques: contado y no se mueve", again("ship", () -> {
 			place(as, gx + 3, gy, gz);
@@ -1789,7 +2008,7 @@ class NetTest {
 		check("anticheat: romper 30 bloques de golpe: los de mas no se rompen", again("fastmine", () -> {
 			wait(3);
 			var ok = 0;
-			for( _ in 0...30 ) if( cheat.mine(as, rockB) ) ok++;
+			for( _ in 0...30 ) if( cheat.mine(as, rockB, col.x + 1, col.y, w.topCollide(col.x, col.y) - 1) ) ok++;
 			if( ok == 0 || ok >= 30 ) throw "rotos " + ok;
 		}));
 		check("anticheat: a Ana, \"Accion prohibida\"", until(() -> ana.notice("ac.denied")));
@@ -1892,7 +2111,7 @@ class NetTest {
 		check("anticheat: nadie es expulsado", tom.kicked == null && ts.state == SPlay);
 		check("anticheat: los moderadores lo saben", until(() -> sam.notice("ac.flag")));
 		check("anticheat: los demas jugadores no", !leo.notice("ac.flag"));
-		var text = sys.io.File.getContent(dir + "/serveur.log");
+		text = sys.io.File.getContent(dir + "/serveur.log");
 		check("anticheat: en serveur.log, Ana y Tom; de Leo nada", text.indexOf("anticheat: Tom teleport") >= 0
 			&& text.indexOf("anticheat: Ana fly") >= 0 && text.indexOf("anticheat: Leo") < 0);
 		// la Administracion por la red: los moderadores, con su filtro; los demas no
@@ -5022,7 +5241,7 @@ class NetTest {
 			SChatRules([{ k : "deaths", v : 0 }, { k : "deathgap", v : 10 }]),
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
 			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
-			SCorrect(0, 12.5, 300.25, 57.5), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
+			SCorrect(0, 12.5, 300.25, 57.5), SCorrect(3, 2, 0, 0), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
 				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }])];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
@@ -5090,7 +5309,7 @@ class NetTest {
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
 		// un regalo tiene siempre Msg.GIFT_SLOTS casillas, ni mas ni menos
 		check("CGiftSend con 5 casillas rechazado al leer", rejects(() -> Msg.decodeClient(Msg.encodeClient(CGiftSend("ab", [null, null, null, null, { k : 5, n : 1 }], [])))));
-		check("SCorrect con un tipo que no existe rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SCorrect(3, 0, 0, 0)))));
+		check("SCorrect con un tipo que no existe rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SCorrect(CorrectKind.MAX + 1, 0, 0, 0)))));
 		check("SGifts con 3 casillas rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SGifts([{ id : 1, from : "Ada", t : 0, items : [null, null, { k : 5, n : 1 }] }])))));
 	}
 
