@@ -2764,7 +2764,11 @@ class GalaxyApp extends hxd.App {
 		function unknown() {
 			var r = UnknownBlocks.count(info);
 			if( UnknownBlocks.total(r) == 0 ) play();
-			else askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), Lang.t("unknown.warn"), Theme.DANGER, play);
+			else {
+				// la version que la guardo, si se sabe (las partidas de antes de savedWith no la tienen)
+				var by = info.savedWith != null ? Lang.t("unknown.version").split("%v%").join(info.savedWith) : Lang.t("unknown.newer");
+				askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), by + " " + Lang.t("unknown.warn"), Theme.DANGER, play);
+			}
 		}
 		generatorWarnings(parent, info, unknown);
 	}
