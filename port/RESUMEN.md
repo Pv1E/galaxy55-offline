@@ -546,14 +546,18 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     en el aviso de bloques desconocidos, Abrir carpeta en macOS; `print gpu`/`find lake` en los guiones dev, BOM ignorado,
     `headless_dbg.hxml` compila.
   - `feat/anticheat` (lote C, sobre la pila; protocolo 23: `SCorrect` 44, `SAdminCheats` 45, `QCheats` 4): `ServerAnticheat`
-    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques, sin daño de caída, sin aire, cadencia del láser,
-    lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida, oxígeno,
-    láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman). Corrige en vez
-    de bloquear o expulsar (`ac.denied`, "Acción prohibida") y lo apunta en `ServerCheatLog` (tabla `meta` "cheatlog"), que
-    se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga),
-    apagado en los demás salvo con 1. NetTest `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni
-    changelog ni README del juego).
-  - - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
+    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques andando o cayendo, sin daño de caída, sin aire, más
+    daño que la vida (lava, ácido, caídas, bombas), cadencia del láser, turbo minero lejos de un turbo, bloque que el láser
+    no alcanza, lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida,
+    oxígeno, láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman).
+    Corrige en vez de bloquear o expulsar (`ac.denied`, "Acción prohibida"): vuelta al último sitio bueno, bloque sin romper
+    o muerte; si el juego no aplica una muerte, el servidor la aplica 5 s después (`ServerItems.forceDeath`, `SCorrect`
+    `KHurt`) y no deja tocar nada hasta la vuelta a la nave. Ante la duda no cuenta nada: el tiempo bajo el agua y en la lava
+    sale de las actualizaciones del juego, una puerta que se cierra o un solo bloque no visto no cuentan. Lo apunta en
+    `ServerCheatLog` (tabla `meta` "cheatlog"), que se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por
+    defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest `--triche`, guiones
+    `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
+  - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
     un sistema subidas durante el vuelo, filtros de los fondos más rápidos (mismos píxeles), capas de estrellas y nubes en
     una sola baldosa, audio abierto en un hilo al arrancar, mallas de los trozos de un planeta en varios hilos (mismas
     mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
