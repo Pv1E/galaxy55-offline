@@ -11,7 +11,6 @@ Fixed ones are moved to the bottom. Technical details are in [`port/RESUMEN.md`]
 |---|---|---|
 | 4 | Lighting | **To check while playing:** partial blocks (plates, iron, chests…) now take each corner's light from the neighbouring cells, like the original (`Builder.addCustomQuad`); before, the whole face had a single light. Models already used the original's light. |
 | 8 | Winter | **Spruce leaves** drop material; in the original they may not. |
-| 10 | Rendering | Dropped **crystals** (charges) look too wide. |
 | 14 | Water | **(Fix?)** When you open a cave next to the sea, the water rushes in and fills it at once at the same height as the sea, without getting lower as it advances. Now, as in the original (`net/Local.hx` and `SReduceWater`), the water that flows in is counted and, each time it adds up to the volume of one layer of the sea (hundreds or thousands of blocks, depending on the planet), the top layer disappears on the whole planet: the sea goes down one block. A small cave does not get there and still fills at once up to the sea level, as in the original. |
 
 ## Fixed
@@ -30,6 +29,7 @@ Fixed ones are moved to the bottom. Technical details are in [`port/RESUMEN.md`]
   computed with the player's changes: digging or building where it lands put the ship somewhere else and the player, saved
   inside, fell to the ground. Since v0.5 it is computed on the original terrain (checked with `port/dev/nave_sitio.txt`). A v0.4
   save where the ship had already moved sees it go back once to its usual spot after moving to v0.5.
+- v0.5 (#10): dropped crystals (charges) no longer look too wide: every dropped block is drawn at 0.3 of its size, like the original (models and sprites were at 0.6).
 - v0.4: the menu uses a single small background planet (it used to be three big ones that changed every 22 s): no more stutter while they are generated; one ~0.4 s hitch remains at the start, when the planet is first drawn (#13). The cascade does not freeze next to ice, only with the freezer, like the original (#12, checked).
 - v0.3 (found and reported by **Sekhmet**, thank you!): quicksand and water no longer look transparent from inside (screen tint and fog in the liquid's colour, like the original); it no longer snows under water; water has side and bottom faces; submerged ice stays behind the water; star map texts follow the chosen language.
 - v0.4 (reported by **Sekhmet**, thank you!): water flows (`WorldProcess.hx`, the original `Process.hx`); blocks can be placed underwater; no more snow under a roof or in caves; ice no longer drops a block when broken (like the original); key shortcuts (Tab digs and 1–0 are the 10 slots; the last one used to have no key).
