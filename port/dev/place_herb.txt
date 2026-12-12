@@ -1,4 +1,4 @@
-# poner un bloque apuntando a una hierba alta (BHighHerb1): va a su celda (la hierba se rompe y suelta lo suyo, PortRules.placeOver).
+# poner un bloque apuntando a una hierba alta (BHighHerb1): va a su celda (la hierba se rompe y suelta lo suyo, BFPlaceOver).
 # Encima de un bloque sin iman que no se pisa no se pone nada, no se gasta nada y no sale la sombra (shot place_herb_circuito).
 wait 3
 set 59 60 99 BRock

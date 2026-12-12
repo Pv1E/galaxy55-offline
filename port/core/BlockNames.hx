@@ -7,7 +7,7 @@ import Common;
  * - ingles: los oficiales de NamesGen.EN que estaban bien y el resto traducido
  * - espanol: NamesGen.ES y los bloques que se anadieron despues
  * Las variantes sin nombre propio (nevadas, giradas, abiertas...) llevan el de su bloque base (ver base()); los bloques
- * internos (cascadas...) siguen sin nombre ("-"), como en el original. Las hierbas de decoracion se recogen (PortRules) y
+ * internos (cascadas...) siguen sin nombre ("-"), como en el original. Las hierbas de decoracion se recogen (DataGen) y
  * tienen nombre.
  */
 class BlockNames {
@@ -21,7 +21,7 @@ class BlockNames {
 		"BMarsBlueRock" => "Etherium Meteorite", "BMarsCactusFlower" => "Flowering Twister", "BPinkCharge" => "Pink Charge",
 		// monticulo de nieve con una planta de citronox dentro: el nombre de la nieve, para no desvelarla
 		"BWinterHidden" => "Frozen Earth",
-		// hierbas de decoracion: sin nombre en el original (no se recogian); aqui se recogen (PortRules)
+		// hierbas de decoracion: sin nombre en el original (no se recogian); aqui se recogen (DataGen)
 		"BAutumnHerbs1" => "Red Grass", "BAutumnHerbs2" => "Tall Red Grass", "BTreeHerbs" => "Hanging Moss",
 		"BMoonHerbs1" => "Moon Sprout", "BMoonHerbs2" => "Small Moon Sprout", "BWinterHerb1" => "Frosted Grass",
 		"BWinterHerb2" => "Short Frosted Grass", "BWinterHerb3" => "Low Frosted Grass", "BMarsHerb1" => "Low Sand Grass",

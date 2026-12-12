@@ -113,7 +113,6 @@ class WsBots {
 		var a = Sys.args();
 		var nbots = a.length > 0 ? Std.parseInt(a[0]) : 4;
 		WS = js.Lib.require("ws");
-		PortRules.apply();
 		pool = @:privateAccess PgStore.newPool(@:privateAccess NodeServer.dbConfig(), Sys.getEnv("GALAXY55_DATABASE_SCHEMA"), s -> Sys.println(s));
 		store = new WebStore(pool);
 		var names = ["Alice", "Charlie", "Dan", "Eve", "Frank", "Grace", "Heidi", "Ivan"].slice(0, nbots);

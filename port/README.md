@@ -136,8 +136,8 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   (`SaveData`, `SaveArchive`, `SaveNames`), languages and settings (`Lang`, `Settings`), block names (`BlockNames`), block models
   (`Models`), inventory (`Inv`), ship data (`ShipData`), comets (`Comets`, `CometGenerator`), licenses, market and contracts
   (`Licenses`, `Market`, `Contracts`), the ESCorp database (`Kubindex`, `KubData`), the storage (`StorageData`), the equipment
-  left on death (`DeathDrops`), ESCorp upgrades (`EscorpUpgrades`), paintings (`Painting`), calendar events (`CalendarEvents`),
-  the game version (`GameVersion`) and the port's rules (`PortRules`).
+  left on death (`DeathDrops`), ESCorp upgrades (`EscorpUpgrades`), paintings (`Painting`), calendar events (`CalendarEvents`)
+  and the game version (`GameVersion`).
 - `game/` the game: menus (`GalaxyApp`, `Ui`), planet, light and meshing (`World`), sky and fog (`Sky`), snow (`Snow`), player,
   digging and placing (`GameView`), item bar, inventory screen and palette (`InvBar`, `InvScreen`, `Palette`), effects and drops
   (`Fx`, `Drops`), the ship (`Ship`), the ESCorp database (`DatabasePanel` and the `Kub*` views), canteen and storage (`Chest`,

@@ -531,6 +531,11 @@ enum BlockFlag {
 	// anadido del port: escalera (Stair). Son 4 bloques seguidos; turn = cuartos de vuelta desde el primero, que tiene la parte alta
 	// (el respaldo) en +y y el escalon en -y (0: respaldo en +y, 1: en -x, 2: en -y, 3: en +x, como BFOnWall)
 	BFStair( turn : Int );
+	// anadido del port: se pisa al poner, como las hierbas (Block.canOverride), y suelta lo que daria al romperlo (hierba alta y
+	// sbelelebs: sin iman no sostienen nada y en el original no se podia poner apuntandolas)
+	BFPlaceOver;
+	// anadido del port: cura (BFHeal) o hace dano (BFDamage) tambien al tocarlo de lado (GameView.updateLife), no solo al pisarlo
+	BFSideContact;
 }
 
 typedef BlockData = {

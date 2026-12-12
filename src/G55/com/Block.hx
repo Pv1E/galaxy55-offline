@@ -10,6 +10,10 @@ enum BlockProp {
 	PLava;
 	PTrack;
 	PContainer;
+	/** anadido del port: BFPlaceOver */
+	PPlaceOver;
+	/** anadido del port: BFSideContact */
+	PSideContact;
 }
 
 class Block {
@@ -134,6 +138,16 @@ class Block {
 
 	public function canOverride() {
 		return hasFlag(BFDetail) || (hasProp(PLiquid) && !hasProp(PCanPick));
+	}
+
+	/** anadido del port: se pisa al poner, como canOverride, y suelta lo suyo (BFPlaceOver: hierba alta, sbelelebs) */
+	public inline function placeOver() {
+		return props.has(PPlaceOver);
+	}
+
+	/** anadido del port: cura o hace dano tambien al tocarlo de lado, no solo al pisarlo (BFSideContact: cajas de plantas) */
+	public inline function sideContact() {
+		return props.has(PSideContact);
 	}
 
 	public inline function hasAnchor( a : BlockFace ) {
@@ -301,8 +315,9 @@ class Block {
 				case BFNoPick:
 					b.props.unset(PCanPick);
 				case BFDetail:
+					// cambio del port: se apuntan y se rompen (hierbas, estalactitas de hielo; lo que dan esta en DataGen). En el
+					// original BFDetail tambien quitaba PCanPick
 					b.props.unset(PCollide);
-					b.props.unset(PCanPick);
 				case BFFlip:
 					var b2 = blocks[b.index + 1];
 					b.flip = b2;
@@ -362,6 +377,10 @@ class Block {
 					b.wall = t;
 				case BFStair(t):
 					b.stair = t;
+				case BFPlaceOver:
+					b.props.set(PPlaceOver);
+				case BFSideContact:
+					b.props.set(PSideContact);
 				case BFAlpha(_), BFColor(_), BFDamage(_), BFSlippy, BFHeal(_), BFJump(_), BFNoOptimize, BFScroll(_):
 					// nothing
 				}

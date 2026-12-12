@@ -953,7 +953,7 @@ class GameView {
 	var touchedBuf : Array<Block> = [];
 
 	/**
-	 * Cambio del port: las cajas de plantas (PortRules.sideContact) pegadas al jugador por un lado, en 8 direcciones, a la altura
+	 * Cambio del port: las cajas de plantas (BFSideContact) pegadas al jugador por un lado, en 8 direcciones, a la altura
 	 * de los pies y de la cabeza (las sondas de doMove llegan a 1.3), sin repetir ninguna, en out. En el original solo se notaban al
 	 * pisarlas.
 	 */
@@ -963,7 +963,7 @@ class GameView {
 			var x = Math.floor(px + Math.cos(a) * TOUCH), y = Math.floor(py + Math.sin(a) * TOUCH);
 			for( i in 0...2 ) {
 				var b = world.block(x, y, Std.int(pz + (i == 0 ? 0.1 : 1.3)));
-				if( b != null && PortRules.sideContact(b) && out.indexOf(b) < 0 ) out.push(b);
+				if( b != null && b.sideContact() && out.indexOf(b) < 0 ) out.push(b);
 			}
 		}
 	}
@@ -1852,7 +1852,7 @@ class GameView {
 			var b = world.block(ix, iy, iz);
 			if( ix == sx && iy == sy && iz == sz && (b == null || b.wall < 0) ) b = null;
 			// con un bloque en la mano tampoco lo paran las hierbas ni las estalactitas: se pisan al poner (Block.canOverride), como
-			// en el original, donde BFDetail les quita PCanPick (aqui se apuntan para romperlas, PortRules)
+			// en el original, donde BFDetail les quita PCanPick (aqui se apuntan para romperlas, Block.initBlocks)
 			if( b != null && hand != null && b.canOverride() ) b = null;
 			var bx = b != null ? pickBox(b) : null;
 			var model = b != null && b.size == null && bx != null && Atlas.pixels != null;
@@ -1864,8 +1864,8 @@ class GameView {
 				// la capa 0 (roca madre) se apunta como en el original (Render.doPick: solo z < 0 queda fuera): se pone encima,
 				// pero no se rompe (power -1)
 				if( !have || iz < 0 ) return null;
-				// cambio del port: con un bloque en la mano, la hierba alta apuntada se pisa (PortRules.placeOver): se pone en su celda
-				if( hand != null && PortRules.placeOver(b) ) {
+				// cambio del port: con un bloque en la mano, la hierba alta apuntada se pisa (BFPlaceOver): se pone en su celda
+				if( hand != null && b.placeOver() ) {
 					lx = ix;
 					ly = iy;
 					lz = iz;
@@ -2021,7 +2021,7 @@ class GameView {
 		var req = b.requiredPower != null ? b.requiredPower : matter.requiredPower;
 		if( req == null ) req = 1;
 		// cambio del port: un operador en creativo rompe la roca madre puesta por un jugador, como cualquier bloque en creativo
-		if( req <= 0 && PortRules.operatorBreaks(world, s.x, s.y, s.z, b, creative && (net == null || net.manager)) ) req = 1;
+		if( req <= 0 && world.operatorBreaks(s.x, s.y, s.z, b, creative && (net == null || net.manager)) ) req = 1;
 		// en creativo los bloques que se activan (ordenador, puertas, cofres) no se rompen de golpe: hay que mantener el laser
 		var instant = creative && req > 0 && b.activable == null && b.toggle == null;
 		var power = inCraft ? 4.0 : 1.0;
@@ -2105,9 +2105,9 @@ class GameView {
 		}
 	}
 
-	/** se pisa al poner: Block.canOverride del original (hierbas, estalactitas, liquido que no se apunta) y la hierba alta (PortRules) */
+	/** se pisa al poner: Block.canOverride del original (hierbas, estalactitas, liquido que no se apunta) y la hierba alta (BFPlaceOver) */
 	static inline function overridable( b : Block ) : Bool {
-		return b.canOverride() || PortRules.placeOver(b);
+		return b.canOverride() || b.placeOver();
 	}
 
 	/**
@@ -2194,7 +2194,7 @@ class GameView {
 		// si era el ultimo bloque, hay que soltar el boton antes de seguir (evita excavar sin querer)
 		if( inv.getCurrentBlock() == null ) actionWait = true;
 		if( Dev.trace ) Sys.println("place en " + x + "," + y + "," + z + " sobre " + s.b.k + "@" + s.x + "," + s.y + "," + s.z + " antes=" + world.block(x, y, z));
-		// la hierba alta pisada (PortRules.placeOver) se rompe antes y suelta lo suyo; las hierbas de Block.canOverride desaparecen
+		// la hierba alta pisada (BFPlaceOver) se rompe antes y suelta lo suyo; las hierbas de Block.canOverride desaparecen
 		if( here != null && !here.canOverride() ) {
 			breakBlock(x, y, z, here);
 			here = null;

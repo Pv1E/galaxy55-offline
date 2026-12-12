@@ -139,8 +139,7 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   (`BlockNames`), modelos de bloque (`Models`), inventario (`Inv`), datos de la nave (`ShipData`), los cometas (`Comets`,
   `CometGenerator`), licencias, mercado y contratos (`Licenses`, `Market`, `Contracts`), la Base de datos ESCorp (`Kubindex`,
   `KubData`), el almacén (`StorageData`), el equipo al morir (`DeathDrops`), las mejoras ESCorp (`EscorpUpgrades`), los cuadros
-  (`Painting`), los eventos del calendario (`CalendarEvents`), la versión del juego (`GameVersion`) y las reglas del port
-  (`PortRules`).
+  (`Painting`), los eventos del calendario (`CalendarEvents`) y la versión del juego (`GameVersion`).
 - `game/` el juego: menús (`GalaxyApp`, `Ui`), planeta, luz y mallado (`World`), cielo y niebla (`Sky`), nieve (`Snow`), jugador,
   excavar y colocar (`GameView`), barra, pantalla de inventario y paleta (`InvBar`, `InvScreen`, `Palette`), efectos y sueltos
   (`Fx`, `Drops`), la nave (`Ship`), la Base de datos ESCorp (`DatabasePanel` y las vistas `Kub*`), cantina y almacén (`Chest`,

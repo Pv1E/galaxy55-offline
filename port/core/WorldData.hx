@@ -625,6 +625,16 @@ class WorldData {
 		return (g != null ? g : globalAt(p)) == b.index;
 	}
 
+	/**
+	 * Cambio del port: la roca madre puesta por un jugador (en creativo, desde la paleta) se rompe, pero solo un operador en
+	 * creativo: en solo el jugador, en multijugador el propietario o un gestionnaire (no basta el derecho al creativo). La del
+	 * terreno generado (la capa 0 de los planetas, las 3 de abajo de las cometas) no se rompe nunca, como lo demas con power -1.
+	 * byOperator = el que rompe es un operador en creativo; lo comprueban el juego (GameView.mine) y el servidor (ServerWorlds)
+	 */
+	public function operatorBreaks( x : Int, y : Int, z : Int, b : Block, byOperator : Bool ) : Bool {
+		return byOperator && b.k == BBedrock && z >= 1 && !generatedHas(x, y, z, b);
+	}
+
 	/** la celda p ha vuelto a lo que puso el generador (sin nivel de agua): ya no es un cambio. Nunca el agua del mar (generated) */
 	function prune( p : Int ) {
 		var g = generated.get(p);
