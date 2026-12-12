@@ -573,7 +573,13 @@ class Explorer extends h2d.Object {
 	}
 
 	function addLayer( v : View, l : ExpLayer, ?px : hxd.Pixels ) {
-		var b = new h2d.Bitmap(pixelsTile(px != null ? px : toPixels(l.bd, l.screen)), v.root);
+		var t = pixelsTile(px != null ? px : toPixels(l.bd, l.screen));
+		var b = new h2d.Bitmap(t, v.root);
+		if( l.repeat ) {
+			// la textura se repite en la capa (ExpLayer), del tamano del bitmap repetido del original
+			t.setSize(l.texWid * l.repeatX, l.texHei * l.repeatY);
+			b.tileWrap = true;
+		}
 		b.blendMode = l.screen ? Screen : (l.additive ? Add : Alpha);
 		v.layers.push({ l : l, b : b });
 	}

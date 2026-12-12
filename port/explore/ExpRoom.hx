@@ -103,6 +103,9 @@ class ExpLayer {
 	public var hideZoom = false;
 	public var texWid : Int;
 	public var texHei : Int;
+	/** capa repetida: copias de la textura a lo ancho y a lo alto (el tamano del bitmap del original) */
+	public var repeatX = 1;
+	public var repeatY = 1;
 
 	public function new( room : ExpRoom, tex : BitmapData, z : Float, repeat = false, scaleX = 1., ?scaleY : Float ) {
 		this.z = z;
@@ -111,16 +114,14 @@ class ExpLayer {
 		this.scaleY = scaleY == null ? scaleX : scaleY;
 		texWid = tex.width;
 		texHei = tex.height;
+		bd = tex;
 		if( repeat ) {
-			// el original rellena un bitmap mayor que la pantalla con copias de la textura
-			var w = Math.ceil(1 + room.viewW / texWid), h = Math.ceil(1 + room.viewH / texHei);
-			bd = new BitmapData(texWid * w, texHei * h, true, 0);
-			for( x in 0...w )
-				for( y in 0...h )
-					bd.copyPixels(tex, tex.rect, new Point(x * texWid, y * texHei));
-			tex.dispose();
-		} else
-			bd = tex;
+			// el original rellena un bitmap mayor que la pantalla con copias de la textura. Cambio del port: se queda la textura
+			// sola y la capa la repite al dibujarla (Explorer.addLayer, compose), del mismo tamano: con las estrellas y las nubes
+			// de cada sistema eran 8 imagenes de 1350x900 que copiar, convertir y subir a la tarjeta al llegar (unos 39 MB)
+			repeatX = Math.ceil(1 + room.viewW / texWid);
+			repeatY = Math.ceil(1 + room.viewH / texHei);
+		}
 		room.layers.push(this);
 	}
 }
@@ -888,7 +889,14 @@ class ExpRoom {
 				while( x + l.texWid < 0 ) x += l.texWid;
 				while( y > 0 ) y -= l.texHei;
 				while( y + l.texHei < 0 ) y += l.texHei;
-				m.translate(Math.round(x), Math.round(y));
+				// las copias de la textura, una al lado de otra (el bitmap repetido del original)
+				for( i in 0...l.repeatX )
+					for( j in 0...l.repeatY ) {
+						var m = new flash.geom.Matrix();
+						m.translate(Math.round(x) + i * l.texWid, Math.round(y) + j * l.texHei);
+						out.draw(l.bd, m, null, l.additive ? flash.display.BlendMode.ADD : flash.display.BlendMode.NORMAL);
+					}
+				continue;
 			} else {
 				// escala alrededor del centro del bitmap, como en ZLayer
 				m.translate(-l.bd.width * 0.5, -l.bd.height * 0.5);
