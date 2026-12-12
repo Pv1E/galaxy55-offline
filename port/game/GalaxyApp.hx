@@ -374,6 +374,10 @@ class GalaxyApp extends hxd.App {
 
 	override function init() {
 		var tInit = haxe.Timer.stamp();
+		#if hl
+		// el audio se abre ya, en otro hilo (Snd.open): al primer sonido ya no se para el juego
+		Snd.open();
+		#end
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();
@@ -6138,18 +6142,34 @@ class GalaxyApp extends hxd.App {
 	/** Limite de FPS de Opciones: espera lo que falte hasta el siguiente fotograma */
 	var nextFrame = 0.;
 	function limitFps() {
+		var fps = Settings.maxFps;
+		// cambio del port: sin limite, mientras otro hilo genera algo (el planeta que se carga, los fondos del mapa) la pantalla va
+		// a BUSY_FPS como mucho. A 400 imagenes por segundo y mas el hilo tardaba mucho mas (se disputan el recolector de memoria de
+		// HashLink): los fondos del mapa 8 s en vez de 5,3 s, un sistema hasta 4,5 s en vez de 1,8 s. A 144 o a 10, lo mismo
+		if( fps <= 0 && backgroundBusy() ) fps = BUSY_FPS;
 		// navegador: no se puede esperar (lo marca la pantalla)
-		if( Settings.maxFps <= 0 #if web || true #end ) {
+		if( fps <= 0 #if web || true #end ) {
 			nextFrame = 0;
 			return;
 		}
-		var now = haxe.Timer.stamp(), step = 1 / Settings.maxFps;
+		var now = haxe.Timer.stamp(), step = 1 / fps;
 		if( nextFrame > now ) {
 			Sys.sleep(nextFrame - now);
 			now = nextFrame;
 		}
 		// si va retrasado (fotograma lento) no se intenta recuperar
 		nextFrame = (nextFrame <= 0 || now - nextFrame > step) ? now + step : nextFrame + step;
+	}
+
+	/** limite de imagenes por segundo mientras otro hilo genera algo (limitFps) */
+	static inline var BUSY_FPS = 144;
+
+	/**
+	 * otro hilo puede estar generando algo: al arrancar (el primer planeta del fondo del menu), en una pantalla de carga (el planeta
+	 * se genera en otro hilo, el mapa prepara sus fondos) o en el mapa mientras genera un sistema (Explorer.busy)
+	 */
+	function backgroundBusy() : Bool {
+		return state == Boot || state == Loading || (explorer != null && explorer.busy());
 	}
 
 	/** distancia hasta la que se busca una anomalia que nieva (snowArea): mas alla de su radio, la red de copos no la alcanza */
