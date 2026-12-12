@@ -319,6 +319,7 @@ class Lang {
 		"web.play" => ["Jugar", "Play", "Jouer"],
 		"web.mp.online" => ["Mundo de Eternaltwin  ·  %n% conectados", "Eternaltwin world  ·  %n% online", "Monde Eternaltwin  ·  %n% connectés"],
 		"web.clicktoplay" => ["Haz clic para jugar", "Click to play", "Clique pour jouer"],
+		"web.news" => ["Novedades", "What's new", "Nouveautés"],
 		"web.restart" => ["El servidor se reinicia. Vuelve en un momento.", "The server is restarting. Come back in a moment.", "Le serveur redémarre. Reviens dans un instant."],
 		"web.closed" => ["Conexión perdida: puede que el servidor se esté reiniciando.", "Connection lost: the server may be restarting.", "Connexion perdue : le serveur redémarre peut-être."],
 		"web.solo" => ["Mundo solitario", "Solo world", "Monde solitaire"],
