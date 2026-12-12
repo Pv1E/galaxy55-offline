@@ -1,0 +1,79 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_triche_host.txt. Primero juega normal, sin ningun tp: baja de su
+# nave por el teletransportador, anda, salta, vuela con el jetpack, muere, vuelve a su nave, la pilota y baja otra vez. Despues
+# ("fin") se teletransporta lejos varias veces y el servidor le echa.
+setlang fr
+waitfor planet
+pseudo Gil
+wait 300
+mp join 55286
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+wait 400
+print mode
+planet
+wait 60
+walk 1
+wait 300
+walk 1 0.5
+wait 300
+jet 1
+wait 400
+walk 1
+wait 600
+jet 0
+walk -1
+wait 300
+walk 0
+wait 120
+jet 1
+wait 20
+jet 0
+wait 60
+jet 1
+wait 20
+jet 0
+wait 60
+# morir (CDied, CDeath): de vuelta a la nave
+hurt 200
+wait 400
+planet
+wait 60
+walk 1
+jet 1
+wait 400
+jet 0
+walk 0
+wait 60
+# a su nave desde donde este, pilotarla y bajar donde aterriza
+ship
+wait 120
+pilot
+pilotkeys 1 0
+wait 300
+pilotkeys 1 1
+wait 300
+pilotkeys 0 0
+pilotland
+wait 400
+planet
+wait 60
+walk 1
+wait 300
+walk 0
+wait 60
+print remotes
+mp say fin
+wait 120
+# trampas: 4 saltos de 60 bloques de golpe (cada uno cuenta, como mucho uno cada 3 s): fuera
+nudge 60 0
+wait 240
+nudge 0 60
+wait 240
+nudge -60 0
+wait 240
+nudge 0 -60
+waitfor mpend 3000
+print mp

@@ -693,6 +693,8 @@ class Lang {
 		"mp.system.of" => ["Sistema de %n%", "%n%'s system", "Système de %n%"],
 		"mp.chest.busy" => ["Cantina abierta por %n%", "Chest in use by %n%", "Coffre utilisé par %n%"],
 		"mp.ship.refused" => ["El servidor no ha aceptado la nave del hangar: se queda la de antes.", "The server did not accept the hangar ship: the previous one stays.", "Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."],
+		"ac.flag" => ["Antitrampas: %n% hace cosas imposibles.", "Anti-cheat: %n% is doing impossible things.", "Anti-triche : %n% fait des choses impossibles."],
+		"ac.kick" => ["%n% expulsado por el antitrampas.", "%n% was kicked by the anti-cheat.", "%n% a été expulsé par l'anti-triche."],
 		"mp.chat.slow" => ["Envías demasiados mensajes seguidos.", "You are sending too many messages too fast.", "Vous envoyez trop de messages rapidement."],
 		"mp.chat.nobody" => ["Nadie con ese pseudo conectado.", "Nobody with that nickname is online.", "Personne avec ce pseudo n'est connecté."],
 		"mp.admin.denied" => ["Solo los moderadores pueden hacerlo.", "Only moderators can do that.", "Seuls les modérateurs peuvent le faire."],

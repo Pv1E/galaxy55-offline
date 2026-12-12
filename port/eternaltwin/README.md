@@ -117,6 +117,7 @@ They can also be in a `.env` file in the working directory (`KEY=value` lines); 
 | `GALAXY55_WEB_DIR` | | development: folder of the web game served by the server itself (in production nginx serves `public/`) |
 | `GALAXY55_PORT`, `GALAXY55_HOST` | | tests only: also open the TCP port of the PC game (for `remote_test`), on `GALAXY55_HOST` (`0.0.0.0`) |
 | `GALAXY55_REQUIRE_ETWIN` | `1` | tests only: `0` lets TCP players in without an Eternaltwin account |
+| `GALAXY55_ANTICHEAT` | `1` | `0` turns the anti-cheat off (see "Anti-cheat") |
 
 Commands: `node build/server.js --db-sync` (create the missing tables and exit), `--help`.
 
@@ -164,6 +165,32 @@ within 2 seconds.
   - Everything is kept in the `meta` table: nothing to create in PostgreSQL (no `--db-sync`).
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:
   `help`, `list`, `kick`, `ban`, `unban`, `op`, `deop`, `say`, `save`, `stop`.
+
+## Anti-cheat
+
+The game moves the player and tells the server 20 times a second; inventory, money, contracts and blocks are already the
+server's. The anti-cheat checks what only the game says, with the game's own physics and margins a normal player never reaches
+(walking, jumping, free fall, the jetpack used well, gravity inverters, swimming, piloting, lag: `NetTest --triche` plays them all):
+
+- teleporting (a single update never jumps: the game sends small steps, even after lag) and moving too fast (4.8 blocks/s
+  walking, 18 piloting), leaving the ship far from it, appearing on a planet neither in the ship nor where the player was;
+- flying: rising more than a gravity inverter and a full jetpack allow (19 blocks), or 8 s in the air without falling;
+- walking through solid blocks;
+- surviving a fall that always kills (50 blocks, whatever the jetpack does) or 60 s under water;
+- breaking blocks faster than the laser (with the mining turbo and the charge used); those blocks are not broken;
+- a saved game with an invented place: the server keeps the place it saw.
+
+Nobody is ever moved back. An impossible move gives points (a check at most once every 3 s) and, for 5 s, breaks, places, picks
+up and uses nothing. Points fade (1 a minute); at 5 the moderators and administrators online are told, at 10 the player is
+kicked (they can come back with half the points; banning is up to the moderators). Creative mode (given by the server) is not
+checked. Each case is in the log:
+
+```
+anticheat: Alice teleport (100 blocks in 49 ms on <planet>), 3 points
+anticheat: Alice kicked (teleport)
+```
+
+Seeing through walls cannot be stopped: the game generates the whole planet from its seed.
 
 ## Logs
 
