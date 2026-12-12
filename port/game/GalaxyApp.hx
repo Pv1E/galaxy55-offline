@@ -3935,15 +3935,36 @@ class GalaxyApp extends hxd.App {
 		hangarReturn = cur;
 		var h : SaveInfo = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
+		// las cantinas de la nave se abren en el hangar (GameView.chestKey): van con el inventario, y como el se quedan en la partida
+		// solo al salir con la nave guardada o con algo cambiado en ellas (exitHangar). Compartidas, lo dejado en una cantina antes de
+		// salir sin guardar seguia en ella y volvia tambien al inventario
+		h.chests = copyChests(cur.chests);
 		h.hangar = true;
 		leaveGame();
 		startGame(h);
+	}
+
+	static function copyChests( l : Array<{ key : String, t : Protocol.BlockInventory }> ) {
+		return l == null ? null : [for( c in l ) { key : c.key, t : [for( s in c.t ) s == null ? null : { k : s.k, n : s.n }] }];
+	}
+
+	/** lo que hay en las cantinas (las vacias no cuentan: abrir una la crea), para ver si cambio algo en el hangar */
+	static function chestsSig( l : Array<{ key : String, t : Protocol.BlockInventory }> ) : String {
+		if( l == null ) return "";
+		var out = [for( c in l ) if( Lambda.exists(c.t, s -> s != null) ) c.key + "=" + [for( s in c.t ) s == null ? "-" : s.k + "x" + s.n].join(",")];
+		out.sort(Reflect.compare);
+		return out.join(";");
 	}
 
 	/** EditShip.returnToShip: con cambios validos se guarda la nave (y el inventario); si no son validos, se pregunta */
 	function exitHangar() {
 		var b64 = haxe.crypto.Base64.encode(game.hangarShip());
 		if( b64 == hangarOrig ) {
+			// la nave no ha cambiado: el inventario de antes, salvo si se dejo o se saco algo de una cantina (con el de ahora)
+			if( chestsSig(game.info.chests) != chestsSig(hangarReturn.chests) ) {
+				hangarReturn.inv = Inv.copy(game.inv.inv);
+				hangarReturn.chests = copyChests(game.info.chests);
+			}
 			backFromHangar();
 			return;
 		}
@@ -3952,6 +3973,7 @@ class GalaxyApp extends hxd.App {
 			if( mp != null && mp.isPlaying() ) mp.client.send(CSaveShip(0, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
 			hangarReturn.shipData = b64;
 			hangarReturn.inv = Inv.copy(game.inv.inv);
+			hangarReturn.chests = copyChests(game.info.chests);
 			hangarReturn.shipEdits = [];
 			hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
 			Tutorial.repaired(hangarReturn);

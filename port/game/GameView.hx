@@ -2220,6 +2220,11 @@ class GameView {
 	function chestKey( x : Int, y : Int, z : Int ) : String {
 		if( z >= World.SHIP_Z )
 			return "s:" + Std.int(@:privateAccess world.shipLocal(x, world.shipDX)) + "," + Std.int(@:privateAccess world.shipLocal(y, world.shipDY)) + "," + (z - World.SHIP_Z);
+		// cambio del port: la nave del hangar y la aparcada en la nave nodriza son la de vuelo, con sus cantinas. Antes llevaban la
+		// clave del planeta con las coordenadas de alli: la cantina salia vacia y lo dejado en ella no llegaba a la nave
+		var l = hangar != null ? (Hangar.inZone(x, y, z) ? Hangar.flightCell(x, y, z, Hangar.currentShip(info)) : null)
+			: info.mothership == true ? Mothership.shipLocal(wrapI(x), wrapI(y), z) : null;
+		if( l != null ) return "s:" + l.x + "," + l.y + "," + l.z;
 		return "p" + (info.uni != null ? info.uni.planetId : 0) + ":" + wrapI(x) + "," + wrapI(y) + "," + z;
 	}
 
