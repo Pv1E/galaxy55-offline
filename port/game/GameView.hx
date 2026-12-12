@@ -856,7 +856,8 @@ class GameView {
 
 	/** Hero.heal */
 	public function heal( v : Float ) {
-		if( life <= 0 ) return;
+		// cambio del port: en creativo no se cura (ni se hiere: hit), y sobre una planta de curacion no parpadea en azul
+		if( life <= 0 || creative ) return;
 		life += v;
 		if( life > 100 ) life = 100;
 		if( fadeFX == null )

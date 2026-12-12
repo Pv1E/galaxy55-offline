@@ -5830,7 +5830,9 @@ class GalaxyApp extends hxd.App {
 			jetBar.endFill();
 		}
 		drawBar(oxyBar, p.oxygen / 100, 10, 0x4AA5FF);
-		drawBar(lifeBar, p.life / 100, 5, 0xA3F50A);
+		// en creativo la vida no cuenta (ni dano ni curacion): sin barra, aunque la partida venga herida (vuelta de supervivencia, o
+		// una de aventura cargada con --creative)
+		drawBar(lifeBar, p.creative ? 1 : p.life / 100, 5, 0xA3F50A);
 		// el brillo solo se ve con el casco puesto (Hero.hx: if game.hudOn)
 		jetGlow.visible = p.thrusting && helmetOn;
 		if( jetGlow.visible ) jetGlow.alpha = 0.3 + Math.random() * 0.7;

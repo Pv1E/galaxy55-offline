@@ -2485,6 +2485,9 @@ class Dev {
 			}
 			Sys.println("celdas de la zona: " + out.join("  ") + "   texto: " + c.curText);
 		case "mode": Sys.println("modo: " + modeInfo(app, g));
+		case "bars":
+			// barras de vida y de oxigeno del casco (solo se ven si no estan llenas; en creativo, nunca la de vida)
+			Sys.println("barras: vida " + (@:privateAccess app.lifeBar.visible ? "visible" : "oculta") + " oxigeno " + (@:privateAccess app.oxyBar.visible ? "visible" : "oculta"));
 		case "hit": Sys.println(g.debugPick());
 		case "charges":
 			// contadores de cargas (cantidad / maximo), el aviso que hay junto a ellas (InvBar: lo recogido en el tutorial) y los de
