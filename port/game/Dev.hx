@@ -865,12 +865,12 @@ class Dev {
 			// el mapa ya hecho y conectado con la partida (al rehacerse, p. ej. tras SForeign, "map" ya se cumple mientras carga)
 			case "mapready": g == null && app.explorer != null && app.explorer.ready && @:privateAccess app.space != null;
 			// en el sector y con la animacion de salida del sistema ya terminada (mientras dura, el mapa no hace caso)
-			case "sector": app.explorer != null && app.explorer.shipPos() != null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "sector": app.explorer != null && !app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "window": app.explorer != null && app.explorer.devWindowOpen();
 			// la nave saltando: del destello de salida (entrada o salida de un sistema) a su llegada
 			case "jump": app.explorer != null && !@:privateAccess app.explorer.shipVisible;
 			// dentro de un sistema solar, con la animacion de entrada ya terminada
-			case "system": app.explorer != null && app.explorer.shipPos() == null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "system": app.explorer != null && app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "planet": playing && g != null && g.info.mothership != true && g.hangar == null;
 			case "mother": playing && g != null && g.info.mothership == true;
 			case "ready": playing || (g == null && app.explorer != null);
@@ -2235,7 +2235,7 @@ class Dev {
 		if( g == null ) {
 			// en el mapa de estrellas
 			var u = app.curInfo().uni;
-			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) : "") + " recorrido " + Std.int(u.traveled));
+			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "") + " recorrido " + Std.int(u.traveled));
 			return;
 		}
 		var w = g.world;

@@ -144,8 +144,9 @@ class Explorer extends h2d.Object {
 	public dynamic function onUnlock( s : ExpSystem ) {}
 	/** posicion guardada del robot comerciante (la pone el juego antes de abrir el mapa; null = en un sistema al azar) */
 	public static var robotStart : { x : Float, y : Float } = null;
-	/** al volver de la nave del robot: la nave aparece donde se acoplo (en el sector) */
-	public static var shipStart : { x : Float, y : Float } = null;
+	/** donde aparece la nave (UniInfo.ship): en el sector (al volver de la nave del robot, donde se acoplo) o, con sys, dentro de ese
+	    sistema */
+	public static var shipStart : SaveData.MapShip = null;
 	/** al despegar de una cometa (Comets, añadido del port): la nave aparece donde estaba, aunque la cometa ya no se vea */
 	public static var cometStart : ExpPlanet = null;
 
@@ -407,8 +408,8 @@ class Explorer extends h2d.Object {
 	/** lo que queda por hacer con los fondos ya generados, un paso por imagen (prepare) */
 	var startSteps : Array<Void -> Void>;
 	var startStepsTotal = 0;
-	/** donde aparece la nave en el sector (shipStart al crear el mapa) */
-	var startAt : { x : Float, y : Float };
+	/** donde aparece la nave en el sector o en su sistema (shipStart al crear el mapa) */
+	var startAt : SaveData.MapShip;
 	var startTime = haxe.Timer.stamp();
 	/** el mapa esta hecho y se ve */
 	public var ready(default, null) = false;
@@ -484,7 +485,7 @@ class Explorer extends h2d.Object {
 			ship.x = sector.room.center.x;
 			ship.y = sector.room.center.y;
 		}
-		if( startAt != null ) {
+		if( startAt != null && startAt.sys == null ) {
 			ship.x = startAt.x;
 			ship.y = startAt.y;
 		}
@@ -803,8 +804,11 @@ class Explorer extends h2d.Object {
 
 	/** donde esta el robot (para guardarlo) */
 	public function robotPos() return robot == null ? null : { x : robot.e.x, y : robot.e.y };
-	/** donde esta la nave en el sector (null dentro de un sistema) */
-	public function shipPos() return inSolar ? null : { x : ship.x, y : ship.y };
+	/** donde esta la nave, para guardarla (UniInfo.ship): en el sector o dentro del sistema abierto (antes null: no se guardaba) */
+	public function shipPos() : SaveData.MapShip return inSolar ? { x : ship.x, y : ship.y, sys : curSystem.id } : { x : ship.x, y : ship.y };
+
+	/** la nave esta dentro de un sistema (no en el sector) */
+	public function inSystem() return inSolar;
 
 	/** viaja de un sistema abierto a otro y se para un rato en cada uno; parado si lo estas siguiendo */
 	function updateRobot( tmod : Float, dt : Float ) {
@@ -1240,6 +1244,11 @@ class Explorer extends h2d.Object {
 		}
 		cometStart = null;
 		finishSolar(si);
+		// partida guardada con la nave dentro de este sistema: donde estaba (anadido del port; antes en la entrada, al este)
+		if( startAt != null && startAt.sys == si.id ) {
+			ship.x = startAt.x;
+			ship.y = startAt.y;
+		}
 		solar.viewX = solarStars.viewX = ship.x;
 		solar.viewY = solarStars.viewY = ship.y;
 		ship.rotation = planetId >= 0 || fromComet ? 180 : 180 + arrival * 180 / Math.PI;
