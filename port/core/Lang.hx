@@ -676,9 +676,8 @@ class Lang {
 		"mp.planet.removed" => ["Te han quitado el acceso a este planeta.", "Your access to this planet has been removed.", "Ton accès à cette planète a été retiré."],
 		// abandonar o liberar la licencia de un planeta con otros jugadores dentro (%n% = sus pseudos)
 		"mp.abandon.occupied" => ["Planeta ocupado (%n%): quita el acceso para expulsar y luego libera la licencia.", "Planet occupied (%n%): remove access to expel, then release the license.", "Planète occupée (%n%) : retire l'accès pour expulser, puis libère la licence."],
-		// renunciar al planeta de otro jugador (%n% = su propietario)
+		// renunciar al planeta de otro jugador
 		"mp.giveup.ask" => ["¿Renunciar a %name%?", "Give up %name%?", "Renoncer à %name% ?"],
-		"mp.giveup.warn" => ["Desaparecerá de tu mapa. Para volver, %n% tendrá que invitarte otra vez.", "It will vanish from your map. To come back, %n% will have to invite you again.", "Elle disparaîtra de ta carte. Pour y revenir, %n% devra t'inviter à nouveau."],
 		"mp.giveup.done" => ["Has renunciado a este planeta.", "You gave up this planet.", "Tu as renoncé à cette planète."],
 		"mp.invited" => ["%n% te invita a su planeta: ya está en tu mapa.", "%n% invites you to their planet: it is now on your map.", "%n% t'invite sur sa planète : elle est maintenant sur ta carte."],
 		"mp.transfer.full" => ["%n% no tiene licencia libre.", "%n% has no free license.", "%n% n'a pas de licence libre."],
@@ -839,16 +838,13 @@ class Lang {
 		"mp.password.change" => ["Nueva contraseña (vacía = ninguna)", "New password (empty = none)", "Nouveau mot de passe (vide = aucun)"],
 		// pantalla Acceso al planeta (multijugador): los conectados y los invitados; clic en un jugador: dar o quitar el acceso
 		"mp.access.title" => ["Acceso a %name%", "Access to %name%", "Accès à %name%"],
-		"mp.access.help" => ["Tus invitados construyen, rompen y fabrican, como tú.", "Your guests build, break and craft, like you.", "Tes invités construisent, cassent et fabriquent, comme toi."],
 		"mp.access.servervisit" => ["Visitable por todo el servidor", "Visitable by the whole server", "Visitable par tout le serveur"],
-		"mp.access.servervisit.note" => ["Todos pueden venir a mirar, sin tocar nada.", "Anyone can come and look, without touching anything.", "Tout le monde peut venir voir, sans rien toucher."],
 		"mp.access.has" => ["Tiene acceso", "Has access", "A accès"],
 		"mp.access.none" => ["Sin acceso", "No access", "Pas d'accès"],
 		"mp.access.here" => ["En el planeta", "On the planet", "Sur la planète"],
 		"mp.access.offline" => ["Desconectado", "Offline", "Hors ligne"],
 		"mp.access.remove.ask" => ["¿Quitar el acceso a %n%?", "Remove %n%'s access?", "Retirer l'accès de %n% ?"],
 		"mp.access.transfer.ask" => ["¿Ceder el planeta a %n%?", "Hand the planet over to %n%?", "Céder la planète à %n% ?"],
-		"mp.access.transfer.warn" => ["Necesita una licencia libre. Tú seguirás invitado.", "They need a free license. You will stay invited.", "Il lui faut une licence libre. Tu resteras invité."],
 		"mp.access.nobody" => ["No hay nadie más conectado.", "Nobody else is online.", "Personne d'autre n'est connecté."],
 		"mp.act.give" => ["Dar acceso", "Give access", "Donner l'accès"],
 		"mp.act.remove" => ["Quitar", "Remove", "Retirer"],
@@ -866,6 +862,13 @@ class Lang {
 		// editor de kubes (anadido del port, KubeEditor)
 		"kubes" => ["Editor de kubes", "Kube editor", "Éditeur de Kubes"],
 		"kube.title" => ["EDITOR DE KUBES", "KUBE EDITOR", "ÉDITEUR DE KUBES"],
+		// ventana al entrar en el editor (GalaxyApp.askKubeInvite)
+		"kube.invite.title" => ["¡Crea muchos kubes!", "Make lots of kubes!", "Crée plein de kubes !"],
+		"kube.invite.text" => ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!",
+			"Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!",
+			"Envoie-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"],
+		"kube.invite.go" => ["¡A dibujar!", "Let's draw!", "À mes pinceaux !"],
+		"kube.invite.join" => ["Ir al Discord", "Join the Discord", "Rejoindre le Discord"],
 		"kube.help" => ["B lápiz  ·  E goma  ·  G rellenar  ·  I cuentagotas  ·  L línea  ·  R selección  ·  M espejo  ·  Izq./Der.: cara  ·  Ctrl+Z deshacer  ·  Ctrl+C/X/V copiar, cortar, pegar  ·  Ctrl+S guardar  ·  Esc: volver",
 			"B pencil  ·  E eraser  ·  G fill  ·  I picker  ·  L line  ·  R select  ·  M mirror  ·  Left/Right: face  ·  Ctrl+Z undo  ·  Ctrl+C/X/V copy, cut, paste  ·  Ctrl+S save  ·  Esc: back",
 			"B crayon  ·  E gomme  ·  G remplir  ·  I pipette  ·  L ligne  ·  R sélection  ·  M miroir  ·  Flèches : face  ·  Ctrl+Z annuler  ·  Ctrl+C/X/V copier, couper, coller  ·  Ctrl+S enregistrer  ·  Échap : retour"],

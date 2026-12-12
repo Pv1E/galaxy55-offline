@@ -2079,6 +2079,15 @@ class KubeEditor extends Screen {
 			helpText.visible = true;
 		}
 		if( spin && drag == null ) yaw += dt * 0.6;
+		refreshView();
+	}
+
+	/**
+	 * Sube las caras cambiadas al lienzo y pinta la vista previa. update lo hace cada imagen; GalaxyApp tambien, cuando pone una
+	 * ventana encima del editor nada mas entrar (askKubeInvite): mientras esta abierta update no corre, y el lienzo y la vista
+	 * previa se verian vacios detras.
+	 */
+	public function refreshView() {
 		if( stripDirty ) {
 			strip.uploadPixels(stripPix);
 			stripDirty = false;
