@@ -70,7 +70,7 @@ class PortRules {
 	}
 
 	/** radio del turbo minero (BFTrack): cambio del port, 5 en el original */
-	public static inline var TURBO_RADIUS = 15;
+	static inline var TURBO_RADIUS = 15;
 
 	/**
 	 * Probabilidad (%) de recuperar el bloque al romperlo fuera de la zona del sintetizador (BFDropChance), cambio del port:

@@ -53,6 +53,8 @@ class NetTest {
 	static function main() {
 		// --triche: solo el anti-triche (ServerAnticheat)
 		if( Sys.args().indexOf("--triche") >= 0 ) {
+			// las reglas del port, como el servidor (ServerMain) y el juego: el radio del turbo minero, lo que sueltan los bloques
+			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			anticheatTest("port/out/net_test_triche");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);

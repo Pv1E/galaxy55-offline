@@ -703,8 +703,7 @@ class WorldProcess {
 
 	/**
 	 * anti-triche del servidor (ServerAnticheat.mine): algun turbo minero (BFTrack TMiningSpeed) a menos de su radio y extra
-	 * bloques de (hx, hy, hz), contado como en updateTrack. El radio, el del port (PortRules) si es mayor: el servidor de Node no
-	 * aplica PortRules y su turbo tendria el del original
+	 * bloques de (hx, hy, hz), contado como en updateTrack
 	 */
 	public function turboNear( hx : Float, hy : Float, hz : Float, extra : Float ) : Bool {
 		var s = world.size;
@@ -718,7 +717,7 @@ class WorldProcess {
 				default:
 				}
 			if( !speed || get(t.x, t.y, t.z) != t.b ) continue;
-			var dx = realDist(t.x - x), dy = realDist(t.y - y), dz = t.z - z, r = Math.max(t.dist, PortRules.TURBO_RADIUS) + extra;
+			var dx = realDist(t.x - x), dy = realDist(t.y - y), dz = t.z - z, r = t.dist + extra;
 			if( dx * dx + dy * dy + dz * dz < r * r ) return true;
 		}
 		return false;
