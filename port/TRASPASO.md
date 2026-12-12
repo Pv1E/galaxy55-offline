@@ -438,12 +438,13 @@ A tener en cuenta:
 `feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
 `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs`, `feat/kube-editor-discord`, `feat/chat-options`,
 `feat/admin-chat-log`, `feat/gifts`, `fix/toast-over-buttons` y `fix/chat-behind-screens`; después `fix/ui-fit` y, al final,
-`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado, en este orden:
-`fix/hangar-stair-turns` (escaleras, puertas y cuadros girados en el hangar), `fix/solo-followups` y `perf/loading` (sus PR
-salen de `fix/solo-followups-pr` y `perf/loading-pr`: los mismos commits sobre la pila), `feat/anticheat` y `fix/chat-safety`
-(su PR sale de `fix/chat-safety-pr`: sus 3 commits sobre `feat/anticheat` y la fusión de su última versión). Después,
-`docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los números de PR se ponen aquí, en RESUMEN y en los
-changelogs cuando existan.
+`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado, en este orden (cada uno se fusiona
+sin conflicto sobre los anteriores): `fix/hangar-stair-turns` (escaleras, puertas y cuadros girados en el hangar; va en la
+pila como A23), `feat/anticheat`, `fix/chat-safety-pr` (los 3 commits de `fix/chat-safety` sobre `feat/anticheat`, con su
+última versión fusionada), `fix/solo-followups-pr` (los 15 commits de `fix/solo-followups` sobre la pila, con
+`fix/chat-safety-pr` fusionada: las barras del HUD) y `perf/loading-pr` (los 11 commits de `perf/loading` sobre la pila). Las
+ramas de origen se quedan como están. Después, `docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los
+números de PR se ponen aquí, en RESUMEN y en los changelogs cuando existan.
 A tener en cuenta:
 - Protocolo 22; 23 con `feat/anticheat` (servidor 44 `SCorrect`, 45 `SAdminCheats`, consulta `QCheats` 4) y 24 con
   `fix/chat-safety-pr` (`CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`, `CLeaveAccess`, `CWhere`,
