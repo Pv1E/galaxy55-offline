@@ -2511,14 +2511,22 @@ class GalaxyApp extends hxd.App {
 		#if web
 		js.Browser.window.open(url, "_blank", "noopener");
 		#else
-		// como Abrir la carpeta del editor de kubes (KubeEditor.openFolder): sin consola ni esperar a que se cierre
+		systemOpen(url);
+		#end
+	}
+
+	/**
+	 * Abre una direccion, un archivo o una carpeta con el programa del sistema, sin consola ni esperar a que se cierre: explorer en
+	 * Windows, open en macOS, xdg-open en Linux (openLink, Abrir la carpeta del editor de kubes). Antes la carpeta no tenia el de
+	 * macOS (xdg-open no existe alli: no se abria nada)
+	 */
+	public static function systemOpen( target : String ) {
 		var cmd = switch( Sys.systemName() ) {
 			case "Windows": "explorer";
 			case "Mac": "open";
 			default: "xdg-open";
 		};
-		try new sys.io.Process(cmd, [url]) catch( e : Dynamic ) {}
-		#end
+		try new sys.io.Process(cmd, [target]) catch( e : Dynamic ) {}
 	}
 
 	function randomSeed() : Int return 1 + Std.random(999999);
