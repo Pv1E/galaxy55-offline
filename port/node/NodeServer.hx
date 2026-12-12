@@ -180,6 +180,9 @@ class NodeServer {
 		server.requireAccount = env("GALAXY55_REQUIRE_ETWIN") != "0";
 		server.officialKubesOnly();
 		server.loadKubes(null);
+		// anti-triche (ServerAnticheat): siempre, salvo GALAXY55_ANTICHEAT=0
+		server.cheat.enabled = env("GALAXY55_ANTICHEAT") != "0";
+		if( !server.cheat.enabled ) files.log("anticheat off (GALAXY55_ANTICHEAT=0)");
 		server.onListenError = function(_) shutdown(1);
 		if( port != null ) {
 			server.listen(host, port);

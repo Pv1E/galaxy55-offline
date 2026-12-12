@@ -652,6 +652,11 @@ class ServerItems {
 			// sin carga a quien no lo mandaba. Se sigue aceptando, sin efecto
 		case CPick(seq, id):
 			s.ack = seq;
+			// anti-triche: nada justo tras un movimiento imposible
+			if( !worlds.server.cheat.canAct(s) ) {
+				sendInv(s);
+				return true;
+			}
 			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else pick(s, id);
 			sendInv(s);
 		case CThrow(seq, slot, n):
@@ -663,9 +668,11 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
+			worlds.server.cheat.onDeath(s);
 			death(s, manual);
 			sendInv(s);
 		case CDied(cause):
+			worlds.server.cheat.onDeath(s);
 			died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
@@ -680,12 +687,13 @@ class ServerItems {
 		case CChestClose:
 			release(s);
 		case CActivate(x, y, z):
-			activate(s, x, y, z);
+			if( worlds.server.cheat.canAct(s) ) activate(s, x, y, z);
 		case CShipOffset(dx, dy):
 			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
 			var size = s.instance != null ? s.instance.world.size : 0;
 			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
 			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
+			worlds.server.cheat.onShipOffset(s, s.shipDX, s.shipDY);
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):

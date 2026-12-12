@@ -237,6 +237,8 @@ class ServerWorlds {
 		var info = SaveData.parse(o, s.uid);
 		var r = s.record;
 		if( info == null || r == null ) return;
+		// anti-triche: el sitio, el que ha visto el servidor (no uno inventado para aparecer alli al volver)
+		server.cheat.recordPlace(s, info, r);
 		r.px = info.px;
 		r.py = info.py;
 		r.pz = info.pz;
@@ -395,6 +397,7 @@ class ServerWorlds {
 		s.instance = inst;
 		s.where = row.gkey;
 		s.staffJoin = staff ? row.gkey : null;
+		server.cheat.onPlanet(s);
 		s.rights = rightsIn(s, inst.row);
 		server.whereChanged(s);
 		server.planetReplay(s, row.gkey);
@@ -423,6 +426,7 @@ class ServerWorlds {
 		s.instance = null;
 		s.where = "";
 		s.pos = null;
+		server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
 		server.whereChanged(s);
@@ -1071,7 +1075,8 @@ class ServerWorlds {
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z)
+			// anti-triche: nada justo tras un movimiento imposible, y no mas rapido que el laser (antes de gastar la carga)
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.canAct(s) || !server.cheat.mine(s, cur)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
 				// la carga que el juego ya ha quitado de su copia vuelve a verse
@@ -1092,6 +1097,12 @@ class ServerWorlds {
 			var cur = inside ? w.blockAtKey(key) : null;
 			if( b == null || !inside || (cur != null && !cur.canOverride() && cur.type != BTWater) || !near(s, inst, x, y, z) ) {
 				s.send(SSetResult(seq, false, inside ? w.valueAt(key) : 0));
+				return;
+			}
+			// anti-triche: nada justo tras un movimiento imposible (el bloque vuelve a su inventario)
+			if( !server.cheat.canAct(s) ) {
+				s.send(SSetResult(seq, false, w.valueAt(key)));
+				items.sendInv(s);
 				return;
 			}
 			// el agua no se pone en la esfera de una braise solidificada (el cliente ya no la manda): no se gasta, y el inventario
@@ -1132,6 +1143,7 @@ class ServerWorlds {
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CState(p):
 			p.id = s.id;
+			server.cheat.onState(s, p);
 			var old = s.pos;
 			s.pos = p;
 			moved(s, old, p);
@@ -1153,6 +1165,8 @@ class ServerWorlds {
 			db.putPlanet(inst.row);
 			db.commit();
 			for( p in inst.players ) if( p != s ) p.send(SShipMove(x % size, y % size));
+			// las naves de todos van alli, con quien este dentro
+			for( p in inst.players ) server.cheat.onShipMoved(p);
 		default:
 			return items.handle(s, m);
 		}
@@ -1221,6 +1235,7 @@ class ServerWorlds {
 
 	function tick() {
 		var now = haxe.Timer.stamp();
+		server.cheat.tick();
 		// el tiempo de juego de cada uno (los precios del robot vuelven a lo normal con el: Market.advance); se guarda con lo demas
 		for( s in server.playing() ) if( s.record != null ) s.record.playSeconds += TICK;
 		// el tiempo en su cometa corre abajo, no a bordo (GameView.updateComet)

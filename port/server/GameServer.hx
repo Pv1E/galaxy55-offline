@@ -71,6 +71,8 @@ class Session {
 	public var ship : ServerShip;
 	public var shipDX = 0;
 	public var shipDY = 0;
+	/** lo que el anti-triche sabe de el (ServerAnticheat), si esta encendido */
+	public var cheat : ServerAnticheat.CheatTrack;
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -137,6 +139,8 @@ class GameServer {
 	public var stats(default, null) : ServerStats;
 	/** Administracion: los ultimos mensajes del chat, publicos y privados (ServerChatLog) */
 	public var chatLog(default, null) : ServerChatLog;
+	/** anti-triche (ServerAnticheat): lo enciende el servidor de Eternaltwin (NodeServer), o GALAXY55_ANTICHEAT=1 */
+	public var cheat(default, null) : ServerAnticheat;
 	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
 	public var gifts(default, null) : ServerGifts;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
@@ -239,6 +243,8 @@ class GameServer {
 		stats = new ServerStats(db);
 		chatLog = new ServerChatLog(db);
 		worlds = new ServerWorlds(this, db);
+		cheat = new ServerAnticheat(this);
+		cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
 		gifts = new ServerGifts(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
@@ -1353,6 +1359,11 @@ class GameServer {
 		if( s.state == SPlay ) s.send(SKicked(r, detail));
 		else s.send(SRefuse(r, detail));
 		leave(s, "closed (" + reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
+	}
+
+	/** el anti-triche echa a s por la comprobacion check (ServerAnticheat.flag): lo ve como una expulsion */
+	public function cheatKick( s : Session, check : String ) {
+		drop(s, RKicked, "anticheat " + check);
 	}
 
 	/** el motivo de un rechazo o una expulsion, para el registro */
