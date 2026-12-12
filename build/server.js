@@ -30476,6 +30476,9 @@ var GameServer = function(dir,store,name) {
 	this.stats = new ServerStats(this.db);
 	this.chatLog = new ServerChatLog(this.db);
 	this.worlds = new ServerWorlds(this,this.db);
+	this.cheat = new ServerAnticheat(this);
+	var tmp = process.env["GALAXY55_ANTICHEAT"];
+	this.cheat.enabled = tmp == "1";
 	this.gifts = new ServerGifts(this,this.db);
 	this.kubes = new ServerKubes(this.files);
 	this.dir = dir;
@@ -32103,6 +32106,9 @@ GameServer.prototype = {
 		}
 		this.leave(s,"closed (" + GameServer.reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
 	}
+	,cheatKick: function(s,check) {
+		this.drop(s,5,"anticheat " + check);
+	}
 	,leave: function(s,why) {
 		if(s.state == _$GameServer_SessionState.SClosed) {
 			return;
@@ -32427,6 +32433,22 @@ Hangar.spawn = function() {
 };
 Hangar.shipCell = function(x,y,z,sx,sy) {
 	return { x : 2 + (17 - sx >> 1) + x + 4 & 127, y : 2 + (17 - sy >> 1) + y, z : 1 + z};
+};
+Hangar.flightCell = function(x,y,z,ship) {
+	var sx = 17;
+	var sy = 17;
+	var raw;
+	try {
+		raw = haxe_zip_Uncompress.run(ship);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		raw = null;
+	}
+	if(raw != null && raw.b[0] <= 17 && raw.b[1] <= 17 && raw.b[2] <= 14) {
+		sx = raw.b[0];
+		sy = raw.b[1];
+	}
+	return { x : x - 4 - 2 - (17 - sx >> 1) + (128 - sx >> 1), y : y - 2 - (17 - sy >> 1) + (128 - sy >> 1), z : z};
 };
 Hangar.inZone = function(x,y,z) {
 	x -= 4;
@@ -43473,6 +43495,11 @@ NodeServer.run = function(host,port,webPort) {
 	NodeServer.server.requireAccount = tmp != "0";
 	NodeServer.server.officialKubesOnly();
 	NodeServer.server.loadKubes(null);
+	var tmp = NodeServer.env("GALAXY55_ANTICHEAT");
+	NodeServer.server.cheat.enabled = tmp != "0";
+	if(!NodeServer.server.cheat.enabled) {
+		files.log("anticheat off (GALAXY55_ANTICHEAT=0)");
+	}
 	NodeServer.server.onListenError = function(_) {
 		NodeServer.shutdown(1);
 	};
@@ -47739,20 +47766,7 @@ SaveData.readUni = function(o) {
 		tmp3 = null;
 	}
 	var tmp5 = o.space == true ? true : null;
-	var tmp6;
-	if(o.ship != null) {
-		var v = o.ship.x;
-		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
-			throw haxe_Exception.thrown("numero esperado");
-		}
-		var v1 = o.ship.y;
-		if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
-			throw haxe_Exception.thrown("numero esperado");
-		}
-		tmp6 = { x : v, y : v1};
-	} else {
-		tmp6 = null;
-	}
+	var tmp6 = SaveData.readMapShip(o.ship);
 	var tmp7;
 	if(o.traveled != null) {
 		var v = o.traveled;
@@ -47815,6 +47829,28 @@ SaveData.readUni = function(o) {
 		tmp12 = null;
 	}
 	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+};
+SaveData.readMapShip = function(o) {
+	if(o == null) {
+		return null;
+	}
+	var v = o.x;
+	if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var v1 = o.y;
+	if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var s = { x : v, y : v1};
+	if(o.sys != null) {
+		var v = o.sys;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		s.sys = v | 0;
+	}
+	return s;
 };
 SaveData.readMotherPos = function(o) {
 	if(o == null) {
@@ -49525,6 +49561,885 @@ SecureRandom.jitter = function(n) {
 };
 SecureRandom.osEntropy = function(force) {
 	return js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_Crypto.randomBytes(64));
+};
+var CheatTrack = function() {
+	this.holdUntil = 0.;
+	this.mineRefused = 0;
+	this.mineAt = 0.;
+	this.mine = 0.;
+	this.shipBudget = 0.;
+	this.shipAt = 0.;
+	this.shipY = 0.;
+	this.shipX = 0.;
+	this.hasShip = false;
+	this.deathAt = -100.;
+	this.lethalFall = 0.;
+	this.lethalAt = -1.;
+	this.healNear = false;
+	this.underSince = -1.;
+	this.embedded = 0.;
+	this.airLog = [];
+	this.peakZ = 0.;
+	this.groundZ = 0.;
+	this.air = false;
+	this.fromCreative = false;
+	this.anchorY = -1.;
+	this.anchorX = -1.;
+	this.strikes = 0.;
+	this.budget = 0.;
+	this.at = 0.;
+	this.ship = false;
+	this.z = 0.;
+	this.y = 0.;
+	this.x = 0.;
+	this.has = false;
+};
+$hxClasses["CheatTrack"] = CheatTrack;
+CheatTrack.__name__ = true;
+CheatTrack.prototype = {
+	forget: function() {
+		if(this.has && !this.ship) {
+			this.anchorX = this.x;
+			this.anchorY = this.y;
+		}
+		this.has = false;
+		this.air = false;
+		this.airLog = [];
+		this.embedded = 0;
+		this.underSince = -1;
+		this.lethalAt = -1;
+		this.strikes = 0;
+	}
+	,__class__: CheatTrack
+};
+var haxe_Timer = function() { };
+$hxClasses["haxe.Timer"] = haxe_Timer;
+haxe_Timer.__name__ = true;
+haxe_Timer.stamp = function() {
+	var hrtime = process.hrtime();
+	return hrtime[0] + hrtime[1] / 1e9;
+};
+var ServerAnticheat = function(server) {
+	this.counts = new haxe_ds_StringMap();
+	this.maxRise = 28.;
+	this.pointed = new haxe_ds_StringMap();
+	this.logged = new haxe_ds_StringMap();
+	this.scores = new haxe_ds_StringMap();
+	this.enabled = false;
+	this.server = server;
+	var top = 0.23;
+	var _g = 0;
+	var _g1 = Block.all;
+	while(_g < _g1.length) {
+		var b = _g1[_g];
+		++_g;
+		if(b != null) {
+			var _g2 = 0;
+			var _g3 = b.flags;
+			while(_g2 < _g3.length) {
+				var f = _g3[_g2];
+				++_g2;
+				if(f._hx_index == 29) {
+					var _g4 = f.pow;
+					if(_g4 > top) {
+						top = _g4;
+					}
+				}
+			}
+		}
+	}
+	this.maxRise = Math.max(28.,top * top / 0.018 * 1.45);
+};
+$hxClasses["ServerAnticheat"] = ServerAnticheat;
+ServerAnticheat.__name__ = true;
+ServerAnticheat.dist = function(ax,ay,bx,by,size) {
+	var v = Math.abs(ax - bx) % size;
+	var dx = v > size * 0.5 ? size - v : v;
+	var v = Math.abs(ay - by) % size;
+	var dy = v > size * 0.5 ? size - v : v;
+	return Math.sqrt(dx * dx + dy * dy);
+};
+ServerAnticheat.liquid = function(b) {
+	if(b != null) {
+		return b.hasFlag(BlockFlag.BFLiquid);
+	} else {
+		return false;
+	}
+};
+ServerAnticheat.softLiquid = function(b) {
+	if(b != null && b.hasFlag(BlockFlag.BFLiquid)) {
+		return b.k != BlockKind.BMarsQuickSand;
+	} else {
+		return false;
+	}
+};
+ServerAnticheat.cellAt = function(w,x,y,z) {
+	if(z < 0 || z >= 128) {
+		return null;
+	} else {
+		return w.block(Math.floor(x) | 0,Math.floor(y) | 0,z | 0);
+	}
+};
+ServerAnticheat.supported = function(w,x,y,z) {
+	var tmp;
+	var z1 = z + 0.1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(!(b != null && b.hasFlag(BlockFlag.BFLiquid))) {
+		var z1 = z + 0.6;
+		var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+		tmp = b != null && b.hasFlag(BlockFlag.BFLiquid);
+	} else {
+		tmp = true;
+	}
+	if(tmp) {
+		return true;
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.05)) {
+			return true;
+		}
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.35)) {
+			return true;
+		}
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.6)) {
+			return true;
+		}
+	}
+	return z < 1;
+};
+ServerAnticheat.healAround = function(w,x,y,z) {
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	return false;
+};
+ServerAnticheat.prototype = {
+	watched: function(s) {
+		if(this.enabled && !s.local && !s.creative) {
+			return s.record != null;
+		} else {
+			return false;
+		}
+	}
+	,track: function(s) {
+		if(s.cheat == null) {
+			s.cheat = new CheatTrack();
+		}
+		return s.cheat;
+	}
+	,canAct: function(s) {
+		if(!(!(this.enabled && !s.local && !s.creative && s.record != null) || s.cheat == null)) {
+			return ServerAnticheat.clock() >= s.cheat.holdUntil;
+		} else {
+			return true;
+		}
+	}
+	,onState: function(s,p) {
+		if(!this.enabled) {
+			return;
+		}
+		var tr = this.track(s);
+		var inst = s.instance;
+		if(!(this.enabled && !s.local && !s.creative && s.record != null) || inst == null || !inst.isReady || CometRules.isComet(inst.row.biome) || s.clientPlace != 0) {
+			tr.forget();
+			if(s.creative) {
+				tr.fromCreative = true;
+			}
+			return;
+		}
+		var now = ServerAnticheat.clock();
+		var w = inst.world;
+		var size = w.size;
+		var ship = p.z >= 129;
+		if(!tr.has) {
+			this.arrive(s,tr,p,ship,now,size);
+			return;
+		}
+		var dt = now - tr.at;
+		if(dt < 0) {
+			dt = 0;
+		}
+		var d = ServerAnticheat.dist(tr.x,tr.y,p.x,p.y,size);
+		var cap = ship || tr.ship ? 26. : 6.5;
+		tr.budget = Math.min(tr.budget + cap * dt,cap * 6.);
+		tr.strikes = Math.max(0,tr.strikes - dt / 5);
+		if(ship != tr.ship) {
+			if(!ship && d > 64.) {
+				this.flag(s,"teleport",3,(d | 0) + " blocks out of the ship");
+			}
+			tr.air = false;
+			tr.embedded = 0;
+			tr.underSince = -1;
+		} else if(d - cap * dt > 24.) {
+			this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
+			tr.budget = 0;
+		} else {
+			tr.budget -= d;
+			if(tr.budget < -1.5) {
+				if(-tr.budget - 1.5 > 24.) {
+					this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
+				} else if(++tr.strikes >= 4) {
+					tr.strikes = 0;
+					this.flag(s,"speed",1,"faster than " + 6.5 + " blocks/s for several seconds");
+				}
+				tr.budget = 0;
+			}
+		}
+		if(!ship && !tr.ship) {
+			this.body(s,tr,w,p,d,now);
+		}
+		tr.x = p.x;
+		tr.y = p.y;
+		tr.z = p.z;
+		tr.ship = ship;
+		tr.at = now;
+	}
+	,arrive: function(s,tr,p,ship,now,size) {
+		var r = s.record;
+		var near = ship || tr.fromCreative;
+		tr.fromCreative = false;
+		if(!near && tr.anchorX >= 0 && ServerAnticheat.dist(p.x,p.y,tr.anchorX,tr.anchorY,size) <= 16.) {
+			near = true;
+		}
+		if(!near && r.px >= 0 && ServerAnticheat.dist(p.x,p.y,r.px,r.py,size) <= 16.) {
+			near = true;
+		}
+		if(!near) {
+			this.flag(s,"teleport",3,"arrives " + (p.x | 0) + "," + (p.y | 0) + " instead of the ship or the saved place");
+		}
+		tr.has = true;
+		tr.x = p.x;
+		tr.y = p.y;
+		tr.z = p.z;
+		tr.ship = ship;
+		tr.at = now;
+		tr.budget = 6.5;
+		tr.air = false;
+		tr.embedded = 0;
+		tr.underSince = -1;
+	}
+	,body: function(s,tr,w,p,d,now) {
+		if(w.collidePoint(p.x,p.y,p.z + 0.6) && w.collidePoint(p.x,p.y,p.z + 1.2)) {
+			tr.embedded += d + Math.abs(p.z - tr.z);
+			if(tr.embedded > 3.) {
+				this.flag(s,"noclip",2,"walks " + (tr.embedded | 0) + " blocks inside solid blocks");
+				tr.embedded = 0;
+			}
+		} else {
+			tr.embedded = 0;
+		}
+		var tuto = s.record.tuto != null;
+		if(ServerAnticheat.supported(w,p.x,p.y,p.z)) {
+			var tmp;
+			if(tr.air && !tuto && tr.peakZ - p.z >= 50.) {
+				var z = p.z + 0.1;
+				var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+				tmp = !(b != null && b.hasFlag(BlockFlag.BFLiquid) && b.k != BlockKind.BMarsQuickSand);
+			} else {
+				tmp = false;
+			}
+			if(tmp && now - tr.deathAt > 2) {
+				tr.lethalAt = now;
+				tr.lethalFall = tr.peakZ - p.z;
+			}
+			tr.air = false;
+			tr.airLog = [];
+			tr.groundZ = p.z;
+			tr.peakZ = p.z;
+		} else {
+			if(!tr.air) {
+				tr.air = true;
+				tr.groundZ = tr.z;
+				tr.peakZ = Math.max(tr.z,p.z);
+				tr.airLog = [now,p.z];
+			}
+			if(p.z > tr.peakZ) {
+				tr.peakZ = p.z;
+			}
+			if(tr.peakZ - tr.groundZ > this.maxRise) {
+				this.flag(s,"fly",2,"rises " + (tr.peakZ - tr.groundZ | 0) + " blocks above the last ground");
+				tr.groundZ = tr.peakZ;
+			}
+			var log = tr.airLog;
+			if(now - log[log.length - 2] >= 0.5) {
+				log.push(now);
+				log.push(p.z);
+			}
+			var i = log.length - 2;
+			var old = null;
+			while(i >= 0) {
+				if(now - log[i] >= 8.) {
+					old = log[i + 1];
+					break;
+				}
+				i -= 2;
+			}
+			if(i > 0) {
+				log.splice(0,i);
+			}
+			if(old != null && p.z > old - 25.) {
+				this.flag(s,"fly",2,"stays " + 8 + " s in the air without falling");
+				tr.airLog = [now,p.z];
+			}
+		}
+		var tmp;
+		var tmp1;
+		if(!tuto) {
+			var z = p.z + 1.3;
+			var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+			tmp1 = b != null && b.hasFlag(BlockFlag.BFLiquid);
+		} else {
+			tmp1 = false;
+		}
+		if(tmp1) {
+			var z = p.z + 1.6;
+			var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+			tmp = b != null && b.hasFlag(BlockFlag.BFLiquid);
+		} else {
+			tmp = false;
+		}
+		if(tmp) {
+			if(tr.underSince < 0) {
+				tr.underSince = now;
+				tr.healNear = false;
+			}
+			if(!tr.healNear && ServerAnticheat.healAround(w,p.x,p.y,p.z)) {
+				tr.healNear = true;
+			}
+		} else {
+			tr.underSince = -1;
+		}
+	}
+	,onShipOffset: function(s,dx,dy) {
+		if(!this.enabled) {
+			return;
+		}
+		var tr = this.track(s);
+		var inst = s.instance;
+		var now = ServerAnticheat.clock();
+		if(this.enabled && !s.local && !s.creative && s.record != null && tr.hasShip && inst != null && inst.isReady && !CometRules.isComet(inst.row.biome)) {
+			tr.shipBudget = Math.min(tr.shipBudget + 26. * Math.max(0,now - tr.shipAt),156.);
+			var d = ServerAnticheat.dist(tr.shipX,tr.shipY,dx,dy,inst.world.size);
+			tr.shipBudget -= d;
+			if(tr.shipBudget < -6.) {
+				if(-tr.shipBudget - 6. > 48.) {
+					this.flag(s,"ship",2,"the ship jumps " + (d | 0) + " blocks");
+				}
+				tr.shipBudget = 0;
+			}
+		} else {
+			tr.shipBudget = 26.;
+		}
+		tr.hasShip = true;
+		tr.shipX = dx;
+		tr.shipY = dy;
+		tr.shipAt = now;
+	}
+	,onPlanet: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		s.cheat.forget();
+		s.cheat.anchorX = -1;
+		s.cheat.hasShip = false;
+		s.cheat.fromCreative = false;
+	}
+	,onShipMoved: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		s.cheat.forget();
+		s.cheat.hasShip = false;
+	}
+	,onDeath: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		var tr = s.cheat;
+		tr.deathAt = ServerAnticheat.clock();
+		tr.lethalAt = -1;
+		tr.air = false;
+		tr.underSince = -1;
+	}
+	,mine: function(s,b) {
+		if(!(this.enabled && !s.local && !s.creative && s.record != null)) {
+			return true;
+		}
+		var tr = this.track(s);
+		var m = b.matter != null ? b.matter : b;
+		var req = b.requiredPower != null ? b.requiredPower : m.requiredPower;
+		if(req == null) {
+			req = 1;
+		}
+		if(req <= 0) {
+			return true;
+		}
+		var mult = 1.;
+		if(m.quickBreaks != null && s.record.inv != null) {
+			var inv = new Inv(s.record.inv);
+			var _g = 0;
+			var _g1 = m.quickBreaks;
+			while(_g < _g1.length) {
+				var c = _g1[_g];
+				++_g;
+				if(inv.hasCharge(c.c)) {
+					mult = c.v;
+					break;
+				}
+			}
+		}
+		var cost = req * 40 / (3. * mult) / 32 * 0.7;
+		var now = ServerAnticheat.clock();
+		tr.mine = Math.min(tr.mine + (now - tr.mineAt),2.5);
+		tr.mineAt = now;
+		if(tr.mine >= cost) {
+			tr.mine -= cost;
+			return true;
+		}
+		if(++tr.mineRefused >= 5) {
+			tr.mineRefused = 0;
+			this.flag(s,"fastmine",1,"breaks blocks faster than the laser",false);
+		}
+		return false;
+	}
+	,recordPlace: function(s,info,old) {
+		info.fly = false;
+		if(!(this.enabled && !s.local && !s.creative && s.record != null) || info.px < 0 || info.pz >= 129) {
+			return;
+		}
+		var tr = s.cheat;
+		if(s.instance == null || s.clientPlace != 0) {
+			info.px = old.px;
+			info.py = old.py;
+			info.pz = old.pz;
+			return;
+		}
+		var p = s.pos;
+		if(tr == null || !tr.has || tr.ship || p == null) {
+			return;
+		}
+		if(ServerAnticheat.dist(info.px,info.py,p.x,p.y,s.instance.world.size) <= 4 && Math.abs(info.pz - p.z) <= 4) {
+			return;
+		}
+		info.px = p.x;
+		info.py = p.y;
+		info.pz = p.z;
+	}
+	,tick: function() {
+		if(!this.enabled) {
+			return;
+		}
+		var now = ServerAnticheat.clock();
+		var _g = 0;
+		var _g1 = this.server.playing();
+		while(_g < _g1.length) {
+			var s = _g1[_g];
+			++_g;
+			var tr = s.cheat;
+			if(tr == null || !(this.enabled && !s.local && !s.creative && s.record != null)) {
+				continue;
+			}
+			if(tr.lethalAt >= 0 && now - tr.lethalAt > 5.) {
+				tr.lethalAt = -1;
+				if(tr.deathAt < now - 5. - 2) {
+					this.flag(s,"nofall",4,"survives a fall of " + (tr.lethalFall | 0) + " blocks");
+				}
+			}
+			if(tr.underSince >= 0 && !tr.healNear && now - tr.underSince > 65.) {
+				tr.underSince = now;
+				this.flag(s,"noair",4,"stays more than " + 60 + " s under water");
+			}
+		}
+	}
+	,score: function(uid) {
+		var sc = this.scores.h[uid];
+		if(sc == null) {
+			return 0;
+		}
+		var now = ServerAnticheat.clock();
+		sc.v = Math.max(0,sc.v - (now - sc.at) / 60);
+		sc.at = now;
+		return sc.v;
+	}
+	,flag: function(s,check,points,detail,hold) {
+		if(hold == null) {
+			hold = true;
+		}
+		var now = ServerAnticheat.clock();
+		if(hold) {
+			this.track(s).holdUntil = now + 5.;
+		}
+		var key = s.uid + " " + check;
+		var lastPoints = this.pointed.h[key];
+		if(lastPoints != null && now - lastPoints < 3.) {
+			return;
+		}
+		this.pointed.h[key] = now;
+		var this1 = this.counts;
+		var value = Object.prototype.hasOwnProperty.call(this.counts.h,check) ? this.counts.h[check] : 0;
+		this1.h[check] = value + 1;
+		var sc = this.scores.h[s.uid];
+		if(sc == null) {
+			sc = { v : 0., at : now, warned : -1e9};
+			this.scores.h[s.uid] = sc;
+		}
+		var v = this.score(s.uid) + points;
+		sc.v = v;
+		var last = this.logged.h[key];
+		if(last == null || now - last >= 10 || v >= 10.) {
+			this.logged.h[key] = now;
+			this.server.files.log("anticheat: " + s.display + " " + check + " (" + detail + (s.instance != null ? " on " + s.instance.key : "") + "), " + (v * 10 | 0) / 10 + " points");
+		}
+		if(v >= 10.) {
+			sc.v = 5.;
+			this.server.files.log("anticheat: " + s.display + " kicked (" + check + ")");
+			this.staffNotice(s,"ac.kick");
+			this.server.cheatKick(s,check);
+		} else if(v >= 5. && now - sc.warned > 600) {
+			sc.warned = now;
+			this.staffNotice(s,"ac.flag");
+		}
+	}
+	,staffNotice: function(s,key) {
+		var _g = 0;
+		var _g1 = this.server.playing();
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o != s && (o.role == 1 || o.role == 2)) {
+				o.send(ServerMsg.SNotice(key,[s.display]));
+			}
+		}
+	}
+	,__class__: ServerAnticheat
 };
 var ServerChatLog = function(db) {
 	this.rules = new haxe_ds_StringMap();
@@ -52070,6 +52985,10 @@ ServerItems.prototype = {
 		case 21:
 			var _g = m.id;
 			s.ack = m.seq;
+			if(!this.worlds.server.cheat.canAct(s)) {
+				this.sendInv(s);
+				return true;
+			}
 			if(_g >= 268435456) {
 				this.worlds.shipOf(s).pick(_g);
 			} else {
@@ -52088,6 +53007,7 @@ ServerItems.prototype = {
 			this.sendInv(s);
 			break;
 		case 24:
+			this.worlds.server.cheat.onDeath(s);
 			this.death(s,m.manual);
 			this.sendInv(s);
 			break;
@@ -52124,7 +53044,9 @@ ServerItems.prototype = {
 			this.release(s);
 			break;
 		case 29:
-			this.activate(s,m.x,m.y,m.z);
+			if(this.worlds.server.cheat.canAct(s)) {
+				this.activate(s,m.x,m.y,m.z);
+			}
 			break;
 		case 31:
 			var _g = m.dx;
@@ -52132,6 +53054,7 @@ ServerItems.prototype = {
 			var size = s.instance != null ? s.instance.world.size : 0;
 			s.shipDX = size > 0 ? (_g % size + size) % size : _g;
 			s.shipDY = size > 0 ? (_g1 % size + size) % size : _g1;
+			this.worlds.server.cheat.onShipOffset(s,s.shipDX,s.shipDY);
 			break;
 		case 32:
 			this.worlds.shipOf(s).set(m.seq,m.x,m.y,m.z,m.expect,m.gi,m.slot);
@@ -52146,6 +53069,7 @@ ServerItems.prototype = {
 			ServerShip.saveShip(s,this.worlds,m.seq,m.ship,m.inv);
 			break;
 		case 39:
+			this.worlds.server.cheat.onDeath(s);
 			this.died(s,m.cause);
 			break;
 		default:
@@ -53960,6 +54884,7 @@ ServerWorlds.prototype = {
 		if(info == null || r == null) {
 			return;
 		}
+		this.server.cheat.recordPlace(s,info,r);
 		r.px = info.px;
 		r.py = info.py;
 		r.pz = info.pz;
@@ -54164,6 +55089,7 @@ ServerWorlds.prototype = {
 		s.instance = inst;
 		s.where = row.gkey;
 		s.staffJoin = staff ? row.gkey : null;
+		this.server.cheat.onPlanet(s);
 		s.rights = this.rightsIn(s,inst.row);
 		this.server.whereChanged(s);
 		this.server.planetReplay(s,row.gkey);
@@ -54204,6 +55130,7 @@ ServerWorlds.prototype = {
 		s.instance = null;
 		s.where = "";
 		s.pos = null;
+		this.server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
 		this.server.whereChanged(s);
@@ -55052,7 +55979,7 @@ ServerWorlds.prototype = {
 			var w = inst.world;
 			var key = _g1 + _g2 * w.size << 7 | _g3;
 			var cur = _g1 < w.size && _g2 < w.size && _g3 < 128 ? w.blockAtKey(key) : null;
-			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
+			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.canAct(s) || !this.server.cheat.mine(s,cur) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
 				s.send(ServerMsg.SSetResult(_g,false,_g1 < w.size && _g2 < w.size && _g3 < 128 ? w.valueAt(key) : 0));
 				this.items.sendInv(s);
 				return;
@@ -55080,6 +56007,11 @@ ServerWorlds.prototype = {
 			var cur = inside ? w.blockAtKey(key) : null;
 			if(b == null || !inside || cur != null && !cur.canOverride() && cur.type != BlockType.BTWater || !this.near(s,inst,_g1,_g2,_g3)) {
 				s.send(ServerMsg.SSetResult(_g,false,inside ? w.valueAt(key) : 0));
+				return;
+			}
+			if(!this.server.cheat.canAct(s)) {
+				s.send(ServerMsg.SSetResult(_g,false,w.valueAt(key)));
+				this.items.sendInv(s);
 				return;
 			}
 			if(WorldProcess.repelled(b) && inst.process.heated(_g1,_g2,_g3)) {
@@ -55124,6 +56056,7 @@ ServerWorlds.prototype = {
 		case 10:
 			var _g = m.s;
 			_g.id = s.id;
+			this.server.cheat.onState(s,_g);
 			var old = s.pos;
 			s.pos = _g;
 			this.moved(s,old,_g);
@@ -55195,6 +56128,9 @@ ServerWorlds.prototype = {
 					p.send(ServerMsg.SShipMove(_g % size,_g1 % size));
 				}
 			}
+			var _g = 0;
+			var _g1 = inst.players;
+			while(_g < _g1.length) this.server.cheat.onShipMoved(_g1[_g++]);
 			break;
 		case 40:
 			if(s.record != null) {
@@ -55332,6 +56268,7 @@ ServerWorlds.prototype = {
 	,tick: function() {
 		var hrtime = process.hrtime();
 		var now = hrtime[0] + hrtime[1] / 1e9;
+		this.server.cheat.tick();
 		var _g = 0;
 		var _g1 = this.server.playing();
 		while(_g < _g1.length) {
@@ -66592,7 +67529,9 @@ Lang.T = (function($this) {
 	_g.h["delete.ask"] = ["¿Borrar esta partida?","Delete this save?","Supprimer cette partie ?"];
 	_g.h["delete.server"] = ["También se borrará la partida multijugador creada con ella, con todo lo que hayan hecho en ella los demás jugadores.","The multiplayer game created from it will be deleted too, with everything the other players did in it.","La partie multijoueur créée avec elle sera aussi supprimée, avec tout ce que les autres joueurs y ont fait."];
 	_g.h["unknown.ask"] = ["Esta partida tiene %n% bloques que esta versión no conoce","This save has %n% blocks this version doesn't know","Cette partie contient %n% blocs que cette version ne connaît pas"];
-	_g.h["unknown.warn"] = ["Seguramente la guardó una versión más reciente del juego. Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?","It was probably saved by a newer version of the game. Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?","Elle a sans doute été enregistrée par une version plus récente du jeu. Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"];
+	_g.h["unknown.version"] = ["La guardó la versión %v% del juego.","It was saved by version %v% of the game.","Elle a été enregistrée par la version %v% du jeu."];
+	_g.h["unknown.newer"] = ["Seguramente la guardó una versión más reciente del juego.","It was probably saved by a newer version of the game.","Elle a sans doute été enregistrée par une version plus récente du jeu."];
+	_g.h["unknown.warn"] = ["Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?","Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?","Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"];
 	_g.h["unknown.world"] = ["%n% en el terreno","%n% in the terrain","%n% dans le terrain"];
 	_g.h["unknown.ship"] = ["%n% en la nave","%n% in the ship","%n% dans le vaisseau"];
 	_g.h["unknown.items"] = ["%n% en el inventario y las cantinas","%n% in the inventory and canteens","%n% dans l'inventaire et les conteneurs"];
@@ -67020,6 +67959,8 @@ Lang.T = (function($this) {
 	_g.h["mp.system.of"] = ["Sistema de %n%","%n%'s system","Système de %n%"];
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
+	_g.h["ac.flag"] = ["Antitrampas: %n% hace cosas imposibles.","Anti-cheat: %n% is doing impossible things.","Anti-triche : %n% fait des choses impossibles."];
+	_g.h["ac.kick"] = ["%n% expulsado por el antitrampas.","%n% was kicked by the anti-cheat.","%n% a été expulsé par l'anti-triche."];
 	_g.h["mp.chat.slow"] = ["Envías demasiados mensajes seguidos.","You are sending too many messages too fast.","Vous envoyez trop de messages rapidement."];
 	_g.h["mp.chat.nobody"] = ["Nadie con ese pseudo conectado.","Nobody with that nickname is online.","Personne avec ce pseudo n'est connecté."];
 	_g.h["mp.admin.denied"] = ["Solo los moderadores pueden hacerlo.","Only moderators can do that.","Seuls les modérateurs peuvent le faire."];
@@ -67780,6 +68721,52 @@ SecureRandom.osMixed = false;
 SecureRandom.source = "";
 SecureRandom.lastKeyWeak = false;
 SecureRandom.weakPending = false;
+ServerAnticheat.WALK_SPEED = 6.5;
+ServerAnticheat.SHIP_SPEED = 26.;
+ServerAnticheat.BURST = 6.;
+ServerAnticheat.TELEPORT = 24.;
+ServerAnticheat.SLACK = 1.5;
+ServerAnticheat.SHIP_SPAN = 64.;
+ServerAnticheat.ARRIVAL = 16.;
+ServerAnticheat.MAX_RISE = 28.;
+ServerAnticheat.HOVER_TIME = 8.;
+ServerAnticheat.HOVER_DROP = 25.;
+ServerAnticheat.LETHAL_FALL = 50.;
+ServerAnticheat.DROWN = 60.;
+ServerAnticheat.LETHAL_GRACE = 5.;
+ServerAnticheat.NOCLIP = 3.;
+ServerAnticheat.TURBO = 3.;
+ServerAnticheat.MINE_MARGIN = 0.7;
+ServerAnticheat.MINE_BURST = 2.5;
+ServerAnticheat.HOLD = 5.;
+ServerAnticheat.COOLDOWN = 3.;
+ServerAnticheat.WARN = 5.;
+ServerAnticheat.KICK = 10.;
+ServerAnticheat.DECAY = 1.;
+ServerAnticheat.clock = haxe_Timer.stamp;
+ServerAnticheat.FEET = (function($this) {
+	var $r;
+	var _g = [];
+	{
+		var _g1 = 0;
+		while(_g1 < 1) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0., y : Math.sin(k * Math.PI / 4) * 0.});
+		}
+		var _g1 = 0;
+		while(_g1 < 8) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0.12, y : Math.sin(k * Math.PI / 4) * 0.12});
+		}
+		var _g1 = 0;
+		while(_g1 < 8) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0.35, y : Math.sin(k * Math.PI / 4) * 0.35});
+		}
+	}
+	$r = _g;
+	return $r;
+}(this));
 ServerChatLog.BLOCK = 250;
 ServerChatLog.SLOTS = 20;
 ServerChatLog.SAVE_DELAY = 3.;

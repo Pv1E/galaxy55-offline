@@ -33444,6 +33444,14 @@ var Dev = function(path) {
 		}
 	}
 	this.lines = _g;
+	if(this.lines.length > 0 && StringTools.startsWith(this.lines[0],"﻿")) {
+		var l = StringTools.trim(HxOverrides.substr(this.lines[0],1,null));
+		if(l == "" || l.charAt(0) == "#") {
+			this.lines.shift();
+		} else {
+			this.lines[0] = l;
+		}
+	}
 };
 $hxClasses["Dev"] = Dev;
 Dev.__name__ = "Dev";
@@ -33475,6 +33483,46 @@ Dev.f = function(s) {
 };
 Dev.shotPath = function(name) {
 	return Dev.SHOTS + "/" + name + ".png";
+};
+Dev.isLake = function(w,x,y,r) {
+	var wl = w.waterLevel();
+	var b = w.block(x,y,wl);
+	if(!(b != null && b.type == BlockType.BTWater)) {
+		return false;
+	}
+	var b = w.block(x,y,wl - 1);
+	if(!(b != null && b.type == BlockType.BTWater)) {
+		return false;
+	}
+	var b = w.block(x,y,wl - 2);
+	if(!(b != null && b.type == BlockType.BTWater)) {
+		return false;
+	}
+	var b = w.block(x,y,wl - 3);
+	if(!(b != null && b.type == BlockType.BTWater)) {
+		return false;
+	}
+	var _g = -r;
+	var _g1 = r + 1;
+	while(_g < _g1) {
+		var dy = _g++;
+		var _g2 = -r;
+		var _g3 = r + 1;
+		while(_g2 < _g3) {
+			var dx = _g2++;
+			var tmp;
+			if(dx * dx + dy * dy <= r * r) {
+				var b = w.block(x + dx,y + dy,wl);
+				tmp = !(b != null && b.type == BlockType.BTWater) || w.block(x + dx,y + dy,wl + 1) != null;
+			} else {
+				tmp = false;
+			}
+			if(tmp) {
+				return false;
+			}
+		}
+	}
+	return true;
 };
 Dev.isShore = function(w,x,y) {
 	var wl = w.waterLevel();
@@ -34087,14 +34135,14 @@ Dev.reached = function(app,g,what) {
 		}
 		break;
 	case "sector":
-		if(app.explorer != null && app.explorer.shipPos() != null && !app.explorer.locked) {
+		if(app.explorer != null && !app.explorer.inSystem() && !app.explorer.locked) {
 			return !app.explorer.serverLock;
 		} else {
 			return false;
 		}
 		break;
 	case "system":
-		if(app.explorer != null && app.explorer.shipPos() == null && !app.explorer.locked) {
+		if(app.explorer != null && app.explorer.inSystem() && !app.explorer.locked) {
 			return !app.explorer.serverLock;
 		} else {
 			return false;
@@ -34304,6 +34352,26 @@ Dev.prototype = {
 				var _g2 = w.anomalies();
 				while(_g1 < _g2.length) _g.push(_g2[_g1++].n);
 				Sys.println(tmp + _g.join(" ") + ")");
+			}
+			break;
+		case "lake":
+			var r = a.length > 2 ? Std.parseInt(a[2]) : 8;
+			this.found = null;
+			var _g = 0;
+			var _g1 = w.size;
+			while(_g < _g1) {
+				var y = _g++;
+				var _g2 = 0;
+				var _g3 = w.size;
+				while(_g2 < _g3) {
+					var x = _g2++;
+					if(this.found == null && Dev.isLake(w,x,y,r)) {
+						this.found = { x : x, y : y, z : w.waterLevel()};
+					}
+				}
+			}
+			if(this.found == null) {
+				Sys.println("find lake: no hay lago de radio " + r);
 			}
 			break;
 		case "ship":
@@ -35263,6 +35331,10 @@ Dev.prototype = {
 					if(g != null && g.onHangarExit != null) {
 						g.onHangarExit();
 					}
+					var e2 = app.state;
+					if($hxEnums[e2.__enum__].__constructs__[e2._hx_index]._hx_name == "Paused") {
+						this.inPause = true;
+					}
 					break;
 				case "helptext":
 					if(a[1] == "old") {
@@ -35326,8 +35398,8 @@ Dev.prototype = {
 							var _g53 = 0;
 							var _g54 = d3.entries.concat(d3.charges);
 							while(_g53 < _g54.length) {
-								var e2 = _g54[_g53++].k;
-								_g52.push($hxEnums[e2.__enum__].__constructs__[e2._hx_index]._hx_name);
+								var e3 = _g54[_g53++].k;
+								_g52.push($hxEnums[e3.__enum__].__constructs__[e3._hx_index]._hx_name);
 							}
 							k2.got = _g52;
 							k2.seen = [];
@@ -36177,15 +36249,15 @@ Dev.prototype = {
 					var _g104 = 0;
 					var _g105 = text.length;
 					while(_g104 < _g105) {
-						var e3 = new hxd_Event(hxd_EventKind.ETextInput);
-						e3.charCode = HxOverrides.cca(text,_g104++);
-						hxd_Window.getInstance().event(e3);
+						var e4 = new hxd_Event(hxd_EventKind.ETextInput);
+						e4.charCode = HxOverrides.cca(text,_g104++);
+						hxd_Window.getInstance().event(e4);
 					}
 					break;
 				case "uifit":
-					var e4 = h3d_Engine.CURRENT;
+					var e5 = h3d_Engine.CURRENT;
 					var bad = UiFit.check(app.s2d,app.ui);
-					Sys.println("uifit " + (a.length > 1 ? a[1] + " " : "") + "(" + e4.width + "x" + e4.height + " " + Lang.code() + ", " + app.currentName + ")" + (bad.length == 0 ? ": OK" : ": " + bad.length));
+					Sys.println("uifit " + (a.length > 1 ? a[1] + " " : "") + "(" + e5.width + "x" + e5.height + " " + Lang.code() + ", " + app.currentName + ")" + (bad.length == 0 ? ": OK" : ": " + bad.length));
 					var _g106 = 0;
 					while(_g106 < bad.length) Sys.println("  " + bad[_g106++]);
 					break;
@@ -36230,9 +36302,9 @@ Dev.prototype = {
 					Settings.waterWaves = a[1] == "1";
 					break;
 				case "wheel":
-					var e5 = this.mousePos == null ? new hxd_Event(hxd_EventKind.EWheel) : new hxd_Event(hxd_EventKind.EWheel,this.mousePos[0],this.mousePos[1]);
-					e5.wheelDelta = Dev.f(a[1]);
-					hxd_Window.getInstance().event(e5);
+					var e6 = this.mousePos == null ? new hxd_Event(hxd_EventKind.EWheel) : new hxd_Event(hxd_EventKind.EWheel,this.mousePos[0],this.mousePos[1]);
+					e6.wheelDelta = Dev.f(a[1]);
+					hxd_Window.getInstance().event(e6);
 					break;
 				case "wheelwrap":
 					if(a[1] == "old") {
@@ -36666,6 +36738,16 @@ Dev.prototype = {
 			Sys.println(app.devMenuInfo());
 			return;
 		}
+		if(a[1] == "gpu") {
+			var s = h3d_Engine.CURRENT.mem.stats();
+			Sys.println("gpu: texturas " + s.textureCount + " (" + (s.textureMemory / 1024 | 0) + " KB) buffers " + s.bufferCount + " (" + (s.bufferMemory / 1024 | 0) + " KB)");
+			return;
+		}
+		if(a[1] == "waves") {
+			var w = g != null ? g.world : app.bgIndex < app.bgWorlds.length ? app.bgWorlds[app.bgIndex] : null;
+			Sys.println(w == null || w.wave == null ? "olas: ninguna" : "olas " + w.biomeName + ": tiempo " + (Math.floor(w.wave.time__ * 100 + 0.5) | 0) / 100 + " amplitud " + w.wave.amp__);
+			return;
+		}
 		if(a[1] == "saves") {
 			Sys.println(app.devSavesInfo());
 			return;
@@ -36861,7 +36943,7 @@ Dev.prototype = {
 		}
 		if(g == null) {
 			var u = app.curInfo().uni;
-			Sys.println("pos: espacio " + Std.string(u.pos) + (u.ship != null ? " nave " + (u.ship.x | 0) + "," + (u.ship.y | 0) : "") + " recorrido " + (u.traveled | 0));
+			Sys.println("pos: espacio " + Std.string(u.pos) + (u.ship != null ? " nave " + (u.ship.x | 0) + "," + (u.ship.y | 0) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "") + " recorrido " + (u.traveled | 0));
 			return;
 		}
 		var w = g.world;
@@ -36917,6 +36999,9 @@ Dev.prototype = {
 				}
 			}
 			Sys.println("alrededor " + x + "," + y + "," + z + " r" + r + ": planeta " + n + " roca madre " + bed + " nave " + s + "  bombas en cola " + g.bombQueue.length);
+			break;
+		case "bars":
+			Sys.println("barras: vida " + (app.lifeBar.visible ? "visible" : "oculta") + " oxigeno " + (app.oxyBar.visible ? "visible" : "oculta"));
 			break;
 		case "biome":
 			var u = g.info.uni;
@@ -37212,7 +37297,9 @@ Dev.prototype = {
 			Sys.println(g.debugPick());
 			break;
 		case "hud":
-			Sys.println("hud: " + app.hud.text.split("\n").join(" | "));
+			var h1 = app.hud;
+			Sys.println("hud: " + h1.text.split("\n").join(" | "));
+			Sys.println("hud: borde derecho " + (h1.x + h1.get_textWidth() * h1.scaleX | 0) + ", avisos desde x=" + (app.kubNotify.leftX() | 0) + " (" + app.kubNotify.devInfo() + ")");
 			break;
 		case "ids":
 			var x = Std.parseInt(a[2]);
@@ -38382,7 +38469,7 @@ Drops.prototype = {
 			}
 			if(dd < 1.5 && d.active && d.refused == null && (net && d.container ? true : d.loot != null ? DeathDrops.canGet(g.inv,d.loot) : g.inv.canAddBlock(d.block))) {
 				var s3 = 0.2 * tmod / (dd * dd + 1e-6);
-				if(d.loot != null && s3 > 1) {
+				if(s3 > 1) {
 					s3 = 1;
 				}
 				d.x += dx * s3;
@@ -41545,6 +41632,7 @@ var Explorer = function(parent,infos,frames,finishFrame) {
 	this.robotWait = 0.;
 	this.gpsCount = -1;
 	this.gps = [];
+	this.ownTextures = [];
 	this.ship = new ExpEntity();
 	this.inSolar = false;
 	this.tutoTarget = -1;
@@ -41569,6 +41657,7 @@ var Explorer = function(parent,infos,frames,finishFrame) {
 	var img = hxd_res_Any.fromBytes("tiles.png",Res.exploreBytes("tiles.png")).toTile();
 	img.innerTex.set_filter(h3d_mat_Filter.Nearest);
 	this.tiles = img;
+	this.ownTextures.push(img.innerTex);
 	this.common = this.makeView(new ExpRoom(infos.sector.seed,900,450));
 	this.sector = this.makeView(new ExpRoom(infos.sector.seed,900,450));
 	this.worldSector = new h2d_Object(this.content);
@@ -41676,6 +41765,7 @@ var Explorer = function(parent,infos,frames,finishFrame) {
 	}
 	var btex = new h3d_mat_Texture(900,450);
 	btex.uploadPixels(bpx);
+	this.ownTextures.push(btex);
 	new h2d_Bitmap(h2d_Tile.fromTexture(btex),this.content);
 	var spx = hxd_Pixels.alloc(1,450,hxd_PixelFormat.BGRA);
 	var _g = 0;
@@ -41685,6 +41775,7 @@ var Explorer = function(parent,infos,frames,finishFrame) {
 	}
 	var stex = new h3d_mat_Texture(1,450);
 	stex.uploadPixels(spx);
+	this.ownTextures.push(stex);
 	var scan = new h2d_Bitmap(h2d_Tile.fromTexture(stex),this.content);
 	scan.posChanged = true;
 	scan.scaleX = 900;
@@ -42115,6 +42206,9 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 					var _g1 = 0;
 					while(_g1 < px.length) _g.push(_gthis.pixelsTile(px[_g1++],true).center());
 					_gthis.shipTiles = _g;
+					var _g = 0;
+					var _g1 = _gthis.shipTiles;
+					while(_g < _g1.length) _gthis.ownTextures.push(_g1[_g++].innerTex);
 					_gthis.shipBmp.set_tile(_gthis.shipTiles[0]);
 				});
 			}
@@ -42169,7 +42263,7 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 			this.ship.x = this.sector.room.center.x;
 			this.ship.y = this.sector.room.center.y;
 		}
-		if(this.startAt != null) {
+		if(this.startAt != null && this.startAt.sys == null) {
 			this.ship.x = this.startAt.x;
 			this.ship.y = this.startAt.y;
 		}
@@ -42272,6 +42366,16 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		var _g = 0;
 		var _g1 = v.layers;
 		while(_g < _g1.length) v.root.addChild(_g1[_g++].b);
+	}
+	,removeSpot: function(sp) {
+		var _this = sp.obj;
+		if(_this != null && _this.parent != null) {
+			_this.parent.removeChild(_this);
+		}
+		if(sp.tex != null) {
+			sp.tex.dispose();
+		}
+		sp.tex = null;
 	}
 	,disposeView: function(v) {
 		if(v == null) {
@@ -42479,10 +42583,13 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 	}
 	,shipPos: function() {
 		if(this.inSolar) {
-			return null;
+			return { x : this.ship.x, y : this.ship.y, sys : this.curSystem.id};
 		} else {
 			return { x : this.ship.x, y : this.ship.y};
 		}
+	}
+	,inSystem: function() {
+		return this.inSolar;
 	}
 	,updateRobot: function(tmod,dt) {
 		var _gthis = this;
@@ -42853,12 +42960,7 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		this.disposeView(this.solarStars);
 		var _g = 0;
 		var _g1 = this.solarSpots;
-		while(_g < _g1.length) {
-			var _this = _g1[_g++].obj;
-			if(_this != null && _this.parent != null) {
-				_this.parent.removeChild(_this);
-			}
-		}
+		while(_g < _g1.length) this.removeSpot(_g1[_g++]);
 		this.solarSpots = [];
 		this.solarRelabels = [];
 		if(this.worldSolar != null) {
@@ -43013,6 +43115,10 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		}
 		Explorer.cometStart = null;
 		this.finishSolar(si);
+		if(this.startAt != null && this.startAt.sys == si.id) {
+			this.ship.x = this.startAt.x;
+			this.ship.y = this.startAt.y;
+		}
 		this.solar.viewX = this.solarStars.viewX = this.ship.x;
 		this.solar.viewY = this.solarStars.viewY = this.ship.y;
 		this.ship.rotation = planetId >= 0 || fromComet ? 180 : 180 + arrival * 180 / Math.PI;
@@ -43027,7 +43133,9 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		sp.e.y = pv.y;
 		var obj = new h2d_Object(this.worldSolar);
 		sp.obj = obj;
-		var bmp = new h2d_Bitmap(this.bmpTile(pv.bd,true).center(),obj);
+		var tile = this.bmpTile(pv.bd,true);
+		sp.tex = tile.innerTex;
+		var bmp = new h2d_Bitmap(tile.center(),obj);
 		var v = pv.scale;
 		bmp.posChanged = true;
 		bmp.scaleX = v;
@@ -43091,12 +43199,7 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		var e = ExpEase.TBurnIn;
 		var _g = 0;
 		var _g1 = this.solarSpots;
-		while(_g < _g1.length) {
-			var _this = _g1[_g++].obj;
-			if(_this != null && _this.parent != null) {
-				_this.parent.removeChild(_this);
-			}
-		}
+		while(_g < _g1.length) this.removeSpot(_g1[_g++]);
 		this.solarSpots = [];
 		this.solarRelabels = [];
 		this.disposeView(this.solar);
@@ -43784,10 +43887,7 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 			if(old.planet.id != p.id) {
 				continue;
 			}
-			var _this = old.obj;
-			if(_this != null && _this.parent != null) {
-				_this.parent.removeChild(_this);
-			}
+			this.removeSpot(old);
 			var sp = this.addPlanet(this.solar.room.repaintPlanet(p));
 			this.solarSpots.pop();
 			this.solarSpots[i] = sp;
@@ -44384,6 +44484,23 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		this.disposeView(this.sector);
 		this.disposeView(this.solar);
 		this.disposeView(this.solarStars);
+		var _g = 0;
+		var _g1 = this.solarSpots;
+		while(_g < _g1.length) this.removeSpot(_g1[_g++]);
+		this.solarSpots = [];
+		var _g = 0;
+		var _g1 = this.ownTextures;
+		while(_g < _g1.length) _g1[_g++].dispose();
+		this.ownTextures = [];
+		this.setCache(null);
+		if(this.bgColor >= 0) {
+			if(this.bgBmp.tile != null) {
+				this.bgBmp.tile.innerTex.dispose();
+			}
+			if(this.oldBg.tile != null && this.oldBg.tile.innerTex != null) {
+				this.oldBg.tile.innerTex.dispose();
+			}
+		}
 		if(this.parent != null) {
 			this.parent.removeChild(this);
 		}
@@ -47081,8 +47198,76 @@ GalaxyApp.hostPortFor = function(info) {
 	}
 	return Settings.hostPort;
 };
+GalaxyApp.systemOpen = function(target) {
+	var cmd;
+	switch(Sys.systemName()) {
+	case "Mac":
+		cmd = "open";
+		break;
+	case "Windows":
+		cmd = "explorer";
+		break;
+	default:
+		cmd = "xdg-open";
+	}
+	try {
+		new sys.io.Process(cmd,[target]);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+	}
+};
 GalaxyApp.saveLimitText = function() {
 	return StringTools.replace(Lang.t("web.savelimit"),"%n%","" + 3);
+};
+GalaxyApp.copyChests = function(l) {
+	if(l == null) {
+		return null;
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < l.length) {
+			var c = l[_g1];
+			++_g1;
+			var c1 = c.key;
+			var _g2 = [];
+			var _g3 = 0;
+			var _g4 = c.t;
+			while(_g3 < _g4.length) {
+				var s = _g4[_g3];
+				++_g3;
+				_g2.push(s == null ? null : { k : s.k, n : s.n});
+			}
+			_g.push({ key : c1, t : _g2});
+		}
+		return _g;
+	}
+};
+GalaxyApp.chestsSig = function(l) {
+	if(l == null) {
+		return "";
+	}
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < l.length) {
+		var c = l[_g1];
+		++_g1;
+		if(Lambda.exists(c.t,function(s) {
+			return s != null;
+		})) {
+			var tmp = c.key + "=";
+			var _g2 = [];
+			var _g3 = 0;
+			var _g4 = c.t;
+			while(_g3 < _g4.length) {
+				var s = _g4[_g3];
+				++_g3;
+				_g2.push(s == null ? "-" : s.k + "x" + s.n);
+			}
+			_g.push(tmp + _g2.join(","));
+		}
+	}
+	_g.sort(Reflect.compare);
+	return _g.join(";");
 };
 GalaxyApp.joinable = function(place) {
 	var i = place.indexOf("|");
@@ -50167,7 +50352,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			if(UnknownBlocks.total(r) == 0) {
 				play();
 			} else {
-				_gthis.askConfirm(parent,Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)),Lang.t("unknown.warn"),16735324,play);
+				var by = info.savedWith != null ? Lang.t("unknown.version").split("%v%").join(info.savedWith) : Lang.t("unknown.newer");
+				_gthis.askConfirm(parent,Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)),by + " " + Lang.t("unknown.warn"),16735324,play);
 			}
 		};
 		this.generatorWarnings(parent,info,unknown);
@@ -51628,6 +51814,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.hangarReturn = cur;
 		var h = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
+		h.chests = GalaxyApp.copyChests(cur.chests);
 		h.hangar = true;
 		this.leaveGame();
 		this.startGame(h);
@@ -51636,6 +51823,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var _gthis = this;
 		var b64 = haxe_crypto_Base64.encode(this.game.hangarShip());
 		if(b64 == this.hangarOrig) {
+			if(GalaxyApp.chestsSig(this.game.info.chests) != GalaxyApp.chestsSig(this.hangarReturn.chests)) {
+				this.hangarReturn.inv = Inv.copy(this.game.inv.inv);
+				this.hangarReturn.chests = GalaxyApp.copyChests(this.game.info.chests);
+			}
 			this.backFromHangar();
 			return;
 		}
@@ -51652,6 +51843,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			this.hangarReturn.shipData = b64;
 			this.hangarReturn.inv = Inv.copy(this.game.inv.inv);
+			this.hangarReturn.chests = GalaxyApp.copyChests(this.game.info.chests);
 			this.hangarReturn.shipEdits = [];
 			this.hangarReturn.px = this.hangarReturn.py = this.hangarReturn.pz = -1;
 			Tutorial.repaired(this.hangarReturn);
@@ -51690,6 +51882,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			_gthis.backFromHangar();
 		};
+		this.modal = m;
 	}
 	,backFromMothership: function() {
 		if(GameView.editMother && this.game != null) {
@@ -53875,6 +54068,29 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		_this.posChanged = true;
 		_this.y = offY + visH - 35 / scale + this.hudShake;
 	}
+	,fitHud: function(text,maxW) {
+		var out = [];
+		var _g = 0;
+		var _g1 = text.split("\n");
+		while(_g < _g1.length) {
+			var cur = "";
+			var _g2 = 0;
+			var _g3 = _g1[_g++].split("   ");
+			while(_g2 < _g3.length) {
+				var g = _g3[_g2];
+				++_g2;
+				var next = cur == "" ? g : cur + "   " + g;
+				if(cur != "" && this.hud.calcTextWidth(next) * this.hud.scaleX > maxW) {
+					out.push(cur);
+					cur = g;
+				} else {
+					cur = next;
+				}
+			}
+			out.push(cur);
+		}
+		return out.join("\n");
+	}
 	,updateJetHud: function(p) {
 		var ratio = 1 - p.jetpack;
 		if(ratio <= 0) {
@@ -53892,7 +54108,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			this.jetBar.endFill();
 		}
 		GalaxyApp.drawBar(this.oxyBar,p.oxygen / 100,10,4892159);
-		GalaxyApp.drawBar(this.lifeBar,p.life / 100,5,10745098);
+		GalaxyApp.drawBar(this.lifeBar,p.creative ? 1 : p.life / 100,5,10745098);
 		this.jetGlow.set_visible(p.thrusting && this.helmetOn);
 		if(this.jetGlow.visible) {
 			var tmp = Math.random() * 0.7;
@@ -54467,7 +54683,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				if(Settings.showHelp && this.chest == null) {
 					lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
 				}
-				this.hud.set_text(lines.join("\n"));
+				var maxW = this.kubNotify.leftX() - 16 - this.hud.x;
+				this.hud.set_maxWidth(null);
+				this.hud.set_text(this.fitHud(lines.join("\n"),maxW));
+				this.hud.set_maxWidth(maxW / this.hud.scaleX);
 				this.msgText.set_visible(this.game.message != null);
 				if(this.game.message != null) {
 					this.msgText.set_text(this.game.message);
@@ -54987,6 +55206,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		_this.z = 1;
 		w.sky.follow(x,y,this.bgCamZ);
 		w.updateWrap(x,y);
+		if(w.wave != null) {
+			w.wave.time__ += dt * 0.5;
+			w.wave.amp__ = Settings.waterWaves ? 0.15 : 0;
+		}
 	}
 	,physTest: function() {
 		var g = this.game;
@@ -55438,6 +55661,8 @@ var GameServer = function(dir,store,name) {
 	this.stats = new ServerStats(this.db);
 	this.chatLog = new ServerChatLog(this.db);
 	this.worlds = new ServerWorlds(this,this.db);
+	this.cheat = new ServerAnticheat(this);
+	this.cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
 	this.gifts = new ServerGifts(this,this.db);
 	this.kubes = new ServerKubes(this.files);
 	this.dir = dir;
@@ -57050,6 +57275,9 @@ GameServer.prototype = {
 		}
 		this.leave(s,"closed (" + GameServer.reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
 	}
+	,cheatKick: function(s,check) {
+		this.drop(s,5,"anticheat " + check);
+	}
 	,leave: function(s,why) {
 		if(s.state == _$GameServer_SessionState.SClosed) {
 			return;
@@ -58337,7 +58565,7 @@ GameView.prototype = {
 		}
 	}
 	,heal: function(v) {
-		if(this.life <= 0) {
+		if(this.life <= 0 || this.creative) {
 			return;
 		}
 		this.life += v;
@@ -59824,6 +60052,19 @@ GameView.prototype = {
 		if(z >= 130) {
 			return "s:" + (this.world.shipLocal(x,this.world.shipDX) | 0) + "," + (this.world.shipLocal(y,this.world.shipDY) | 0) + "," + (z - 130);
 		}
+		var l;
+		if(this.hangar != null) {
+			l = Hangar.inZone(x,y,z) ? Hangar.flightCell(x,y,z,Hangar.currentShip(this.info)) : null;
+		} else if(this.info.mothership == true) {
+			var s = this.world.size;
+			var s1 = this.world.size;
+			l = Mothership.shipLocal(x < 0 ? x + s : x >= s ? x - s : x,y < 0 ? y + s1 : y >= s1 ? y - s1 : y,z);
+		} else {
+			l = null;
+		}
+		if(l != null) {
+			return "s:" + l.x + "," + l.y + "," + l.z;
+		}
 		var s = this.world.size;
 		var s1 = this.world.size;
 		return "p" + (this.info.uni != null ? this.info.uni.planetId : 0) + ":" + (x < 0 ? x + s : x >= s ? x - s : x) + "," + (y < 0 ? y + s1 : y >= s1 ? y - s1 : y) + "," + z;
@@ -60756,6 +60997,22 @@ Hangar.spawn = function() {
 };
 Hangar.shipCell = function(x,y,z,sx,sy) {
 	return { x : 2 + (17 - sx >> 1) + x + 4 & 127, y : 2 + (17 - sy >> 1) + y, z : 1 + z};
+};
+Hangar.flightCell = function(x,y,z,ship) {
+	var sx = 17;
+	var sy = 17;
+	var raw;
+	try {
+		raw = haxe_zip_Uncompress.run(ship);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		raw = null;
+	}
+	if(raw != null && raw.b[0] <= 17 && raw.b[1] <= 17 && raw.b[2] <= 14) {
+		sx = raw.b[0];
+		sy = raw.b[1];
+	}
+	return { x : x - 4 - 2 - (17 - sx >> 1) + (128 - sx >> 1), y : y - 2 - (17 - sy >> 1) + (128 - sy >> 1), z : z};
 };
 Hangar.inZone = function(x,y,z) {
 	x -= 4;
@@ -61922,6 +62179,77 @@ IconMesh.polygon = function(b,all,scale,backFaces) {
 	poly.colors = m.cols;
 	return poly;
 };
+IconMesh.visibleBox = function(b) {
+	switch(b.type._hx_index) {
+	case 3:case 4:case 6:
+		if(b.wall < 0) {
+			if(b.model != null && b.model != BlockModel.MCross) {
+				return Models.of(b).box;
+			}
+			var a = IconMesh.opaqueRect(b.tlr);
+			if(a == null) {
+				return null;
+			}
+			return { x1 : a.u0, y1 : Math.min(a.u0,1 - a.u1), z1 : 1 - a.v1, x2 : a.u1, y2 : Math.max(a.u1,1 - a.u0), z2 : 1 - a.v0};
+		} else {
+			return null;
+		}
+		break;
+	case 8:
+		if(b.stair < 0) {
+			return b.size;
+		} else {
+			return null;
+		}
+		break;
+	default:
+		return null;
+	}
+};
+IconMesh.forgetTile = function(tile) {
+	IconMesh.opaqueRects.remove(tile);
+};
+IconMesh.opaqueRect = function(tile) {
+	var pix = Atlas.pixels;
+	if(pix == null || tile < 0 || tile >= 4095) {
+		return null;
+	}
+	if(IconMesh.opaqueRects.h.hasOwnProperty(tile)) {
+		return IconMesh.opaqueRects.h[tile];
+	}
+	var ts = pix.width / 64 | 0;
+	var x0 = (tile & 63) * ts;
+	var y0 = (tile >> 6) * ts;
+	var minX = ts;
+	var minY = ts;
+	var maxX = -1;
+	var maxY = -1;
+	var _g = 0;
+	while(_g < ts) {
+		var y = _g++;
+		var _g1 = 0;
+		while(_g1 < ts) {
+			var x = _g1++;
+			if(pix.getPixel(x0 + x,y0 + y) >>> 24 >= 128) {
+				if(x < minX) {
+					minX = x;
+				}
+				if(x > maxX) {
+					maxX = x;
+				}
+				if(y < minY) {
+					minY = y;
+				}
+				if(y > maxY) {
+					maxY = y;
+				}
+			}
+		}
+	}
+	var r = maxX < 0 ? null : { u0 : minX / ts, v0 : minY / ts, u1 : (maxX + 1) / ts, v1 : (maxY + 1) / ts};
+	IconMesh.opaqueRects.h[tile] = r;
+	return r;
+};
 IconMesh.seeThrough = function(b) {
 	var pix = Atlas.pixels;
 	if(pix == null || b.type != BlockType.BTAlpha) {
@@ -62211,6 +62539,7 @@ Icons.bitmap = function(parent,b,size,atlas,now) {
 };
 Icons.forget = function(b) {
 	Icons.hiresCache.remove(b.index);
+	IconMesh.forgetTile(b.tlr);
 };
 Icons.warm = function(list,atlas) {
 	Icons.hiresAtlas = atlas;
@@ -62473,6 +62802,82 @@ Icons.draw = function(b,atlas,tex) {
 			}
 		}
 		mesh.z = z;
+	} else {
+		var bx = IconMesh.visibleBox(b);
+		var span = bx == null ? 1. : Math.max(Math.max(bx.x2 - bx.x1,bx.y2 - bx.y1),bx.z2 - bx.z1);
+		if(span > 0 && span < 0.8) {
+			if(pivot.x != 0.5) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.x = 0.5;
+			if(pivot.y != 0.5) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.y = 0.5;
+			if(pivot.z != 0.5) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.z = 0.5;
+			var v = Math.min(2.5,0.8 / span);
+			if(pivot.scaleX != v) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.scaleX = v;
+			if(pivot.scaleY != v) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.scaleY = v;
+			if(pivot.scaleZ != v) {
+				pivot.flags |= 1;
+				if((pivot.flags & 131072) != 0) {
+					pivot.flags |= 262144;
+				}
+			}
+			pivot.scaleZ = v;
+			pivot.flags |= 1;
+			if((pivot.flags & 131072) != 0) {
+				pivot.flags |= 262144;
+			}
+			var x = -(bx.x1 + bx.x2) * 0.5;
+			var y = -(bx.y1 + bx.y2) * 0.5;
+			var z = -(bx.z1 + bx.z2) * 0.5;
+			if(mesh.x != x) {
+				mesh.flags |= 1;
+				if((mesh.flags & 131072) != 0) {
+					mesh.flags |= 262144;
+				}
+			}
+			mesh.x = x;
+			if(mesh.y != y) {
+				mesh.flags |= 1;
+				if((mesh.flags & 131072) != 0) {
+					mesh.flags |= 262144;
+				}
+			}
+			mesh.y = y;
+			if(mesh.z != z) {
+				mesh.flags |= 1;
+				if((mesh.flags & 131072) != 0) {
+					mesh.flags |= 262144;
+				}
+			}
+			mesh.z = z;
+		}
 	}
 	var cam = Icons.scene.camera;
 	cam.orthoBounds = null;
@@ -67230,6 +67635,10 @@ KubNotify.prototype = $extend(h2d_Object.prototype,{
 			n.o.alpha = n.t > n.time - 0.5 ? (n.time - n.t) / 0.5 : 1;
 			y += n.h + 6;
 		}
+	}
+	,leftX: function() {
+		var va = Theme.visibleArea();
+		return va.x + va.w - 300 - 12;
 	}
 	,devInfo: function() {
 		var _g = [];
@@ -72528,11 +72937,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 	}
 	,openFolder: function() {
 		var d = KubeEditor.winPath(KubeData.dir());
-		try {
-			new sys.io.Process(Sys.systemName() == "Windows" ? "explorer" : "xdg-open",[d]);
-		} catch( _g ) {
-			haxe_NativeStackTrace.lastError = _g;
-		}
+		GalaxyApp.systemOpen(d);
 		this.message(StringTools.replace(Lang.t("kube.folderpath"),"%p%",d));
 	}
 	,deleteKube: function() {
@@ -74892,9 +75297,16 @@ Mothership.save = function(world) {
 	Mothership.cache = null;
 	return true;
 };
+Mothership.shipLocal = function(x,y,z) {
+	if(Mothership.shipShift == null || Mothership.shipCells == null || !Mothership.shipCells.h.hasOwnProperty(x << 18 | y << 8 | z)) {
+		return null;
+	}
+	return { x : x - Mothership.shipShift.x, y : y - Mothership.shipShift.y, z : z - Mothership.shipShift.z};
+};
 Mothership.withShip = function(ship) {
 	var base = Mothership.data();
 	Mothership.shipSpawn = null;
+	Mothership.shipShift = null;
 	if(base == null || Mothership.spawnAt == null || ship == null) {
 		return base;
 	}
@@ -74915,6 +75327,7 @@ Mothership.withShip = function(ship) {
 	var oz = Mothership.spawnAt.z;
 	var cells = base.cells.slice();
 	Mothership.shipCells = new haxe_ds_IntMap();
+	Mothership.shipShift = { x : ox - dx, y : oy - dy, z : oz - 1};
 	var _g = 0;
 	var _g1 = s.cells;
 	while(_g < _g1.length) {
@@ -87829,20 +88242,7 @@ SaveData.readUni = function(o) {
 		tmp3 = null;
 	}
 	var tmp5 = o.space == true ? true : null;
-	var tmp6;
-	if(o.ship != null) {
-		var v = o.ship.x;
-		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
-			throw haxe_Exception.thrown("numero esperado");
-		}
-		var v1 = o.ship.y;
-		if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
-			throw haxe_Exception.thrown("numero esperado");
-		}
-		tmp6 = { x : v, y : v1};
-	} else {
-		tmp6 = null;
-	}
+	var tmp6 = SaveData.readMapShip(o.ship);
 	var tmp7;
 	if(o.traveled != null) {
 		var v = o.traveled;
@@ -87905,6 +88305,28 @@ SaveData.readUni = function(o) {
 		tmp12 = null;
 	}
 	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+};
+SaveData.readMapShip = function(o) {
+	if(o == null) {
+		return null;
+	}
+	var v = o.x;
+	if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var v1 = o.y;
+	if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var s = { x : v, y : v1};
+	if(o.sys != null) {
+		var v = o.sys;
+		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+			throw haxe_Exception.thrown("numero esperado");
+		}
+		s.sys = v | 0;
+	}
+	return s;
 };
 SaveData.readMotherPos = function(o) {
 	if(o == null) {
@@ -89709,6 +90131,909 @@ SecureRandom.osEntropy = function(force) {
 	var a = new Uint8Array(64);
 	$global.crypto.getRandomValues(a);
 	return haxe_io_Bytes.ofData(a.buffer);
+};
+var CheatTrack = function() {
+	this.holdUntil = 0.;
+	this.mineRefused = 0;
+	this.mineAt = 0.;
+	this.mine = 0.;
+	this.shipBudget = 0.;
+	this.shipAt = 0.;
+	this.shipY = 0.;
+	this.shipX = 0.;
+	this.hasShip = false;
+	this.deathAt = -100.;
+	this.lethalFall = 0.;
+	this.lethalAt = -1.;
+	this.healNear = false;
+	this.underSince = -1.;
+	this.embedded = 0.;
+	this.airLog = [];
+	this.peakZ = 0.;
+	this.groundZ = 0.;
+	this.air = false;
+	this.fromCreative = false;
+	this.anchorY = -1.;
+	this.anchorX = -1.;
+	this.strikes = 0.;
+	this.budget = 0.;
+	this.at = 0.;
+	this.ship = false;
+	this.z = 0.;
+	this.y = 0.;
+	this.x = 0.;
+	this.has = false;
+};
+$hxClasses["CheatTrack"] = CheatTrack;
+CheatTrack.__name__ = "CheatTrack";
+CheatTrack.prototype = {
+	forget: function() {
+		if(this.has && !this.ship) {
+			this.anchorX = this.x;
+			this.anchorY = this.y;
+		}
+		this.has = false;
+		this.air = false;
+		this.airLog = [];
+		this.embedded = 0;
+		this.underSince = -1;
+		this.lethalAt = -1;
+		this.strikes = 0;
+	}
+	,__class__: CheatTrack
+};
+var haxe_Timer = function(time_ms) {
+	var me = this;
+	this.id = setInterval(function() {
+		me.run();
+	},time_ms);
+};
+$hxClasses["haxe.Timer"] = haxe_Timer;
+haxe_Timer.__name__ = "haxe.Timer";
+haxe_Timer.delay = function(f,time_ms) {
+	var t = new haxe_Timer(time_ms);
+	t.run = function() {
+		t.stop();
+		f();
+	};
+	return t;
+};
+haxe_Timer.stamp = function() {
+	return HxOverrides.now() / 1000;
+};
+haxe_Timer.prototype = {
+	stop: function() {
+		if(this.id == null) {
+			return;
+		}
+		clearInterval(this.id);
+		this.id = null;
+	}
+	,run: function() {
+	}
+	,__class__: haxe_Timer
+};
+var ServerAnticheat = function(server) {
+	this.counts = new haxe_ds_StringMap();
+	this.maxRise = 28.;
+	this.pointed = new haxe_ds_StringMap();
+	this.logged = new haxe_ds_StringMap();
+	this.scores = new haxe_ds_StringMap();
+	this.enabled = false;
+	this.server = server;
+	var top = 0.23;
+	var _g = 0;
+	var _g1 = Block.all;
+	while(_g < _g1.length) {
+		var b = _g1[_g];
+		++_g;
+		if(b != null) {
+			var _g2 = 0;
+			var _g3 = b.flags;
+			while(_g2 < _g3.length) {
+				var f = _g3[_g2];
+				++_g2;
+				if(f._hx_index == 29) {
+					var _g4 = f.pow;
+					if(_g4 > top) {
+						top = _g4;
+					}
+				}
+			}
+		}
+	}
+	this.maxRise = Math.max(28.,top * top / 0.018 * 1.45);
+};
+$hxClasses["ServerAnticheat"] = ServerAnticheat;
+ServerAnticheat.__name__ = "ServerAnticheat";
+ServerAnticheat.dist = function(ax,ay,bx,by,size) {
+	var v = Math.abs(ax - bx) % size;
+	var dx = v > size * 0.5 ? size - v : v;
+	var v = Math.abs(ay - by) % size;
+	var dy = v > size * 0.5 ? size - v : v;
+	return Math.sqrt(dx * dx + dy * dy);
+};
+ServerAnticheat.liquid = function(b) {
+	if(b != null) {
+		return b.hasFlag(BlockFlag.BFLiquid);
+	} else {
+		return false;
+	}
+};
+ServerAnticheat.softLiquid = function(b) {
+	if(b != null && b.hasFlag(BlockFlag.BFLiquid)) {
+		return b.k != BlockKind.BMarsQuickSand;
+	} else {
+		return false;
+	}
+};
+ServerAnticheat.cellAt = function(w,x,y,z) {
+	if(z < 0 || z >= 128) {
+		return null;
+	} else {
+		return w.block(Math.floor(x) | 0,Math.floor(y) | 0,z | 0);
+	}
+};
+ServerAnticheat.supported = function(w,x,y,z) {
+	var tmp;
+	var z1 = z + 0.1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(!(b != null && b.hasFlag(BlockFlag.BFLiquid))) {
+		var z1 = z + 0.6;
+		var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+		tmp = b != null && b.hasFlag(BlockFlag.BFLiquid);
+	} else {
+		tmp = true;
+	}
+	if(tmp) {
+		return true;
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.05)) {
+			return true;
+		}
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.35)) {
+			return true;
+		}
+	}
+	var _g = 0;
+	var _g1 = ServerAnticheat.FEET;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(w.collidePoint(x + f.x,y + f.y,z - 0.6)) {
+			return true;
+		}
+	}
+	return z < 1;
+};
+ServerAnticheat.healAround = function(w,x,y,z) {
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + (-1)) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + (-1)) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + (-1);
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var b = z < 0 || z >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 1;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	var z1 = z + 2;
+	var b = z1 < 0 || z1 >= 128 ? null : w.block(Math.floor(x + 1) | 0,Math.floor(y + 1) | 0,z1 | 0);
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) if(_g1[_g++]._hx_index == 28) {
+			return true;
+		}
+	}
+	return false;
+};
+ServerAnticheat.prototype = {
+	watched: function(s) {
+		if(this.enabled && !s.local && !s.creative) {
+			return s.record != null;
+		} else {
+			return false;
+		}
+	}
+	,track: function(s) {
+		if(s.cheat == null) {
+			s.cheat = new CheatTrack();
+		}
+		return s.cheat;
+	}
+	,canAct: function(s) {
+		if(!(!(this.enabled && !s.local && !s.creative && s.record != null) || s.cheat == null)) {
+			return ServerAnticheat.clock() >= s.cheat.holdUntil;
+		} else {
+			return true;
+		}
+	}
+	,onState: function(s,p) {
+		if(!this.enabled) {
+			return;
+		}
+		var tr = this.track(s);
+		var inst = s.instance;
+		if(!(this.enabled && !s.local && !s.creative && s.record != null) || inst == null || !inst.isReady || CometRules.isComet(inst.row.biome) || s.clientPlace != 0) {
+			tr.forget();
+			if(s.creative) {
+				tr.fromCreative = true;
+			}
+			return;
+		}
+		var now = ServerAnticheat.clock();
+		var w = inst.world;
+		var size = w.size;
+		var ship = p.z >= 129;
+		if(!tr.has) {
+			this.arrive(s,tr,p,ship,now,size);
+			return;
+		}
+		var dt = now - tr.at;
+		if(dt < 0) {
+			dt = 0;
+		}
+		var d = ServerAnticheat.dist(tr.x,tr.y,p.x,p.y,size);
+		var cap = ship || tr.ship ? 26. : 6.5;
+		tr.budget = Math.min(tr.budget + cap * dt,cap * 6.);
+		tr.strikes = Math.max(0,tr.strikes - dt / 5);
+		if(ship != tr.ship) {
+			if(!ship && d > 64.) {
+				this.flag(s,"teleport",3,(d | 0) + " blocks out of the ship");
+			}
+			tr.air = false;
+			tr.embedded = 0;
+			tr.underSince = -1;
+		} else if(d - cap * dt > 24.) {
+			this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
+			tr.budget = 0;
+		} else {
+			tr.budget -= d;
+			if(tr.budget < -1.5) {
+				if(-tr.budget - 1.5 > 24.) {
+					this.flag(s,"teleport",3,(d | 0) + " blocks in " + (dt * 1000 | 0) + " ms");
+				} else if(++tr.strikes >= 4) {
+					tr.strikes = 0;
+					this.flag(s,"speed",1,"faster than " + 6.5 + " blocks/s for several seconds");
+				}
+				tr.budget = 0;
+			}
+		}
+		if(!ship && !tr.ship) {
+			this.body(s,tr,w,p,d,now);
+		}
+		tr.x = p.x;
+		tr.y = p.y;
+		tr.z = p.z;
+		tr.ship = ship;
+		tr.at = now;
+	}
+	,arrive: function(s,tr,p,ship,now,size) {
+		var r = s.record;
+		var near = ship || tr.fromCreative;
+		tr.fromCreative = false;
+		if(!near && tr.anchorX >= 0 && ServerAnticheat.dist(p.x,p.y,tr.anchorX,tr.anchorY,size) <= 16.) {
+			near = true;
+		}
+		if(!near && r.px >= 0 && ServerAnticheat.dist(p.x,p.y,r.px,r.py,size) <= 16.) {
+			near = true;
+		}
+		if(!near) {
+			this.flag(s,"teleport",3,"arrives " + (p.x | 0) + "," + (p.y | 0) + " instead of the ship or the saved place");
+		}
+		tr.has = true;
+		tr.x = p.x;
+		tr.y = p.y;
+		tr.z = p.z;
+		tr.ship = ship;
+		tr.at = now;
+		tr.budget = 6.5;
+		tr.air = false;
+		tr.embedded = 0;
+		tr.underSince = -1;
+	}
+	,body: function(s,tr,w,p,d,now) {
+		if(w.collidePoint(p.x,p.y,p.z + 0.6) && w.collidePoint(p.x,p.y,p.z + 1.2)) {
+			tr.embedded += d + Math.abs(p.z - tr.z);
+			if(tr.embedded > 3.) {
+				this.flag(s,"noclip",2,"walks " + (tr.embedded | 0) + " blocks inside solid blocks");
+				tr.embedded = 0;
+			}
+		} else {
+			tr.embedded = 0;
+		}
+		var tuto = s.record.tuto != null;
+		if(ServerAnticheat.supported(w,p.x,p.y,p.z)) {
+			var tmp;
+			if(tr.air && !tuto && tr.peakZ - p.z >= 50.) {
+				var z = p.z + 0.1;
+				var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+				tmp = !(b != null && b.hasFlag(BlockFlag.BFLiquid) && b.k != BlockKind.BMarsQuickSand);
+			} else {
+				tmp = false;
+			}
+			if(tmp && now - tr.deathAt > 2) {
+				tr.lethalAt = now;
+				tr.lethalFall = tr.peakZ - p.z;
+			}
+			tr.air = false;
+			tr.airLog = [];
+			tr.groundZ = p.z;
+			tr.peakZ = p.z;
+		} else {
+			if(!tr.air) {
+				tr.air = true;
+				tr.groundZ = tr.z;
+				tr.peakZ = Math.max(tr.z,p.z);
+				tr.airLog = [now,p.z];
+			}
+			if(p.z > tr.peakZ) {
+				tr.peakZ = p.z;
+			}
+			if(tr.peakZ - tr.groundZ > this.maxRise) {
+				this.flag(s,"fly",2,"rises " + (tr.peakZ - tr.groundZ | 0) + " blocks above the last ground");
+				tr.groundZ = tr.peakZ;
+			}
+			var log = tr.airLog;
+			if(now - log[log.length - 2] >= 0.5) {
+				log.push(now);
+				log.push(p.z);
+			}
+			var i = log.length - 2;
+			var old = null;
+			while(i >= 0) {
+				if(now - log[i] >= 8.) {
+					old = log[i + 1];
+					break;
+				}
+				i -= 2;
+			}
+			if(i > 0) {
+				log.splice(0,i);
+			}
+			if(old != null && p.z > old - 25.) {
+				this.flag(s,"fly",2,"stays " + 8 + " s in the air without falling");
+				tr.airLog = [now,p.z];
+			}
+		}
+		var tmp;
+		var tmp1;
+		if(!tuto) {
+			var z = p.z + 1.3;
+			var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+			tmp1 = b != null && b.hasFlag(BlockFlag.BFLiquid);
+		} else {
+			tmp1 = false;
+		}
+		if(tmp1) {
+			var z = p.z + 1.6;
+			var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+			tmp = b != null && b.hasFlag(BlockFlag.BFLiquid);
+		} else {
+			tmp = false;
+		}
+		if(tmp) {
+			if(tr.underSince < 0) {
+				tr.underSince = now;
+				tr.healNear = false;
+			}
+			if(!tr.healNear && ServerAnticheat.healAround(w,p.x,p.y,p.z)) {
+				tr.healNear = true;
+			}
+		} else {
+			tr.underSince = -1;
+		}
+	}
+	,onShipOffset: function(s,dx,dy) {
+		if(!this.enabled) {
+			return;
+		}
+		var tr = this.track(s);
+		var inst = s.instance;
+		var now = ServerAnticheat.clock();
+		if(this.enabled && !s.local && !s.creative && s.record != null && tr.hasShip && inst != null && inst.isReady && !CometRules.isComet(inst.row.biome)) {
+			tr.shipBudget = Math.min(tr.shipBudget + 26. * Math.max(0,now - tr.shipAt),156.);
+			var d = ServerAnticheat.dist(tr.shipX,tr.shipY,dx,dy,inst.world.size);
+			tr.shipBudget -= d;
+			if(tr.shipBudget < -6.) {
+				if(-tr.shipBudget - 6. > 48.) {
+					this.flag(s,"ship",2,"the ship jumps " + (d | 0) + " blocks");
+				}
+				tr.shipBudget = 0;
+			}
+		} else {
+			tr.shipBudget = 26.;
+		}
+		tr.hasShip = true;
+		tr.shipX = dx;
+		tr.shipY = dy;
+		tr.shipAt = now;
+	}
+	,onPlanet: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		s.cheat.forget();
+		s.cheat.anchorX = -1;
+		s.cheat.hasShip = false;
+		s.cheat.fromCreative = false;
+	}
+	,onShipMoved: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		s.cheat.forget();
+		s.cheat.hasShip = false;
+	}
+	,onDeath: function(s) {
+		if(s.cheat == null) {
+			return;
+		}
+		var tr = s.cheat;
+		tr.deathAt = ServerAnticheat.clock();
+		tr.lethalAt = -1;
+		tr.air = false;
+		tr.underSince = -1;
+	}
+	,mine: function(s,b) {
+		if(!(this.enabled && !s.local && !s.creative && s.record != null)) {
+			return true;
+		}
+		var tr = this.track(s);
+		var m = b.matter != null ? b.matter : b;
+		var req = b.requiredPower != null ? b.requiredPower : m.requiredPower;
+		if(req == null) {
+			req = 1;
+		}
+		if(req <= 0) {
+			return true;
+		}
+		var mult = 1.;
+		if(m.quickBreaks != null && s.record.inv != null) {
+			var inv = new Inv(s.record.inv);
+			var _g = 0;
+			var _g1 = m.quickBreaks;
+			while(_g < _g1.length) {
+				var c = _g1[_g];
+				++_g;
+				if(inv.hasCharge(c.c)) {
+					mult = c.v;
+					break;
+				}
+			}
+		}
+		var cost = req * 40 / (3. * mult) / 32 * 0.7;
+		var now = ServerAnticheat.clock();
+		tr.mine = Math.min(tr.mine + (now - tr.mineAt),2.5);
+		tr.mineAt = now;
+		if(tr.mine >= cost) {
+			tr.mine -= cost;
+			return true;
+		}
+		if(++tr.mineRefused >= 5) {
+			tr.mineRefused = 0;
+			this.flag(s,"fastmine",1,"breaks blocks faster than the laser",false);
+		}
+		return false;
+	}
+	,recordPlace: function(s,info,old) {
+		info.fly = false;
+		if(!(this.enabled && !s.local && !s.creative && s.record != null) || info.px < 0 || info.pz >= 129) {
+			return;
+		}
+		var tr = s.cheat;
+		if(s.instance == null || s.clientPlace != 0) {
+			info.px = old.px;
+			info.py = old.py;
+			info.pz = old.pz;
+			return;
+		}
+		var p = s.pos;
+		if(tr == null || !tr.has || tr.ship || p == null) {
+			return;
+		}
+		if(ServerAnticheat.dist(info.px,info.py,p.x,p.y,s.instance.world.size) <= 4 && Math.abs(info.pz - p.z) <= 4) {
+			return;
+		}
+		info.px = p.x;
+		info.py = p.y;
+		info.pz = p.z;
+	}
+	,tick: function() {
+		if(!this.enabled) {
+			return;
+		}
+		var now = ServerAnticheat.clock();
+		var _g = 0;
+		var _g1 = this.server.playing();
+		while(_g < _g1.length) {
+			var s = _g1[_g];
+			++_g;
+			var tr = s.cheat;
+			if(tr == null || !(this.enabled && !s.local && !s.creative && s.record != null)) {
+				continue;
+			}
+			if(tr.lethalAt >= 0 && now - tr.lethalAt > 5.) {
+				tr.lethalAt = -1;
+				if(tr.deathAt < now - 5. - 2) {
+					this.flag(s,"nofall",4,"survives a fall of " + (tr.lethalFall | 0) + " blocks");
+				}
+			}
+			if(tr.underSince >= 0 && !tr.healNear && now - tr.underSince > 65.) {
+				tr.underSince = now;
+				this.flag(s,"noair",4,"stays more than " + 60 + " s under water");
+			}
+		}
+	}
+	,score: function(uid) {
+		var sc = this.scores.h[uid];
+		if(sc == null) {
+			return 0;
+		}
+		var now = ServerAnticheat.clock();
+		sc.v = Math.max(0,sc.v - (now - sc.at) / 60);
+		sc.at = now;
+		return sc.v;
+	}
+	,flag: function(s,check,points,detail,hold) {
+		if(hold == null) {
+			hold = true;
+		}
+		var now = ServerAnticheat.clock();
+		if(hold) {
+			this.track(s).holdUntil = now + 5.;
+		}
+		var key = s.uid + " " + check;
+		var lastPoints = this.pointed.h[key];
+		if(lastPoints != null && now - lastPoints < 3.) {
+			return;
+		}
+		this.pointed.h[key] = now;
+		var this1 = this.counts;
+		var value = Object.prototype.hasOwnProperty.call(this.counts.h,check) ? this.counts.h[check] : 0;
+		this1.h[check] = value + 1;
+		var sc = this.scores.h[s.uid];
+		if(sc == null) {
+			sc = { v : 0., at : now, warned : -1e9};
+			this.scores.h[s.uid] = sc;
+		}
+		var v = this.score(s.uid) + points;
+		sc.v = v;
+		var last = this.logged.h[key];
+		if(last == null || now - last >= 10 || v >= 10.) {
+			this.logged.h[key] = now;
+			this.server.files.log("anticheat: " + s.display + " " + check + " (" + detail + (s.instance != null ? " on " + s.instance.key : "") + "), " + (v * 10 | 0) / 10 + " points");
+		}
+		if(v >= 10.) {
+			sc.v = 5.;
+			this.server.files.log("anticheat: " + s.display + " kicked (" + check + ")");
+			this.staffNotice(s,"ac.kick");
+			this.server.cheatKick(s,check);
+		} else if(v >= 5. && now - sc.warned > 600) {
+			sc.warned = now;
+			this.staffNotice(s,"ac.flag");
+		}
+	}
+	,staffNotice: function(s,key) {
+		var _g = 0;
+		var _g1 = this.server.playing();
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o != s && (o.role == 1 || o.role == 2)) {
+				o.send(ServerMsg.SNotice(key,[s.display]));
+			}
+		}
+	}
+	,__class__: ServerAnticheat
 };
 var ServerChatLog = function(db) {
 	this.rules = new haxe_ds_StringMap();
@@ -92304,6 +93629,10 @@ ServerItems.prototype = {
 		case 21:
 			var _g = m.id;
 			s.ack = m.seq;
+			if(!this.worlds.server.cheat.canAct(s)) {
+				this.sendInv(s);
+				return true;
+			}
 			if(_g >= 268435456) {
 				this.worlds.shipOf(s).pick(_g);
 			} else {
@@ -92322,6 +93651,7 @@ ServerItems.prototype = {
 			this.sendInv(s);
 			break;
 		case 24:
+			this.worlds.server.cheat.onDeath(s);
 			this.death(s,m.manual);
 			this.sendInv(s);
 			break;
@@ -92358,7 +93688,9 @@ ServerItems.prototype = {
 			this.release(s);
 			break;
 		case 29:
-			this.activate(s,m.x,m.y,m.z);
+			if(this.worlds.server.cheat.canAct(s)) {
+				this.activate(s,m.x,m.y,m.z);
+			}
 			break;
 		case 31:
 			var _g = m.dx;
@@ -92366,6 +93698,7 @@ ServerItems.prototype = {
 			var size = s.instance != null ? s.instance.world.size : 0;
 			s.shipDX = size > 0 ? (_g % size + size) % size : _g;
 			s.shipDY = size > 0 ? (_g1 % size + size) % size : _g1;
+			this.worlds.server.cheat.onShipOffset(s,s.shipDX,s.shipDY);
 			break;
 		case 32:
 			this.worlds.shipOf(s).set(m.seq,m.x,m.y,m.z,m.expect,m.gi,m.slot);
@@ -92380,6 +93713,7 @@ ServerItems.prototype = {
 			ServerShip.saveShip(s,this.worlds,m.seq,m.ship,m.inv);
 			break;
 		case 39:
+			this.worlds.server.cheat.onDeath(s);
 			this.died(s,m.cause);
 			break;
 		default:
@@ -94080,6 +95414,7 @@ ServerWorlds.prototype = {
 		if(info == null || r == null) {
 			return;
 		}
+		this.server.cheat.recordPlace(s,info,r);
 		r.px = info.px;
 		r.py = info.py;
 		r.pz = info.pz;
@@ -94283,6 +95618,7 @@ ServerWorlds.prototype = {
 		s.instance = inst;
 		s.where = row.gkey;
 		s.staffJoin = staff ? row.gkey : null;
+		this.server.cheat.onPlanet(s);
 		s.rights = this.rightsIn(s,inst.row);
 		this.server.whereChanged(s);
 		this.server.planetReplay(s,row.gkey);
@@ -94322,6 +95658,7 @@ ServerWorlds.prototype = {
 		s.instance = null;
 		s.where = "";
 		s.pos = null;
+		this.server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
 		this.server.whereChanged(s);
@@ -95170,7 +96507,7 @@ ServerWorlds.prototype = {
 			var w = inst.world;
 			var key = _g1 + _g2 * w.size << 7 | _g3;
 			var cur = _g1 < w.size && _g2 < w.size && _g3 < 128 ? w.blockAtKey(key) : null;
-			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
+			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.canAct(s) || !this.server.cheat.mine(s,cur) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
 				s.send(ServerMsg.SSetResult(_g,false,_g1 < w.size && _g2 < w.size && _g3 < 128 ? w.valueAt(key) : 0));
 				this.items.sendInv(s);
 				return;
@@ -95198,6 +96535,11 @@ ServerWorlds.prototype = {
 			var cur = inside ? w.blockAtKey(key) : null;
 			if(b == null || !inside || cur != null && !cur.canOverride() && cur.type != BlockType.BTWater || !this.near(s,inst,_g1,_g2,_g3)) {
 				s.send(ServerMsg.SSetResult(_g,false,inside ? w.valueAt(key) : 0));
+				return;
+			}
+			if(!this.server.cheat.canAct(s)) {
+				s.send(ServerMsg.SSetResult(_g,false,w.valueAt(key)));
+				this.items.sendInv(s);
 				return;
 			}
 			if(WorldProcess.repelled(b) && inst.process.heated(_g1,_g2,_g3)) {
@@ -95242,6 +96584,7 @@ ServerWorlds.prototype = {
 		case 10:
 			var _g = m.s;
 			_g.id = s.id;
+			this.server.cheat.onState(s,_g);
 			var old = s.pos;
 			s.pos = _g;
 			this.moved(s,old,_g);
@@ -95313,6 +96656,9 @@ ServerWorlds.prototype = {
 					p.send(ServerMsg.SShipMove(_g % size,_g1 % size));
 				}
 			}
+			var _g = 0;
+			var _g1 = inst.players;
+			while(_g < _g1.length) this.server.cheat.onShipMoved(_g1[_g++]);
 			break;
 		case 40:
 			if(s.record != null) {
@@ -95414,6 +96760,7 @@ ServerWorlds.prototype = {
 	}
 	,tick: function() {
 		var now = HxOverrides.now() / 1000;
+		this.server.cheat.tick();
 		var _g = 0;
 		var _g1 = this.server.playing();
 		while(_g < _g1.length) {
@@ -185066,34 +186413,6 @@ haxe_Resource.getBytes = function(name) {
 	}
 	return null;
 };
-var haxe_Timer = function(time_ms) {
-	var me = this;
-	this.id = setInterval(function() {
-		me.run();
-	},time_ms);
-};
-$hxClasses["haxe.Timer"] = haxe_Timer;
-haxe_Timer.__name__ = "haxe.Timer";
-haxe_Timer.delay = function(f,time_ms) {
-	var t = new haxe_Timer(time_ms);
-	t.run = function() {
-		t.stop();
-		f();
-	};
-	return t;
-};
-haxe_Timer.prototype = {
-	stop: function() {
-		if(this.id == null) {
-			return;
-		}
-		clearInterval(this.id);
-		this.id = null;
-	}
-	,run: function() {
-	}
-	,__class__: haxe_Timer
-};
 var haxe_ValueException = function(value,previous,native) {
 	haxe_Exception.call(this,String(value),previous,native);
 	this.value = value;
@@ -243032,9 +244351,12 @@ Hangar.DZ = 441;
 IconMesh.TE = 0.999;
 IconMesh.rbInset = 0.;
 IconMesh.backFirst = false;
+IconMesh.opaqueRects = new haxe_ds_IntMap();
 Icons.hiresCache = new haxe_ds_IntMap();
 Icons.SIZE = 90;
 Icons.PAINTING_SPAN = 1.45;
+Icons.SMALL_SPAN = 0.8;
+Icons.SMALL_GROW = 2.5;
 Icons.HIRES = 256;
 Icons.asked = [];
 Icons.spare = [];
@@ -243498,7 +244820,9 @@ Lang.T = (function($this) {
 	_g.h["delete.ask"] = ["¿Borrar esta partida?","Delete this save?","Supprimer cette partie ?"];
 	_g.h["delete.server"] = ["También se borrará la partida multijugador creada con ella, con todo lo que hayan hecho en ella los demás jugadores.","The multiplayer game created from it will be deleted too, with everything the other players did in it.","La partie multijoueur créée avec elle sera aussi supprimée, avec tout ce que les autres joueurs y ont fait."];
 	_g.h["unknown.ask"] = ["Esta partida tiene %n% bloques que esta versión no conoce","This save has %n% blocks this version doesn't know","Cette partie contient %n% blocs que cette version ne connaît pas"];
-	_g.h["unknown.warn"] = ["Seguramente la guardó una versión más reciente del juego. Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?","It was probably saved by a newer version of the game. Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?","Elle a sans doute été enregistrée par une version plus récente du jeu. Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"];
+	_g.h["unknown.version"] = ["La guardó la versión %v% del juego.","It was saved by version %v% of the game.","Elle a été enregistrée par la version %v% du jeu."];
+	_g.h["unknown.newer"] = ["Seguramente la guardó una versión más reciente del juego.","It was probably saved by a newer version of the game.","Elle a sans doute été enregistrée par une version plus récente du jeu."];
+	_g.h["unknown.warn"] = ["Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?","Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?","Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"];
 	_g.h["unknown.world"] = ["%n% en el terreno","%n% in the terrain","%n% dans le terrain"];
 	_g.h["unknown.ship"] = ["%n% en la nave","%n% in the ship","%n% dans le vaisseau"];
 	_g.h["unknown.items"] = ["%n% en el inventario y las cantinas","%n% in the inventory and canteens","%n% dans l'inventaire et les conteneurs"];
@@ -243926,6 +245250,8 @@ Lang.T = (function($this) {
 	_g.h["mp.system.of"] = ["Sistema de %n%","%n%'s system","Système de %n%"];
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
+	_g.h["ac.flag"] = ["Antitrampas: %n% hace cosas imposibles.","Anti-cheat: %n% is doing impossible things.","Anti-triche : %n% fait des choses impossibles."];
+	_g.h["ac.kick"] = ["%n% expulsado por el antitrampas.","%n% was kicked by the anti-cheat.","%n% a été expulsé par l'anti-triche."];
 	_g.h["mp.chat.slow"] = ["Envías demasiados mensajes seguidos.","You are sending too many messages too fast.","Vous envoyez trop de messages rapidement."];
 	_g.h["mp.chat.nobody"] = ["Nadie con ese pseudo conectado.","Nobody with that nickname is online.","Personne avec ce pseudo n'est connecté."];
 	_g.h["mp.admin.denied"] = ["Solo los moderadores pueden hacerlo.","Only moderators can do that.","Seuls les modérateurs peuvent le faire."];
@@ -244716,6 +246042,52 @@ SecureRandom.osMixed = false;
 SecureRandom.source = "";
 SecureRandom.lastKeyWeak = false;
 SecureRandom.weakPending = false;
+ServerAnticheat.WALK_SPEED = 6.5;
+ServerAnticheat.SHIP_SPEED = 26.;
+ServerAnticheat.BURST = 6.;
+ServerAnticheat.TELEPORT = 24.;
+ServerAnticheat.SLACK = 1.5;
+ServerAnticheat.SHIP_SPAN = 64.;
+ServerAnticheat.ARRIVAL = 16.;
+ServerAnticheat.MAX_RISE = 28.;
+ServerAnticheat.HOVER_TIME = 8.;
+ServerAnticheat.HOVER_DROP = 25.;
+ServerAnticheat.LETHAL_FALL = 50.;
+ServerAnticheat.DROWN = 60.;
+ServerAnticheat.LETHAL_GRACE = 5.;
+ServerAnticheat.NOCLIP = 3.;
+ServerAnticheat.TURBO = 3.;
+ServerAnticheat.MINE_MARGIN = 0.7;
+ServerAnticheat.MINE_BURST = 2.5;
+ServerAnticheat.HOLD = 5.;
+ServerAnticheat.COOLDOWN = 3.;
+ServerAnticheat.WARN = 5.;
+ServerAnticheat.KICK = 10.;
+ServerAnticheat.DECAY = 1.;
+ServerAnticheat.clock = haxe_Timer.stamp;
+ServerAnticheat.FEET = (function($this) {
+	var $r;
+	var _g = [];
+	{
+		var _g1 = 0;
+		while(_g1 < 1) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0., y : Math.sin(k * Math.PI / 4) * 0.});
+		}
+		var _g1 = 0;
+		while(_g1 < 8) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0.12, y : Math.sin(k * Math.PI / 4) * 0.12});
+		}
+		var _g1 = 0;
+		while(_g1 < 8) {
+			var k = _g1++;
+			_g.push({ x : Math.cos(k * Math.PI / 4) * 0.35, y : Math.sin(k * Math.PI / 4) * 0.35});
+		}
+	}
+	$r = _g;
+	return $r;
+}(this));
 ServerChatLog.BLOCK = 250;
 ServerChatLog.SLOTS = 20;
 ServerChatLog.SAVE_DELAY = 3.;
