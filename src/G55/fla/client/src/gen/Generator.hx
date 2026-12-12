@@ -953,11 +953,13 @@ class Generator {
 				var min = hstart + 1;
 				var addr = (p << HBITS) + min;
 				// cada pasada se para en la primera celda vacia de la columna, como el original: las 100 pasadas de Marte solo
-				// agrandan por debajo lo que dejo la primera, y quedan los pilares y las grietas estrechas bajo las arenas movedizas
+				// agrandan por debajo lo que dejo la primera, y quedan los pilares y las grietas estrechas bajo las arenas movedizas.
+				// El ruido 3D por columnas (FPerlin.columnAt, anadido del port): lo mismo que perlin3D(x, y, z), mas deprisa
+				perlin.startColumn(x * curScale, y * curScale);
 				for( z in min...h ) {
 					if( fget(addr) == EMPTY )
 						break;
-					if( perlin3D(x, y, z) < heights[z] )
+					if( perlin.columnAt(z * curScale) < heights[z] )
 						fset(addr, block);
 					addr++;
 				}
