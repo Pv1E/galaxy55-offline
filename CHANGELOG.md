@@ -54,15 +54,23 @@
   sus cambios en su sitio, en lugar de cerrar el juego (PR 181).
 - En creativo, el jugador (en multijugador, un administrador o un moderador) rompe la roca madre que ha puesto un jugador; la
   del terreno sigue sin romperse (PR 183).
+- Hangar, mapa y menú (añadido del port): en el hangar, la ventana de salir sin guardar responde al teclado y al mando; en el
+  mapa se guarda la posición de la nave dentro de un sistema solar; las olas del agua se mueven en el planeta del menú
+  principal; los iconos de los bloques pequeños salen más grandes y centrados; el aviso de bloques desconocidos dice qué
+  versión guardó la partida.
 - Correcciones: en multijugador el tutorial sigue después de aterrizar (se quedaba pidiendo bajar por el teletransportador,
   PR 190); en multijugador, poner en el hangar una escalera, una puerta o un cuadro girados ya no hace que el servidor
-  rechace la nave; los kubes del editor conservan su nombre después de un Kube misterioso (PR 180); los avisos de abajo ya no
-  tapan los botones de los menús, los paneles ni el mapa; los botones, los textos y los avisos se quedan dentro de sus
-  paneles y de la ventana (pseudos largos, barra de inventario bajo los menús, fichas de recetas, ventana de contraseña); el
-  chat y los nombres de los jugadores ya no se ven por encima de las pantallas de menú; un emoji ya no se corta en trozos al
-  final de un mensaje y sale como un solo carácter; el chat y los pseudos quitan los caracteres invisibles, la inversión de
-  derecha a izquierda y los acentos apilados; una palabra muy larga ya no se sale del chat ni de las burbujas; una lista de
-  nombres, un historial o unos regalos demasiado largos ya no desconectan del servidor.
+  rechace la nave; los cofres de la nave tienen lo mismo en el hangar y en la nave nodriza (parecían vacíos y un depósito
+  podía perderse o duplicarse); el resto de una pila recogida en parte se queda a los pies del jugador; en creativo ya no hay
+  barra de vida ni destello azul de curación; el mapa ya no se queda con sus texturas en memoria cada vez que se abre; la
+  ayuda en pantalla se para antes de los avisos de arriba a la derecha; en macOS, el botón Abrir carpeta del editor de kubes
+  funciona; los kubes del editor conservan su nombre después de un Kube misterioso (PR 180); los avisos de abajo ya no tapan
+  los botones de los menús, los paneles ni el mapa; los botones, los textos y los avisos se quedan dentro de sus paneles y de
+  la ventana (pseudos largos, barra de inventario bajo los menús, fichas de recetas, ventana de contraseña); el chat y los
+  nombres de los jugadores ya no se ven por encima de las pantallas de menú; un emoji ya no se corta en trozos al final de un
+  mensaje y sale como un solo carácter; el chat y los pseudos quitan los caracteres invisibles, la inversión de derecha a
+  izquierda y los acentos apilados; una palabra muy larga ya no se sale del chat ni de las burbujas; una lista de nombres, un
+  historial o unos regalos demasiado largos ya no desconectan del servidor.
 - Banco de pruebas y servidor (PR 177, 178 y 189): el servidor multijugador también se compila para Node.js con PostgreSQL y se
   despliega con Katal (`port/eternaltwin/README.md`); la Base de datos ESCorp puede mostrar una descripción de cada bloque
   (todavía sin textos), con una herramienta de exportación e importación para quien los escriba; WsBots prueba un servidor por

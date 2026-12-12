@@ -55,9 +55,17 @@
   s'ouvre en Automne, avec ses changements en place, au lieu de fermer le jeu (PR 181).
 - En créatif, le joueur (en multijoueur, un administrateur ou un modérateur) casse la roche mère posée par un joueur ; celle du
   terrain reste incassable (PR 183).
+- Hangar, carte et menu (ajout du port) : au hangar, la fenêtre « quitter sans sauvegarder » répond au clavier et à la
+  manette ; sur la carte, la position du vaisseau dans un système solaire est enregistrée ; les vagues de l'eau bougent sur
+  la planète du menu principal ; les icônes des petits blocs sont plus grandes et centrées ; l'avertissement des blocs
+  inconnus dit quelle version a enregistré la partie.
 - Corrections : en multijoueur, le tutoriel continue après l'atterrissage (il demandait sans fin de descendre par le
   téléporteur, PR 190) ; en multijoueur, poser au hangar un escalier, une porte ou un tableau tourné ne fait plus refuser le
-  vaisseau par le serveur ; les kubes de l'éditeur gardent leur nom après un Kube mystère (PR 180) ; les avis du bas ne
+  vaisseau par le serveur ; les coffres du vaisseau ont le même contenu au hangar et dans le vaisseau-mère (ils paraissaient
+  vides et un dépôt pouvait se perdre ou se dupliquer) ; le reste d'une pile ramassée en partie reste aux pieds du joueur ;
+  en créatif, plus de barre de vie ni de flash bleu de soin ; la carte ne garde plus ses textures en mémoire à chaque
+  ouverture ; l'aide à l'écran s'arrête avant les avis en haut à droite ; sous macOS, le bouton « Ouvrir le dossier » de
+  l'éditeur de kubes fonctionne ; les kubes de l'éditeur gardent leur nom après un Kube mystère (PR 180) ; les avis du bas ne
   couvrent plus les boutons des menus, des panneaux ni de la carte ; boutons, textes et avis restent dans leurs panneaux et
   dans la fenêtre (pseudos longs, barre d'inventaire sous les menus, fiches de recettes, fenêtre de mot de passe) ; le chat
   et les noms des joueurs ne passent plus par-dessus les écrans de menu ; un émoji n'est plus coupé en morceaux à la fin d'un
