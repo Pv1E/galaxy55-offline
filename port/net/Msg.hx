@@ -476,7 +476,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 22;
+	public static inline var PROTOCOL = 23;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -496,7 +496,10 @@ class Msg {
 	public static inline var NAME_MAX = 24;
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
-	public static inline var CHAT_MAX = 200;
+	/** caracteres de un mensaje del chat (protocolo 23: antes 200; un cliente de antes no lee uno mas largo) */
+	public static inline var CHAT_MAX = 255;
+	/** un argumento de SNotice y el motivo de SRefuse y SKicked */
+	public static inline var NOTICE_MAX = 200;
 	/** STalk del canal CServer: alguien llega al planeta donde estas (aterriza, se conecta en el, Rejoindre) o se va de el */
 	public static inline var TALK_ARRIVE = "arrive";
 	public static inline var TALK_DEPART = "depart";
@@ -521,8 +524,16 @@ class Msg {
 	public static inline var CHAT_REPLAY = 100;
 
 	static function writeChatLine( w : NetWriter, l : NetChatLine ) {
-		w.double(l.t); w.uint(l.chan); w.string(l.name); w.uint(l.role); w.string(l.place); w.string(l.to); w.uint(l.toRole); w.string(l.msg);
+		w.double(l.t); w.uint(l.chan); text(w, l.name, NAME_MAX + 8); w.uint(l.role); text(w, l.place, 32); text(w, l.to, NAME_MAX + 8); w.uint(l.toRole);
+		text(w, l.msg, CHAT_MAX);
 	}
+
+	/**
+	 * un texto con el limite que tiene al leerlo (cortado por caracteres, sin dejar medio emoji): lo que viene de un jugador, de la
+	 * base o de varios nombres juntos nunca pasa de lo que el otro lado acepta. Antes un mensaje que se pasaba (una lista de nombres
+	 * en un aviso, una linea del historial de una version anterior) hacia que el cliente cerrara la conexion
+	 */
+	static inline function text( w : NetWriter, s : String, max : Int ) w.string(SafeText.cut(s, max));
 
 	/** un mensaje del chat guardado (SAdminChat, SChatReplay): solo del mundo, de un planeta o privado */
 	static function readChatLine( r : NetReader ) : NetChatLine {
@@ -614,11 +625,11 @@ class Msg {
 
 	static function writePlayer( w : NetWriter, p : NetPlayer ) {
 		w.uint(p.id);
-		w.string(p.name);
+		text(w, p.name, NAME_MAX + 8);
 		w.uint(p.role);
 		w.uint(p.grants);
 		w.uint(p.bonus);
-		w.string(p.place);
+		text(w, p.place, 64);
 	}
 
 	static function readPlayer( r : NetReader ) : NetPlayer {
@@ -643,13 +654,13 @@ class Msg {
 		case CHello(proto, version, content, eph):
 			w.uint(proto); w.string(version); w.string(content); w.raw(eph);
 		case CLogin(pk, sig, pseudo, password, tuto):
-			w.raw(pk); w.raw(sig); w.string(pseudo); w.string(password); w.int(tuto);
+			w.raw(pk); w.raw(sig); text(w, pseudo, NAME_MAX); text(w, password, PASSWORD_MAX); w.int(tuto);
 		case CPing(t):
 			w.double(t);
 		case CTalk(chan, to, msg):
-			w.uint(chan); w.int(to); w.string(msg);
+			w.uint(chan); w.int(to); text(w, msg, CHAT_MAX);
 		case CAdmin(op, target, arg):
-			w.uint(op); w.int(target); w.string(arg);
+			w.uint(op); w.int(target); text(w, arg, 64);
 		case CSetMode(creative):
 			w.bool(creative);
 		case CBye:
@@ -712,9 +723,9 @@ class Msg {
 		case CShipMove(x, y):
 			w.uint(x); w.uint(y);
 		case CAdminUid(op, uid, arg):
-			w.uint(op); w.string(uid); w.string(arg);
+			w.uint(op); text(w, uid, 16); text(w, arg, 64);
 		case CAdminQuery(q, arg):
-			w.uint(q); w.string(arg);
+			w.uint(q); text(w, arg, 80);
 		case CDied(cause):
 			w.uint(cause);
 		case CLeaveAccess(galaxy, pid):
@@ -860,16 +871,16 @@ class Msg {
 		w.byte(Type.enumIndex(m));
 		switch( m ) {
 		case SServerHello(name, pk, eph, sig, password):
-			w.string(name); w.raw(pk); w.raw(eph); w.raw(sig); w.bool(password);
+			text(w, name, SERVER_NAME_MAX); w.raw(pk); w.raw(eph); w.raw(sig); w.bool(password);
 		case SWelcome(id, name, role, creative, clock, firstTime):
-			w.uint(id); w.string(name); w.uint(role); w.bool(creative); w.double(clock); w.bool(firstTime);
+			w.uint(id); text(w, name, NAME_MAX + 8); w.uint(role); w.bool(creative); w.double(clock); w.bool(firstTime);
 		case SRefuse(reason, detail):
-			w.uint(reason); w.string(detail);
+			w.uint(reason); text(w, detail, NOTICE_MAX);
 		case SRecord(data):
 			w.bytes(data);
 		case SPlanetData(key, seed, biome, size, genVersion, events, shipAt, edits, owner, rights):
 			w.string(key); w.int(seed); w.string(biome); w.uint(size); w.uint(genVersion); w.string(events); w.string(shipAt); w.bytes(edits);
-			w.string(owner); w.uint(rights);
+			text(w, owner, NAME_MAX + 8); w.uint(rights);
 		case SChanges(list):
 			w.uint(list.length);
 			for( c in list ) { w.uint(c.key); w.uint(c.v); }
@@ -884,11 +895,11 @@ class Msg {
 		case SAccess(pid, serverVisit, guests):
 			w.uint(pid); w.bool(serverVisit);
 			w.uint(guests.length);
-			for( g in guests ) { w.string(g.pub); w.string(g.name); w.uint(g.id); }
+			for( g in guests ) { w.string(g.pub); text(w, g.name, NAME_MAX + 8); w.uint(g.id); }
 		case SForeign(list):
 			w.uint(list.length);
 			for( f in list ) {
-				w.string(f.pub); w.string(f.owner); w.int(f.seed); w.int(f.startSeed); w.string(f.startBiome); w.uint(f.startSize);
+				w.string(f.pub); text(w, f.owner, NAME_MAX + 8); w.int(f.seed); w.int(f.startSeed); w.string(f.startBiome); w.uint(f.startSize);
 				w.uint(f.gone.length);
 				for( g in f.gone ) w.uint(g);
 				w.uint(f.planets.length);
@@ -907,7 +918,7 @@ class Msg {
 		case SLootRest(id, x, y, z):
 			w.uint(id); w.float(x); w.float(y); w.float(z);
 		case SChest(x, y, z, ver, t, busy):
-			w.uint(x); w.uint(y); w.uint(z); w.int(ver); writeSlots(w, t); w.string(busy);
+			w.uint(x); w.uint(y); w.uint(z); w.int(ver); writeSlots(w, t); text(w, busy, NAME_MAX + 8);
 		case SHit(dmg):
 			w.float(dmg);
 		case SBomb(x, y, z):
@@ -918,9 +929,9 @@ class Msg {
 			w.uint(list.length);
 			for( c in list ) { w.uint(c.key); w.uint(c.v); }
 		case SServerInfo(name, lan, deathDrop, password, banned):
-			w.string(name); w.bool(lan); w.bool(deathDrop); w.bool(password);
+			text(w, name, SERVER_NAME_MAX); w.bool(lan); w.bool(deathDrop); w.bool(password);
 			w.uint(banned.length);
-			for( b in banned ) { w.string(b.uid); w.string(b.name); }
+			for( b in banned ) { w.string(b.uid); text(w, b.name, NAME_MAX + 8); }
 		case SShipMove(x, y):
 			w.uint(x); w.uint(y);
 		case SKubeDef(i, k):
@@ -949,20 +960,21 @@ class Msg {
 		case SUserLeave(id):
 			w.uint(id);
 		case STalk(from, name, chan, msg):
-			w.int(from); w.string(name); w.uint(chan); w.string(msg);
+			w.int(from); text(w, name, NAME_MAX + 8); w.uint(chan); text(w, msg, CHAT_MAX);
 		case SNotice(key, args):
 			w.string(key);
-			w.uint(args.length);
-			for( a in args ) w.string(a);
+			var n = args.length < 8 ? args.length : 8;
+			w.uint(n);
+			for( i in 0...n ) text(w, args[i], NOTICE_MAX);
 		case SMode(creative):
 			w.bool(creative);
 		case SKicked(reason, detail):
-			w.uint(reason); w.string(detail);
+			w.uint(reason); text(w, detail, NOTICE_MAX);
 		case SAdminPlayers(total, list):
 			w.uint(total);
 			w.uint(list.length);
 			for( p in list ) {
-				w.string(p.uid); w.string(p.name); w.uint(p.role); w.uint(p.grants); w.uint(p.bonus); w.bool(p.banned); w.bool(p.online); w.double(p.last);
+				w.string(p.uid); text(w, p.name, NAME_MAX + 8); w.uint(p.role); w.uint(p.grants); w.uint(p.bonus); w.bool(p.banned); w.bool(p.online); w.double(p.last);
 			}
 		case SAdminStats(list):
 			w.uint(list.length);
@@ -970,24 +982,27 @@ class Msg {
 		case SAdminHistory(total, list):
 			w.uint(total);
 			w.uint(list.length);
-			for( f in list ) { w.double(f.t); w.string(f.name); w.string(f.anomaly); w.string(f.biome); }
+			for( f in list ) { w.double(f.t); text(w, f.name, NAME_MAX + 8); w.string(f.anomaly); w.string(f.biome); }
 		case SHidden(on):
 			w.bool(on);
 		case SAdminChat(total, list):
+			// las listas que salen de la base, con su limite al leerlas
 			w.uint(total);
-			w.uint(list.length);
-			for( l in list ) {
-				writeChatLine(w, l);
-			}
+			var n = list.length < ADMIN_CHAT ? list.length : ADMIN_CHAT;
+			w.uint(n);
+			for( i in 0...n ) writeChatLine(w, list[i]);
 		case SChatRules(rules):
 			w.uint(rules.length);
 			for( r in rules ) { w.string(r.k); w.double(r.v); }
 		case SChatReplay(list):
-			w.uint(list.length);
-			for( l in list ) writeChatLine(w, l);
+			// los ultimos (los mas nuevos van al final)
+			var from = list.length > CHAT_REPLAY ? list.length - CHAT_REPLAY : 0;
+			w.uint(list.length - from);
+			for( i in from...list.length ) writeChatLine(w, list[i]);
 		case SGifts(list):
-			w.uint(list.length);
-			for( g in list ) { w.uint(g.id); w.string(g.from); w.double(g.t); writeSlots(w, g.items); }
+			var n = list.length < GIFTS_MAX ? list.length : GIFTS_MAX;
+			w.uint(n);
+			for( i in 0...n ) { var g = list[i]; w.uint(g.id); text(w, g.from, NAME_MAX + 8); w.double(g.t); writeSlots(w, g.items); }
 		}
 		return w.getBytes();
 	}
@@ -1004,7 +1019,7 @@ class Msg {
 			var clock = r.double(); var firstTime = r.bool();
 			SWelcome(id, name, role, creative, clock, firstTime);
 		case 2:
-			var reason = r.uintIn(0, RefuseReason.MAX); var detail = r.string(200);
+			var reason = r.uintIn(0, RefuseReason.MAX); var detail = r.string(NOTICE_MAX);
 			SRefuse(reason, detail);
 		case 3:
 			var t = r.double(); var st = r.double();
@@ -1019,10 +1034,10 @@ class Msg {
 			STalk(from, name, chan, msg);
 		case 8:
 			var key = r.string(64); var n = r.count(8);
-			SNotice(key, [for( _ in 0...n ) r.string(200)]);
+			SNotice(key, [for( _ in 0...n ) r.string(NOTICE_MAX)]);
 		case 9: SMode(r.bool());
 		case 10:
-			var reason = r.uintIn(0, RefuseReason.MAX); var detail = r.string(200);
+			var reason = r.uintIn(0, RefuseReason.MAX); var detail = r.string(NOTICE_MAX);
 			SKicked(reason, detail);
 		case 11: SRecord(r.bytes(Channel.MAX_FRAME));
 		case 12:

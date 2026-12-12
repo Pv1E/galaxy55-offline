@@ -212,7 +212,7 @@ class NodeHttp {
 				if( !allow(res, method, ["GET"]) ) return null;
 				return sessionOf(req).then(function( s : WebSession ) {
 					var o : Dynamic = s == null ? { user : null, login : loginEnabled ? "/oauth/login" : null }
-						: { user : { id : s.etwinId, name : s.name }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId) };
+						: { user : { id : s.etwinId, name : accountName(s.name) }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId) };
 					sendJson(res, 200, o);
 					return null;
 				});
@@ -253,6 +253,15 @@ class NodeHttp {
 		}
 		sendError(res, 404, "not_found", "not found");
 		return null;
+	}
+
+	/**
+	 * el nombre de la cuenta de Eternaltwin que ven las paginas (site.js, WebMain): sin invisibles ni cambios de sentido (un U+202E
+	 * daba la vuelta a lo que seguia, "Deconnexion" incluido) ni saltos de linea. Las paginas lo ponen con textContent
+	 */
+	static function accountName( name : String ) : String {
+		var n = SafeText.clean(name, 64);
+		return n == "" ? "?" : n;
 	}
 
 	function allow( res : ServerResponse, method : String, methods : Array<String> ) : Bool {
@@ -392,12 +401,13 @@ class NodeHttp {
 		return etwinUser(code).then(function( u : { id : String, name : String } ) {
 			var token = randomToken(32);
 			return store.createSession(token, u.id, u.name).then(function( s : WebSession ) {
-				log("web: " + s.name + " logged in (Eternaltwin " + s.etwinId + ", " + ip + ")");
+				// el nombre de la cuenta, sin saltos de linea ni invisibles (una linea por entrada en el registro)
+				log("web: " + SafeText.clean(s.name, 64) + " logged in (Eternaltwin " + SafeText.clean(s.etwinId, 64) + ", " + ip + ")");
 				redirect(res, next, [clear, cookie(sessionName, token, "/", WebStore.SESSION_DAYS * 86400)]);
 				return null;
 			});
 		}).then(null, function( e : Dynamic ) {
-			log("web: Eternaltwin login failed (" + errorText(e) + ", " + ip + ")");
+			log("web: Eternaltwin login failed (" + SafeText.clean(errorText(e), 300) + ", " + ip + ")");
 			if( !res.headersSent ) redirect(res, withParam(next, "login", "error"), [clear]);
 			return null;
 		});
