@@ -360,9 +360,34 @@ class Dev {
 					found = { x : x, y : y, z : w.waterLevel() - 1 };
 				}
 			if( found == null ) Sys.println("find shore: no hay orilla");
+		case "lake":
+			// find lake [R]: agua del mar de al menos 4 de hondo con agua en la superficie (y aire encima) en un radio R (8) alrededor;
+			// la celda de arriba del primero (fz = la capa de arriba del agua, la del nivel del mar). No depende del sitio del lago en
+			// la version del generador
+			var r = a.length > 2 ? Std.parseInt(a[2]) : 8;
+			found = null;
+			for( y in 0...w.size )
+				for( x in 0...w.size )
+					if( found == null && isLake(w, x, y, r) ) found = { x : x, y : y, z : w.waterLevel() };
+			if( found == null ) Sys.println("find lake: no hay lago de radio " + r);
 		default:
 			return false;
 		}
+		return true;
+	}
+
+	/** lago de find lake: 4 capas de agua desde la de arriba (la del nivel del mar) en x y, y esa capa con agua y aire encima en un
+	    radio r */
+	static function isLake( w : World, x : Int, y : Int, r : Int ) : Bool {
+		var wl = w.waterLevel();
+		inline function water( x : Int, y : Int, z : Int ) {
+			var b = w.block(x, y, z);
+			return b != null && b.type == BTWater;
+		}
+		for( d in 0...4 ) if( !water(x, y, wl - d) ) return false;
+		for( dy in -r...r + 1 )
+			for( dx in -r...r + 1 )
+				if( dx * dx + dy * dy <= r * r && (!water(x + dx, y + dy, wl) || w.block(x + dx, y + dy, wl + 1) != null) ) return false;
 		return true;
 	}
 
