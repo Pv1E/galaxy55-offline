@@ -29611,6 +29611,39 @@ DateTools.format = function(d,f) {
 	return DateTools.__format(d,f);
 };
 var DeathCause = {};
+DeathCause.ofBlock = function(b) {
+	if(b.hasFlag(BlockFlag.BFIsLava)) {
+		return 2;
+	}
+	switch(b.k._hx_index) {
+	case 97:
+		return 3;
+	case 166:
+		return 6;
+	case 186:case 188:case 369:
+		return 7;
+	default:
+		return 0;
+	}
+};
+DeathCause.damageOf = function(b) {
+	var max = 0.;
+	if(b != null) {
+		var _g = 0;
+		var _g1 = b.flags;
+		while(_g < _g1.length) {
+			var f = _g1[_g];
+			++_g;
+			if(f._hx_index == 21) {
+				var _g2 = f.v;
+				if(_g2 > max) {
+					max = _g2;
+				}
+			}
+		}
+	}
+	return max;
+};
 DeathCause.$name = function(this1) {
 	return DeathCause.NAMES[this1];
 };
@@ -38857,7 +38890,7 @@ Msg.decodeServer = function(b) {
 		m = ServerMsg.SGifts(_g1);
 		break;
 	case 44:
-		m = ServerMsg.SCorrect(r.uintIn(0,2),r.floatIn(-1e5,1e5),r.floatIn(-1e5,1e5),r.floatIn(-1e3,1e4));
+		m = ServerMsg.SCorrect(r.uintIn(0,3),r.floatIn(-1e5,1e5),r.floatIn(-1e5,1e5),r.floatIn(-1e3,1e4));
 		break;
 	case 45:
 		var total = r.uint();
@@ -50049,6 +50082,21 @@ SecureRandom.osEntropy = function(force) {
 	return js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_Crypto.randomBytes(64));
 };
 var CheatTrack = function() {
+	this.refusedAt = -100.;
+	this.sightAt = -100.;
+	this.turboAt = -100.;
+	this.dead = false;
+	this.dieCause = 0;
+	this.dieAt = -1.;
+	this.hurtAt = -1.;
+	this.lastStep = 0.;
+	this.underTime = 0.;
+	this.underRun = 0;
+	this.burnHits = 0;
+	this.burnTime = 0.;
+	this.burnRun = 0;
+	this.hurtCause = 0;
+	this.hurt = 0.;
 	this.deniedAt = -100.;
 	this.fixB = 0.;
 	this.fixA = 0.;
@@ -50105,6 +50153,9 @@ CheatTrack.prototype = {
 		this.underSince = -1;
 		this.lethalAt = -1;
 		this.correcting = false;
+		this.hurt = 0;
+		this.burnRun = this.burnHits = 0;
+		this.hurtAt = -1;
 	}
 	,__class__: CheatTrack
 };
@@ -50122,6 +50173,7 @@ _$ServerAnticheat_SimAir.prototype = {
 	__class__: _$ServerAnticheat_SimAir
 };
 var CheatLimits = function(h,topJump) {
+	this.falls = [];
 	this.drown = 0.;
 	this.lethal = 0.;
 	this.hoverDrop = 0.;
@@ -50134,7 +50186,17 @@ var CheatLimits = function(h,topJump) {
 	var up = Math.max(h.jump,topJump);
 	this.rise = CheatLimits.maxRise(h,up) * 1.45 + 1;
 	this.hoverDrop = Math.max(0,Math.min(CheatLimits.minDrop(h,h.jump),CheatLimits.minDrop(h,up)) * 0.45);
-	this.lethal = CheatLimits.lethalFall(h) * 1.25;
+	var lf = CheatLimits.lethalFall(h);
+	this.lethal = lf * 1.25;
+	var i = 1;
+	while(i * 2 < Math.min(lf,200)) this.falls.push(CheatLimits.bestLanding(h,i++ * 2));
+	var k = this.falls.length - 2;
+	while(k >= 0) {
+		if(this.falls[k + 1] < this.falls[k]) {
+			this.falls[k] = this.falls[k + 1];
+		}
+		--k;
+	}
 	this.drown = (h.oxygenMax / h.oxygenUse + h.lifeMax / h.drownHit * h.drownEvery) / 32 * 1.4;
 };
 $hxClasses["CheatLimits"] = CheatLimits;
@@ -50284,7 +50346,14 @@ CheatLimits.lethalFall = function(h) {
 	return hi;
 };
 CheatLimits.prototype = {
-	__class__: CheatLimits
+	fallHurt: function(fall) {
+		var i = (fall / 1.25 / 2 | 0) - 1;
+		if(i < 0 || this.falls.length == 0) {
+			return 0;
+		}
+		return this.falls[i < this.falls.length ? i : this.falls.length - 1] * 0.6;
+	}
+	,__class__: CheatLimits
 };
 var haxe_Timer = function() { };
 $hxClasses["haxe.Timer"] = haxe_Timer;
@@ -50400,6 +50469,130 @@ ServerAnticheat.slippy = function(w,x,y,z) {
 		}
 	}
 	return false;
+};
+ServerAnticheat.wrapD = function(v,size) {
+	v %= size;
+	if(v > size * 0.5) {
+		return v - size;
+	} else if(v < -size * 0.5) {
+		return v + size;
+	} else {
+		return v;
+	}
+};
+ServerAnticheat.wrapF = function(v,size) {
+	v %= size;
+	if(v < 0) {
+		return v + size;
+	} else {
+		return v;
+	}
+};
+ServerAnticheat.solidRun = function(w,ax,ay,az,bx,by,bz) {
+	var size = w.size;
+	var v = bx - ax;
+	v %= size;
+	var dx = v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v;
+	var v = by - ay;
+	v %= size;
+	var dy = v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v;
+	var dz = bz - az;
+	var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+	if(len < 0.1) {
+		return 0;
+	}
+	var n = Math.ceil(len / 0.1) | 0;
+	var run = 0.;
+	var _g = 1;
+	while(_g < n) {
+		var t = _g++ / n;
+		var v = ax + dx * t;
+		v %= size;
+		var x = v < 0 ? v + size : v;
+		var v1 = ay + dy * t;
+		v1 %= size;
+		var y = v1 < 0 ? v1 + size : v1;
+		var z = az + dz * t;
+		if(w.collidePoint(x,y,z + 0.6) && w.collidePoint(x,y,z + 1.2)) {
+			run += len / n;
+		}
+	}
+	return run;
+};
+ServerAnticheat.stopsLaser = function(b) {
+	if(b != null && (b.props & 1) != 0 && b.size == null && b.type != BlockType.BTModel && b.type != BlockType.BTModel2Side && b.type != BlockType.BTSprite && b.stair < 0 && b.wall < 0) {
+		return !b.hasFlag(BlockFlag.BFLiquid);
+	} else {
+		return false;
+	}
+};
+ServerAnticheat.sees = function(w,px,py,pz,x,y,z) {
+	var size = w.size;
+	var curve = 1.2 / size;
+	var _g = 0;
+	var _g1 = ServerAnticheat.EYES;
+	while(_g < _g1.length) {
+		var e = _g1[_g];
+		++_g;
+		var ex = px + e.x;
+		var ey = py + e.y;
+		var ez = pz + e.z;
+		var sx = Math.floor(ex) | 0;
+		var sy = Math.floor(ey) | 0;
+		var sz = Math.floor(ez) | 0;
+		var _g2 = 0;
+		var _g3 = ServerAnticheat.AIMS;
+		while(_g2 < _g3.length) {
+			var a = _g3[_g2];
+			++_g2;
+			var v = x + a.x - ex;
+			v %= size;
+			var dx = v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v;
+			var v1 = y + a.y - ey;
+			v1 %= size;
+			var dy = v1 > size * 0.5 ? v1 - size : v1 < -size * 0.5 ? v1 + size : v1;
+			var dz = z + a.z - ez;
+			var r2 = dx * dx + dy * dy;
+			var n = Math.ceil(Math.sqrt(r2 + dz * dz) / 0.1) | 0;
+			var _g4 = 0;
+			var _g5 = [0.,curve];
+			while(_g4 < _g5.length) {
+				var c = _g5[_g4];
+				++_g4;
+				var slope = dz - r2 * c;
+				var clear = true;
+				var _g6 = 1;
+				while(_g6 < n) {
+					var t = _g6++ / n;
+					var cx = Math.floor(ex + dx * t) | 0;
+					var cy = Math.floor(ey + dy * t) | 0;
+					var cz = Math.floor(ez + slope * t + r2 * t * t * c) | 0;
+					if(cx == sx && cy == sy && cz == sz) {
+						continue;
+					}
+					var wx = (cx % size + size) % size;
+					var wy = (cy % size + size) % size;
+					if(wx == x && wy == y && cz == z) {
+						break;
+					}
+					if(cz < 0 || cz >= 128) {
+						continue;
+					}
+					if(ServerAnticheat.stopsLaser(w.block(wx,wy,cz))) {
+						clear = false;
+						break;
+					}
+				}
+				if(clear) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+};
+ServerAnticheat.gameTime = function(run,time) {
+	return Math.max((run - 1) * 0.05,time);
 };
 ServerAnticheat.healAround = function(w,x,y,z) {
 	var z1 = z + (-1);
@@ -50743,6 +50936,12 @@ ServerAnticheat.english = function(check,a,b) {
 	if(check == "noair") {
 		return na + " s under water";
 	}
+	if(check == "nohurt") {
+		return na + " damage with " + nb + " life";
+	}
+	if(check == "sight") {
+		return "a hidden block " + na + " blocks away";
+	}
 	if(check == "fastmine") {
 		return "a block in " + na + " ms (at least " + nb + ")";
 	}
@@ -50804,6 +51003,19 @@ ServerAnticheat.prototype = {
 	,limits: function(s) {
 		return this.limitsOf(HeroStats.of(s.record));
 	}
+	,hurt: function(tr,dmg,cause,now,lim) {
+		tr.hurt += dmg;
+		tr.hurtCause = cause;
+		if(tr.hurtAt < 0 && tr.hurt >= lim.hero.lifeMax * 1.5) {
+			tr.hurtAt = now;
+		}
+	}
+	,onHurt: function(s,dmg,cause) {
+		if(!(this.enabled && !s.local && !s.creative && s.record != null) || s.cheat == null || !s.cheat.has || s.cheat.ship || dmg <= 0) {
+			return;
+		}
+		this.hurt(s.cheat,dmg,cause,ServerAnticheat.clock(),this.limitsOf(HeroStats.of(s.record)));
+	}
 	,onState: function(s,p) {
 		if(!this.enabled) {
 			return p;
@@ -50822,13 +51034,25 @@ ServerAnticheat.prototype = {
 		var size = w.size;
 		var lim = this.limitsOf(HeroStats.of(s.record));
 		var ship = p.z >= 129;
+		if(tr.dead) {
+			if(!ship) {
+				return null;
+			}
+			tr.dead = false;
+			this.place(tr,p.x,p.y,p.z,now,lim);
+			return p;
+		}
 		if(!tr.has) {
 			return this.arrive(s,tr,p,ship,now,size,lim);
 		}
 		if(tr.correcting) {
 			if(ship || ServerAnticheat.dist(p.x,p.y,tr.x,tr.y,size) <= 3. && Math.abs(p.z - tr.z) <= 4.) {
+				var owed = Math.min(tr.budget + lim.walk * (now - tr.at),lim.walk * 6.) - ServerAnticheat.dist(p.x,p.y,tr.x,tr.y,size);
 				tr.correcting = false;
 				this.place(tr,p.x,p.y,p.z,now,lim);
+				if(!ship) {
+					tr.budget = owed;
+				}
 				return p;
 			}
 			if(now - tr.correctAt > 1.5) {
@@ -50854,28 +51078,36 @@ ServerAnticheat.prototype = {
 			tr.underSince = -1;
 			return p;
 		}
+		var slip = !ship && (ServerAnticheat.slippy(w,p.x,p.y,p.z) || ServerAnticheat.slippy(w,tr.x,tr.y,tr.z));
+		if(!ship && !slip && d > Math.max(4.,lim.walk * 0.5)) {
+			return this.correct(s,tr,p,"teleport",3,d,dt * 1000,tr.x,tr.y,tr.z);
+		}
 		if(d - cap * dt > 24.) {
 			if(!ship) {
 				return this.correct(s,tr,p,"teleport",3,d,dt * 1000,tr.x,tr.y,tr.z);
 			}
 			this.flag(s,"teleport",3,d,dt * 1000);
 			tr.budget = 0;
-		} else if(ship || !(ServerAnticheat.slippy(w,p.x,p.y,p.z) || ServerAnticheat.slippy(w,tr.x,tr.y,tr.z))) {
+		} else if(!slip) {
 			tr.budget -= d;
 			if(tr.budget < -1.5) {
-				tr.budget = 0;
+				var owed = tr.budget + d;
 				if(!ship) {
-					return this.correct(s,tr,p,"speed",1,d,dt * 1000,tr.x,tr.y,tr.z);
+					var fix = this.correct(s,tr,p,"speed",1,d,dt * 1000,tr.x,tr.y,tr.z);
+					tr.budget = owed;
+					return fix;
 				}
+				tr.budget = owed;
 				this.flag(s,"speed",1,d,dt * 1000);
 			}
 		}
 		if(!ship) {
-			var fix = this.body(s,tr,w,p,d,now,lim);
+			var fix = this.body(s,tr,w,p,d,Math.min(dt,0.25),now,lim);
 			if(fix != null) {
 				return fix;
 			}
 		}
+		tr.lastStep = d + Math.abs(p.z - tr.z);
 		tr.x = p.x;
 		tr.y = p.y;
 		tr.z = p.z;
@@ -50893,6 +51125,7 @@ ServerAnticheat.prototype = {
 		tr.air = false;
 		tr.airLog = [];
 		tr.embedded = 0;
+		tr.lastStep = 0;
 	}
 	,correct: function(s,tr,p,check,points,a,b,x,y,z) {
 		var now = ServerAnticheat.clock();
@@ -50928,13 +51161,21 @@ ServerAnticheat.prototype = {
 		tr.underSince = -1;
 		return p;
 	}
-	,body: function(s,tr,w,p,d,now,lim) {
+	,body: function(s,tr,w,p,d,gap,now,lim) {
 		if(w.collidePoint(p.x,p.y,p.z + 0.6) && w.collidePoint(p.x,p.y,p.z + 1.2)) {
 			tr.embedded += d + Math.abs(p.z - tr.z);
 			if(tr.embedded > 3.) {
 				return this.correct(s,tr,p,"noclip",2,tr.embedded,0,tr.freeX,tr.freeY,tr.freeZ);
 			}
 		} else {
+			var from = tr.embedded > 0;
+			var fx = from ? tr.freeX : tr.x;
+			var fy = from ? tr.freeY : tr.y;
+			var fz = from ? tr.freeZ : tr.z;
+			var run = now - tr.refusedAt < 3. ? 0 : ServerAnticheat.solidRun(w,fx,fy,fz,p.x,p.y,p.z);
+			if(run > 1.5) {
+				return this.correct(s,tr,p,"noclip",2,run,0,fx,fy,fz);
+			}
 			tr.embedded = 0;
 			tr.freeX = p.x;
 			tr.freeY = p.y;
@@ -50953,6 +51194,21 @@ ServerAnticheat.prototype = {
 			if(tmp && now - tr.deathAt > 2) {
 				tr.lethalAt = now;
 				tr.lethalFall = tr.peakZ - p.z;
+			} else {
+				var tmp;
+				if(tr.air && !tuto) {
+					var z = p.z + 0.1;
+					var b = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+					tmp = !(b != null && b.hasFlag(BlockFlag.BFLiquid) && b.k != BlockKind.BMarsQuickSand);
+				} else {
+					tmp = false;
+				}
+				if(tmp && now - tr.deathAt > 2) {
+					var dmg = lim.fallHurt(tr.peakZ - p.z);
+					if(dmg > 0) {
+						this.hurt(tr,dmg,1,now,lim);
+					}
+				}
 			}
 			tr.air = false;
 			tr.airLog = [];
@@ -50993,6 +51249,28 @@ ServerAnticheat.prototype = {
 				return this.correct(s,tr,p,"hover",2,8.,old - p.z,tr.groundX,tr.groundY,tr.groundZ);
 			}
 		}
+		var z = p.z + 0.1;
+		var feet = z < 0 || z >= 128 ? null : w.block(Math.floor(p.x) | 0,Math.floor(p.y) | 0,z | 0);
+		var burn = DeathCause.damageOf(feet);
+		if(burn > 0 && !tuto) {
+			if(tr.burnRun++ == 0) {
+				tr.burnTime = 0;
+			} else {
+				tr.burnTime += gap;
+			}
+			var hits = Math.max((tr.burnRun - 1) * 0.05,tr.burnTime) / 0.3125 | 0;
+			if(hits > tr.burnHits) {
+				this.hurt(tr,burn * (hits - tr.burnHits),DeathCause.ofBlock(feet),now,lim);
+				tr.burnHits = hits;
+			}
+		} else {
+			tr.burnRun = tr.burnHits = 0;
+			tr.burnTime = 0;
+		}
+		if(tr.hurt > 0 && ServerAnticheat.healAround(w,p.x,p.y,p.z)) {
+			tr.hurt = 0;
+			tr.hurtAt = -1;
+		}
 		var tmp;
 		var tmp1;
 		if(!tuto) {
@@ -51013,7 +51291,12 @@ ServerAnticheat.prototype = {
 			if(tr.underSince < 0) {
 				tr.underSince = now;
 				tr.healNear = false;
+				tr.underRun = 0;
+				tr.underTime = 0;
+			} else {
+				tr.underTime += gap;
 			}
+			tr.underRun++;
 			if(!tr.healNear && ServerAnticheat.healAround(w,p.x,p.y,p.z)) {
 				tr.healNear = true;
 			}
@@ -51058,6 +51341,8 @@ ServerAnticheat.prototype = {
 		s.cheat.anchorX = -1;
 		s.cheat.hasShip = false;
 		s.cheat.fromCreative = false;
+		s.cheat.dead = false;
+		s.cheat.dieAt = -1;
 	}
 	,onShipMoved: function(s) {
 		if(s.cheat == null) {
@@ -51068,16 +51353,31 @@ ServerAnticheat.prototype = {
 	}
 	,onDeath: function(s) {
 		if(s.cheat == null) {
-			return;
+			return true;
 		}
 		var tr = s.cheat;
+		if(tr.dead) {
+			return false;
+		}
 		tr.deathAt = ServerAnticheat.clock();
 		tr.lethalAt = -1;
 		tr.air = false;
 		tr.underSince = -1;
 		tr.correcting = false;
+		tr.dieAt = -1;
+		tr.hurt = 0;
+		tr.hurtAt = -1;
+		tr.burnRun = tr.burnHits = 0;
+		return true;
 	}
-	,mine: function(s,b) {
+	,dead: function(s) {
+		if(s.cheat != null) {
+			return s.cheat.dead;
+		} else {
+			return false;
+		}
+	}
+	,mine: function(s,b,x,y,z) {
 		if(!(this.enabled && !s.local && !s.creative && s.record != null)) {
 			return true;
 		}
@@ -51104,17 +51404,32 @@ ServerAnticheat.prototype = {
 				}
 			}
 		}
-		var least = 1 / HeroStats.of(s.record).minePower(3.,mult,req) / 32;
-		var cost = least * 0.7;
 		var now = ServerAnticheat.clock();
+		var inst = s.instance;
+		var p = s.pos;
+		if(inst != null && p != null && inst.process.turboNear(p.x,p.y,p.z + 0.75,3.)) {
+			tr.turboAt = now;
+		}
+		var least = 1 / HeroStats.of(s.record).minePower(now - tr.turboAt <= 5. ? 3. : 1,mult,req) / 32;
+		var cost = least * 0.7;
 		tr.mine = Math.min(tr.mine + (now - tr.mineAt),Math.max(2.5,cost));
 		tr.mineAt = now;
 		if(tr.mine >= cost) {
 			tr.mine -= cost;
+			if(!tr.correcting && tr.lastStep <= 0.8 && inst != null && p != null && !ServerAnticheat.sees(inst.world,p.x,p.y,p.z,x,y,z)) {
+				if(now - tr.sightAt < 10.) {
+					this.flag(s,"sight",1,ServerAnticheat.dist(p.x,p.y,x + 0.5,y + 0.5,inst.world.size),0);
+				}
+				tr.sightAt = now;
+				tr.refusedAt = now;
+				this.denied(s);
+				return false;
+			}
 			tr.lastBreak = now;
 			return true;
 		}
 		this.flag(s,"fastmine",1,Math.floor((now - tr.lastBreak) * 1000 + 0.5) | 0,Math.floor(least * 1000 + 0.5) | 0);
+		tr.refusedAt = now;
 		this.denied(s);
 		return false;
 	}
@@ -51159,20 +51474,53 @@ ServerAnticheat.prototype = {
 			if(tr == null || !(this.enabled && !s.local && !s.creative && s.record != null)) {
 				continue;
 			}
+			if(tr.dead) {
+				continue;
+			}
+			if(tr.dieAt >= 0) {
+				if(now - tr.dieAt > 5.) {
+					this.kill(s,tr,now);
+				}
+				continue;
+			}
 			if(tr.lethalAt >= 0 && now - tr.lethalAt > 5.) {
 				tr.lethalAt = -1;
 				this.flag(s,"nofall",4,tr.lethalFall,0);
-				s.send(ServerMsg.SCorrect(1,0,0,0));
-				this.denied(s);
-			}
-			if(tr.underSince >= 0 && !tr.healNear && now - tr.underSince > this.limitsOf(HeroStats.of(s.record)).drown + 5.) {
-				var t = now - tr.underSince;
+				this.orderDeath(s,tr,1,1,now);
+			} else if(tr.hurtAt >= 0 && now - tr.hurtAt > 5.) {
+				tr.hurtAt = -1;
+				this.flag(s,"nohurt",4,tr.hurt,this.limitsOf(HeroStats.of(s.record)).hero.lifeMax);
+				this.orderDeath(s,tr,3,tr.hurtCause,now);
+			} else if(tr.underSince >= 0 && !tr.healNear && Math.max((tr.underRun - 1) * 0.05,tr.underTime) > this.limitsOf(HeroStats.of(s.record)).drown + 5.) {
+				var t = Math.max((tr.underRun - 1) * 0.05,tr.underTime);
 				tr.underSince = now;
+				tr.underRun = 0;
+				tr.underTime = 0;
 				this.flag(s,"noair",4,t,0);
-				s.send(ServerMsg.SCorrect(2,0,0,0));
-				this.denied(s);
+				this.orderDeath(s,tr,2,4,now);
 			}
 		}
+	}
+	,orderDeath: function(s,tr,kind,cause,now) {
+		tr.dieAt = now;
+		tr.dieCause = cause;
+		s.send(ServerMsg.SCorrect(kind,kind == 3 ? cause : 0,0,0));
+		this.denied(s);
+	}
+	,kill: function(s,tr,now) {
+		var cause = tr.dieCause;
+		tr.dieAt = -1;
+		this.server.files.log("anticheat: " + s.display + " dies by the server (the game did not apply it)");
+		this.server.worlds.items.forceDeath(s,cause);
+		tr.dead = true;
+		tr.correcting = false;
+		tr.deathAt = now;
+		tr.lethalAt = -1;
+		tr.underSince = -1;
+		tr.air = false;
+		tr.hurt = 0;
+		tr.hurtAt = -1;
+		tr.burnRun = tr.burnHits = 0;
 	}
 	,score: function(uid) {
 		var sc = this.scores.h[uid];
@@ -53662,6 +54010,10 @@ ServerItems.prototype = {
 		}
 		this.worlds.saveRecord(s);
 	}
+	,forceDeath: function(s,cause) {
+		this.death(s,false);
+		this.died(s,cause);
+	}
 	,death: function(s,manual) {
 		var inst = s.instance;
 		var p = s.pos;
@@ -53932,6 +54284,7 @@ ServerItems.prototype = {
 			var dmg = (Math.ceil(130 * (1 - (hx * hx + hy * hy + hz * hz) / 64)) | 0) + 20;
 			if(dmg > 0) {
 				p.send(ServerMsg.SHit(dmg));
+				this.server.cheat.onHurt(p,dmg,8);
 			}
 		}
 		var _g = -8;
@@ -53986,7 +54339,7 @@ ServerItems.prototype = {
 			s.ack = m.seq;
 			if(_g >= 268435456) {
 				this.worlds.shipOf(s).pick(_g);
-			} else {
+			} else if(!(s.cheat != null && s.cheat.dead)) {
 				this.pick(s,_g);
 			}
 			this.sendInv(s);
@@ -54002,8 +54355,9 @@ ServerItems.prototype = {
 			this.sendInv(s);
 			break;
 		case 24:
-			this.worlds.server.cheat.onDeath(s);
-			this.death(s,m.manual);
+			if(this.worlds.server.cheat.onDeath(s)) {
+				this.death(s,m.manual);
+			}
 			this.sendInv(s);
 			break;
 		case 25:
@@ -54017,7 +54371,7 @@ ServerItems.prototype = {
 			var _g2 = m.z;
 			if(_g2 >= 130) {
 				this.worlds.shipOf(s).chestOpen(_g,_g1,_g2 - 130);
-			} else {
+			} else if(!(s.cheat != null && s.cheat.dead)) {
 				this.chestOpen(s,_g,_g1,_g2);
 			}
 			break;
@@ -54030,7 +54384,7 @@ ServerItems.prototype = {
 			var _g5 = m.inv;
 			if(_g2 >= 130) {
 				this.worlds.shipOf(s).chestMove(_g,_g1,_g2 - 130,_g3,_g4,_g5);
-			} else {
+			} else if(!(s.cheat != null && s.cheat.dead)) {
 				this.chestMove(s,_g,_g1,_g2,_g3,_g4,_g5);
 			}
 			this.sendInv(s);
@@ -54039,7 +54393,9 @@ ServerItems.prototype = {
 			this.release(s);
 			break;
 		case 29:
-			this.activate(s,m.x,m.y,m.z);
+			if(!(s.cheat != null && s.cheat.dead)) {
+				this.activate(s,m.x,m.y,m.z);
+			}
 			break;
 		case 31:
 			var _g = m.dx;
@@ -54065,8 +54421,9 @@ ServerItems.prototype = {
 			ServerShip.saveShip(s,this.worlds,m.seq,m.ship,m.inv);
 			break;
 		case 39:
-			this.worlds.server.cheat.onDeath(s);
-			this.died(s,m.cause);
+			if(this.worlds.server.cheat.onDeath(s)) {
+				this.died(s,m.cause);
+			}
 			break;
 		default:
 			return false;
@@ -56943,7 +57300,7 @@ ServerWorlds.prototype = {
 	}
 	,near: function(s,inst,x,y,z) {
 		var p = s.pos;
-		if(p == null) {
+		if(p == null || s.cheat != null && s.cheat.dead) {
 			return false;
 		}
 		var size = inst.world.size;
@@ -56989,7 +57346,7 @@ ServerWorlds.prototype = {
 			var w = inst.world;
 			var key = _g1 + _g2 * w.size << 7 | _g3;
 			var cur = _g1 < w.size && _g2 < w.size && _g3 < 128 ? w.blockAtKey(key) : null;
-			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.mine(s,cur) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
+			if(cur == null || cur.index != _g4 || _g3 < 1 || !this.near(s,inst,_g1,_g2,_g3) || !this.server.cheat.mine(s,cur,_g1,_g2,_g3) || !(PortRules.operatorBreaks(w,_g1,_g2,_g3,cur,s.creative && (s.role == 1 || s.role == 2)) || this.items.mineCharge(s,cur))) {
 				s.send(ServerMsg.SSetResult(_g,false,_g1 < w.size && _g2 < w.size && _g3 < 128 ? w.valueAt(key) : 0));
 				this.items.sendInv(s);
 				return;
@@ -60577,6 +60934,53 @@ WorldProcess.prototype = {
 			var dz = t.z - z;
 			this.setTrack(t,dx * dx + dy * dy + dz * dz < t.dist * t.dist);
 		}
+	}
+	,turboNear: function(hx,hy,hz,extra) {
+		var s = this.world.size;
+		var x = hx - 0.5;
+		var y = hy - 0.5;
+		var z = hz - 0.5;
+		var _g = 0;
+		var _g1 = this.tracks;
+		while(_g < _g1.length) {
+			var t = _g1[_g];
+			++_g;
+			var speed = false;
+			var _g2 = 0;
+			var _g3 = t.b.flags;
+			while(_g2 < _g3.length) {
+				var f = _g3[_g2];
+				++_g2;
+				if(f._hx_index == 30) {
+					if(f.t._hx_index == 1) {
+						speed = true;
+					}
+				}
+			}
+			var tmp;
+			if(speed) {
+				var x1 = t.x;
+				var y1 = t.y;
+				var s1 = this.world.size;
+				var s2 = this.world.size;
+				tmp = this.world.block(x1 < 0 ? x1 + s1 : x1 >= s1 ? x1 - s1 : x1,y1 < 0 ? y1 + s2 : y1 >= s2 ? y1 - s2 : y1,t.z) != t.b;
+			} else {
+				tmp = true;
+			}
+			if(tmp) {
+				continue;
+			}
+			var d = t.x - x;
+			var dx = d > s * 0.5 ? d - s : d < -s * 0.5 ? d + s : d;
+			var d1 = t.y - y;
+			var dy = d1 > s * 0.5 ? d1 - s : d1 < -s * 0.5 ? d1 + s : d1;
+			var dz = t.z - z;
+			var r = t.dist + extra;
+			if(dx * dx + dy * dy + dz * dz < r * r) {
+				return true;
+			}
+		}
+		return false;
 	}
 	,setTrack: function(t,on) {
 		if(t.on == on) {
@@ -69194,7 +69598,9 @@ Lang.T = (function($this) {
 	_g.h["ac.t.noclip"] = ["Atraviesa bloques","Through blocks","Traverse les blocs"];
 	_g.h["ac.t.nofall"] = ["Caída sin daño","No fall damage","Chute sans dégâts"];
 	_g.h["ac.t.noair"] = ["Aire sin fin","Endless air","Air infini"];
+	_g.h["ac.t.nohurt"] = ["Sin daño","No damage","Sans dégâts"];
 	_g.h["ac.t.fastmine"] = ["Láser demasiado rápido","Laser too fast","Laser trop rapide"];
+	_g.h["ac.t.sight"] = ["Láser a través de bloques","Laser through blocks","Laser à travers les blocs"];
 	_g.h["ac.t.ship"] = ["Nave que salta","Ship jump","Vaisseau qui saute"];
 	_g.h["ac.t.save"] = ["Partida falseada","Forged save","Sauvegarde truquée"];
 	_g.h["ac.d.teleport"] = ["%a% bloques en %b% ms","%a% blocks in %b% ms","%a% blocs en %b% ms"];
@@ -69205,7 +69611,9 @@ Lang.T = (function($this) {
 	_g.h["ac.d.noclip"] = ["%a% bloques dentro de bloques","%a% blocks inside blocks","%a% blocs dans les blocs"];
 	_g.h["ac.d.nofall"] = ["caída de %a% bloques","%a%-block fall","chute de %a% blocs"];
 	_g.h["ac.d.noair"] = ["%a% s bajo el agua","%a% s under water","%a% s sous l'eau"];
+	_g.h["ac.d.nohurt"] = ["%a% de daño con %b% de vida","%a% damage with %b% life","%a% de dégâts avec %b% de vie"];
 	_g.h["ac.d.fastmine"] = ["un bloque en %a% ms (%b% ms como poco)","a block in %a% ms (at least %b% ms)","un bloc en %a% ms (%b% ms au moins)"];
+	_g.h["ac.d.sight"] = ["un bloque oculto a %a% bloques","a hidden block %a% blocks away","un bloc caché à %a% blocs"];
 	_g.h["ac.d.ship"] = ["la nave salta %a% bloques","the ship jumps %a% blocks","le vaisseau saute de %a% blocs"];
 	_g.h["ac.d.save"] = ["sitio a %a% bloques del real","place %a% blocks from the real one","position à %a% blocs de la vraie"];
 	_g.h["mp.chat.slow"] = ["Envías demasiados mensajes seguidos.","You are sending too many messages too fast.","Vous envoyez trop de messages rapidement."];
@@ -69809,14 +70217,17 @@ CheatChecks.HOVER = "hover";
 CheatChecks.NOCLIP = "noclip";
 CheatChecks.NOFALL = "nofall";
 CheatChecks.NOAIR = "noair";
+CheatChecks.NOHURT = "nohurt";
 CheatChecks.FASTMINE = "fastmine";
+CheatChecks.SIGHT = "sight";
 CheatChecks.SHIP = "ship";
 CheatChecks.SAVE = "save";
-CheatChecks.ALL = ["teleport","arrive","speed","fly","hover","noclip","nofall","noair","fastmine","ship","save"];
+CheatChecks.ALL = ["teleport","arrive","speed","fly","hover","noclip","nofall","noair","nohurt","fastmine","sight","ship","save"];
 CorrectKind.KPlace = 0;
 CorrectKind.KFall = 1;
 CorrectKind.KDrown = 2;
-CorrectKind.MAX = 2;
+CorrectKind.KHurt = 3;
+CorrectKind.MAX = 3;
 AdminQuery.QPlayers = 0;
 AdminQuery.QStats = 1;
 AdminQuery.QHistory = 2;
@@ -70003,6 +70414,8 @@ CheatLimits.RISE_MARGIN = 1.45;
 CheatLimits.HOVER_MARGIN = 0.45;
 CheatLimits.LETHAL_MARGIN = 1.25;
 CheatLimits.DROWN_MARGIN = 1.4;
+CheatLimits.FALL_STEP = 2;
+CheatLimits.FALL_SHARE = 0.6;
 CheatLimits.THRESHOLDS = (function($this) {
 	var $r;
 	var _g = [];
@@ -70015,6 +70428,8 @@ CheatLimits.THRESHOLDS = (function($this) {
 }(this));
 ServerAnticheat.BURST = 6.;
 ServerAnticheat.TELEPORT = 24.;
+ServerAnticheat.STEP = 4.;
+ServerAnticheat.PASS = 1.5;
 ServerAnticheat.SLACK = 1.5;
 ServerAnticheat.SHIP_SPAN = 64.;
 ServerAnticheat.ARRIVAL = 16.;
@@ -70022,6 +70437,15 @@ ServerAnticheat.HOVER_TIME = 8.;
 ServerAnticheat.LETHAL_GRACE = 5.;
 ServerAnticheat.NOCLIP = 3.;
 ServerAnticheat.TURBO = 3.;
+ServerAnticheat.TURBO_EXTRA = 3.;
+ServerAnticheat.TURBO_KEEP = 5.;
+ServerAnticheat.REFUSED_GRACE = 3.;
+ServerAnticheat.SIGHT_AGAIN = 10.;
+ServerAnticheat.HURT_MARGIN = 1.5;
+ServerAnticheat.BURN_EVERY = 0.3125;
+ServerAnticheat.STATE_EVERY = 0.05;
+ServerAnticheat.GAP_MAX = 0.25;
+ServerAnticheat.SIGHT_STEP = 0.8;
 ServerAnticheat.MINE_MARGIN = 0.7;
 ServerAnticheat.MINE_BURST = 2.5;
 ServerAnticheat.RESEND = 1.5;
@@ -70052,6 +70476,55 @@ ServerAnticheat.FEET = (function($this) {
 		}
 	}
 	$r = _g;
+	return $r;
+}(this));
+ServerAnticheat.EYES = (function($this) {
+	var $r;
+	var _g = [];
+	{
+		_g.push({ x : 0., y : 0., z : 1.5});
+		_g.push({ x : 0., y : 0., z : 1.3});
+		_g.push({ x : 0., y : 0., z : 1.7});
+		_g.push({ x : 0.3, y : 0., z : 1.5});
+		_g.push({ x : 0.3, y : 0., z : 1.3});
+		_g.push({ x : 0.3, y : 0., z : 1.7});
+		_g.push({ x : -0.3, y : 0., z : 1.5});
+		_g.push({ x : -0.3, y : 0., z : 1.3});
+		_g.push({ x : -0.3, y : 0., z : 1.7});
+		_g.push({ x : 0., y : 0.3, z : 1.5});
+		_g.push({ x : 0., y : 0.3, z : 1.3});
+		_g.push({ x : 0., y : 0.3, z : 1.7});
+		_g.push({ x : 0., y : -0.3, z : 1.5});
+		_g.push({ x : 0., y : -0.3, z : 1.3});
+		_g.push({ x : 0., y : -0.3, z : 1.7});
+	}
+	$r = _g;
+	return $r;
+}(this));
+ServerAnticheat.AIMS = (function($this) {
+	var $r;
+	var _g = [];
+	{
+		_g.push({ x : 0.03, y : 0.5, z : 0.5});
+		_g.push({ x : 0.97, y : 0.5, z : 0.5});
+		_g.push({ x : 0.5, y : 0.03, z : 0.5});
+		_g.push({ x : 0.5, y : 0.97, z : 0.5});
+		_g.push({ x : 0.5, y : 0.5, z : 0.03});
+		_g.push({ x : 0.5, y : 0.5, z : 0.97});
+	}
+	var tmp = [{ x : 0.5, y : 0.5, z : 0.5}].concat(_g);
+	var _g = [];
+	{
+		_g.push({ x : 0.08, y : 0.08, z : 0.08});
+		_g.push({ x : 0.08, y : 0.08, z : 0.92});
+		_g.push({ x : 0.08, y : 0.92, z : 0.08});
+		_g.push({ x : 0.08, y : 0.92, z : 0.92});
+		_g.push({ x : 0.92, y : 0.08, z : 0.08});
+		_g.push({ x : 0.92, y : 0.08, z : 0.92});
+		_g.push({ x : 0.92, y : 0.92, z : 0.08});
+		_g.push({ x : 0.92, y : 0.92, z : 0.92});
+	}
+	$r = tmp.concat(_g);
 	return $r;
 }(this));
 ServerChatLog.BLOCK = 250;
