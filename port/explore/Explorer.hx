@@ -1067,11 +1067,13 @@ class Explorer extends h2d.Object {
 			if( Dev.trace ) Sys.println("tiempos: sistema y fondo=" + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms (sin segundo plano)");
 		}
 		jobs.remove(si.id);
+		var t1 = haxe.Timer.stamp();
 		var room = job.room;
 		solar = makeView(room);
 		solarStars = makeView(job.stars);
 		buildLayers(solarStars, job.starsPx);
 		buildLayers(solar, job.roomPx);
+		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms");
 		content.addChildAt(solarStars.root, content.getChildIndex(sector.root) + 1);
 		content.addChildAt(solar.root, content.getChildIndex(solarStars.root) + 1);
 		worldSolar = new h2d.Object(content);
@@ -1097,29 +1099,43 @@ class Explorer extends h2d.Object {
 	 * calcula imagenes (BitmapData por software), se puede hacer en otro hilo
 	 */
 	static function generateSystem( si : ExpSystem, job : SystemJob ) {
-		var room = new ExpRoom(si.seed, VW, VH);
-		room.generateSolarSystem(si);
-		var stars = new ExpRoom(si.seed, VW, VH);
-		stars.bgColor = room.bgColor;
-		stars.generateSolarStars();
-		job.roomPx = convertLayers(room);
-		job.starsPx = convertLayers(stars);
-		job.room = room;
-		job.stars = stars;
-		job.done = true;
+		systemSteps(si, job).run();
 	}
 
 	/**
-	 * trabajo de fondo: otro hilo en HashLink; en el navegador (sin hilos que compartan memoria) va en el hilo principal en
-	 * cuanto acaba la imagen actual (los fondos congelan entonces la pantalla de carga mientras se calculan)
+	 * generateSystem en pasos cortos (ExpSteps): el fondo de estrellas, cuando ya se sabe el color del sistema; las texturas, con
+	 * las capas ya hechas. En el navegador se reparten entre las imagenes (pumpWebJob)
 	 */
-	static function background( f : Void -> Void ) {
-		#if web
-		haxe.Timer.delay(f, 0);
-		#else
-		sys.thread.Thread.create(f);
-		#end
+	static function systemSteps( si : ExpSystem, job : SystemJob ) : ExpSteps {
+		var q = new ExpSteps();
+		var room = new ExpRoom(si.seed, VW, VH);
+		room.solarSystemSteps(si, q);
+		q.add(function() {
+			var stars = new ExpRoom(si.seed, VW, VH);
+			stars.bgColor = room.bgColor;
+			stars.solarStarsSteps(q);
+			q.add(function() {
+				// los pixeles de las texturas, una capa en cada paso
+				job.roomPx = [];
+				job.starsPx = [];
+				for( l in room.layers ) q.add(function() job.roomPx.push(toPixels(l.bd, l.screen)));
+				for( l in stars.layers ) q.add(function() job.starsPx.push(toPixels(l.bd, l.screen)));
+				q.add(function() {
+					job.room = room;
+					job.stars = stars;
+					job.done = true;
+				});
+			});
+		});
+		return q;
 	}
+
+	#if !web
+	/** trabajo de fondo: otro hilo (el navegador no tiene hilos que compartan memoria: alli los fondos van por partes) */
+	static function background( f : Void -> Void ) {
+		sys.thread.Thread.create(f);
+	}
+	#end
 
 	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false };
 
@@ -1128,12 +1144,52 @@ class Explorer extends h2d.Object {
 		if( jobs.exists(si.id) ) return;
 		var job = newSystemJob();
 		jobs.set(si.id, job);
+		#if web
+		// navegador: sin hilos, generarlo de una vez paraba la pantalla 1 o 2 s justo despues del clic (la nave no salia). Sus
+		// pasos se hacen poco a poco en update, el ultimo sistema pulsado primero: el que se dejaba a medias se olvida (al volver
+		// a pulsarlo se empieza otra vez)
+		if( webJob != null && !webJob.job.done && jobs.get(webJob.id) == webJob.job ) jobs.remove(webJob.id);
+		webJob = { id : si.id, job : job, steps : systemSteps(si, job), start : haxe.Timer.stamp(), frames : 0, longest : 0. };
+		#else
 		background(function() {
 			var t0 = haxe.Timer.stamp();
 			generateSystem(si, job);
 			if( Dev.trace ) Sys.println("tiempos: sistema generado en segundo plano en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
 		});
+		#end
 	}
+
+	#if web
+	/** navegador: el sistema que se esta generando por pasos (pregen) */
+	var webJob : { id : Int, job : SystemJob, steps : ExpSteps, start : Float, frames : Int, longest : Float };
+
+	/**
+	 * unos pasos del sistema que se genera, los que quepan en unos milisegundos (por lo menos uno): la nave sigue volando
+	 * suave. Si ya ha llegado y espera al sistema (el icono de carga gira), mas por imagen
+	 */
+	function pumpWebJob() {
+		var w = webJob;
+		if( w == null ) return;
+		// prepareSolar lo ha hecho de una vez o se ha olvidado
+		if( jobs.get(w.id) != w.job ) {
+			webJob = null;
+			return;
+		}
+		var budget = spinner.visible ? 0.030 : 0.006;
+		var t0 = haxe.Timer.stamp();
+		w.frames++;
+		do {
+			var ts = haxe.Timer.stamp();
+			w.steps.step();
+			var d = haxe.Timer.stamp() - ts;
+			if( d > w.longest ) w.longest = d;
+		} while( !w.steps.done() && haxe.Timer.stamp() - t0 < budget );
+		if( w.steps.done() ) {
+			if( Dev.trace ) Sys.println("tiempos: sistema generado en " + w.frames + " imagenes (" + w.steps.count() + " pasos, " + Std.int((haxe.Timer.stamp() - w.start) * 1000) + "ms), paso mas largo " + Std.int(w.longest * 1000) + "ms");
+			webJob = null;
+		}
+	}
+	#end
 
 	/** processEnd de Manager.gotoSolar */
 	function finishSolar( si : ExpSystem ) {
@@ -1898,6 +1954,9 @@ class Explorer extends h2d.Object {
 		var tmod = dt * 30;
 		lastTmod = tmod;
 		if( getScene() != null ) layout();
+		#if web
+		pumpWebJob();
+		#end
 		tw.update(tmod);
 		ExpPart.updateAll(tmod);
 		if( spinner.visible && spinner.alpha > 0 ) spinner.rotation += 25 * Math.PI / 180 * tmod;
@@ -2103,6 +2162,9 @@ class Explorer extends h2d.Object {
 	}
 
 	public function dispose() {
+		#if web
+		webJob = null;
+		#end
 		tw.clear();
 		ExpPart.clearAll();
 		disposeView(common);

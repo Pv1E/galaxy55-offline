@@ -33,6 +33,9 @@ The repository is laid out for Katal's automatic deployment of Node applications
 - `build/server.js` and `build/web` are committed: Katal does not compile Haxe. They are made from the same commit
   (`port/tools/package-eternaltwin.ps1`): the server refuses a game of another version.
 - `katal:build` copies `build/web` to `public/`. With `ssr: false`, nginx serves `public/` itself (pages, `galaxy55.js`, `res/`).
+  Its `try_files $uri /index.html` answers `index.html` for any path that is not a file: `index.html` is both pages, the
+  presentation (`/`) and the game (`/play`), and shows the one of its path. `play.html` is a copy of it (old links, plain file
+  servers) that shows the game and puts `/play` in the address bar.
 - The systemd unit runs `node build/server.js` (the `main` of `package.json`) with `PORT`; the server reads the rest from the
   `.env` written by Katal (`SELF_URL`, `ETERNALTWIN_URL`, `ETERNALTWIN_CLIENT_ID`, `ETERNALTWIN_CLIENT_SECRET`, `DATABASE_URL` and
   the channel `environment`).
