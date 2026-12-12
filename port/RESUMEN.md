@@ -538,6 +538,17 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     `ServerItems.placesFrom`; una escalera girada (`…StairsTurn1-3`), una puerta en Y o un cuadro girado puestos en el hangar
     hacían que el servidor rechazara la nave (`counts (…: has 0, could have -1)`). NetTest `hangarTest`: escalera girada
     puesta y quitada.
+  - `fix/solo-followups` (lote C; para el PR, `fix/solo-followups-pr`: sus 15 commits sobre la pila): ventana de salir del
+    hangar con teclado y mando, posición de la nave en el sistema guardada, cofres de la nave iguales en el hangar y en la
+    nave nodriza, resto de una pila recogida a los pies, sin barra de vida ni curación en creativo, olas del agua en el menú,
+    texturas del mapa liberadas al cerrarlo, ayuda en pantalla antes de los avisos, iconos de los bloques pequeños, versión
+    en el aviso de bloques desconocidos, Abrir carpeta en macOS; `print gpu`/`find lake` en los guiones dev, BOM ignorado,
+    `headless_dbg.hxml` compila.
+  - `feat/anticheat` (lote C, sobre la pila; sin cambio de protocolo): `ServerAnticheat` en el servidor (teletransporte,
+    velocidad, vuelo, atravesar bloques, sin daño de caída, sin aire, cadencia del láser, lugar de guardado inventado). No
+    deshace nada: cada trampa da puntos y bloquea las acciones 5 s; a 5 puntos se avisa a los moderadores, a 10 se expulsa.
+    `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest
+    `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |

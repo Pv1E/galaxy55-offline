@@ -52,14 +52,21 @@
   changes in place, instead of closing the game (PR 181).
 - In creative, the player (in multiplayer, an administrator or a moderator) breaks bedrock placed by a player; the terrain's
   bedrock still cannot be broken (PR 183).
+- Hangar, map and menu (port addition): in the hangar, the exit-without-saving window answers the keyboard and the gamepad;
+  on the map, the ship's position inside a solar system is saved; water waves move on the main menu's planet; the icons of
+  small blocks are bigger and centred; the unknown-blocks warning says which version saved the game.
 - Fixes: in multiplayer the tutorial goes on after landing (it kept asking to go down through the teleporter, PR 190); in
-  multiplayer, placing a turned stair, door or painting in the hangar no longer makes the server refuse the ship; editor
-  kubes keep their name after a mystery kube (PR 180); bottom notices no longer cover the buttons of menus, panels or the
-  map; buttons, texts and notices stay inside their panels and the window (long pseudos, inventory bar under the menus,
-  recipe cards, password window); the chat and player names no longer show over menu screens; an emoji is no longer cut into
-  pieces at the end of a message and shows as one character; the chat and pseudos drop invisible characters, right-to-left
-  overrides and stacked accents; a very long word no longer runs out of the chat or the bubbles; a name list, a history or
-  gifts that are too long no longer disconnect from the server.
+  multiplayer, placing a turned stair, door or painting in the hangar no longer makes the server refuse the ship; the ship's
+  chests hold the same things in the hangar and in the mothership (they looked empty and a deposit could be lost or
+  duplicated); the rest of a partly picked-up stack stays at the player's feet; in creative, no more life bar or blue healing
+  flash; the map no longer keeps its textures in memory each time it opens; the on-screen help stops before the notices on
+  the top right; on macOS, the kube editor's Open folder button works; editor kubes keep their name after a mystery kube (PR
+  180); bottom notices no longer cover the buttons of menus, panels or the map; buttons, texts and notices stay inside their
+  panels and the window (long pseudos, inventory bar under the menus, recipe cards, password window); the chat and player
+  names no longer show over menu screens; an emoji is no longer cut into pieces at the end of a message and shows as one
+  character; the chat and pseudos drop invisible characters, right-to-left overrides and stacked accents; a very long word no
+  longer runs out of the chat or the bubbles; a name list, a history or gifts that are too long no longer disconnect from the
+  server.
 - Test bench and server (PRs 177, 178 and 189): the multiplayer server also compiles for Node.js with PostgreSQL and deploys with
   Katal (`port/eternaltwin/README.md`); the ESCorp database can show a description for each block (no texts yet), with an export
   and import tool for whoever writes them; WsBots checks a server through its WebSocket and `port/dev/ui_fit.ps1` checks that
