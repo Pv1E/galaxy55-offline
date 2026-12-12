@@ -58,6 +58,10 @@
   mapa se guarda la posición de la nave dentro de un sistema solar; las olas del agua se mueven en el planeta del menú
   principal; los iconos de los bloques pequeños salen más grandes y centrados; el aviso de bloques desconocidos dice qué
   versión guardó la partida.
+- Cargas más rápidas: en PC los planetas grandes cargan unas dos veces más rápido (un gigante, de 16-17 s a 7,5 s) y la
+  generación de los planetas va un 40 % más rápida, con exactamente los mismos mundos; el mapa de las estrellas se prepara
+  antes y en el navegador se abre sin congelar la pantalla de carga; llegar a un sistema ya no hace una pausa; el primer
+  sonido de la partida ya no congela el juego.
 - Correcciones: en multijugador el tutorial sigue después de aterrizar (se quedaba pidiendo bajar por el teletransportador,
   PR 190); en multijugador, poner en el hangar una escalera, una puerta o un cuadro girados ya no hace que el servidor
   rechace la nave; los cofres de la nave tienen lo mismo en el hangar y en la nave nodriza (parecían vacíos y un depósito

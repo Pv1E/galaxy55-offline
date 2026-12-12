@@ -550,6 +550,12 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     deshace nada: cada trampa da puntos y bloquea las acciones 5 s; a 5 puntos se avisa a los moderadores, a 10 se expulsa.
     `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest
     `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
+  - - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
+    un sistema subidas durante el vuelo, filtros de los fondos más rápidos (mismos píxeles), capas de estrellas y nubes en
+    una sola baldosa, audio abierto en un hilo al arrancar, mallas de los trozos de un planeta en varios hilos (mismas
+    mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
+    de flujo solo en las columnas con su bloque, separación de los árboles del bosque ácido y `removeBlobs` más cortos, con
+    los mismos mundos (GENREF OK, sumas por paso iguales). Sin cambio de protocolo, de generador ni de partidas.
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |

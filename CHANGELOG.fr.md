@@ -59,6 +59,10 @@
   manette ; sur la carte, la position du vaisseau dans un système solaire est enregistrée ; les vagues de l'eau bougent sur
   la planète du menu principal ; les icônes des petits blocs sont plus grandes et centrées ; l'avertissement des blocs
   inconnus dit quelle version a enregistré la partie.
+- Chargements plus rapides : sur PC, les grandes planètes se chargent environ deux fois plus vite (une géante, de 16-17 s à
+  7,5 s) et la génération des planètes est environ 40 % plus rapide, avec exactement les mêmes mondes ; la carte des étoiles
+  est prête plus tôt et, dans le navigateur, s'ouvre sans figer l'écran de chargement ; l'arrivée dans un système ne marque
+  plus d'arrêt ; le premier son de la partie ne fige plus le jeu.
 - Corrections : en multijoueur, le tutoriel continue après l'atterrissage (il demandait sans fin de descendre par le
   téléporteur, PR 190) ; en multijoueur, poser au hangar un escalier, une porte ou un tableau tourné ne fait plus refuser le
   vaisseau par le serveur ; les coffres du vaisseau ont le même contenu au hangar et dans le vaisseau-mère (ils paraissaient
