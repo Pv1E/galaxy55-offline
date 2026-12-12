@@ -141,6 +141,8 @@ class GameServer {
 	public var chatLog(default, null) : ServerChatLog;
 	/** anti-triche (ServerAnticheat): lo enciende el servidor de Eternaltwin (NodeServer), o GALAXY55_ANTICHEAT=1 */
 	public var cheat(default, null) : ServerAnticheat;
+	/** Administracion: las ultimas detecciones del anti-triche (ServerCheatLog) */
+	public var cheatLog(default, null) : ServerCheatLog;
 	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
 	public var gifts(default, null) : ServerGifts;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
@@ -245,6 +247,7 @@ class GameServer {
 		worlds = new ServerWorlds(this, db);
 		cheat = new ServerAnticheat(this);
 		cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
+		cheatLog = new ServerCheatLog(db);
 		gifts = new ServerGifts(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
@@ -424,6 +427,10 @@ class GameServer {
 		try chatLog.tick(dt) catch( e : Dynamic ) {
 			db.rollback();
 			error("the chat history", e);
+		}
+		try cheatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the anti-cheat history", e);
 		}
 		// a quien no se ha podido mandar algo durante la vuelta (mensaje demasiado grande): fuera
 		for( s in sessions.copy() ) if( s.failed != null && s.state != SClosed ) sendFailed(s);
@@ -724,6 +731,7 @@ class GameServer {
 		try worlds.close() catch( e : Dynamic ) files.log("server error [saving at stop]: " + e);
 		try stats.flush() catch( e : Dynamic ) files.log("server error [saving the statistics]: " + e);
 		try chatLog.flush() catch( e : Dynamic ) files.log("server error [saving the chat history]: " + e);
+		try cheatLog.flush() catch( e : Dynamic ) files.log("server error [saving the anti-cheat history]: " + e);
 		try db.close() catch( e : Dynamic ) files.log("server error [closing the database]: " + e);
 		stopped = true;
 		files.log("server stopped");
@@ -1269,6 +1277,10 @@ class GameServer {
 			}
 			var h = chatLog.query(isPrivate, get("p"), get("s"), get("o") == "p");
 			s.send(SAdminChat(h.total, h.list));
+		case QCheats:
+			var c = get("c");
+			var h = cheatLog.query(get("p"), CheatChecks.ALL.indexOf(c) >= 0 ? c : "", get("o"));
+			s.send(SAdminCheats(h.total, h.list));
 		}
 	}
 
@@ -1359,11 +1371,6 @@ class GameServer {
 		if( s.state == SPlay ) s.send(SKicked(r, detail));
 		else s.send(SRefuse(r, detail));
 		leave(s, "closed (" + reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
-	}
-
-	/** el anti-triche echa a s por la comprobacion check (ServerAnticheat.flag): lo ve como una expulsion */
-	public function cheatKick( s : Session, check : String ) {
-		drop(s, RKicked, "anticheat " + check);
 	}
 
 	/** el motivo de un rechazo o una expulsion, para el registro */

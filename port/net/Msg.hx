@@ -183,6 +183,54 @@ typedef NetFind = { t : Float, name : String, anomaly : String, biome : String }
  */
 typedef NetChatLine = { t : Float, chan : Int, name : String, role : Int, place : String, to : String, toRole : Int, msg : String };
 
+/**
+ * Administracion, Antitrampas (SAdminCheats): algo imposible que ha corregido el servidor (ServerAnticheat). t: segundos desde
+ * 1970; check: lo que era (CheatChecks.ALL); a y b: sus cifras (CheatChecks: bloques, segundos, ms...); place: el bioma del
+ * planeta ("" = ninguno)
+ */
+typedef NetCheat = { t : Float, check : String, name : String, a : Float, b : Float, place : String };
+
+/**
+ * Lo que comprueba el anti-triche del servidor (ServerAnticheat), en el orden de la Administracion. Sus nombres en la pantalla:
+ * Lang "ac.t.<check>"; sus cifras: Lang "ac.d.<check>" (%a%, %b%)
+ */
+class CheatChecks {
+	/** a: bloques de un estado al siguiente; b: ms entre los dos */
+	public static inline var TELEPORT = "teleport";
+	/** aparece lejos de su nave y de donde estaba. a: bloques hasta su sitio */
+	public static inline var ARRIVE = "arrive";
+	/** demasiado deprisa: a y b como TELEPORT */
+	public static inline var SPEED = "speed";
+	/** sube demasiado sobre el ultimo suelo. a: bloques */
+	public static inline var FLY = "fly";
+	/** demasiado tiempo en el aire sin caer. a: segundos; b: bloques bajados */
+	public static inline var HOVER = "hover";
+	/** atraviesa bloques. a: bloques dentro */
+	public static inline var NOCLIP = "noclip";
+	/** sobrevive a una caida que mata. a: bloques de caida */
+	public static inline var NOFALL = "nofall";
+	/** sobrevive bajo el agua. a: segundos */
+	public static inline var NOAIR = "noair";
+	/** rompe mas deprisa que el laser. a: ms desde el bloque anterior; b: lo que hace falta como poco */
+	public static inline var FASTMINE = "fastmine";
+	/** su nave salta. a: bloques */
+	public static inline var SHIP = "ship";
+	/** la partida guarda un sitio inventado. a: bloques hasta el que ha visto el servidor */
+	public static inline var SAVE = "save";
+	public static var ALL = [TELEPORT, ARRIVE, SPEED, FLY, HOVER, NOCLIP, NOFALL, NOAIR, FASTMINE, SHIP, SAVE];
+}
+
+/** lo que corrige el servidor (SCorrect) */
+enum abstract CorrectKind(Int) to Int from Int {
+	/** vuelve a (x, y, z), donde estaba bien */
+	var KPlace = 0;
+	/** la caida le mata (la ha sobrevivido sin morir) */
+	var KFall = 1;
+	/** se ahoga (ha seguido bajo el agua sin aire) */
+	var KDrown = 2;
+	public static inline var MAX = 2;
+}
+
 /** lo que pide la Administracion (CAdminQuery) */
 enum abstract AdminQuery(Int) to Int from Int {
 	/** arg "f=<r|t|b>|s=<busqueda>": recientes, equipo (administradores y moderadores) o prohibidos, por nombre */
@@ -196,7 +244,12 @@ enum abstract AdminQuery(Int) to Int from Int {
 	 * por jugador (p). El filtro y el orden valen para todo lo guardado, no solo para lo que se manda (ServerChatLog.query)
 	 */
 	var QChat = 3;
-	public static inline var MAX = 3;
+	/**
+	 * arg "c=<comprobacion>|p=<jugador>|o=<d|p|c>": las detecciones del anti-triche (CheatChecks; vacio = todas) de un jugador, por
+	 * fecha (d, de la mas nueva), por jugador (p) o por tipo (c). Moderadores y administradores (ServerCheatLog.query)
+	 */
+	var QCheats = 4;
+	public static inline var MAX = 4;
 }
 
 /**
@@ -467,6 +520,10 @@ enum ServerMsg {
 	SChatReplay( list : Array<NetChatLine> );
 	/** los regalos que esperan al jugador (al entrar, al llegarle uno y al recoger uno), del mas viejo al mas nuevo */
 	SGifts( list : Array<NetGift> );
+	/** el anti-triche corrige al jugador (CorrectKind): vuelve a (x, y, z), o muere de la caida o ahogado (x, y, z sin uso) */
+	SCorrect( kind : Int, x : Float, y : Float, z : Float );
+	/** Administracion, Antitrampas: las detecciones que cumplen el filtro (total) y las primeras (ADMIN_CHEATS) en el orden pedido */
+	SAdminCheats( total : Int, list : Array<NetCheat> );
 }
 
 /**
@@ -476,7 +533,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 22;
+	public static inline var PROTOCOL = 23;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -509,6 +566,8 @@ class Msg {
 	public static inline var ADMIN_FINDS = 100;
 	/** Administracion, Chat: mensajes de una respuesta */
 	public static inline var ADMIN_CHAT = 100;
+	/** Administracion, Antitrampas: detecciones de una respuesta */
+	public static inline var ADMIN_CHEATS = 100;
 	/**
 	 * el argumento de CAdminQuery, en caracteres: el mas largo (QChat, un pseudo de NAME_MAX y un texto de ADMIN_SEARCH) con cada
 	 * caracter de los valores escapado (AdminArgs: "|" y "%" ocupan 3)
@@ -988,6 +1047,12 @@ class Msg {
 		case SGifts(list):
 			w.uint(list.length);
 			for( g in list ) { w.uint(g.id); w.string(g.from); w.double(g.t); writeSlots(w, g.items); }
+		case SCorrect(kind, x, y, z):
+			w.uint(kind); w.float(x); w.float(y); w.float(z);
+		case SAdminCheats(total, list):
+			w.uint(total);
+			w.uint(list.length);
+			for( c in list ) { w.double(c.t); w.string(c.check); w.string(c.name); w.double(c.a); w.double(c.b); w.string(c.place); }
 		}
 		return w.getBytes();
 	}
@@ -1148,6 +1213,17 @@ class Msg {
 				var id = r.uint(); var from = r.string(NAME_MAX + 8); var t = r.double(); var items = readSlots(r);
 				if( items.length != GIFT_SLOTS ) throw new NetReader.NetError("gift slots " + items.length);
 				{ id : id, from : from, t : t, items : items };
+			}]);
+		case 44:
+			var kind = r.uintIn(0, CorrectKind.MAX); var x = r.floatIn(-1e5, 1e5); var y = r.floatIn(-1e5, 1e5); var z = r.floatIn(-1e3, 1e4);
+			SCorrect(kind, x, y, z);
+		case 45:
+			var total = r.uint();
+			var n = r.count(ADMIN_CHEATS, 27);
+			SAdminCheats(total, [for( _ in 0...n ) {
+				var t = r.double(); var check = r.string(16); var name = r.string(NAME_MAX + 8); var a = r.double(); var b = r.double();
+				var place = r.string(40);
+				{ t : t, check : check, name : name, a : a, b : b, place : place };
 			}]);
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}

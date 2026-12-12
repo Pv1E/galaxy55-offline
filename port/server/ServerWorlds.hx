@@ -1075,8 +1075,8 @@ class ServerWorlds {
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
-			// anti-triche: nada justo tras un movimiento imposible, y no mas rapido que el laser (antes de gastar la carga)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.canAct(s) || !server.cheat.mine(s, cur)
+			// anti-triche: no mas rapido que el laser (antes de gastar la carga)
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
 				// la carga que el juego ya ha quitado de su copia vuelve a verse
@@ -1097,12 +1097,6 @@ class ServerWorlds {
 			var cur = inside ? w.blockAtKey(key) : null;
 			if( b == null || !inside || (cur != null && !cur.canOverride() && cur.type != BTWater) || !near(s, inst, x, y, z) ) {
 				s.send(SSetResult(seq, false, inside ? w.valueAt(key) : 0));
-				return;
-			}
-			// anti-triche: nada justo tras un movimiento imposible (el bloque vuelve a su inventario)
-			if( !server.cheat.canAct(s) ) {
-				s.send(SSetResult(seq, false, w.valueAt(key)));
-				items.sendInv(s);
 				return;
 			}
 			// el agua no se pone en la esfera de una braise solidificada (el cliente ya no la manda): no se gasta, y el inventario
@@ -1143,10 +1137,13 @@ class ServerWorlds {
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CState(p):
 			p.id = s.id;
-			server.cheat.onState(s, p);
-			var old = s.pos;
-			s.pos = p;
-			moved(s, old, p);
+			// anti-triche: el estado que vale (el de donde se le devuelve si era imposible), o ninguno
+			var q = server.cheat.onState(s, p);
+			if( q != null ) {
+				var old = s.pos;
+				s.pos = q;
+				moved(s, old, q);
+			}
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
 			blockChange(s, m);
 		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
