@@ -1,3 +1,5 @@
+import Common;
+
 /**
  * Causa de una muerte (anadido del port), para el aviso al morir: unas frases por causa, una al azar. En solo, a quien muere, las
  * suyas abajo de la pantalla (Lang "death.<causa>.you1".."youN", GalaxyApp); en multijugador el cliente la dice al servidor
@@ -28,6 +30,29 @@ enum abstract DeathCause(Int) to Int from Int {
 	public static inline var LINES = 8;
 
 	static final NAMES = ["other", "fall", "lava", "acid", "drown", "sand", "embers", "dryad", "bomb"];
+
+	/** lo que mata un bloque que hace dano (BFDamage): GameView.updateLife y el anti-triche del servidor */
+	public static function ofBlock( b : Block ) : DeathCause {
+		if( b.hasFlag(BFIsLava) ) return DLava;
+		return switch( b.k ) {
+		case BAcidWater: DAcid;
+		case BCoalHot: DEmbers;
+		case BAcidHerb1, BAcidHerbCeil, BAcidHerbBox: DDryad;
+		default: DOther;
+		}
+	}
+
+	/** el dano de un bloque (BFDamage, el mayor), 0 si no hace */
+	public static function damageOf( b : Block ) : Float {
+		var max = 0.;
+		if( b != null )
+			for( f in b.flags )
+				switch( f ) {
+				case BFDamage(v): if( v > max ) max = v;
+				default:
+				}
+		return max;
+	}
 
 	public inline function name() : String return NAMES[this];
 
