@@ -74,6 +74,8 @@ private class Spot {
 	public var planet : ExpPlanet;
 	/** nombre de un sistema abierto en el sector (SectorLabels lo pone debajo o encima del icono) */
 	public var label : h2d.Text;
+	/** la imagen de un planeta, solo suya: se libera al quitarlo del mapa (Explorer.removeSpot) */
+	public var tex : h3d.mat.Texture;
 	public function new() {}
 }
 
@@ -163,6 +165,9 @@ class Explorer extends h2d.Object {
 	var shipObj : h2d.Graphics;
 	var shipBmp : h2d.Bitmap;
 	var shipTiles : Array<h2d.Tile>;
+	/** texturas del mapa que no son de una vista ni de un planeta (tiles.png, bordes, barrido, imagenes de la nave): dispose las
+	    libera. Antes se quedaban en la tarjeta grafica: unas 40 (6 MB) mas en cada apertura del mapa */
+	var ownTextures : Array<h3d.mat.Texture> = [];
 	var shipFrames : Array<flash.display.BitmapData>;
 	var shipWorld : h2d.Object;
 	/** Manager.gps: flechas verdes alrededor de la nave hacia los planetas activos (en el port, los visitados) o hacia los
@@ -243,6 +248,7 @@ class Explorer extends h2d.Object {
 		var img = hxd.res.Any.fromBytes("tiles.png", Res.exploreBytes("tiles.png")).toTile();
 		img.getTexture().filter = Nearest;
 		tiles = img;
+		ownTextures.push(img.getTexture());
 
 		// fondo comun (Room.generateCommon) y fondo del sector: se generan en otro hilo y sus capas se crean en prepare
 		common = makeView(new ExpRoom(infos.sector.seed, VW, VH));
@@ -301,6 +307,7 @@ class Explorer extends h2d.Object {
 			}
 		var btex = new h3d.mat.Texture(VW, VH);
 		btex.uploadPixels(bpx);
+		ownTextures.push(btex);
 		new h2d.Bitmap(h2d.Tile.fromTexture(btex), content);
 
 		// lineas de barrido (Buffer.makeScanline): una linea oscura cada 3 pixeles
@@ -308,6 +315,7 @@ class Explorer extends h2d.Object {
 		for( y in 0...VH ) spx.bytes.setInt32(y * 4, (y % 3 == 2) ? (Std.int(0.22 * 255) << 24) : 0);
 		var stex = new h3d.mat.Texture(1, VH);
 		stex.uploadPixels(spx);
+		ownTextures.push(stex);
 		var scan = new h2d.Bitmap(h2d.Tile.fromTexture(stex), content);
 		scan.scaleX = VW;
 
@@ -445,6 +453,7 @@ class Explorer extends h2d.Object {
 				startJob.ship = null;
 				startSteps.push(function() {
 					shipTiles = [for( p in px ) pixelsTile(p, true).center()];
+					for( t in shipTiles ) ownTextures.push(t.getTexture());
 					shipBmp.tile = shipTiles[0];
 				});
 			}
@@ -583,6 +592,13 @@ class Explorer extends h2d.Object {
 	function sortLayers( v : View ) {
 		v.layers.sort(function(a, b) return Reflect.compare(a.l.z, b.l.z));
 		for( o in v.layers ) v.root.addChild(o.b);
+	}
+
+	/** quita un planeta o un sistema del mapa, con su imagen si es suya (los planetas: antes se quedaba al salir del sistema) */
+	function removeSpot( sp : Spot ) {
+		sp.obj.remove();
+		if( sp.tex != null ) sp.tex.dispose();
+		sp.tex = null;
 	}
 
 	function disposeView( v : View ) {
@@ -1062,7 +1078,7 @@ class Explorer extends h2d.Object {
 		curSystem = si;
 		disposeView(solar);
 		disposeView(solarStars);
-		for( s in solarSpots ) s.obj.remove();
+		for( s in solarSpots ) removeSpot(s);
 		solarSpots = [];
 		solarRelabels = [];
 		if( worldSolar != null ) worldSolar.remove();
@@ -1264,7 +1280,9 @@ class Explorer extends h2d.Object {
 		sp.e.y = pv.y;
 		var obj = new h2d.Object(worldSolar);
 		sp.obj = obj;
-		var bmp = new h2d.Bitmap(bmpTile(pv.bd, true).center(), obj);
+		var tile = bmpTile(pv.bd, true);
+		sp.tex = tile.getTexture();
+		var bmp = new h2d.Bitmap(tile.center(), obj);
 		bmp.setScale(pv.scale);
 		if( pv.icon > 0 ) {
 			var ic = pv.icon >= ExpRoom.ICON_OPEN ? mpIcon(pv.icon, obj) : new h2d.Bitmap(tiles.sub(pv.icon * 16, 0, 16, 16, -8, -8), obj);
@@ -1323,7 +1341,7 @@ class Explorer extends h2d.Object {
 		// el sistema se encoge hasta un punto
 		var d = total * 1.;
 		var e = TBurnIn;
-		for( s in solarSpots ) s.obj.remove();
+		for( s in solarSpots ) removeSpot(s);
 		solarSpots = [];
 		solarRelabels = [];
 		disposeView(solar);
@@ -1836,7 +1854,7 @@ class Explorer extends h2d.Object {
 		for( i in 0...solarSpots.length ) {
 			var old = solarSpots[i];
 			if( old.planet.id != p.id ) continue;
-			old.obj.remove();
+			removeSpot(old);
 			var sp = addPlanet(solar.room.repaintPlanet(p));
 			solarSpots.pop();
 			solarSpots[i] = sp;
@@ -2185,6 +2203,17 @@ class Explorer extends h2d.Object {
 		disposeView(sector);
 		disposeView(solar);
 		disposeView(solarStars);
+		// cambio del port: tambien lo demas que el mapa subio a la tarjeta grafica (antes solo las capas de las vistas)
+		for( sp in solarSpots ) removeSpot(sp);
+		solarSpots = [];
+		for( t in ownTextures ) t.dispose();
+		ownTextures = [];
+		setCache(null);
+		// el fondo (setBg) y el anterior que se desvanece: propios desde el primer setBg (antes, el negro compartido de Heaps)
+		if( bgColor >= 0 ) {
+			if( bgBmp.tile != null ) bgBmp.tile.getTexture().dispose();
+			if( oldBg.tile != null && oldBg.tile.getTexture() != null ) oldBg.tile.getTexture().dispose();
+		}
 		remove();
 	}
 }

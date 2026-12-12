@@ -2120,6 +2120,12 @@ class Dev {
 			Sys.println(app.devMenuInfo());
 			return;
 		}
+		if( a[1] == "gpu" ) {
+			// texturas y buffers vivos en la tarjeta grafica (h3d MemoryManager), tambien en el mapa y en el menu: para ver fugas
+			var s = h3d.Engine.getCurrent().mem.stats();
+			Sys.println("gpu: texturas " + s.textureCount + " (" + Std.int(s.textureMemory / 1024) + " KB) buffers " + s.bufferCount + " (" + Std.int(s.bufferMemory / 1024) + " KB)");
+			return;
+		}
 		if( a[1] == "waves" ) {
 			// olas del agua del planeta a la vista (el de la partida o el del fondo del menu): tiempo y amplitud
 			var w = g != null ? g.world : @:privateAccess (app.bgIndex < app.bgWorlds.length ? app.bgWorlds[app.bgIndex] : null);
