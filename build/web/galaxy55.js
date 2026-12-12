@@ -3892,7 +3892,7 @@ var ChatBox = function(parent,mp) {
 	_this.y = 608;
 	this.input.inputWidth = 437;
 	this.input.onChange = function() {
-		var t = SafeText.cut(_gthis.input.text,200);
+		var t = SafeText.cut(_gthis.input.text,255);
 		if(t != _gthis.input.text) {
 			_gthis.input.set_text(t);
 		}
@@ -3944,7 +3944,7 @@ ChatBox.span = function(col,s) {
 	if(s == "") {
 		return "";
 	} else {
-		return "<font color=\"#" + StringTools.hex(col,6) + "\">" + StringTools.htmlEscape(s) + "</font>";
+		return "<font color=\"#" + StringTools.hex(col,6) + "\">" + StringTools.htmlEscape(Theme.shown(s)) + "</font>";
 	}
 };
 ChatBox.clock = function(at) {
@@ -3999,7 +3999,7 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		} else if(c.chan == 2) {
 			this.replyTo = c.name;
 		}
-		this.addLine(time + ChatBox.span(col,tag) + who + ChatBox.span(col," : " + c.msg),0,c.at);
+		this.addLine(time + ChatBox.span(col,tag) + who + ChatBox.span(col," : " + Theme.breakLong(Theme.shown(c.msg),475.)),0,c.at);
 	}
 	,clearLines: function() {
 		var _g = 0;
@@ -4297,7 +4297,7 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			this.info(Lang.t("mp.chat.nobody"));
 			return;
 		}
-		this.pending.push({ to : to.name, id : to.id, msg : SafeText.clean(text,200)});
+		this.pending.push({ to : to.name, id : to.id, msg : SafeText.clean(text,255)});
 		if(this.pending.length > 8) {
 			this.pending.shift();
 		}
@@ -33481,6 +33481,44 @@ Dev.bk = function(name) {
 Dev.f = function(s) {
 	return parseFloat(s);
 };
+Dev.unescape = function(s) {
+	if(s.indexOf("\\") < 0) {
+		return s;
+	}
+	var out_b = "";
+	var i = 0;
+	while(i < s.length) {
+		var c = s.charAt(i++);
+		if(c != "\\" || i >= s.length) {
+			out_b += c == null ? "null" : "" + c;
+			continue;
+		}
+		var k = s.charAt(i++);
+		switch(k) {
+		case "n":
+			out_b += "\n";
+			break;
+		case "t":
+			out_b += "\t";
+			break;
+		case "u":
+			if(s.charAt(i) == "{" && s.indexOf("}",i) > i) {
+				var end = s.indexOf("}",i);
+				var v = Std.parseInt("0x" + s.substring(i + 1,end));
+				if(v != null) {
+					out_b += Std.string(String.fromCodePoint(v));
+				}
+				i = end + 1;
+			} else {
+				out_b += k == null ? "null" : "" + k;
+			}
+			break;
+		default:
+			out_b += k == null ? "null" : "" + k;
+		}
+	}
+	return out_b;
+};
 Dev.shotPath = function(name) {
 	return Dev.SHOTS + "/" + name + ".png";
 };
@@ -35821,7 +35859,7 @@ Dev.prototype = {
 					this.print(a,g,app);
 					break;
 				case "pseudo":
-					Settings.pseudo = a[1];
+					Settings.pseudo = Dev.unescape(HxOverrides.substr(l,l.indexOf(" ") + 1,null));
 					break;
 				case "quit":
 					return true;
@@ -36155,6 +36193,21 @@ Dev.prototype = {
 						}
 					}
 					break;
+				case "tpremote":
+					var d6 = a.length > 1 ? Dev.f(a[1]) : 4.;
+					if(g.net != null) {
+						var r2 = g.net.remotes.remotes.iterator();
+						while(r2.hasNext()) {
+							var r3 = r2.next();
+							g.px = r3.x - d6;
+							g.py = r3.y;
+							g.pz = r3.z + 2.5;
+							g.yaw = 0;
+							g.pitch = Math.atan2(r3.z + 2.2 - (g.pz + g.viewZ),d6);
+							break;
+						}
+					}
+					break;
 				case "trace":
 					Dev.trace = true;
 					break;
@@ -36194,8 +36247,8 @@ Dev.prototype = {
 						app.devNewGame(a[1] == "new",a.length > 2 ? Std.parseInt(a[2]) : 1234);
 						break;
 					case "rule":
-						var r2 = g.hangarRule;
-						Sys.println("regla " + a[2] + " " + a[3] + "," + a[4] + "," + a[5] + " " + a[6] + ": " + (r2 == null ? "sin reglas" : "" + r2(a[2] == "place",Std.parseInt(a[3]),Std.parseInt(a[4]),Std.parseInt(a[5]),Dev.bk(a[6]))));
+						var r4 = g.hangarRule;
+						Sys.println("regla " + a[2] + " " + a[3] + "," + a[4] + "," + a[5] + " " + a[6] + ": " + (r4 == null ? "sin reglas" : "" + r4(a[2] == "place",Std.parseInt(a[3]),Std.parseInt(a[4]),Std.parseInt(a[5]),Dev.bk(a[6]))));
 						break;
 					case "skip":
 						app.skipTutorial();
@@ -36221,36 +36274,39 @@ Dev.prototype = {
 					case "view":
 						var t2 = app.tutorial.targets(g)[0];
 						if(t2 != null) {
-							var d6 = [1,0];
+							var d7 = [1,0];
 							var o2 = [-1,0];
 							if(w[0].block(t2.x + o2[0],t2.y + o2[1],t2.z) == null) {
-								d6 = o2;
+								d7 = o2;
 							}
 							var o3 = [1,0];
 							if(w[0].block(t2.x + o3[0],t2.y + o3[1],t2.z) == null) {
-								d6 = o3;
+								d7 = o3;
 							}
 							var o4 = [0,-1];
 							if(w[0].block(t2.x + o4[0],t2.y + o4[1],t2.z) == null) {
-								d6 = o4;
+								d7 = o4;
 							}
 							var o5 = [0,1];
 							if(w[0].block(t2.x + o5[0],t2.y + o5[1],t2.z) == null) {
-								d6 = o5;
+								d7 = o5;
 							}
 							this.lines.splice(this.pc,0,"lookat " + (t2.x + 0.5) + " " + (t2.y + 0.5) + " " + (t2.z + 0.5));
-							this.lines.splice(this.pc,0,"tp " + (t2.x + 0.5 + d6[0] * 6) + " " + (t2.y + 0.5 + d6[1] * 6) + " top");
+							this.lines.splice(this.pc,0,"tp " + (t2.x + 0.5 + d7[0] * 6) + " " + (t2.y + 0.5 + d7[1] * 6) + " top");
 						}
 						break;
 					}
 					break;
 				case "type":
-					var text = HxOverrides.substr(l,l.indexOf(" ") + 1,null);
-					var _g104 = 0;
-					var _g105 = text.length;
-					while(_g104 < _g105) {
+					var text = Dev.unescape(HxOverrides.substr(l,l.indexOf(" ") + 1,null));
+					var i11 = 0;
+					while(i11 < text.length) {
+						var c9 = HxOverrides.cca(text,i11++);
+						if(c9 >= 55296 && c9 <= 56319 && i11 < text.length) {
+							c9 = (c9 - 55296 << 10 | HxOverrides.cca(text,i11++) - 56320) + 65536;
+						}
 						var e4 = new hxd_Event(hxd_EventKind.ETextInput);
-						e4.charCode = HxOverrides.cca(text,_g104++);
+						e4.charCode = c9;
 						hxd_Window.getInstance().event(e4);
 					}
 					break;
@@ -36258,8 +36314,8 @@ Dev.prototype = {
 					var e5 = h3d_Engine.CURRENT;
 					var bad = UiFit.check(app.s2d,app.ui);
 					Sys.println("uifit " + (a.length > 1 ? a[1] + " " : "") + "(" + e5.width + "x" + e5.height + " " + Lang.code() + ", " + app.currentName + ")" + (bad.length == 0 ? ": OK" : ": " + bad.length));
-					var _g106 = 0;
-					while(_g106 < bad.length) Sys.println("  " + bad[_g106++]);
+					var _g104 = 0;
+					while(_g104 < bad.length) Sys.println("  " + bad[_g104++]);
 					break;
 				case "unkey":
 					g.debugKey = null;
@@ -36322,48 +36378,48 @@ Dev.prototype = {
 					break;
 				case "wlvl":
 					var h_h = Object.create(null);
-					var _g107 = Std.parseInt(a[1]);
-					var _g108 = Std.parseInt(a[3]) + 1;
-					while(_g107 < _g108) {
-						var x17 = _g107++;
-						var _g109 = Std.parseInt(a[2]);
-						var _g110 = Std.parseInt(a[4]) + 1;
-						while(_g109 < _g110) {
-							var y14 = _g109++;
-							var _g111 = 1;
-							while(_g111 < 128) {
-								var z11 = _g111++;
+					var _g105 = Std.parseInt(a[1]);
+					var _g106 = Std.parseInt(a[3]) + 1;
+					while(_g105 < _g106) {
+						var x17 = _g105++;
+						var _g107 = Std.parseInt(a[2]);
+						var _g108 = Std.parseInt(a[4]) + 1;
+						while(_g107 < _g108) {
+							var y14 = _g107++;
+							var _g109 = 1;
+							while(_g109 < 128) {
+								var z11 = _g109++;
 								var b11 = w[0].block(x17,y14,z11);
 								if(b11 == null || b11.type != BlockType.BTWater) {
 									continue;
 								}
 								var k7 = "z" + z11 + "/n" + w[0].waterLevelAt(x17,y14,z11);
-								var c9 = h_h[k7];
-								h_h[k7] = c9 == null ? 1 : c9 + 1;
+								var c10 = h_h[k7];
+								h_h[k7] = c10 == null ? 1 : c10 + 1;
 							}
 						}
 					}
-					var _g112 = [];
+					var _g110 = [];
 					var k_keys = Object.keys(h_h);
 					var k_length = k_keys.length;
 					var k_current = 0;
-					while(k_current < k_length) _g112.push(k_keys[k_current++]);
-					_g112.sort(Reflect.compare);
-					var _g113 = [];
-					var _g114 = 0;
-					while(_g114 < _g112.length) {
-						var k8 = _g112[_g114];
-						++_g114;
-						_g113.push(k8 + "=" + h_h[k8]);
+					while(k_current < k_length) _g110.push(k_keys[k_current++]);
+					_g110.sort(Reflect.compare);
+					var _g111 = [];
+					var _g112 = 0;
+					while(_g112 < _g110.length) {
+						var k8 = _g110[_g112];
+						++_g112;
+						_g111.push(k8 + "=" + h_h[k8]);
 					}
-					Sys.println("wlvl " + _g113.join(" "));
+					Sys.println("wlvl " + _g111.join(" "));
 					break;
 				default:
 					Sys.println("orden desconocida: " + l);
 				}
-			} catch( _g115 ) {
-				haxe_NativeStackTrace.lastError = _g115;
-				Sys.println("ERROR en '" + l + "': " + Std.string(haxe_Exception.caught(_g115).unwrap()));
+			} catch( _g113 ) {
+				haxe_NativeStackTrace.lastError = _g113;
+				Sys.println("ERROR en '" + l + "': " + Std.string(haxe_Exception.caught(_g113).unwrap()));
 			}
 			return false;
 		}
@@ -36613,7 +36669,7 @@ Dev.prototype = {
 			app.mp.say(a.slice(3).join(" "),2,Std.parseInt(a[2]));
 			break;
 		case "say":
-			app.mp.say(rest);
+			app.mp.say(Dev.unescape(rest));
 			break;
 		case "servervisit":
 			app.mp.client.send(ClientMsg.CAccess(Std.parseInt(a[2]),a[3] == "1"));
@@ -47160,7 +47216,7 @@ GalaxyApp.admSpan = function(col,text) {
 	if(text == "") {
 		return "";
 	} else {
-		return "<font color=\"#" + StringTools.hex(col,6) + "\">" + StringTools.htmlEscape(text) + "</font>";
+		return "<font color=\"#" + StringTools.hex(col,6) + "\">" + StringTools.htmlEscape(Theme.shown(text)) + "</font>";
 	}
 };
 GalaxyApp.admChatLine = function(l) {
@@ -47171,7 +47227,7 @@ GalaxyApp.admChatLine = function(l) {
 		var p = Lang.t("mp.chat.to").split("%n%");
 		who += GalaxyApp.admSpan(col," " + p[0]) + GalaxyApp.admSpan(ChatBox.roleColor(l.toRole,false),l.to) + GalaxyApp.admSpan(col,p.length > 1 ? p[1] : "");
 	}
-	return GalaxyApp.admSpan(8819635,GalaxyApp.admDate(l.t)) + "  " + GalaxyApp.admSpan(col,"[" + tag + "] ") + who + GalaxyApp.admSpan(col," : " + l.msg);
+	return GalaxyApp.admSpan(8819635,GalaxyApp.admDate(l.t)) + "  " + GalaxyApp.admSpan(col,"[" + tag + "] ") + who + GalaxyApp.admSpan(col," : " + Theme.breakLong(Theme.shown(l.msg),718.51851851851848));
 };
 GalaxyApp.serverDir = function(info) {
 	return SaveData.serverDir(info.id);
@@ -56355,9 +56411,9 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 22 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
+				if(_g != 23 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.1"));
-					this.files.log("connection " + s.id + " refused: version " + _g1 + " (protocol " + _g + ", content " + _g2 + ")");
+					this.files.log("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")");
 					this.close(s);
 					return;
 				}
@@ -56718,7 +56774,7 @@ GameServer.prototype = {
 		this.db.commit();
 	}
 	,clean: function(msg) {
-		return SafeText.clean(msg,200);
+		return SafeText.clean(msg,255);
 	}
 	,talk: function(s,chan,to,msg) {
 		msg = this.clean(msg);
@@ -76099,15 +76155,18 @@ Msg.__name__ = "Msg";
 Msg.writeChatLine = function(w,l) {
 	w.double(l.t);
 	w.uint(l.chan);
-	w.string(l.name);
+	w.string(SafeText.cut(l.name,32));
 	w.uint(l.role);
-	w.string(l.place);
-	w.string(l.to);
+	w.string(SafeText.cut(l.place,32));
+	w.string(SafeText.cut(l.to,32));
 	w.uint(l.toRole);
-	w.string(l.msg);
+	w.string(SafeText.cut(l.msg,255));
+};
+Msg.text = function(w,s,max) {
+	w.string(SafeText.cut(s,max));
 };
 Msg.readChatLine = function(r) {
-	return { t : r.double(), chan : r.uintIn(0,2), name : r.string(32), role : r.uintIn(0,2), place : r.string(32), to : r.string(32), toRole : r.uintIn(0,2), msg : r.string(200)};
+	return { t : r.double(), chan : r.uintIn(0,2), name : r.string(32), role : r.uintIn(0,2), place : r.string(32), to : r.string(32), toRole : r.uintIn(0,2), msg : r.string(255)};
 };
 Msg.writeState = function(w,s) {
 	w.uint(s.id);
@@ -76221,11 +76280,11 @@ Msg.readLoot = function(r) {
 };
 Msg.writePlayer = function(w,p) {
 	w.uint(p.id);
-	w.string(p.name);
+	w.string(SafeText.cut(p.name,32));
 	w.uint(p.role);
 	w.uint(p.grants);
 	w.uint(p.bonus);
-	w.string(p.place);
+	w.string(SafeText.cut(p.place,64));
 };
 Msg.readPlayer = function(r) {
 	return { id : r.uint(), name : r.string(32), role : r.uintIn(0,2), grants : r.uintIn(0,3), bonus : r.uintIn(0,9999), place : r.string(64)};
@@ -76245,8 +76304,8 @@ Msg.encodeClient = function(m) {
 		var _g = m.tuto;
 		w.raw(m.pk);
 		w.raw(m.sig);
-		w.string(m.pseudo);
-		w.string(m.password);
+		w.string(SafeText.cut(m.pseudo,24));
+		w.string(SafeText.cut(m.password,64));
 		var z = _g << 1 ^ _g >> 31;
 		if(w.length + 5 > w.buf.length) {
 			var nb = new haxe_io_Bytes(new ArrayBuffer(Math.max(w.buf.length * 2,w.length + 5) | 0));
@@ -76277,7 +76336,7 @@ Msg.encodeClient = function(m) {
 			z >>>= 7;
 		}
 		w.buf.b[w.length++] = z;
-		w.string(_g1);
+		w.string(SafeText.cut(_g1,255));
 		break;
 	case 4:
 		var _g = m.target;
@@ -76294,7 +76353,7 @@ Msg.encodeClient = function(m) {
 			z >>>= 7;
 		}
 		w.buf.b[w.length++] = z;
-		w.string(_g1);
+		w.string(SafeText.cut(_g1,64));
 		break;
 	case 5:
 		w.byte(m.creative ? 1 : 0);
@@ -76461,12 +76520,12 @@ Msg.encodeClient = function(m) {
 		break;
 	case 37:
 		w.uint(m.op);
-		w.string(m.uid);
-		w.string(m.arg);
+		w.string(SafeText.cut(m.uid,16));
+		w.string(SafeText.cut(m.arg,64));
 		break;
 	case 38:
 		w.uint(m.q);
-		w.string(m.arg);
+		w.string(SafeText.cut(m.arg,80));
 		break;
 	case 39:
 		w.uint(m.cause);
@@ -76510,7 +76569,7 @@ Msg.decodeClient = function(b) {
 		m = ClientMsg.CPing(r.double());
 		break;
 	case 3:
-		m = ClientMsg.CTalk(r.uintIn(0,3),r.int(),r.string(200));
+		m = ClientMsg.CTalk(r.uintIn(0,3),r.int(),r.string(255));
 		break;
 	case 4:
 		m = ClientMsg.CAdmin(r.uintIn(0,12),r.int(),r.string(64));
@@ -76656,7 +76715,7 @@ Msg.encodeServer = function(m) {
 	w.byte(m._hx_index);
 	switch(m._hx_index) {
 	case 0:
-		w.string(m.name);
+		w.string(SafeText.cut(m.name,48));
 		w.raw(m.pk);
 		w.raw(m.eph);
 		w.raw(m.sig);
@@ -76664,7 +76723,7 @@ Msg.encodeServer = function(m) {
 		break;
 	case 1:
 		w.uint(m.id);
-		w.string(m.name);
+		w.string(SafeText.cut(m.name,32));
 		w.uint(m.role);
 		w.byte(m.creative ? 1 : 0);
 		w.double(m.clock);
@@ -76672,7 +76731,7 @@ Msg.encodeServer = function(m) {
 		break;
 	case 2:
 		w.uint(m.reason);
-		w.string(m.detail);
+		w.string(SafeText.cut(m.detail,200));
 		break;
 	case 3:
 		w.double(m.t);
@@ -76706,23 +76765,25 @@ Msg.encodeServer = function(m) {
 			z >>>= 7;
 		}
 		w.buf.b[w.length++] = z;
-		w.string(_g1);
+		w.string(SafeText.cut(_g1,32));
 		w.uint(_g2);
-		w.string(_g3);
+		w.string(SafeText.cut(_g3,255));
 		break;
 	case 8:
 		var _g = m.args;
 		w.string(m.key);
-		w.uint(_g.length);
+		var n = _g.length < 8 ? _g.length : 8;
+		w.uint(n);
 		var _g1 = 0;
-		while(_g1 < _g.length) w.string(_g[_g1++]);
+		var _g2 = n;
+		while(_g1 < _g2) w.string(SafeText.cut(_g[_g1++],200));
 		break;
 	case 9:
 		w.byte(m.creative ? 1 : 0);
 		break;
 	case 10:
 		w.uint(m.reason);
-		w.string(m.detail);
+		w.string(SafeText.cut(m.detail,200));
 		break;
 	case 11:
 		w.bytes(m.data);
@@ -76755,7 +76816,7 @@ Msg.encodeServer = function(m) {
 		w.string(_g4);
 		w.string(_g5);
 		w.bytes(_g6);
-		w.string(_g7);
+		w.string(SafeText.cut(_g7,32));
 		w.uint(_g8);
 		break;
 	case 13:
@@ -76795,7 +76856,7 @@ Msg.encodeServer = function(m) {
 			var g = _g[_g1];
 			++_g1;
 			w.string(g.pub);
-			w.string(g.name);
+			w.string(SafeText.cut(g.name,32));
 			w.uint(g.id);
 		}
 		break;
@@ -76807,7 +76868,7 @@ Msg.encodeServer = function(m) {
 			var f = _g[_g1];
 			++_g1;
 			w.string(f.pub);
-			w.string(f.owner);
+			w.string(SafeText.cut(f.owner,32));
 			var v = f.seed;
 			var z = v << 1 ^ v >> 31;
 			if(w.length + 5 > w.buf.length) {
@@ -76895,7 +76956,7 @@ Msg.encodeServer = function(m) {
 		}
 		w.buf.b[w.length++] = z;
 		Msg.writeSlots(w,_g1);
-		w.string(_g2);
+		w.string(SafeText.cut(_g2,32));
 		break;
 	case 28:
 		w.float(m.dmg);
@@ -76922,7 +76983,7 @@ Msg.encodeServer = function(m) {
 		break;
 	case 32:
 		var _g = m.banned;
-		w.string(m.name);
+		w.string(SafeText.cut(m.name,48));
 		w.byte(m.lan ? 1 : 0);
 		w.byte(m.deathDrop ? 1 : 0);
 		w.byte(m.password ? 1 : 0);
@@ -76932,7 +76993,7 @@ Msg.encodeServer = function(m) {
 			var b = _g[_g1];
 			++_g1;
 			w.string(b.uid);
-			w.string(b.name);
+			w.string(SafeText.cut(b.name,32));
 		}
 		break;
 	case 33:
@@ -76983,7 +77044,7 @@ Msg.encodeServer = function(m) {
 			var p = _g[_g1];
 			++_g1;
 			w.string(p.uid);
-			w.string(p.name);
+			w.string(SafeText.cut(p.name,32));
 			w.uint(p.role);
 			w.uint(p.grants);
 			w.uint(p.bonus);
@@ -77012,7 +77073,7 @@ Msg.encodeServer = function(m) {
 			var f = _g[_g1];
 			++_g1;
 			w.double(f.t);
-			w.string(f.name);
+			w.string(SafeText.cut(f.name,32));
 			w.string(f.anomaly);
 			w.string(f.biome);
 		}
@@ -77023,9 +77084,11 @@ Msg.encodeServer = function(m) {
 	case 40:
 		var _g = m.list;
 		w.uint(m.total);
-		w.uint(_g.length);
+		var n = _g.length < 100 ? _g.length : 100;
+		w.uint(n);
 		var _g1 = 0;
-		while(_g1 < _g.length) Msg.writeChatLine(w,_g[_g1++]);
+		var _g2 = n;
+		while(_g1 < _g2) Msg.writeChatLine(w,_g[_g1++]);
 		break;
 	case 41:
 		var _g = m.rules;
@@ -77040,19 +77103,22 @@ Msg.encodeServer = function(m) {
 		break;
 	case 42:
 		var _g = m.list;
-		w.uint(_g.length);
-		var _g1 = 0;
-		while(_g1 < _g.length) Msg.writeChatLine(w,_g[_g1++]);
+		var from = _g.length > 100 ? _g.length - 100 : 0;
+		w.uint(_g.length - from);
+		var _g1 = from;
+		var _g2 = _g.length;
+		while(_g1 < _g2) Msg.writeChatLine(w,_g[_g1++]);
 		break;
 	case 43:
 		var _g = m.list;
-		w.uint(_g.length);
+		var n = _g.length < 20 ? _g.length : 20;
+		w.uint(n);
 		var _g1 = 0;
-		while(_g1 < _g.length) {
-			var g = _g[_g1];
-			++_g1;
+		var _g2 = n;
+		while(_g1 < _g2) {
+			var g = _g[_g1++];
 			w.uint(g.id);
-			w.string(g.from);
+			w.string(SafeText.cut(g.from,32));
 			w.double(g.t);
 			Msg.writeSlots(w,g.items);
 		}
@@ -77094,7 +77160,7 @@ Msg.decodeServer = function(b) {
 		m = ServerMsg.SUserLeave(r.uint());
 		break;
 	case 7:
-		m = ServerMsg.STalk(r.int(),r.string(32),r.uintIn(0,3),r.string(200));
+		m = ServerMsg.STalk(r.int(),r.string(32),r.uintIn(0,3),r.string(255));
 		break;
 	case 8:
 		var key = r.string(64);
@@ -82008,7 +82074,7 @@ NetClient.prototype = {
 	,start: function(t) {
 		this.channel = new Channel(t);
 		this.eph = Handshake.ephemeral();
-		this.channel.send(Msg.encodeClient(ClientMsg.CHello(22,"1.1",GameVersion.contentHash(),this.eph.pk)));
+		this.channel.send(Msg.encodeClient(ClientMsg.CHello(23,"1.1",GameVersion.contentHash(),this.eph.pk)));
 		this.channel.flush();
 		this.state = _$NetClient_ClientState.CHelloSent;
 	}
@@ -86129,7 +86195,7 @@ RemotePlayers.prototype = {
 		t.scaleX = 1.3;
 		t.posChanged = true;
 		t.scaleY = 1.3;
-		t.set_text(text);
+		t.set_text(Theme.breakLong(Theme.shown(text),190));
 		var w = Math.ceil(t.get_textWidth() * 1.3) | 0;
 		var h = Math.ceil(t.get_textHeight() * 1.3) | 0;
 		var top = -h - 12 - 7;
@@ -86257,6 +86323,11 @@ RemotePlayers.prototype = {
 			if(name == null) {
 				name = "?";
 			}
+			if(name != r1.name) {
+				r1.name = name;
+				r1.shownName = Theme.shown(name);
+			}
+			name = r1.shownName;
 			var p = cam.project(r1.x,r1.y,r1.z + 1.75 - drop,w,h,true,this.proj);
 			var dz = r1.z - this.g.pz;
 			var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -86996,16 +87067,50 @@ SafeText.$length = function(s) {
 SafeText.cut = function(s,max) {
 	if(s == null) {
 		return null;
+	}
+	s = SafeText.scan(s,2147483647,-1);
+	var len = s.length;
+	var i = 0;
+	var n = 0;
+	while(i < len && n < max) {
+		var c = s.charCodeAt(i);
+		i += c >= 55296 && c <= 56319 ? 2 : 1;
+		++n;
+	}
+	if(i >= len) {
+		return s;
 	} else {
-		return SafeText.scan(s,max,-1);
+		return HxOverrides.substr(s,0,SafeText.clusterStart(s,i));
 	}
 };
 SafeText.fix = function(s) {
 	if(s == null) {
 		return "";
-	} else {
-		return SafeText.scan(s,2147483647,65533);
 	}
+	s = SafeText.scan(s,2147483647,65533);
+	var nul = -1;
+	var len = s.length;
+	var _g = 0;
+	while(_g < len) {
+		var i = _g++;
+		if(s.charCodeAt(i) == 0) {
+			nul = i;
+			break;
+		}
+	}
+	if(nul < 0) {
+		return s;
+	}
+	var out_b = "";
+	out_b = "" + (nul == null ? HxOverrides.substr(s,0,null) : HxOverrides.substr(s,0,nul));
+	var _g = nul + 1;
+	while(_g < len) {
+		var i = _g++;
+		if(s.charCodeAt(i) != 0) {
+			out_b += HxOverrides.substr(s,i,1);
+		}
+	}
+	return out_b;
 };
 SafeText.clean = function(s,max,skip) {
 	if(skip == null) {
@@ -87017,23 +87122,113 @@ SafeText.clean = function(s,max,skip) {
 	var out_b = "";
 	var i = 0;
 	var len = s.length;
+	var prev = -1;
+	var marks = 0;
+	var zwj = false;
 	while(i < len) {
 		var c = s.charCodeAt(i++);
+		var at = i - 1;
+		var units = 1;
 		if(c >= 55296 && c <= 57343) {
-			if(c <= 56319 && i < len) {
-				var d = s.charCodeAt(i);
-				if(d >= 56320 && d <= 57343) {
-					out_b += HxOverrides.substr(s,i - 1,2);
-					++i;
-				}
+			if(c > 56319 || i >= len) {
+				continue;
 			}
+			var d = s.charCodeAt(i);
+			if(d < 56320 || d > 57343) {
+				continue;
+			}
+			c = (c - 55296 << 10 | d - 56320) + 65536;
+			++i;
+			units = 2;
+		}
+		if(c == skip) {
 			continue;
 		}
-		if(c >= 32 && c != 127 && c != skip) {
+		if(c >= 9 && c <= 12 || c == 133 || c == 8232 || c == 8233) {
+			if(prev != 32) {
+				out_b += String.fromCodePoint(32);
+				prev = 32;
+			}
+			marks = 0;
+			zwj = false;
+			continue;
+		}
+		if(c < 32 || c == 127 || SafeText.invisible(c)) {
+			continue;
+		}
+		if(c == 160 || c == 5760 || c >= 8192 && c <= 8202 || c == 8239 || c == 8287 || c == 12288) {
+			c = 32;
+		}
+		if(c == 8205) {
+			zwj = prev >= 0 && prev != 32;
+			continue;
+		}
+		if(SafeText.mark(c)) {
+			if(prev < 0 || prev == 32 || ++marks > 4) {
+				continue;
+			}
+			zwj = false;
+		} else {
+			marks = 0;
+			if(zwj && c != 32) {
+				out_b += String.fromCodePoint(8205);
+			}
+			zwj = false;
+		}
+		if(units == 2) {
+			out_b += HxOverrides.substr(s,at,2);
+		} else {
+			out_b += String.fromCodePoint(c);
+		}
+		prev = c;
+	}
+	return SafeText.cut(StringTools.trim(out_b),max);
+};
+SafeText.shown = function(s,has,repl) {
+	if(s == null) {
+		return "";
+	}
+	var out_b = "";
+	var i = 0;
+	var len = s.length;
+	var joined = false;
+	var flag = false;
+	while(i < len) {
+		var c = s.charCodeAt(i++);
+		var at = i - 1;
+		var units = 1;
+		if(c >= 55296 && c <= 57343) {
+			var d = c <= 56319 && i < len ? s.charCodeAt(i) : -1;
+			if(d >= 56320 && d <= 57343) {
+				c = (c - 55296 << 10 | d - 56320) + 65536;
+				++i;
+				units = 2;
+			} else {
+				c = 65533;
+			}
+		}
+		if(c == 8205) {
+			joined = true;
+			continue;
+		}
+		if(joined || SafeText.mark(c)) {
+			joined = false;
+			continue;
+		}
+		if(c >= 127462 && c <= 127487 && flag) {
+			flag = false;
+			continue;
+		}
+		flag = c >= 127462 && c <= 127487;
+		if(!has(c)) {
+			out_b += String.fromCodePoint(repl);
+		} else if(units == 2) {
+			out_b += HxOverrides.substr(s,at,2);
+		} else {
 			out_b += String.fromCodePoint(c);
 		}
 	}
-	return SafeText.cut(StringTools.trim(out_b),max);
+	return out_b;
 };
 SafeText.scan = function(s,max,repl) {
 	var len = s.length;
@@ -87078,6 +87273,105 @@ SafeText.scan = function(s,max,repl) {
 	var len = i - from;
 	out.b += len == null ? HxOverrides.substr(s,from,null) : HxOverrides.substr(s,from,len);
 	return out.b;
+};
+SafeText.high = function(c) {
+	if(c >= 55296) {
+		return c <= 56319;
+	} else {
+		return false;
+	}
+};
+SafeText.codeAt = function(s,i) {
+	var c = s.charCodeAt(i);
+	if(c >= 55296 && c <= 56319) {
+		return (c - 55296 << 10 | s.charCodeAt(i + 1) - 56320) + 65536;
+	} else {
+		return c;
+	}
+};
+SafeText.before = function(s,i) {
+	var c = s.charCodeAt(i - 1);
+	if(c >= 56320 && c <= 57343 && i >= 2) {
+		return i - 2;
+	} else {
+		return i - 1;
+	}
+};
+SafeText.clusterStart = function(s,i) {
+	while(i > 0) {
+		var c = SafeText.codeAt(s,i);
+		var p = SafeText.before(s,i);
+		var pc = SafeText.codeAt(s,p);
+		if(SafeText.mark(c) || c == 8205 || pc == 8205) {
+			i = p;
+			continue;
+		}
+		if(c >= 127462 && c <= 127487 && (pc >= 127462 && pc <= 127487)) {
+			var k = p;
+			var run = 1;
+			while(k > 0) {
+				var q = SafeText.before(s,k);
+				var c1 = SafeText.codeAt(s,q);
+				if(!(c1 >= 127462 && c1 <= 127487)) {
+					break;
+				}
+				k = q;
+				++run;
+			}
+			if(run % 2 == 1) {
+				i = p;
+				continue;
+			}
+		}
+		break;
+	}
+	return i;
+};
+SafeText.regional = function(c) {
+	if(c >= 127462) {
+		return c <= 127487;
+	} else {
+		return false;
+	}
+};
+SafeText.mark = function(c) {
+	if(c < 768) {
+		return false;
+	}
+	if(!(c <= 879 || c >= 1155 && c <= 1161 || c >= 1425 && c <= 1469 || c == 1471 || c == 1473 || c == 1474 || c == 1476 || c == 1477 || c == 1479 || c >= 1552 && c <= 1562 || c >= 1611 && c <= 1631 || c == 1648 || c >= 1750 && c <= 1756 || c >= 1759 && c <= 1764 || c == 1767 || c == 1768 || c >= 1770 && c <= 1773 || c == 3633 || c >= 3636 && c <= 3642 || c >= 3655 && c <= 3662 || c >= 6832 && c <= 6911 || c >= 7616 && c <= 7679 || c >= 8400 && c <= 8447 || c >= 65024 && c <= 65039 || c >= 65056 && c <= 65071)) {
+		if(c >= 127995) {
+			return c <= 127999;
+		} else {
+			return false;
+		}
+	} else {
+		return true;
+	}
+};
+SafeText.lineBreak = function(c) {
+	if(!(c >= 9 && c <= 12 || c == 133 || c == 8232)) {
+		return c == 8233;
+	} else {
+		return true;
+	}
+};
+SafeText.space = function(c) {
+	if(!(c == 160 || c == 5760 || c >= 8192 && c <= 8202 || c == 8239 || c == 8287)) {
+		return c == 12288;
+	} else {
+		return true;
+	}
+};
+SafeText.invisible = function(c) {
+	if(!(c >= 128 && c <= 159 || c == 173 || c == 847 || c == 1564 || c == 4447 || c == 4448 || c == 6068 || c == 6069 || c == 6158 || c == 8203 || c == 8204 || c == 8206 || c == 8207 || c >= 8234 && c <= 8238 || c >= 8288 && c <= 8303 || c == 12644 || c >= 64976 && c <= 65007 || c == 65279 || c == 65440 || c >= 65520 && c <= 65531 || c == 65534 || c == 65535 || c >= 119155 && c <= 119162)) {
+		if(c >= 917504) {
+			return c <= 921599;
+		} else {
+			return false;
+		}
+	} else {
+		return true;
+	}
 };
 var SaveError = function(msg) {
 	this.msg = msg;
@@ -95200,6 +95494,20 @@ ServerWorlds.readAccess = function(j) {
 ServerWorlds.writeAccess = function(a) {
 	return JSON.stringify({ v : 2, serverVisit : a.serverVisit, guests : a.guests});
 };
+ServerWorlds.nameList = function(names) {
+	var out = "";
+	var _g = 0;
+	var _g1 = names.length;
+	while(_g < _g1) {
+		var i = _g++;
+		var next = (i == 0 ? "" : ", ") + names[i];
+		if(SafeText.$length(out + next) > 195) {
+			return out + ", ...";
+		}
+		out += next;
+	}
+	return out;
+};
 ServerWorlds.prototype = {
 	onLogin: function(s) {
 		if(s.record == null) {
@@ -96355,7 +96663,7 @@ ServerWorlds.prototype = {
 				}
 				if(_g1.length > 0) {
 					_g1.sort(Reflect.compare);
-					s.send(ServerMsg.SNotice("mp.abandon.occupied",[_g1.join(", ")]));
+					s.send(ServerMsg.SNotice("mp.abandon.occupied",[ServerWorlds.nameList(_g1)]));
 					return;
 				}
 				var _g1 = 0;
@@ -103945,6 +104253,57 @@ Theme.init = function() {
 	Theme.font = hxd_res_DefaultFont.get();
 	Theme.font.tile.innerTex.set_filter(h3d_mat_Filter.Nearest);
 };
+Theme.shown = function(s) {
+	return SafeText.shown(s,Theme.hasGlyph,65533);
+};
+Theme.hasGlyph = function(c) {
+	if(c >= 32) {
+		return Theme.font.charset.resolveChar(c,Theme.font.glyphs) != null;
+	} else {
+		return true;
+	}
+};
+Theme.breakLong = function(s,maxW) {
+	var out = null;
+	var w = 0.;
+	var from = 0;
+	var _g = 0;
+	var _g1 = s.length;
+	while(_g < _g1) {
+		var i = _g++;
+		var c = s.charCodeAt(i);
+		if(c == 32 || c == 10) {
+			w = 0;
+			continue;
+		}
+		var _this = Theme.font;
+		var c1 = _this.glyphs.h[c];
+		if(c1 == null) {
+			c1 = _this.charset.resolveChar(c,_this.glyphs);
+			if(c1 == null) {
+				c1 = c == 13 || c == 10 ? _this.nullChar : _this.defaultChar;
+			}
+		}
+		var cw = c1.width + 1;
+		if(w > 0 && w + cw > maxW && (c < 56320 || c > 57343)) {
+			if(out == null) {
+				out = new StringBuf();
+			}
+			var len = i - from;
+			out.b += len == null ? HxOverrides.substr(s,from,null) : HxOverrides.substr(s,from,len);
+			out.b += String.fromCodePoint(10);
+			from = i;
+			w = 0;
+		}
+		w += cw;
+	}
+	if(out == null) {
+		return s;
+	}
+	var len = s.length - from;
+	out.b += len == null ? HxOverrides.substr(s,from,null) : HxOverrides.substr(s,from,len);
+	return out.b;
+};
 Theme.text = function(parent,str,scale,color,x,y) {
 	if(y == null) {
 		y = 0;
@@ -103953,7 +104312,7 @@ Theme.text = function(parent,str,scale,color,x,y) {
 		x = 0;
 	}
 	var t = new h2d_Text(Theme.font,parent);
-	t.set_text(str);
+	t.set_text(Theme.shown(str));
 	t.posChanged = true;
 	t.scaleX = scale;
 	t.posChanged = true;
@@ -244289,6 +244648,7 @@ GalaxyApp.LOAD_COLOR = 13187092;
 GalaxyApp.BIOMES = ["BIAutumn","BIMoon","BIMars","BIWinterPeaks","BIAcidForest"];
 GalaxyApp.ADM_PERIODS = [0,1,7,30];
 GalaxyApp.ADM_CHAT_SCALE = 1.35;
+GalaxyApp.ADM_CHAT_W = 970;
 GalaxyApp.DISCORD = "https://discord.gg/7GG3NT3bQz";
 GalaxyApp.MAX_SAVES = 3;
 GalaxyApp.OPTION_SECTIONS = ["general","controls","graphics","interface","chat"];
@@ -245868,7 +246228,7 @@ ClientPlace.WNone = 0;
 ClientPlace.WHangar = 1;
 ClientPlace.WMother = 2;
 ClientPlace.MAX = 2;
-Msg.PROTOCOL = 22;
+Msg.PROTOCOL = 23;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -245877,7 +246237,8 @@ Msg.RECORD_MAX = 2097152;
 Msg.CLIENT_FRAME = 1114112;
 Msg.NAME_MAX = 24;
 Msg.PATCH_MAX = 1048576;
-Msg.CHAT_MAX = 200;
+Msg.CHAT_MAX = 255;
+Msg.NOTICE_MAX = 200;
 Msg.TALK_ARRIVE = "arrive";
 Msg.TALK_DEPART = "depart";
 Msg.PASSWORD_MAX = 64;
@@ -246018,6 +246379,8 @@ Robot.DRONE = 1;
 RobotDialog.CPS = 36;
 RobotDialog.CHAT_LINES = 10;
 RobotDialog.lastChat = -1;
+SafeText.MARKS = 4;
+SafeText.ZWJ = 8205;
 SaveArchive.FORMAT = 1;
 SaveArchive.CELLS = 1;
 SaveArchive.LOCAL = 67324752;
