@@ -185,6 +185,77 @@ class ChunkBuf {
 }
 
 /**
+ * Lo que usa el mallado de un trozo mientras lo hace (anadido del port): antes eran campos de World. Cada hilo que hace trozos en
+ * la carga tiene el suyo (World.startMeshJobs); el principal, World.meshCtx
+ */
+class MeshCtx {
+	public var shv = [0., 0., 0., 0.];
+	public var redFace = -1;
+	public var redB : Array<Float>;
+	/**
+	 * addQuadL con lp: la luz de cada vertice se interpola entre las 4 esquinas de lp segun donde cae (escaleras, addStair). Sin
+	 * esto, cada vertice toma la de una esquina de lp, como los bloques parciales del original (Builder.addCustomQuad)
+	 */
+	public var lightLerp = false;
+	public var shc = [0., 0., 0., 0.];
+	/** coordenadas de la casilla de la cara parcial en curso (addQuad4) y cuanto se meten hacia dentro (Stair.inset; 0 = nada) */
+	public var redU = [0., 0., 0., 0.];
+	public var redV = [0., 0., 0., 0.];
+	public var redInset = 0.;
+	/** las 12 coordenadas de una cara en un tampon que se reutiliza (addQuadL las usa enseguida): sin un Array por cara */
+	public var quadA = [for( i in 0...12 ) 0.];
+	public var quadB = [for( i in 0...12 ) 0.];
+	/** caras hechas en el trozo en curso (World.faces las suma al subirlo) */
+	public var faces = 0;
+	public function new() {}
+}
+
+/** las mallas de un trozo ya hechas (World.fillChunk), por subir (World.emitChunk), y sus caras */
+class ChunkMeshes {
+	public var solid = new ChunkBuf();
+	public var alpha = new ChunkBuf();
+	public var water = new ChunkBuf();
+	public var waterTouch = new ChunkBuf();
+	public var blend = new ChunkBuf();
+	/** Kube invisible: caras que pintan el cielo, y caras de los cristales que lo revelan (emitInvisible) */
+	public var invis = new ChunkBuf();
+	public var mark = new ChunkBuf();
+	/** caras de los bloques con BFScroll: un material por tipo y velocidad (TileScroll) */
+	public var scrolls = new Array<{ kind : Int, speed : Float, buf : ChunkBuf }>();
+	public var faces = 0;
+	public function new() {}
+}
+
+#if hl
+/**
+ * Las mallas de la carga en otros hilos (anadido del port, World.startMeshJobs): cada uno hace el siguiente trozo sin hacer, con
+ * su MeshCtx, y deja sus mallas en results; World las sube en orden, como antes, en el hilo principal (que tambien hace trozos
+ * mientras espera)
+ */
+class MeshJobs {
+	public var results : Array<ChunkMeshes>;
+	public var error : Dynamic;
+	public var cancel = false;
+	var next = 0;
+	var total : Int;
+	var lock = new sys.thread.Mutex();
+
+	public function new( total : Int ) {
+		this.total = total;
+		results = [for( i in 0...total ) null];
+	}
+
+	/** el siguiente trozo sin hacer, o -1 si ya no queda ninguno (o se ha cancelado o ha fallado) */
+	public function claim() : Int {
+		lock.acquire();
+		var i = cancel || error != null || next >= total ? -1 : next++;
+		lock.release();
+		return i;
+	}
+}
+#end
+
+/**
  * Malla de un trozo del mundo (anadido del port): un Polygon que solo guarda los floats ya preparados (ofBuf: los de ChunkBuf; si
  * no, al subirse a la tarjeta suelta sus puntos, normales, uvs y colores), por si hubiera que volver a subirlos. Con los objetos
  * de todo el planeta vivos, cada pasada del recolector de memoria de HashLink tardaba decenas de ms (al construir los trozos en la
@@ -311,6 +382,13 @@ class World extends WorldData {
 	 */
 	public static var LOAD_TIME = Sys.args().indexOf("--loadtime") >= 0;
 	/**
+	 * --meshsum (anadido del port): suma (Adler-32) de todo lo que se sube de las mallas del mundo, en su orden, al acabar la carga
+	 * (con --loadtime). Para comprobar que un cambio en el mallado no cambia nada
+	 */
+	static var MESH_SUM = Sys.args().indexOf("--meshsum") >= 0;
+	var meshSumA = 1;
+	var meshSumB = 0;
+	/**
 	 * Anadido del port (HashLink): el planeta se genera en otro hilo y la pantalla de carga sigue a su ritmo (antes, por tandas en
 	 * cada imagen, un paso largo del generador la paraba hasta casi un segundo). --nothread lo hace como antes; --gencheck vuelve a
 	 * generarlo en el hilo principal al acabar y dice si sale igual. Cada generador tiene su propio tampon (paso 2 de la
@@ -400,7 +478,24 @@ class World extends WorldData {
 			+ " ms, " + (isShip ? "celdas de la nave " : "generacion ") + t(l.gen) + " ms, celdas " + t(l.cells) + " ms, mar " + t(l.sea)
 			+ " ms, cambios guardados " + t(l.edits) + " ms (" + l.editCells + " celdas), luz " + t(l.light) + " ms, mallas "
 			+ t(l.mesh) + " ms (" + chunk + " trozos; de ellos " + t(l.meshEmit) + " ms en hacer y subir las mallas), en " + l.steps + " pasos; " + t(haxe.Timer.stamp() - genStarted)
-			+ " ms desde el final del inicio");
+			+ " ms desde el final del inicio" + (MESH_SUM ? ", suma de las mallas " + StringTools.hex(meshSumA, 4) + StringTools.hex(meshSumB, 4) : ""));
+	}
+
+	/** --meshsum: suma lo que se va a subir de una malla (su tipo, sus floats y sus indices) */
+	function addMeshSum( m : ChunkBuf, kind : Int ) {
+		var a = meshSumA, b = meshSumB;
+		inline function add( v : Int ) {
+			for( k in 0...4 ) {
+				a = (a + ((v >>> (k * 8)) & 0xFF)) % 65521;
+				b = (b + a) % 65521;
+			}
+		}
+		add(kind);
+		add(m.verts);
+		for( i in 0...m.verts * ChunkBuf.STRIDE ) add(haxe.io.FPHelper.floatToI32(m.data[i]));
+		for( i in 0...m.idx.length ) add(m.idx[i]);
+		meshSumA = a;
+		meshSumB = b;
 	}
 
 	override function shipWorld() : WorldData return ship;
@@ -453,14 +548,41 @@ class World extends WorldData {
 		if( phase == 1 ) {
 			var n = size >> 4;
 			var t1 = haxe.Timer.stamp();
+			#if hl
+			if( meshJobs == null && chunk == 0 && meshThreadCount() > 0 ) startMeshJobs(n * n);
+			#end
 			while( chunk < n * n ) {
-				buildChunk(chunk % n, Std.int(chunk / n));
-				chunk++;
+				#if hl
+				var j = meshJobs;
+				if( j != null ) {
+					var r = j.results[chunk];
+					if( r == null ) {
+						// el siguiente aun no esta: este hilo tambien hace uno mientras tanto (si queda alguno sin empezar)
+						var i = j.claim();
+						if( i < 0 ) {
+							if( j.error != null ) throw j.error;
+							break;
+						}
+						j.results[i] = fillChunk(meshCtx, i % n, Std.int(i / n));
+					} else {
+						j.results[chunk] = null;
+						emitChunk(chunk % n, Std.int(chunk / n), r);
+						chunk++;
+					}
+				} else
+				#end
+				{
+					buildChunk(chunk % n, Std.int(chunk / n));
+					chunk++;
+				}
 				if( (haxe.Timer.stamp() - t0) * 1000 >= budgetMs ) break;
 			}
 			load.mesh += haxe.Timer.stamp() - t1;
 			if( chunk >= n * n ) {
 				phase = 2;
+				#if hl
+				meshJobs = null;
+				#end
 				loadTime();
 			}
 			return progress = 0.75 + 0.25 * chunk / (n * n);
@@ -471,6 +593,10 @@ class World extends WorldData {
 	public function dispose() {
 		// un hilo de generacion que no ha acabado para en el siguiente paso (el generador sigue vivo en el hasta entonces)
 		genCancel = true;
+		#if hl
+		// y los de las mallas, al acabar el trozo que esten haciendo
+		if( meshJobs != null ) meshJobs.cancel = true;
+		#end
 		if( ship != null ) ship.dispose();
 		if( ownSky ) sky.dispose();
 		for( m in meshes ) {
@@ -1159,7 +1285,7 @@ class World extends WorldData {
 	 * bloque que no es aire (hielo, cristal, plantas, hojas, un bloque lleno sobre el mar con olas) van a touch y las demas,
 	 * contra el aire, a m (ver emitMesh, tipos 2 y 6)
 	 */
-	function addLiquid( m : ChunkBuf, b : Block, fam : Int, x : Int, y : Int, z : Int, open : Int -> Int -> Int -> Bool, su : Float, sd : Float, sx : Float, sy : Float, neg : Bool, ?touch : ChunkBuf ) {
+	function addLiquid( c : MeshCtx, m : ChunkBuf, b : Block, fam : Int, x : Int, y : Int, z : Int, open : Int -> Int -> Int -> Bool, su : Float, sd : Float, sx : Float, sy : Float, neg : Bool, ?touch : ChunkBuf ) {
 		var fx = x, fy = y, fz = z;
 		inline function side( nx, ny, nz ) return touch == null || voxel(nx, ny, nz) == 0 ? m : touch;
 		var full = liquidFull(x, y, z, fam);
@@ -1169,20 +1295,20 @@ class World extends WorldData {
 		// anim && z == waterLevel): si no, al bajar la ola quedaba una franja sin agua bajo el borde del bloque.
 		// La superficie inclinada queda por debajo de lo que haya encima, con aire entre los dos
 		if( !full || open(x, y, z + 1) || (fam == 1 && wave != null && !isWaterId(voxel(x, y, z + 1)) && z == waterLevel()) )
-			addQuadL(full ? side(x, y, z + 1) : m, [fx, fy, h00, fx + 1, fy, h10, fx + 1, fy + 1, h11, fx, fy + 1, h01], b.tu, su, neg, 0, 0, 1, x, y, z);
-		if( open(x, y, z - 1) ) addQuadL(side(x, y, z - 1), [fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz], b.td, sd, neg, 0, 0, -1, x, y, z);
-		if( open(x - 1, y, z) ) addQuadL(side(x - 1, y, z), [fx, fy + 1, fz, fx, fy, fz, fx, fy, h00, fx, fy + 1, h01], b.tlr, sx, neg, -1, 0, 0, x, y, z);
-		if( open(x + 1, y, z) ) addQuadL(side(x + 1, y, z), [fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, h11, fx + 1, fy, h10], b.tlr, sx, neg, 1, 0, 0, x, y, z);
-		if( open(x, y - 1, z) ) addQuadL(side(x, y - 1, z), [fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, h10, fx, fy, h00], b.tlr, sy, neg, 0, -1, 0, x, y, z);
-		if( open(x, y + 1, z) ) addQuadL(side(x, y + 1, z), [fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, h01, fx + 1, fy + 1, h11], b.tlr, sy, neg, 0, 1, 0, x, y, z);
+			addQuadL(c, full ? side(x, y, z + 1) : m, [fx, fy, h00, fx + 1, fy, h10, fx + 1, fy + 1, h11, fx, fy + 1, h01], b.tu, su, neg, 0, 0, 1, x, y, z);
+		if( open(x, y, z - 1) ) addQuadL(c, side(x, y, z - 1), [fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz], b.td, sd, neg, 0, 0, -1, x, y, z);
+		if( open(x - 1, y, z) ) addQuadL(c, side(x - 1, y, z), [fx, fy + 1, fz, fx, fy, fz, fx, fy, h00, fx, fy + 1, h01], b.tlr, sx, neg, -1, 0, 0, x, y, z);
+		if( open(x + 1, y, z) ) addQuadL(c, side(x + 1, y, z), [fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, h11, fx + 1, fy, h10], b.tlr, sx, neg, 1, 0, 0, x, y, z);
+		if( open(x, y - 1, z) ) addQuadL(c, side(x, y - 1, z), [fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, h10, fx, fy, h00], b.tlr, sy, neg, 0, -1, 0, x, y, z);
+		if( open(x, y + 1, z) ) addQuadL(c, side(x, y + 1, z), [fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, h01, fx + 1, fy + 1, h11], b.tlr, sy, neg, 0, 1, 0, x, y, z);
 		if( full ) {
 			// llena junto a liquido mas bajo: la pared entre las dos alturas, si no queda un hueco
 			inline function lower( nx, ny ) return liquidFam(voxel(nx, ny, z)) == fam && !liquidFull(nx, ny, z, fam);
 			var c00 = fz + liquidCorner(x, y, z, fam), c10 = fz + liquidCorner(x + 1, y, z, fam), c11 = fz + liquidCorner(x + 1, y + 1, z, fam), c01 = fz + liquidCorner(x, y + 1, z, fam);
-			if( lower(x - 1, y) ) addQuadL(m, [fx, fy + 1, c01, fx, fy, c00, fx, fy, h00, fx, fy + 1, h01], b.tlr, sx, neg, -1, 0, 0, x, y, z);
-			if( lower(x + 1, y) ) addQuadL(m, [fx + 1, fy, c10, fx + 1, fy + 1, c11, fx + 1, fy + 1, h11, fx + 1, fy, h10], b.tlr, sx, neg, 1, 0, 0, x, y, z);
-			if( lower(x, y - 1) ) addQuadL(m, [fx, fy, c00, fx + 1, fy, c10, fx + 1, fy, h10, fx, fy, h00], b.tlr, sy, neg, 0, -1, 0, x, y, z);
-			if( lower(x, y + 1) ) addQuadL(m, [fx + 1, fy + 1, c11, fx, fy + 1, c01, fx, fy + 1, h01, fx + 1, fy + 1, h11], b.tlr, sy, neg, 0, 1, 0, x, y, z);
+			if( lower(x - 1, y) ) addQuadL(c, m, [fx, fy + 1, c01, fx, fy, c00, fx, fy, h00, fx, fy + 1, h01], b.tlr, sx, neg, -1, 0, 0, x, y, z);
+			if( lower(x + 1, y) ) addQuadL(c, m, [fx + 1, fy, c10, fx + 1, fy + 1, c11, fx + 1, fy + 1, h11, fx + 1, fy, h10], b.tlr, sx, neg, 1, 0, 0, x, y, z);
+			if( lower(x, y - 1) ) addQuadL(c, m, [fx, fy, c00, fx + 1, fy, c10, fx + 1, fy, h10, fx, fy, h00], b.tlr, sy, neg, 0, -1, 0, x, y, z);
+			if( lower(x, y + 1) ) addQuadL(c, m, [fx + 1, fy + 1, c11, fx, fy + 1, c01, fx, fy + 1, h01, fx + 1, fy + 1, h11], b.tlr, sy, neg, 0, 1, 0, x, y, z);
 		}
 	}
 
@@ -1415,23 +1541,12 @@ class World extends WorldData {
 
 	// ---------------------------------------------------------------- mallado
 
-	var shv = [0., 0., 0., 0.];
-	var redFace = -1;
-	var redB : Array<Float>;
-	/**
-	 * addQuadL con lp: la luz de cada vertice se interpola entre las 4 esquinas de lp segun donde cae (escaleras, addStair). Sin
-	 * esto, cada vertice toma la de una esquina de lp, como los bloques parciales del original (Builder.addCustomQuad)
-	 */
-	var lightLerp = false;
-	var shc = [0., 0., 0., 0.];
-	/** coordenadas de la casilla de la cara parcial en curso (addQuad4) y cuanto se meten hacia dentro (Stair.inset; 0 = nada) */
-	var redU = [0., 0., 0., 0.];
-	var redV = [0., 0., 0., 0.];
-	var redInset = 0.;
+	/** lo que usa el mallado en este hilo (buildChunk; los otros hilos de la carga tienen el suyo) */
+	var meshCtx = new MeshCtx();
 
-	function addQuad( m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float ) {
-		shv[0] = shv[1] = shv[2] = shv[3] = shade;
-		addQuad4(m, p, tile);
+	function addQuad( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float ) {
+		c.shv[0] = c.shv[1] = c.shv[2] = c.shv[3] = shade;
+		addQuad4(c, m, p, tile);
 	}
 
 	/**
@@ -1439,10 +1554,10 @@ class World extends WorldData {
 	 * en el plano exterior de la cara, multiplicada por la sombra de la cara. Con BFNoShade (neg) no depende de la luz.
 	 * (cx,cy,cz) es la celda del bloque y (ox,oy,oz) la normal de la cara; uniform usa solo la celda exterior.
 	 */
-	function addQuadL( m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float, neg : Bool, ox : Int, oy : Int, oz : Int, cx : Int, cy : Int, cz : Int, uniform = false, ?lp : Array<Float> ) {
+	function addQuadL( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float, neg : Bool, ox : Int, oy : Int, oz : Int, cx : Int, cy : Int, cz : Int, uniform = false, ?lp : Array<Float> ) {
 		if( tile < 0 || tile >= 0xFFF ) return;
 		if( neg ) {
-			shv[0] = shv[1] = shv[2] = shv[3] = shade;
+			c.shv[0] = c.shv[1] = c.shv[2] = c.shv[3] = shade;
 		} else if( uniform || (lp != null && lightAt(cx + ox, cy + oy, cz + oz) == 0) ) {
 			var l : Float = lightAt(cx + ox, cy + oy, cz + oz);
 			// cambio del port: si al lado hay otro bloque que no deja pasar la luz (p. ej. dos hierros juntos), la cara
@@ -1451,7 +1566,7 @@ class World extends WorldData {
 				l = (Math.max(Math.max(lightAt(cx + 1, cy, cz), lightAt(cx - 1, cy, cz)), Math.max(Math.max(lightAt(cx, cy + 1, cz), lightAt(cx, cy - 1, cz)), Math.max(lightAt(cx, cy, cz + 1), lightAt(cx, cy, cz - 1)))));
 			}
 			l = l * shade / LBASE;
-			shv[0] = shv[1] = shv[2] = shv[3] = l;
+			c.shv[0] = c.shv[1] = c.shv[2] = c.shv[3] = l;
 		} else {
 			var nx = cx + ox, ny = cy + oy, nz = cz + oz;
 			// lp: esquinas de la cara entera de la celda, para la luz de las caras de un bloque parcial (Builder.addCustomQuad:
@@ -1466,10 +1581,10 @@ class World extends WorldData {
 						else if( oy != 0 ) s += lightAt(vx - a, ny, vz - b);
 						else s += oz > 0 ? cornerLight(vx - a, vy - b, nz) : lightAt(vx - a, vy - b, nz);
 					}
-				shv[k] = s * shade * (0.25 / LBASE);
+				c.shv[k] = s * shade * (0.25 / LBASE);
 			}
-			if( lightLerp && lp != null ) {
-				for( k in 0...4 ) shc[k] = shv[k];
+			if( c.lightLerp && lp != null ) {
+				for( k in 0...4 ) c.shc[k] = c.shv[k];
 				// lp es un rectangulo: lp0, lp0 + e1, lp0 + e1 + e2, lp0 + e2
 				var ax = lp[3] - lp[0], ay = lp[4] - lp[1], az = lp[5] - lp[2];
 				var bx = lp[9] - lp[0], by = lp[10] - lp[1], bz = lp[11] - lp[2];
@@ -1477,11 +1592,11 @@ class World extends WorldData {
 				for( k in 0...4 ) {
 					var rx = p[k * 3] - lp[0], ry = p[k * 3 + 1] - lp[1], rz = p[k * 3 + 2] - lp[2];
 					var s = (rx * ax + ry * ay + rz * az) / aa, t = (rx * bx + ry * by + rz * bz) / bb;
-					shv[k] = (1 - s) * (1 - t) * shc[0] + s * (1 - t) * shc[1] + s * t * shc[2] + (1 - s) * t * shc[3];
+					c.shv[k] = (1 - s) * (1 - t) * c.shc[0] + s * (1 - t) * c.shc[1] + s * t * c.shc[2] + (1 - s) * t * c.shc[3];
 				}
 			}
 		}
-		addQuad4(m, p, tile);
+		addQuad4(c, m, p, tile);
 	}
 
 	/**
@@ -1498,49 +1613,49 @@ class World extends WorldData {
 		return Std.int(Math.max(Math.max(lightAt(x + 1, y, z), lightAt(x - 1, y, z)), Math.max(Math.max(lightAt(x, y + 1, z), lightAt(x, y - 1, z)), Math.max(lightAt(x, y, z + 1), lightAt(x, y, z - 1)))));
 	}
 
-	function addQuad4( m : ChunkBuf, p : Array<Float>, tile : Int ) {
+	function addQuad4( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int ) {
 		if( tile < 0 || tile >= 0xFFF ) return;
 		var tx = tile & 63, ty = tile >> 6;
 		var u0 = tx / 64 + (1 - TE) / 128, v0 = ty / 64 + (1 - TE) / 128;
 		var u1 = u0 + TE / 64, v1 = v0 + TE / 64;
 		var b = m.verts;
-		if( redFace >= 0 ) {
+		if( c.redFace >= 0 ) {
 			// bloque parcial (BTReduced): como Builder.addCustomQuad, la cara muestra un RECORTE de la casilla del tamano de la cara
 			// (en bloques), desde su esquina superior izquierda, en vez de la casilla entera estirada
 			for( k in 0...4 ) {
 				var px = p[k * 3], py = p[k * 3 + 1], pz = p[k * 3 + 2];
 				var u : Float, v : Float;
-				switch( redFace ) {
-				case 0, 1: u = py - redB[1]; v = redB[2] - px;
-				case 2: u = py - redB[1]; v = redB[4] - pz;
-				case 3: u = redB[3] - py; v = redB[4] - pz;
-				case 4: u = redB[2] - px; v = redB[4] - pz;
-				default: u = px - redB[0]; v = redB[4] - pz;
+				switch( c.redFace ) {
+				case 0, 1: u = py - c.redB[1]; v = c.redB[2] - px;
+				case 2: u = py - c.redB[1]; v = c.redB[4] - pz;
+				case 3: u = c.redB[3] - py; v = c.redB[4] - pz;
+				case 4: u = c.redB[2] - px; v = c.redB[4] - pz;
+				default: u = px - c.redB[0]; v = c.redB[4] - pz;
 				}
-				redU[k] = u;
-				redV[k] = v;
+				c.redU[k] = u;
+				c.redV[k] = v;
 			}
-			if( redInset > 0 ) {
-				Stair.inset(redU, redInset);
-				Stair.inset(redV, redInset);
+			if( c.redInset > 0 ) {
+				Stair.inset(c.redU, c.redInset);
+				Stair.inset(c.redV, c.redInset);
 			}
-			for( k in 0...4 ) m.vertex(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], (tx + redU[k] * TE) / 64, (ty + redV[k] * TE) / 64, shv[k]);
-			redFace = -1;
+			for( k in 0...4 ) m.vertex(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], (tx + c.redU[k] * TE) / 64, (ty + c.redV[k] * TE) / 64, c.shv[k]);
+			c.redFace = -1;
 		} else {
-			m.vertex(p[0], p[1], p[2], u0, v1, shv[0]);
-			m.vertex(p[3], p[4], p[5], u1, v1, shv[1]);
-			m.vertex(p[6], p[7], p[8], u1, v0, shv[2]);
-			m.vertex(p[9], p[10], p[11], u0, v0, shv[3]);
+			m.vertex(p[0], p[1], p[2], u0, v1, c.shv[0]);
+			m.vertex(p[3], p[4], p[5], u1, v1, c.shv[1]);
+			m.vertex(p[6], p[7], p[8], u1, v0, c.shv[2]);
+			m.vertex(p[9], p[10], p[11], u0, v0, c.shv[3]);
 		}
 		// la diagonal se elige segun la luz para evitar costuras raras
-		if( shv[0] + shv[2] >= shv[1] + shv[3] ) {
+		if( c.shv[0] + c.shv[2] >= c.shv[1] + c.shv[3] ) {
 			m.tri(b, b + 1, b + 2);
 			m.tri(b, b + 2, b + 3);
 		} else {
 			m.tri(b + 1, b + 2, b + 3);
 			m.tri(b + 1, b + 3, b);
 		}
-		faces++;
+		c.faces++;
 	}
 
 	/**
@@ -1550,41 +1665,38 @@ class World extends WorldData {
 	 * cara entera de la celda de ese lado, como las demas, pero repartida segun donde cae cada vertice (lightLerp): varias caras de
 	 * un mismo lado casan sin costuras.
 	 */
-	function addStair( m : ChunkBuf, b : Block, x : Int, y : Int, z : Int, su : Float, sd : Float, sx : Float, sy : Float, neg : Bool ) {
+	function addStair( c : MeshCtx, m : ChunkBuf, b : Block, x : Int, y : Int, z : Int, su : Float, sd : Float, sx : Float, sy : Float, neg : Bool ) {
 		var lamp = besideLamp(x, y, z);
 		var fx : Float = x, fy : Float = y, fz : Float = z;
-		lightLerp = true;
-		redInset = Stair.UV_INSET;
+		c.lightLerp = true;
+		c.redInset = Stair.UV_INSET;
 		for( f in Stair.faces(b.stair) ) {
 			var ox = Stair.FACE_DX[f.f], oy = Stair.FACE_DY[f.f], oz = Stair.FACE_DZ[f.f];
 			if( f.edge && !open(x + ox, y + oy, z + oz) ) continue;
 			var x1 = fx + f.x1, y1 = fy + f.y1, z1 = fz + f.z1, x2 = fx + f.x2, y2 = fy + f.y2, z2 = fz + f.z2;
-			redB = [fx, fy, fx + 1, fy + 1, fz + f.top];
-			redFace = f.f;
+			c.redB = [fx, fy, fx + 1, fy + 1, fz + f.top];
+			c.redFace = f.f;
 			switch( f.f ) {
-			case 0: addQuadL(m, qp(x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2), b.tu, su, neg, 0, 0, 1, x, y, z, lamp, qp2(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1));
-			case 1: addQuadL(m, qp(x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1), b.td, sd, neg, 0, 0, -1, x, y, z, lamp, qp2(fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz));
-			case 2: addQuadL(m, qp(x1, y2, z1, x1, y1, z1, x1, y1, z2, x1, y2, z2), b.tlr, sx, neg, -1, 0, 0, x, y, z, lamp, qp2(fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1));
-			case 3: addQuadL(m, qp(x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2), b.tlr, sx, neg, 1, 0, 0, x, y, z, lamp, qp2(fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1));
-			case 4: addQuadL(m, qp(x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2), b.tlr, sy, neg, 0, -1, 0, x, y, z, lamp, qp2(fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1));
-			default: addQuadL(m, qp(x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2), b.tlr, sy, neg, 0, 1, 0, x, y, z, lamp, qp2(fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1));
+			case 0: addQuadL(c, m, qp(c, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2), b.tu, su, neg, 0, 0, 1, x, y, z, lamp, qp2(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1));
+			case 1: addQuadL(c, m, qp(c, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1), b.td, sd, neg, 0, 0, -1, x, y, z, lamp, qp2(c, fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz));
+			case 2: addQuadL(c, m, qp(c, x1, y2, z1, x1, y1, z1, x1, y1, z2, x1, y2, z2), b.tlr, sx, neg, -1, 0, 0, x, y, z, lamp, qp2(c, fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1));
+			case 3: addQuadL(c, m, qp(c, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2), b.tlr, sx, neg, 1, 0, 0, x, y, z, lamp, qp2(c, fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1));
+			case 4: addQuadL(c, m, qp(c, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2), b.tlr, sy, neg, 0, -1, 0, x, y, z, lamp, qp2(c, fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1));
+			default: addQuadL(c, m, qp(c, x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2), b.tlr, sy, neg, 0, 1, 0, x, y, z, lamp, qp2(c, fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1));
 			}
-			redFace = -1;
+			c.redFace = -1;
 		}
-		lightLerp = false;
-		redInset = 0;
+		c.lightLerp = false;
+		c.redInset = 0;
 	}
 
-	/** las 12 coordenadas de una cara en un tampon que se reutiliza (addQuadL las usa enseguida): sin un Array por cara */
-	var quadA = [for( i in 0...12 ) 0.];
-	var quadB = [for( i in 0...12 ) 0.];
-	inline function qp( a : Float, b : Float, c : Float, d : Float, e : Float, f : Float, g : Float, h : Float, i : Float, j : Float, k : Float, l : Float ) {
-		var q = quadA;
+	inline function qp( mc : MeshCtx, a : Float, b : Float, c : Float, d : Float, e : Float, f : Float, g : Float, h : Float, i : Float, j : Float, k : Float, l : Float ) {
+		var q = mc.quadA;
 		q[0] = a; q[1] = b; q[2] = c; q[3] = d; q[4] = e; q[5] = f; q[6] = g; q[7] = h; q[8] = i; q[9] = j; q[10] = k; q[11] = l;
 		return q;
 	}
-	inline function qp2( a : Float, b : Float, c : Float, d : Float, e : Float, f : Float, g : Float, h : Float, i : Float, j : Float, k : Float, l : Float ) {
-		var q = quadB;
+	inline function qp2( mc : MeshCtx, a : Float, b : Float, c : Float, d : Float, e : Float, f : Float, g : Float, h : Float, i : Float, j : Float, k : Float, l : Float ) {
+		var q = mc.quadB;
 		q[0] = a; q[1] = b; q[2] = c; q[3] = d; q[4] = e; q[5] = f; q[6] = g; q[7] = h; q[8] = i; q[9] = j; q[10] = k; q[11] = l;
 		return q;
 	}
@@ -1610,7 +1722,7 @@ class World extends WorldData {
 	}
 
 	/** modelos de Builder.hx (plantas en cruz, planos, columnas, cajas): se copia la geometria del original */
-	function addModel( m : ChunkBuf, b : Block, x : Int, y : Int, z : Int ) {
+	function addModel( c : MeshCtx, m : ChunkBuf, b : Block, x : Int, y : Int, z : Int ) {
 		var md = Models.of(b);
 		var v = md.v;
 		var n = Std.int(v.length / 24);
@@ -1630,7 +1742,7 @@ class World extends WorldData {
 			}
 			m.tri(base, base + 1, base + 2);
 			m.tri(base + 2, base + 1, base + 3);
-			faces++;
+			c.faces++;
 		}
 	}
 
@@ -1668,8 +1780,8 @@ class World extends WorldData {
 			ts = new TileScroll();
 			ts.speed = scroll;
 		}
-		// con normales: DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta)
-		m.finish();
+		// con normales (fillChunk): DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta)
+		if( MESH_SUM ) addMeshSum(m, kind);
 		var poly = ChunkPrim.ofBuf(m);
 		// sus buffers se crean y se suben ya, con el trozo (en la carga, dentro del tiempo de cada paso): si no, se hacian en el
 		// primer dibujo, los de todo el planeta en la misma imagen (~280 buffers y 350-730 ms al aparecer el menu o el planeta)
@@ -1969,23 +2081,81 @@ class World extends WorldData {
 		return scrolls[b.index];
 	}
 
-	function buildChunk( cx : Int, cy : Int ) {
-		var solidBuf = new ChunkBuf();
-		var alphaBuf = new ChunkBuf();
-		var waterBuf = new ChunkBuf();
-		var waterTouchBuf = new ChunkBuf();
-		var blendBuf = new ChunkBuf();
-		// Kube invisible: caras que pintan el cielo, y caras de los cristales que lo revelan (emitInvisible)
-		var invisBuf = new ChunkBuf();
-		var markBuf = new ChunkBuf();
-		// caras de los bloques con BFScroll: un material por tipo y velocidad (TileScroll)
-		var scrollBufs = new Array<{ kind : Int, speed : Float, buf : ChunkBuf }>();
-		function scrollBuf( kind : Int, speed : Float ) : ChunkBuf {
-			for( s in scrollBufs ) if( s.kind == kind && s.speed == speed ) return s.buf;
-			var buf = new ChunkBuf();
-			scrollBufs.push({ kind : kind, speed : speed, buf : buf });
-			return buf;
+	#if hl
+	/** la carga de las mallas en otros hilos (startMeshJobs); null fuera de ella */
+	var meshJobs : MeshJobs;
+	static var meshThreads = -1;
+
+	/**
+	 * hilos que hacen las mallas en la carga, ademas de este: uno menos que los nucleos (NUMBER_OF_PROCESSORS; si no se sabe, 3),
+	 * hasta 6 (todos se disputan el recolector de memoria de HashLink). --meshthreads=N para medir; 0 con --nothread, como antes
+	 */
+	static function meshThreadCount() : Int {
+		if( meshThreads < 0 ) {
+			var n : Null<Int> = null;
+			for( a in Sys.args() ) if( StringTools.startsWith(a, "--meshthreads=") ) n = Std.parseInt(a.substr(14));
+			if( n == null ) {
+				var cores = Std.parseInt(Sys.getEnv("NUMBER_OF_PROCESSORS"));
+				n = cores == null ? 3 : cores - 1;
+				if( n > 6 ) n = 6;
+			}
+			meshThreads = !GEN_THREAD || n < 0 ? 0 : n;
 		}
+		return meshThreads;
+	}
+
+	/**
+	 * Cambio del port: las mallas de la carga en otros hilos (en un planeta gigante, unos 5 s de calculo en el principal). Cada uno
+	 * hace el siguiente trozo sin hacer (MeshJobs.claim) con su MeshCtx; step los sube en orden, como antes. Mientras, nada cambia
+	 * el mundo (la luz ya esta hecha y la nave se carga despues)
+	 */
+	function startMeshJobs( total : Int ) {
+		warmMeshCaches();
+		var j = meshJobs = new MeshJobs(total);
+		var n = size >> 4;
+		for( t in 0...meshThreadCount() )
+			sys.thread.Thread.create(function() {
+				var c = new MeshCtx();
+				try {
+					var i = j.claim();
+					while( i >= 0 ) {
+						j.results[i] = fillChunk(c, i % n, Std.int(i / n));
+						i = j.claim();
+					}
+				} catch( e : Dynamic ) j.error = e;
+			});
+	}
+
+	/**
+	 * lo que el mallado llena la primera vez que lo necesita (las sombras de cada bloque, los bloques que se desplazan, los modelos
+	 * y las escaleras): antes de los hilos, que solo leen
+	 */
+	function warmMeshCaches() {
+		for( id in 0...gen.blocks.length ) {
+			shadeIndex(id);
+			var b = gen.blocks[id];
+			if( b == null ) continue;
+			scrollOf(b);
+			switch( b.type ) {
+			case BTModel, BTModel2Side, BTSprite: Models.of(b);
+			case BTReduced if( b.stair >= 0 ): Stair.faces(b.stair);
+			default:
+			}
+			if( b.inBox != null ) Models.of(b.inBox);
+		}
+	}
+	#end
+
+	/** rehace las mallas de un trozo, en este hilo */
+	function buildChunk( cx : Int, cy : Int ) {
+		emitChunk(cx, cy, fillChunk(meshCtx, cx, cy));
+	}
+
+	/**
+	 * sube las mallas de un trozo ya hechas (fillChunk) y quita las que tuviera (edicion). Cambio del port: buildChunk era las dos
+	 * cosas; separadas, en la carga los trozos se hacen en otros hilos (startMeshJobs) y aqui se suben en el mismo orden
+	 */
+	function emitChunk( cx : Int, cy : Int, r : ChunkMeshes ) {
 		// si el trozo ya existia (edicion), se quitan sus mallas antiguas
 		var cid = cx + cy * (size >> 4);
 		var old = chunkMeshes[cid];
@@ -2008,6 +2178,36 @@ class World extends WorldData {
 		wrapX = -1e9;
 		curCx = cx * CSIZE + CSIZE * 0.5;
 		curCy = cy * CSIZE + CSIZE * 0.5;
+		faces += r.faces;
+
+		var te = haxe.Timer.stamp();
+		emitMesh(r.solid, 0);
+		emitMesh(r.alpha, 1);
+		emitMesh(r.water, 2);
+		emitMesh(r.waterTouch, 6);
+		emitMesh(r.blend, 3);
+		for( s in r.scrolls ) emitMesh(s.buf, s.kind, s.speed);
+		emitMesh(r.invis, 4);
+		emitMesh(r.mark, 5);
+		load.meshEmit += haxe.Timer.stamp() - te;
+	}
+
+	/**
+	 * las mallas de un trozo, sin subirlas (emitChunk). Solo lee el mundo y escribe en c y en lo que devuelve: en la carga se hace
+	 * en otros hilos, cada uno con su c (startMeshJobs)
+	 */
+	function fillChunk( c : MeshCtx, cx : Int, cy : Int ) : ChunkMeshes {
+		var r = new ChunkMeshes();
+		var solidBuf = r.solid, alphaBuf = r.alpha, waterBuf = r.water, waterTouchBuf = r.waterTouch, blendBuf = r.blend;
+		var invisBuf = r.invis, markBuf = r.mark;
+		var scrollBufs = r.scrolls;
+		function scrollBuf( kind : Int, speed : Float ) : ChunkBuf {
+			for( s in scrollBufs ) if( s.kind == kind && s.speed == speed ) return s.buf;
+			var buf = new ChunkBuf();
+			scrollBufs.push({ kind : kind, speed : speed, buf : buf });
+			return buf;
+		}
+		c.faces = 0;
 
 		for( y in cy * CSIZE...(cy + 1) * CSIZE )
 			for( x in cx * CSIZE...(cx + 1) * CSIZE )
@@ -2026,10 +2226,10 @@ class World extends WorldData {
 					switch( b.type ) {
 					case BTWater:
 						// Builder.hx del original: cada cara contra un vecino que no es lleno ni agua (isTransparentNot(p, BTWater))
-						addLiquid(waterBuf, b, 1, x, y, z, waterOpen, su, sd, sx, sy, neg, waterTouchBuf);
+						addLiquid(c, waterBuf, b, 1, x, y, z, waterOpen, su, sd, sx, sy, neg, waterTouchBuf);
 					case BTAlpha if( liquidFam(id) == 2 ):
 						// cascada: cada paso de Fall..Fall4 un poco mas bajo, superficie inclinada
-						addLiquid(blendBuf, b, 2, x, y, z, openCascade, su, sd, sx, sy, neg);
+						addLiquid(c, blendBuf, b, 2, x, y, z, openCascade, su, sd, sx, sy, neg);
 					case BTFull, BTAlpha, BTTransp:
 						var m = b.type == BTFull ? solidBuf : (b.type == BTAlpha ? blendBuf : alphaBuf);
 						var sp = scrollOf(b);
@@ -2046,24 +2246,24 @@ class World extends WorldData {
 						var oN = al ? openAlphaNear(x, y + 1, z) : open(x, y + 1, z);
 						// anadido del port: la planta de un cubo de cristal (BFInBox), con su modelo y su textura. Tambien sin caras de
 						// cristal: rodeado de otros cubos de cristal se ve a traves de ellos
-						if( b.inBox != null ) addModel(alphaBuf, b.inBox, fx, fy, fz);
+						if( b.inBox != null ) addModel(c, alphaBuf, b.inBox, fx, fy, fz);
 						if( !(oU || oD || oW || oE || oS || oN) ) continue;
 						// la vitre teintee y la glace noire tambien marcan donde dejan ver los Kubes invisibles (emitInvisible)
 						var reps = role == INV_REVEAL ? 2 : 1;
 						for( r in 0...reps ) {
 							if( r == 1 ) m = markBuf;
-							if( oU ) addQuadL(m, qp(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu, su, neg, 0, 0, 1, x, y, z);
-							if( oD ) addQuadL(m, qp(fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz), b.td, sd, neg, 0, 0, -1, x, y, z);
-							if( oW ) addQuadL(m, qp(fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1), b.tlr, sx, neg, -1, 0, 0, x, y, z);
-							if( oE ) addQuadL(m, qp(fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1), b.tlr, sx, neg, 1, 0, 0, x, y, z);
-							if( oS ) addQuadL(m, qp(fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1), b.tlr, sy, neg, 0, -1, 0, x, y, z);
-							if( oN ) addQuadL(m, qp(fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1), b.tlr, sy, neg, 0, 1, 0, x, y, z);
+							if( oU ) addQuadL(c, m, qp(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu, su, neg, 0, 0, 1, x, y, z);
+							if( oD ) addQuadL(c, m, qp(c, fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz), b.td, sd, neg, 0, 0, -1, x, y, z);
+							if( oW ) addQuadL(c, m, qp(c, fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1), b.tlr, sx, neg, -1, 0, 0, x, y, z);
+							if( oE ) addQuadL(c, m, qp(c, fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1), b.tlr, sx, neg, 1, 0, 0, x, y, z);
+							if( oS ) addQuadL(c, m, qp(c, fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1), b.tlr, sy, neg, 0, -1, 0, x, y, z);
+							if( oN ) addQuadL(c, m, qp(c, fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1), b.tlr, sy, neg, 0, 1, 0, x, y, z);
 						}
 					case BTModel, BTModel2Side, BTSprite:
-						addModel(alphaBuf, b, fx, fy, fz);
+						addModel(c, alphaBuf, b, fx, fy, fz);
 					case BTReduced:
 						if( b.stair >= 0 )
-							addStair(alphaBuf, b, x, y, z, su, sd, sx, sy, neg);
+							addStair(c, alphaBuf, b, x, y, z, su, sd, sx, sy, neg);
 						else if( b.size != null ) {
 							// igual que el original: las caras de un bloque parcial se ven si no tapan todo el lado o si el vecino es transparente.
 							// Luz por esquina como la cara entera (addCustomQuad); si la celda de al lado no tiene luz, la mas alta alrededor.
@@ -2072,35 +2272,30 @@ class World extends WorldData {
 							var lamp = besideLamp(x, y, z);
 							var s = b.size;
 							var x1 = fx + s.x1, y1 = fy + s.y1, z1 = fz + s.z1, x2 = fx + s.x2, y2 = fy + s.y2, z2 = fz + s.z2;
-							redB = [x1, y1, x2, y2, z2];
-							if( s.z2 < 1 || open(x, y, z + 1) ) { redFace = 0; addQuadL(alphaBuf, qp(x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2), b.tu, su, neg, 0, 0, 1, x, y, z, lamp, qp2(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1)); }
-							if( s.z1 > 0 || open(x, y, z - 1) ) { redFace = 1; addQuadL(alphaBuf, qp(x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1), b.td, sd, neg, 0, 0, -1, x, y, z, lamp, qp2(fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz)); }
-							if( s.x1 > 0 || open(x - 1, y, z) ) { redFace = 2; addQuadL(alphaBuf, qp(x1, y2, z1, x1, y1, z1, x1, y1, z2, x1, y2, z2), b.tlr, sx, neg, -1, 0, 0, x, y, z, lamp, qp2(fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1)); }
-							if( s.x2 < 1 || open(x + 1, y, z) ) { redFace = 3; addQuadL(alphaBuf, qp(x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2), b.tlr, sx, neg, 1, 0, 0, x, y, z, lamp, qp2(fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1)); }
-							if( s.y1 > 0 || open(x, y - 1, z) ) { redFace = 4; addQuadL(alphaBuf, qp(x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2), b.tlr, sy, neg, 0, -1, 0, x, y, z, lamp, qp2(fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1)); }
-							if( s.y2 < 1 || open(x, y + 1, z) ) { redFace = 5; addQuadL(alphaBuf, qp(x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2), b.tlr, sy, neg, 0, 1, 0, x, y, z, lamp, qp2(fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1)); }
+							c.redB = [x1, y1, x2, y2, z2];
+							if( s.z2 < 1 || open(x, y, z + 1) ) { c.redFace = 0; addQuadL(c, alphaBuf, qp(c, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2), b.tu, su, neg, 0, 0, 1, x, y, z, lamp, qp2(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1)); }
+							if( s.z1 > 0 || open(x, y, z - 1) ) { c.redFace = 1; addQuadL(c, alphaBuf, qp(c, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1), b.td, sd, neg, 0, 0, -1, x, y, z, lamp, qp2(c, fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz)); }
+							if( s.x1 > 0 || open(x - 1, y, z) ) { c.redFace = 2; addQuadL(c, alphaBuf, qp(c, x1, y2, z1, x1, y1, z1, x1, y1, z2, x1, y2, z2), b.tlr, sx, neg, -1, 0, 0, x, y, z, lamp, qp2(c, fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1)); }
+							if( s.x2 < 1 || open(x + 1, y, z) ) { c.redFace = 3; addQuadL(c, alphaBuf, qp(c, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2), b.tlr, sx, neg, 1, 0, 0, x, y, z, lamp, qp2(c, fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1)); }
+							if( s.y1 > 0 || open(x, y - 1, z) ) { c.redFace = 4; addQuadL(c, alphaBuf, qp(c, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2), b.tlr, sy, neg, 0, -1, 0, x, y, z, lamp, qp2(c, fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1)); }
+							if( s.y2 < 1 || open(x, y + 1, z) ) { c.redFace = 5; addQuadL(c, alphaBuf, qp(c, x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2), b.tlr, sy, neg, 0, 1, 0, x, y, z, lamp, qp2(c, fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1)); }
 						}
 					case BTExtended:
 						// caras con texturas distintas empaquetadas de a 12 bits (BFTextures)
-						if( open(x, y, z + 1) ) addQuadL(alphaBuf, qp(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu & 0xFFF, su, neg, 0, 0, 1, x, y, z);
-						if( open(x, y, z - 1) ) addQuadL(alphaBuf, qp(fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz), b.td & 0xFFF, sd, neg, 0, 0, -1, x, y, z);
-						if( open(x - 1, y, z) ) addQuadL(alphaBuf, qp(fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1), b.tlr & 0xFFF, sx, neg, -1, 0, 0, x, y, z);
-						if( open(x + 1, y, z) ) addQuadL(alphaBuf, qp(fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1), b.tlr >> 12, sx, neg, 1, 0, 0, x, y, z);
-						if( open(x, y - 1, z) ) addQuadL(alphaBuf, qp(fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1), b.tu >> 12, sy, neg, 0, -1, 0, x, y, z);
-						if( open(x, y + 1, z) ) addQuadL(alphaBuf, qp(fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1), b.td >> 12, sy, neg, 0, 1, 0, x, y, z);
+						if( open(x, y, z + 1) ) addQuadL(c, alphaBuf, qp(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu & 0xFFF, su, neg, 0, 0, 1, x, y, z);
+						if( open(x, y, z - 1) ) addQuadL(c, alphaBuf, qp(c, fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz), b.td & 0xFFF, sd, neg, 0, 0, -1, x, y, z);
+						if( open(x - 1, y, z) ) addQuadL(c, alphaBuf, qp(c, fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1), b.tlr & 0xFFF, sx, neg, -1, 0, 0, x, y, z);
+						if( open(x + 1, y, z) ) addQuadL(c, alphaBuf, qp(c, fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1), b.tlr >> 12, sx, neg, 1, 0, 0, x, y, z);
+						if( open(x, y - 1, z) ) addQuadL(c, alphaBuf, qp(c, fx, fy, fz, fx + 1, fy, fz, fx + 1, fy, fz + 1, fx, fy, fz + 1), b.tu >> 12, sy, neg, 0, -1, 0, x, y, z);
+						if( open(x, y + 1, z) ) addQuadL(c, alphaBuf, qp(c, fx + 1, fy + 1, fz, fx, fy + 1, fz, fx, fy + 1, fz + 1, fx + 1, fy + 1, fz + 1), b.td >> 12, sy, neg, 0, 1, 0, x, y, z);
 					default:
 					}
 				}
 
-		var te = haxe.Timer.stamp();
-		emitMesh(solidBuf, 0);
-		emitMesh(alphaBuf, 1);
-		emitMesh(waterBuf, 2);
-		emitMesh(waterTouchBuf, 6);
-		emitMesh(blendBuf, 3);
-		for( s in scrollBufs ) emitMesh(s.buf, s.kind, s.speed);
-		emitMesh(invisBuf, 4);
-		emitMesh(markBuf, 5);
-		load.meshEmit += haxe.Timer.stamp() - te;
+		// las normales de longitud 1 (antes en emitMesh): tambien en este hilo
+		for( m in [solidBuf, alphaBuf, waterBuf, waterTouchBuf, blendBuf, invisBuf, markBuf] ) m.finish();
+		for( s in scrollBufs ) s.buf.finish();
+		r.faces = c.faces;
+		return r;
 	}
 }
