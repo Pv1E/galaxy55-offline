@@ -736,7 +736,9 @@ class GameServer {
 		case [SHello, CHello(proto, version, content, eph)]:
 			if( proto != Msg.PROTOCOL || version != GameVersion.VERSION || content != GameVersion.contentHash() ) {
 				s.send(SRefuse(RVersion, GameVersion.VERSION));
-				files.log("connection " + s.id + " refused: version " + version + " (protocol " + proto + ", content " + content + ")");
+				// lo que manda un cliente antes de entrar, sin saltos de linea (no puede escribir lineas falsas en serveur.log)
+				files.log("connection " + s.id + " refused: version " + SafeText.clean(version, 32) + " (protocol " + proto + ", content "
+					+ SafeText.clean(content, 64) + ")");
 				close(s);
 				return;
 			}

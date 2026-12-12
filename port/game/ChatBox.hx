@@ -120,9 +120,12 @@ class ChatBox extends h2d.Object {
 		return id == mp.myId ? COL_ME : p == null ? COL_MEMBER : roleColor(p.role, false);
 	}
 
-	/** un trozo de la linea en un color (HtmlText: el texto de los jugadores, escapado) */
+	/**
+	 * un trozo de la linea en un color (HtmlText: el texto de los jugadores, escapado: una baliza o una entidad sale tal cual, nunca
+	 * cambia el color ni la linea), con lo que la fuente puede pintar (Theme.shown: un emoji, un "?")
+	 */
 	static function span( col : Int, s : String ) : String {
-		return s == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(s) + "</font>";
+		return s == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(Theme.shown(s)) + "</font>";
 	}
 
 	/** la hora (hh:mm, la del PC) de un mensaje */
@@ -163,7 +166,8 @@ class ChatBox extends h2d.Object {
 				}
 		} else if( c.chan == CPrivate )
 			replyTo = c.name;
-		addLine(time + span(col, tag) + who + span(col, " : " + c.msg), KTalk, c.at);
+		// una palabra mas ancha que el chat se corta (si no, la linea se salia de la pantalla)
+		addLine(time + span(col, tag) + who + span(col, " : " + Theme.breakLong(Theme.shown(c.msg), WIDTH / SCALE)), KTalk, c.at);
 	}
 
 	/** /clear: el chat vacio, solo aqui; lo de antes tampoco vuelve al entrar otra vez (Settings.chatCleared) */
