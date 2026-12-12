@@ -438,22 +438,25 @@ A tener en cuenta:
 `feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
 `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs`, `feat/kube-editor-discord`, `feat/chat-options`,
 `feat/admin-chat-log`, `feat/gifts`, `fix/toast-over-buttons` y `fix/chat-behind-screens`; después `fix/ui-fit` y, al final,
-`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado: `fix/chat-safety` (su PR sale de
-`fix/chat-safety-pr`: sus 3 commits sobre `feat/anticheat`, que chocaba con ella en `NetTest.main`), `fix/hangar-stair-turns`
-(escaleras, puertas y cuadros girados en el hangar), `fix/solo-followups` (su PR sale de `fix/solo-followups-pr`, los mismos
-commits sobre la pila) `feat/anticheat` y `perf/loading` (su PR sale de `perf/loading-pr`, los mismos commits sobre la pila).
-Después, `docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los números de PR se ponen aquí, en RESUMEN
-y en los changelogs cuando existan.
+`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado, en este orden:
+`fix/hangar-stair-turns` (escaleras, puertas y cuadros girados en el hangar), `fix/solo-followups` y `perf/loading` (sus PR
+salen de `fix/solo-followups-pr` y `perf/loading-pr`: los mismos commits sobre la pila), `feat/anticheat` y `fix/chat-safety`
+(su PR sale de `fix/chat-safety-pr`: sus 3 commits sobre `feat/anticheat` y la fusión de su última versión). Después,
+`docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los números de PR se ponen aquí, en RESUMEN y en los
+changelogs cuando existan.
 A tener en cuenta:
-- Protocolo 22 (23 con `fix/chat-safety`: `CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`,
-  `CLeaveAccess`, `CWhere`, `CStaffJoin`, `CHide`, `CGiftSend`, `CGiftClaim`; servidor 36-43: `SAdminPlayers`, `SAdminStats`,
-  `SAdminHistory`, `SHidden`, `SAdminChat`, `SChatRules`, `SChatReplay`, `SGifts`.
+- Protocolo 22; 23 con `feat/anticheat` (servidor 44 `SCorrect`, 45 `SAdminCheats`, consulta `QCheats` 4) y 24 con
+  `fix/chat-safety-pr` (`CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`, `CLeaveAccess`, `CWhere`,
+  `CStaffJoin`, `CHide`, `CGiftSend`, `CGiftClaim`; servidor 36-43: `SAdminPlayers`, `SAdminStats`, `SAdminHistory`,
+  `SHidden`, `SAdminChat`, `SChatRules`, `SChatReplay`, `SGifts`.
 - Lo nuevo que guarda el servidor (estadísticas, historial de anomalías, historial y reglas del chat, regalos) va en la tabla
   `meta`: ni SQLite ni PostgreSQL necesitan tablas nuevas.
 - `settings.json`: `chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet` y `chatCleared` (en la web, en la cuenta).
 - Anti-trampas (`feat/anticheat`): `GALAXY55_ANTICHEAT` lo enciende (1) o lo apaga (0); por defecto solo en el servidor de
-  Node. Puntos por trampa, aviso a los moderadores a 5 y expulsión a 10; los detalles van en `port/eternaltwin/README.md`. No
-  se anuncia a los jugadores.
+  Node. No expulsa ni bloquea: corrige (vuelta al sitio bueno, muerte por caída o ahogo, bloque sin romper, `SCorrect`) y el
+  jugador ve "Acción prohibida". Los límites salen de `HeroStats` (el cuerpo del jugador, que usan también `GameView` y
+  `Ship`). Diario en Administración > Antitrampas (`ServerCheatLog`, tabla `meta` "cheatlog"); detalles en
+  `port/eternaltwin/README.md`. No se anuncia a los jugadores.
 - Los papeles se llaman Administrador (propietario y operadores) y Moderador (gestores); los moderadores solo expulsan,
   prohíben y levantan la prohibición.
 - Fuera de la v1.1 (en curso el 2026-12-12, de otra sesión): `fix/mp-followups`. Sube el protocolo: tras la v1.1 tiene que

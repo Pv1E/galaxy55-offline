@@ -57,7 +57,8 @@
   small blocks are bigger and centred; the unknown-blocks warning says which version saved the game.
 - Faster loading: on PC, large planets load about twice as fast (a giant, from 16-17 s to 7.5 s) and planet generation is
   about 40% faster, with exactly the same worlds; the star map gets ready sooner and in the browser opens without freezing
-  the loading screen; arriving in a system no longer pauses; the first sound of the game no longer freezes it.
+  the loading screen; arriving in a system no longer pauses; the first sound of the game no longer freezes it. The keyboard
+  and the gamepad used together no longer double the speed.
 - Fixes: in multiplayer the tutorial goes on after landing (it kept asking to go down through the teleporter, PR 190); in
   multiplayer, placing a turned stair, door or painting in the hangar no longer makes the server refuse the ship; the ship's
   chests hold the same things in the hangar and in the mothership (they looked empty and a deposit could be lost or
