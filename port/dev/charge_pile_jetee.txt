@@ -41,9 +41,9 @@ wait 120
 print inv
 print charges
 print loose
-# al recoger una parte, lo que queda sale despedido (la atraccion de Dummy.update del original, 0.2 / d^2, se pasa del jugador)
-# y ya no se acerca con el contador lleno. Gastadas las cargas rosas, se vuelve a el y se recogen 10 mas: CPinkx10 y
-# BPinkChargex44 en el suelo
+# al recoger una parte, lo que queda se queda a los pies del jugador (antes salia despedido: la atraccion de Dummy.update del
+# original, 0.2 / d^2, se pasaba del jugador; ver resto_pila.txt) y no se acerca mas con el contador lleno. Gastadas las cargas
+# rosas, se vuelve a el y se recogen 10 mas: CPinkx10 y BPinkChargex44 en el suelo
 charge CPink 0
 wait 30
 print loose
