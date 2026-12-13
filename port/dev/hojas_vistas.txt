@@ -1,0 +1,78 @@
+# Lo que dibuja la misma pasada que las hojas o va pegado a ellas, para comparar antes y despues de quitar la cara de atras a
+# los cubos calados (BTTransp, World.emitMesh tipo 7): hojas (BGreenLeaves) junto a una planta de dos caras (BAutumnHerbs1),
+# una planta modelo (BTreeHerbs), una placa (BWoodPlate, BTReduced), un cristal (BGlass, BTAlpha), el sintetizador
+# (BCrafterComputer, tambien BTTransp), las hierbas de Kube (BKubeField2) y un cubo de cristal con planta (BFInBox). Vistas de
+# frente y de detras (hojas_vistas_*), la camara dentro de un bloque de hojas (hojas_dentro_*) y el Citronox en la mano
+# delante de las hojas (hojas_mano). La nieve a traves de las hojas: port/dev/nieve_sapin.txt.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/hojas_vistas.txt
+# (antes/despues: -HlFile port/out/base.hl, upstream/main compilado aparte, con -Shots en otra carpeta)
+wait 3
+helptext 0
+planet
+wait 30
+winsize 1920 1080
+filla 36 36 80 80 54 90 none
+filla 36 36 80 80 54 56 BRock
+# bloque de 3x3x3 hojas (para mirar desde dentro) y la fila de pruebas en y = 50
+filla 40 50 42 52 57 59 BGreenLeaves
+set 46 50 57 BAutumnHerbs1
+set 47 50 57 BGreenLeaves
+set 46 51 57 BTreeHerbs
+set 47 51 57 BGreenLeaves
+set 49 50 57 BWoodPlate
+set 50 50 57 BGreenLeaves
+set 49 50 58 BGreenLeaves
+set 52 50 57 BGlass
+set 53 50 57 BGreenLeaves
+set 52 50 58 BGreenLeaves
+set 55 50 57 BCrafterComputer
+set 56 50 57 BGreenLeaves
+filla 58 50 59 50 57 57 BKubeField2
+set 61 50 57 BGlassBoxHighHerb3
+set 62 50 57 BGreenLeaves
+wait 20
+# de frente (desde y < 50) y de detras (desde y > 50)
+tp 47.5 46.5 57.01
+lookat 48.5 50.5 57.6
+wait 20
+shot hojas_vistas_plantas
+tp 53.5 46.5 57.01
+lookat 54 50.5 57.6
+wait 20
+shot hojas_vistas_cristal
+tp 59.5 46.5 57.01
+lookat 59.5 50.5 57.6
+wait 20
+shot hojas_vistas_sintetizador
+tp 47.5 54.5 57.01
+lookat 48.5 50.5 57.6
+wait 20
+shot hojas_vistas_plantas_detras
+tp 53.5 54.5 57.01
+lookat 54 50.5 57.6
+wait 20
+shot hojas_vistas_cristal_detras
+tp 59.5 54.5 57.01
+lookat 59.5 50.5 57.6
+wait 20
+shot hojas_vistas_sintetizador_detras
+# dentro de un bloque de hojas: de pie en el suelo, con los ojos (58.51) en la celda (41, 47, 58); las hojas de alrededor de la
+# cabeza se ponen justo antes de la captura, que dibuja al momento (despues el juego saca al jugador del bloque)
+tp 41.5 47.5 57.01 0 0
+wait 20
+filla 40 46 42 48 58 59 BGreenLeaves
+shot hojas_dentro_x
+filla 40 46 42 48 58 59 none
+tp 41.5 47.5 57.01 1.5708 0.6
+wait 20
+filla 40 46 42 48 58 59 BGreenLeaves
+shot hojas_dentro_arriba
+filla 40 46 42 48 58 59 none
+# el Citronox en la mano delante de las hojas
+tp 44.5 51.5 57.01
+lookat 42 51.5 58
+slot 1
+hand BYellowCrystalDense
+wait 20
+shot hojas_mano
+quit
