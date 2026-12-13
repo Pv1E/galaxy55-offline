@@ -12,8 +12,10 @@ OUT=$3
 ROOT=$(pwd)
 W="$(mktemp -d)/Galaxy 55"
 mkdir -p "$W/res"
-# recursos: los mismos que port/tools/package.ps1 (su lista $res, el mapa, los iconos del multijugador y los sonidos)
-for r in $(grep '^\$res = @(' port/tools/package.ps1 | grep -o '"[^"]*"' | tr -d '"'); do cp "src/G55/fla/client/gfx/$r" "$W/res/$r"; done
+# recursos: los mismos que los zips y el juego web (la lista $res de port/tools/resources.ps1, el mapa, los iconos del
+# multijugador y los sonidos). Sin la lista, la app salia sin res/ y el juego no arrancaba: se para aqui
+for r in $(grep -E '^[[:space:]]*\$res = @\(' port/tools/resources.ps1 | grep -o '"[^"]*"' | tr -d '"'); do cp "src/G55/fla/client/gfx/$r" "$W/res/$r"; done
+[ -f "$W/res/texture.png" ] || { echo "mac-app.sh: no se encuentra la lista \$res en port/tools/resources.ps1"; exit 1; }
 cp src/G55/fla/explore/gfx/tiles.png "$W/res/explore_tiles.png"
 cp src/G55/fla/explore/gfx/mp_icons.png "$W/res/explore_mp_icons.png"
 for f in src/G55/fla/client/sfx/*.wav; do cp "$f" "$W/res/sfx_$(basename "$f")"; done
