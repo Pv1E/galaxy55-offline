@@ -1,0 +1,35 @@
+# multijugador (anadido del port): la guardada automatica de cada 2 minutos ya no avisa en multijugador (el servidor guarda el
+# inventario, los creditos y los bloques en cada accion; de la partida que se le manda solo toma el sitio, la vida y lo visto).
+# En solo sigue avisando, y F5 tambien en multijugador. Debe salir, en este orden:
+#   solo, autosave: "aviso: Partie sauvegardée"; multijugador antes: "aviso: -"; multijugador, autosave: "aviso: -";
+#   multijugador, F5: "aviso: Partie sauvegardée"
+# Antes, la tercera era "aviso: Partie sauvegardée". close: lo que quede abierto al entrar en la partida multijugador (sin el,
+# ni F5 ni la guardada automatica corren). Con el cerrojo de NetTest (servidor en 55091).
+# port/dev/devrun.ps1 -Script port/dev/guardado_auto_mp.txt -Data <carpeta vacia> -Extra "--lang=fr"
+waitfor planet
+wait 30
+autosave
+wait 5
+print toast
+menu
+waitfor menu
+mp host 55091
+waitfor mp 6000
+waitfor ready 6000
+wait 400
+print mp
+print menu
+close
+wait 30
+print menu
+print toast
+autosave
+wait 5
+print toast
+wait 200
+press f5
+wait 3
+release f5
+wait 5
+print toast
+quit
