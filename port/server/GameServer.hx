@@ -48,6 +48,8 @@ class Session {
 	public var stallSince = haxe.Timer.stamp();
 	/** donde esta (clave de planeta, "" en el espacio) */
 	public var where = "";
+	/** lo que juega en su cliente (CWhere): el hangar o la nave nodriza, para la lista de jugadores */
+	public var clientPlace : ClientPlace = WNone;
 	/** su partida en este servidor (null hasta CNewGame si es nuevo) */
 	public var record : SaveData.SaveInfo;
 	/** el planeta donde esta (null en el espacio) */
@@ -56,6 +58,11 @@ class Session {
 	public var pos : NetState;
 	/** derechos en el planeta donde esta (Rights) */
 	public var rights = 0;
+	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
+	    (ServerWorlds.rightsIn) */
+	public var staffJoin : String;
+	/** invisible para los demas (CHide: administrador en creativo, GameServer.setHidden) */
+	public var hidden = false;
 	/** ultima peticion de objetos ya hecha (SInventory.ack) */
 	public var ack = 0;
 	/** cantina que tiene abierta ("x,y,z" del planeta donde esta) */
@@ -64,6 +71,8 @@ class Session {
 	public var ship : ServerShip;
 	public var shipDX = 0;
 	public var shipDY = 0;
+	/** lo que el anti-triche sabe de el (ServerAnticheat), si esta encendido */
+	public var cheat : ServerAnticheat.CheatTrack;
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -102,21 +111,40 @@ class GameServer {
 	public var db(default, null) : ServerDb;
 	var keys : { pk : Bytes, sk : Bytes };
 	public var fingerprint(default, null) : String;
+	#if nodejs
+	var listener : NodeListener;
+	#elseif web
+	/** navegador: no escucha nunca (no hay hospedaje en el juego web) */
+	var listener : NoListener;
+	#else
 	var listener : sys.net.Socket;
 	var upnp : Upnp;
+	#end
 	var upnpNotice : ServerMsg;
 	/** escucha en la red (false: solo el juego del anfitrion, una partida guardada jugada sin red) */
 	public var listening(get, never) : Bool;
 	inline function get_listening() return listener != null;
+	#if !(nodejs || web)
 	var udps = new Array<sys.net.UdpSocket>();
-	var sessions = new Array<Session>();
-	var nextId = 1;
 	var udpBuf = Bytes.alloc(64);
 	var udpFrom = new sys.net.Address();
+	#end
+	var sessions = new Array<Session>();
+	var nextId = 1;
 	/** puerto TCP abierto (0 = solo conexiones en memoria) */
 	public var port(default, null) = 0;
 	public var stopped(default, null) = false;
 	public var worlds(default, null) : ServerWorlds;
+	/** Administracion: estadisticas y descubrimientos de anomalias (ServerStats) */
+	public var stats(default, null) : ServerStats;
+	/** Administracion: los ultimos mensajes del chat, publicos y privados (ServerChatLog) */
+	public var chatLog(default, null) : ServerChatLog;
+	/** anti-triche (ServerAnticheat): lo enciende el servidor de Eternaltwin (NodeServer), o GALAXY55_ANTICHEAT=1 */
+	public var cheat(default, null) : ServerAnticheat;
+	/** Administracion: las ultimas detecciones del anti-triche (ServerCheatLog) */
+	public var cheatLog(default, null) : ServerCheatLog;
+	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
+	public var gifts(default, null) : ServerGifts;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
 	/**
@@ -124,11 +152,21 @@ class GameServer {
 	 * nadie, el anfitrion tampoco (grantsOf). Una partida creativa compartida y el servidor dedicado: los derechos de droits.txt
 	 */
 	public var adventureWorld = false;
+	/**
+	 * el mundo de Eternaltwin (NodeServer): de aventura, pero los derechos dados en el juego por un operador (que los tiene todos)
+	 * valen, como los de droits.txt; nadie mas los tiene, el propietario tampoco (grantsOf)
+	 */
+	public var adventureGrants = false;
+	/** el mundo de Eternaltwin (NodeServer): nombre, contrasena, red local y deposito a la muerte fijos, nadie los cambia en el juego */
+	public var fixedOptions = false;
 	/** kubes del editor que manda a los jugadores (loadKubes) */
 	public var kubes(default, null) : ServerKubes;
 	var dir : String;
 
 	/** los .kube de kubesDir pasan a ser los del servidor (el anfitrion: su carpeta; el dedicado: <datos>/kubes) */
+	/** sin kubes del editor (anadido del port): en el servidor de Eternaltwin solo hay los bloques oficiales del juego */
+	public function officialKubesOnly() kubes.officialOnly = true;
+
 	public function loadKubes( kubesDir : String ) {
 		kubes.load(kubesDir, dir + "/kubes.json");
 		syncNames();
@@ -176,15 +214,41 @@ class GameServer {
 	/** errores ya apuntados en el registro (el mismo en cada vuelta lo llenaria) */
 	var errorAt = -100.;
 	var errorsHidden = 0;
+	/**
+	 * el primer jugador que entra pasa a ser el propietario si aun no hay (gestionnaires.txt). El servidor de Eternaltwin no: esta
+	 * abierto a todos desde el principio, el propietario lo da GALAXY55_OWNER (NodeServer)
+	 */
+	public var firstPlayerOwns = true;
+	/** solo se entra con una cuenta de Eternaltwin (Transport.account): el servidor de Eternaltwin (NodeServer) */
+	public var requireAccount = false;
+	/**
+	 * cuentas de Eternaltwin (su id) que llevan el servidor (NodeServer: GALAXY55_OPERATORS): como el propietario (gestionnaires,
+	 * echar, bannir, opciones) y con todos los derechos (creativo, licencias sin limite), tambien en el mundo de aventura
+	 */
+	public var operators = new Map<String, Bool>();
 
-	public function new( dir : String ) {
+	/**
+	 * dir: la carpeta de los datos (en Node, solo un nombre: todo va a la base); store: la base ya abierta (PgStore en Node);
+	 * name: otro nombre del servidor que el guardado (GALAXY55_NAME en Node), antes de la primera linea del registro
+	 */
+	public function new( dir : String, ?store : ServerStore, ?name : String ) {
 		SecureRandom.init(dir);
 		files = new ServerFiles(dir);
-		db = new ServerDb(dir + "/monde.sqlite");
+		if( name != null && ServerFiles.cleanName(name) != files.options.name ) {
+			files.options.name = ServerFiles.cleanName(name);
+			files.saveOptions();
+		}
+		db = new ServerDb(dir + "/monde.sqlite", store);
 		files.names = db.displayOf;
 		keys = files.serverKeys();
 		fingerprint = Handshake.fingerprint(keys.pk);
+		stats = new ServerStats(db);
+		chatLog = new ServerChatLog(db);
 		worlds = new ServerWorlds(this, db);
+		cheat = new ServerAnticheat(this);
+		cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
+		cheatLog = new ServerCheatLog(db);
+		gifts = new ServerGifts(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
 		files.log("server \"" + files.options.name + "\" ready (fingerprint " + fingerprint + ", randomness: " + SecureRandom.source + ")");
@@ -217,6 +281,10 @@ class GameServer {
 	public function setPort( newPort : Int ) : String {
 		if( newPort <= 0 || newPort > 65535 ) return "invalid port " + newPort;
 		if( stopped ) return "server stopped";
+		#if nodejs
+		// el puerto del servidor de Eternaltwin es el de su despliegue
+		if( newPort != port ) return "the port of this server is set by GALAXY55_PORT";
+		#end
 		if( listener != null && newPort == port ) return null;
 		var l = try openListener(listenHost, newPort) catch( e : Dynamic ) return Std.string(e);
 		if( listener != null ) try listener.close() catch( e : Dynamic ) {}
@@ -233,6 +301,19 @@ class GameServer {
 		return null;
 	}
 
+	#if nodejs
+	/** un puerto ocupado se sabe despues (onListenError: el servidor dedicado de Node se para) */
+	public var onListenError : Dynamic -> Void;
+
+	function openListener( host : String, port : Int ) : NodeListener {
+		return NodeListener.open(host, port, function() files.log("port " + port + " open"), function( e : Dynamic ) {
+			files.log("cannot listen on " + host + ":" + port + " (" + (e != null && e.message != null ? e.message : Std.string(e)) + ")");
+			if( onListenError != null ) onListenError(e);
+		});
+	}
+	#elseif web
+	static function openListener( host : String, port : Int ) : NoListener throw "no server in a browser";
+	#else
 	static function openListener( host : String, port : Int ) : sys.net.Socket {
 		var l = new sys.net.Socket();
 		try {
@@ -245,17 +326,22 @@ class GameServer {
 		l.setBlocking(false);
 		return l;
 	}
+	#end
 
 	/** abrir el puerto en el router (UPnP), en un hilo: el resultado lo recoge pump */
 	function openUpnp() {
+		#if !(nodejs || web)
 		if( !files.options.upnp ) return;
 		upnp = new Upnp();
 		upnp.start(port, files.options.name);
+		#end
 	}
 
 	function closeUpnp() {
+		#if !(nodejs || web)
 		if( upnp != null ) upnp.close();
 		upnp = null;
+		#end
 	}
 
 	/**
@@ -263,6 +349,7 @@ class GameServer {
 	 * buscan los juegos (la respuesta lleva el puerto de verdad). Si el de siempre lo tiene otro servidor de este PC, solo el suyo.
 	 */
 	function openLan() {
+		#if !(nodejs || web)
 		if( !files.options.lanVisible || listener == null ) return;
 		for( p in (port == DEFAULT_PORT ? [port] : [port, DEFAULT_PORT]) ) {
 			try {
@@ -272,11 +359,14 @@ class GameServer {
 				udps.push(u);
 			} catch( e : Dynamic ) files.log("LAN discovery unavailable on port " + p + ": " + e);
 		}
+		#end
 	}
 
 	function closeLan() {
+		#if !(nodejs || web)
 		for( u in udps ) try u.close() catch( e : Dynamic ) {}
 		udps = [];
+		#end
 	}
 
 	/** conexion en memoria (el jugador del anfitrion): devuelve el extremo del cliente */
@@ -330,11 +420,24 @@ class GameServer {
 			error("the world", e);
 		}
 		try if( files.poll(dt) ) applyFiles() catch( e : Dynamic ) error("the server files", e);
+		try stats.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the statistics", e);
+		}
+		try chatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the chat history", e);
+		}
+		try cheatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the anti-cheat history", e);
+		}
 		// a quien no se ha podido mandar algo durante la vuelta (mensaje demasiado grande): fuera
 		for( s in sessions.copy() ) if( s.failed != null && s.state != SClosed ) sendFailed(s);
 	}
 
 	function pumpUpnp() {
+		#if !(nodejs || web)
 		if( upnp != null ) {
 			var r = upnp.poll();
 			if( r != null ) {
@@ -342,6 +445,7 @@ class GameServer {
 				upnpNotice = r.ok ? SNotice("mp.upnp.ok", [(r.external != "" ? r.external : "?") + ":" + port]) : SNotice("mp.upnp.fail", [port + " → " + r.local]);
 			}
 		}
+		#end
 		// el resultado de UPnP, al propietario en cuanto esta (aviso, y la ayuda para abrirlo a mano si no se pudo)
 		if( upnpNotice != null ) for( o in sessions ) if( o.state == SPlay && o.role == Owner ) {
 			o.send(upnpNotice);
@@ -352,14 +456,40 @@ class GameServer {
 
 	/** conexiones nuevas: unas pocas por vuelta; con demasiadas a medias (en total o de esa IP), RFull y fuera */
 	function accept() {
-		if( listener == null ) return;
-		for( _ in 0...ACCEPTS_PER_PUMP ) {
+		if( listener != null ) for( _ in 0...ACCEPTS_PER_PUMP ) {
+			#if (nodejs || web)
+			var t = listener.accept();
+			if( t == null ) break;
+			#else
 			var c : sys.net.Socket = null;
 			try c = listener.accept() catch( e : Dynamic ) c = null;
 			if( c == null ) break;
 			var t = new TcpTransport(c);
+			#end
+			acceptOne(t);
+		}
+		// las demas entradas (el WebSocket del servidor web de Eternaltwin: addSource)
+		for( src in sources )
+			for( _ in 0...ACCEPTS_PER_PUMP ) {
+				var t = src();
+				if( t == null ) break;
+				acceptOne(t);
+			}
+	}
+
+	/**
+	 * otra entrada de conexiones ademas del puerto (anadido del port): el servidor web de Eternaltwin da las de su WebSocket
+	 * (NodeWsListener), ya con la cuenta de la sesion. Se recogen en pump, como las del puerto
+	 */
+	public function addSource( next : Void -> Null<Transport> ) sources.push(next);
+
+	var sources = new Array<Void -> Null<Transport>>();
+
+	/** una conexion nueva (del puerto o de addSource): con demasiadas a medias (en total o de esa IP), RFull y fuera */
+	function acceptOne( t : Transport ) {
+		{
 			// hasta entrar lee poco cada vez (sus tramas son de Channel.HELLO_FRAME como mucho)
-			t.readMax = 16 << 10;
+			t.setReadMax(16 << 10);
 			var s = addSession(t);
 			var pending = 0, fromIp = 0;
 			for( o in sessions ) if( o.state != SPlay && !o.local ) {
@@ -377,7 +507,7 @@ class GameServer {
 					refusedFull = 0;
 					refusedAt = now;
 				}
-				continue;
+				return;
 			}
 			files.log("connection " + s.id + " from " + t.peerName());
 		}
@@ -419,8 +549,9 @@ class GameServer {
 		}
 		if( s.state == SPlay && s.pendingRecord != null && s.recordRate.take() ) applyRecord(s);
 		// sin noticias: 30 s jugando, loginTimeout desde que se conecto si aun no ha entrado. El jugador del anfitrion nunca: va en
-		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor
-		if( s.state != SClosed && !s.local && (s.state == SPlay ? now - s.lastSeen > TIMEOUT : now - s.created > loginTimeout) ) drop(s, RProtocol, "timed out");
+		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor. Un navegador con la pestana
+		// oculta no manda nada (el juego esta parado), pero su WebSocket contesta a los ping (heardAt): sigue dentro
+		if( s.state != SClosed && !s.local && (s.state == SPlay ? now - Math.max(s.lastSeen, s.channel.transport.heardAt()) > TIMEOUT : now - s.created > loginTimeout) ) drop(s, RProtocol, "timed out");
 		if( s.state != SClosed && s.channel.transport.closed ) leave(s, s.channel.transport.closeReason);
 		s.channel.flush();
 		if( s.state != SClosed ) checkOutput(s, now);
@@ -438,8 +569,20 @@ class GameServer {
 			if( hellos >= HELLOS_PER_PUMP || !helloAllowed(s.ip) ) return false;
 			hellos++;
 			return true;
-		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _, _, _, _), CInvite(_, _, _), CGuest(_, _, _), CTransfer(_, _), CAbandon(_),
-			CSaveShip(_, _, _):
+		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
+			CLeaveAccess(_, _), CSaveShip(_, _, _):
+			return s.heavyRate.take();
+		// ir al planeta de otro jugador (moderadores): como aterrizar
+		case CStaffJoin(_):
+			return s.heavyRate.take();
+		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
+		case CWhere(_):
+			return s.heavyRate.take();
+		// invisible o visible otra vez: tambien (whereChanged)
+		case CHide(_):
+			return s.heavyRate.take();
+		// regalos: cada uno escribe en la base en el momento (ServerGifts.write)
+		case CGiftSend(_, _, _), CGiftClaim(_):
 			return s.heavyRate.take();
 		default:
 			return true;
@@ -471,7 +614,7 @@ class GameServer {
 				return;
 			}
 			s.pendingRecord = null;
-		case CLand(_, _), CTakeoff, CNewGame(_):
+		case CLand(_, _), CTakeoff, CNewGame(_), CStaffJoin(_):
 			// lo mandado antes va antes: la partida que esperaba (si no, la vieja pisaria donde esta ahora)
 			applyRecord(s);
 			if( s.state == SClosed ) return;
@@ -568,6 +711,8 @@ class GameServer {
 		}
 		// el aviso de parada sale antes de cerrar: hasta 1 s mientras quede algo por mandar (antes se cerraba tras un solo intento
 		// sin esperar y, con un cliente lento, el aviso se perdia)
+		// (en Node lo manda el propio socket despues de cerrarlo: NodeTransport.close)
+		#if !(nodejs || web)
 		var t0 = haxe.Timer.stamp();
 		while( true ) {
 			var left = false;
@@ -578,11 +723,15 @@ class GameServer {
 			if( !left || haxe.Timer.stamp() - t0 > 1 ) break;
 			Sys.sleep(0.01);
 		}
+		#end
 		for( s in closing ) s.channel.close("server stopped");
 		closing = null;
 		if( listener != null ) try listener.close() catch( e : Dynamic ) {}
 		closeLan();
 		try worlds.close() catch( e : Dynamic ) files.log("server error [saving at stop]: " + e);
+		try stats.flush() catch( e : Dynamic ) files.log("server error [saving the statistics]: " + e);
+		try chatLog.flush() catch( e : Dynamic ) files.log("server error [saving the chat history]: " + e);
+		try cheatLog.flush() catch( e : Dynamic ) files.log("server error [saving the anti-cheat history]: " + e);
 		try db.close() catch( e : Dynamic ) files.log("server error [closing the database]: " + e);
 		stopped = true;
 		files.log("server stopped");
@@ -595,7 +744,9 @@ class GameServer {
 		case [SHello, CHello(proto, version, content, eph)]:
 			if( proto != Msg.PROTOCOL || version != GameVersion.VERSION || content != GameVersion.contentHash() ) {
 				s.send(SRefuse(RVersion, GameVersion.VERSION));
-				files.log("connection " + s.id + " refused: version " + version + " (protocol " + proto + ", content " + content + ")");
+				// lo que manda un cliente antes de entrar, sin saltos de linea (no puede escribir lineas falsas en serveur.log)
+				files.log("connection " + s.id + " refused: version " + SafeText.clean(version, 32) + " (protocol " + proto + ", content "
+					+ SafeText.clean(content, 64) + ")");
 				close(s);
 				return;
 			}
@@ -614,12 +765,29 @@ class GameServer {
 			talk(s, chan, to, msg);
 		case [SPlay, CAdmin(op, target, arg)]:
 			admin(s, op, target, arg);
+		case [SPlay, CAdminUid(op, uid, arg)]:
+			adminUid(s, op, uid, arg);
+		case [SPlay, CAdminQuery(q, arg)]:
+			adminQuery(s, q, arg);
 		case [SPlay, CSetMode(creative)]:
 			if( !s.has(GCreative) ) return;
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
 			files.log(s.display + " switches to " + (creative ? "creative" : "survival"));
+			// invisible solo en creativo
+			if( !creative && s.hidden ) setHidden(s, false);
+		case [SPlay, CHide(on)]:
+			if( on && s.role != Owner ) s.send(SNotice("mp.admin.adminonly", []));
+			setHidden(s, on);
+		case [SPlay, CWhere(w)]:
+			if( w == s.clientPlace ) return;
+			s.clientPlace = w;
+			whereChanged(s);
+		case [SPlay, CGiftSend(uid, gift, inv)]:
+			gifts.send(s, uid, gift, inv);
+		case [SPlay, CGiftClaim(id)]:
+			gifts.claim(s, id);
 		case [_, CBye]:
 			leave(s, "left");
 		default:
@@ -634,8 +802,16 @@ class GameServer {
 			return;
 		}
 		var key = pk.toHex();
-		var uid = db.findIdentity("ed25519", key);
-		if( uid != null && files.banned.exists(uid) ) {
+		// servidor de Eternaltwin: la conexion llega con su cuenta (WebSocket con sesion); la cuenta es la identidad y su nombre el
+		// pseudo. La clave del juego (pk) solo firma la entrada
+		var acc = s.channel.transport.account();
+		if( acc == null && requireAccount ) {
+			refuse(s, RBadLogin, "an Eternaltwin account is needed");
+			return;
+		}
+		if( acc != null ) pseudo = acc.name;
+		var uid = acc != null ? db.findIdentity("etwin", acc.id) : db.findIdentity("ed25519", key);
+		if( uid != null && files.banned.exists(uid) && !isOperator(s) ) {
 			refuse(s, RBanned, "");
 			return;
 		}
@@ -656,7 +832,7 @@ class GameServer {
 		var first = uid == null;
 		if( first ) {
 			uid = db.createPlayer(name, uniqueDisplay(name, null));
-			db.addIdentity("ed25519", key, uid);
+			if( acc != null ) db.addIdentity("etwin", acc.id, uid) else db.addIdentity("ed25519", key, uid);
 		} else {
 			var row = db.getPlayer(uid);
 			var display = row.pseudo == name ? row.display : uniqueDisplay(name, uid);
@@ -668,13 +844,13 @@ class GameServer {
 		s.uid = uid;
 		s.display = db.displayOf(uid);
 		var owner = false;
-		if( files.ownerUid == null ) {
+		if( files.ownerUid == null && firstPlayerOwns ) {
 			files.setOwner(uid);
 			owner = true;
 			files.log(s.display + " (" + uid + ") is the server owner (first player)");
 		}
-		s.role = uid == files.ownerUid ? Owner : (files.managers.exists(uid) ? Manager : Player);
-		s.grants = grantsOf(uid);
+		s.role = roleOf(s);
+		s.grants = grantsFor(s);
 		// la partida solo del anfitrion (Crear desde una partida guardada): la primera vez pasa a ser la suya en este servidor. Antes
 		// del modo: el de una partida creativa jugada en supervivencia sigue asi
 		if( hostSave != null && uid == files.ownerUid ) {
@@ -686,36 +862,77 @@ class GameServer {
 		s.state = SPlay;
 		// ya dentro: sus mensajes pueden ser mayores (CSaveRecord) y se lee como siempre
 		s.channel.maxIn = Msg.CLIENT_FRAME;
-		var tcp = Std.downcast(s.channel.transport, TcpTransport);
-		if( tcp != null ) tcp.readMax = 1 << 22;
+		s.channel.transport.setReadMax(1 << 22);
 		// "primera vez" = sin partida en este servidor: el cliente pregunta lo del tutorial y manda CNewGame
 		var row = db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
 		s.send(SWelcome(s.id, s.display, s.role, s.creative, Sys.time(), needGame));
+		// las reglas del chat antes que nada que las mire (las entradas de los demas)
+		s.send(SChatRules(chatLog.netRules()));
 		// los kubes del servidor antes que la partida: el mundo y la paleta los necesitan
 		kubes.send(s);
 		s.send(SPlayers([for( o in sessions ) if( o.state == SPlay ) netPlayer(o, s)]));
 		for( o in sessions ) if( o != s && o.state == SPlay ) o.send(SUserJoin(netPlayer(s, o)));
-		files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : ""));
+		files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : "") + (isOperator(s) ? " (operator)" : ""));
 		files.chat("--- " + s.display + " (" + uid + ") joins");
+		stats.login(uid, playersOnline(), isOperator(s));
 		if( !needGame ) worlds.onLogin(s);
 		if( s.isManager() ) s.send(serverInfo());
+		// lo ultimo del mundo y sus privados, tambien tras volver a arrancar el servidor (ServerChatLog)
+		var replay = chatLog.replay(s.uid);
+		if( replay.length > 0 ) s.send(SChatReplay(replay));
+		// los regalos que le esperan (su juego avisa si hay alguno)
+		gifts.sendList(s);
 	}
 
-	function netPlayer( p : Session, viewer : Session ) : NetPlayer {
-		return { id : p.id, name : p.display, role : p.role, grants : p.grants, place : placeFor(p, viewer) };
+	/** s llega al planeta gkey: los ultimos mensajes del chat de ese planeta (ServerWorlds.enterRow) */
+	public function planetReplay( s : Session, gkey : String ) {
+		var l = chatLog.replay(s.uid, gkey);
+		if( l.length > 0 ) s.send(SChatReplay(l));
 	}
 
 	/**
-	 * Lo que ve viewer de donde esta p (lista de jugadores): "" en el espacio o en la nodriza (el cliente pone "Espacio"), "?" en un
-	 * planeta al que viewer no puede ir (o una cometa), y si puede, "pseudo del propietario|planeta". Nunca la clave interna del
-	 * planeta: lleva el uid del propietario, que no se ensena a nadie.
+	 * p en la lista de jugadores de viewer. Sus derechos (creativo, licencias sin limite) y sus licencias de mas solo van a el mismo
+	 * y a los gestionnaires, que los dan (seesRights): a los demas jugadores el servidor no se los manda (0)
+	 */
+	function netPlayer( p : Session, viewer : Session ) : NetPlayer {
+		var sees = seesRights(viewer, p);
+		var bonus = !sees || p.record == null ? 0 : Licenses.bonus(p.record.uni);
+		return { id : p.id, name : p.display, role : p.role, grants : sees ? p.grants : 0, bonus : bonus, place : placeFor(p, viewer) };
+	}
+
+	static function seesRights( viewer : Session, p : Session ) : Bool return viewer == p || viewer.isManager();
+
+	/**
+	 * Donde esta p en la lista de jugadores de viewer (PlayerList.placeName), lo mismo para todos: "" en el espacio, "H" en el
+	 * hangar y "M" en la nave nodriza (lo dice su cliente, CWhere) y en un planeta o una cometa su bioma: el tipo, nunca de quien
+	 * es ni cual. Solo si el planeta es de la galaxia de viewer se anade "|planeta" (GalaxyApp.playersOn: quien esta en sus
+	 * planetas, al liberar una licencia); tambien desde el hangar, que sigue en el planeta.
 	 */
 	function placeFor( p : Session, viewer : Session ) : String {
+		// invisible: para los demas, en el espacio
+		if( p.hidden && viewer != p ) return "";
 		var inst = p.instance;
-		if( inst == null ) return "";
-		if( p != viewer && worlds.rightsFor(viewer.uid, inst.row) & REnter == 0 ) return "?";
-		return db.displayOf(inst.row.owner) + "|" + inst.row.pid;
+		var code = p.clientPlace != WNone ? ClientPlace.code(p.clientPlace) : inst == null ? "" : inst.row.biome;
+		if( inst != null && inst.row.galaxy == viewer.uid ) code += "|" + inst.row.pid;
+		return code;
+	}
+
+	/**
+	 * Invisible (CHide, administradores en creativo): a los demas no les llega nada de el en el planeta (ni su estado: cono, nombre,
+	 * laser, jetpack, bocadillo; ni SGone) y lo ven en el espacio en la lista de jugadores (placeFor); el lo recibe todo y lo que
+	 * hace en el mundo vale igual. Se quita al dejar el creativo o de ser administrador. Contesta siempre SHidden
+	 */
+	public function setHidden( s : Session, on : Bool ) {
+		if( on && !(s.role == Owner && s.creative) ) on = false;
+		if( on != s.hidden ) {
+			s.hidden = on;
+			// los del planeta dejan de verlo ya: sin SGone su cono se quedaba donde estaba
+			if( on && s.instance != null ) for( o in s.instance.players ) if( o != s ) o.send(SGone(s.id));
+			whereChanged(s);
+			files.log(s.display + (on ? " goes invisible" : " is visible again"));
+		}
+		s.send(SHidden(on));
 	}
 
 	/** p ha cambiado de sitio: todos (el tambien) lo ven en su lista (SUserJoin de alguien que ya estaba solo lo actualiza) */
@@ -737,10 +954,26 @@ class GameServer {
 		return name + "#" + n;
 	}
 
-	/** derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida, ninguno */
+	/** entra con una cuenta de Eternaltwin de operators */
+	function isOperator( s : Session ) : Bool {
+		var acc = s.channel.transport.account();
+		return acc != null && operators.exists(acc.id);
+	}
+
+	function roleOf( s : Session ) : Role {
+		return s.uid == files.ownerUid || isOperator(s) ? Owner : (files.managers.exists(s.uid) ? Manager : Player);
+	}
+
+	/** los operadores, todos; los demas, grantsOf */
+	function grantsFor( s : Session ) : Int return isOperator(s) ? Grant.ALL : grantsOf(s.uid);
+
+	/**
+	 * derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida,
+	 * ninguno; en el mundo de Eternaltwin (adventureGrants), solo los de droits.txt
+	 */
 	public function grantsOf( uid : String ) : Int {
-		if( adventureWorld ) return 0;
-		if( uid == files.ownerUid ) return Grant.ALL;
+		if( adventureWorld && !adventureGrants ) return 0;
+		if( uid == files.ownerUid && !adventureWorld ) return Grant.ALL;
 		var g = files.grants.get(uid);
 		return g == null ? 0 : g;
 	}
@@ -782,9 +1015,11 @@ class GameServer {
 		switch( (chan : ChatChan) ) {
 		case CWorld:
 			files.chat("[world] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg);
 			for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPlanet:
 			files.chat("[planete " + (s.where == "" ? "espace" : s.where) + "] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, s.instance == null ? "" : s.instance.row.biome, s.where, msg);
 			for( o in sessions ) if( o.state == SPlay && o.where == s.where ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPrivate:
 			var t = byId(to);
@@ -793,16 +1028,52 @@ class GameServer {
 				return;
 			}
 			files.chat("[private " + s.display + " (" + s.uid + ") -> " + t.display + " (" + t.uid + ")] " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg, t.display, t.uid, t.role);
 			t.send(STalk(s.id, s.display, chan, msg));
 			if( t != s ) s.send(STalk(s.id, s.display, chan, msg));
 		default:
 		}
 	}
 
-	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor */
+	/**
+	 * ALicenseBonus: un gestor pone las licencias de mas de otro jugador conectado (Licenses.bonus), de 0 a Licenses.BONUS_MAX:
+	 * las da y las quita, sin bajar de 0. Van en su partida del servidor; su juego las recibe (SPatch) y un solo aviso por cambio
+	 * le dice quien se las ha dado o quitado y cuantas tiene
+	 */
+	function licenseBonus( s : Session, t : Session, arg : String ) {
+		if( t == null ) return;
+		if( t == s ) {
+			s.send(SNotice("mp.bonus.self", []));
+			return;
+		}
+		if( t.role == Owner ) {
+			s.send(SNotice("mp.admin.owner", []));
+			return;
+		}
+		var n = Std.parseInt(arg);
+		if( n == null ) return;
+		n = Licenses.clampBonus(n);
+		var uni = t.record == null ? null : t.record.uni;
+		if( uni == null ) {
+			s.send(SNotice("mp.bonus.nogame", [t.display]));
+			return;
+		}
+		var before = Licenses.bonus(uni);
+		if( n == before ) return;
+		uni.licenseBonus = n == 0 ? null : n;
+		worlds.recordChanged(t);
+		t.send(SPatch("licenseBonus", haxe.Json.stringify(n)));
+		t.send(SNotice(n > before ? "mp.bonus.got" : "mp.bonus.lost", [s.display, "" + n]));
+		files.log(s.display + " sets the license bonus of " + t.display + " to " + n + " (was " + before + ")");
+		for( o in sessions ) if( o.state == SPlay && seesRights(o, t) ) o.send(SUserJoin(netPlayer(t, o)));
+	}
+
+	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor, y los prohibidos (para readmitirlos) */
 	public function serverInfo() : ServerMsg {
 		var o = files.options;
-		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword());
+		var banned = [for( u in files.banned.keys() ) { uid : u, name : SafeText.cut(files.nameOf(u), Msg.NAME_MAX + 8) }];
+		banned.sort(function(a, b) return Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
+		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword(), banned);
 	}
 
 	function byId( id : Int ) : Session {
@@ -815,47 +1086,21 @@ class GameServer {
 			s.send(SNotice("mp.admin.denied", []));
 			return;
 		}
-		var t = byId(target);
 		switch( (op : AdminOp) ) {
-		case APromote, ADemote, AKick, ABan:
-			if( t == null ) return;
-			if( t.role == Owner ) {
-				s.send(SNotice("mp.admin.owner", []));
-				return;
-			}
-			switch( (op : AdminOp) ) {
-			case APromote:
-				files.setManager(t.uid, true);
-				files.log(s.display + " makes " + t.display + " a manager");
-			case ADemote:
-				files.setManager(t.uid, false);
-				files.log(s.display + " demotes " + t.display);
-			case AKick:
-				files.log(s.display + " kicks " + t.display);
-				drop(t, RKicked, s.display);
-			case ABan:
-				files.setBanned(t.uid, true);
-				files.log(s.display + " bans " + t.display);
-				drop(t, RBanned, s.display);
-			default:
-			}
-			applyFiles();
-		case ACreative, ALicenses:
-			if( t == null ) return;
-			if( t.role == Owner ) {
-				s.send(SNotice("mp.admin.owner", []));
-				return;
-			}
-			var g : Grant = (op : AdminOp) == ACreative ? GCreative : GLicenses;
-			// solo quien ya lo tiene lo da o lo quita (en una partida de aventura compartida, nadie)
-			if( !s.has(g) ) {
-				s.send(SNotice("mp.admin.nogrant", []));
-				return;
-			}
-			var on = arg == "1";
-			files.setGrant(t.uid, g, on);
-			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
-			applyFiles();
+		case APromote, ADemote, AKick, ABan, ACreative, ALicenses, ALicenseBonus:
+			// los de un jugador: por su uid, como desde la Administracion
+			var t = byId(target);
+			if( t != null ) adminUid(s, op, t.uid, arg);
+			return;
+		case AUnban:
+			adminUid(s, op, arg, "");
+			return;
+		case AChatRule:
+			chatRule(s, arg);
+			return;
+		case APassword, AServerName, ALanVisible, ADeathDrop if( fixedOptions ):
+			// el mundo de Eternaltwin: su nombre y sus opciones no se cambian desde el juego (NodeServer)
+			return;
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -884,17 +1129,217 @@ class GameServer {
 		s.send(SNotice("mp.admin.done", []));
 	}
 
+	/**
+	 * Administracion > Chat: un administrador cambia una regla del chat (ChatRules, arg "clave=valor"); vale al momento para todos
+	 * (SChatRules) y se guarda (ServerChatLog.setRule). Tambien en el mundo de Eternaltwin
+	 */
+	function chatRule( s : Session, arg : String ) {
+		if( s.role != Owner ) {
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		}
+		var i = arg.indexOf("=");
+		var k = i > 0 ? arg.substr(0, i) : "", v = i > 0 ? Std.parseInt(arg.substr(i + 1)) : null;
+		if( v == null || !chatLog.setRule(k, v) ) return;
+		files.log(s.display + " sets the chat rule " + k + " to " + v);
+		var rules = SChatRules(chatLog.netRules());
+		for( o in sessions ) if( o.state == SPlay ) o.send(rules);
+	}
+
+	/**
+	 * Administracion: op (una AdminOp de jugador) sobre el jugador uid, conectado o no. Los administradores (Owner: el propietario y
+	 * los operadores) lo hacen todo; los moderadores (Manager) solo expulsan, prohiben y readmiten. A un administrador no lo toca
+	 * nadie (el operador desconectado se sabe porque entro como tal: ServerStats.wasOperator), ni uno mismo se toca
+	 */
+	function adminUid( s : Session, op : Int, uid : String, arg : String ) {
+		if( !s.isManager() ) {
+			s.send(SNotice("mp.admin.denied", []));
+			return;
+		}
+		if( uid == s.uid ) {
+			if( (op : AdminOp) == ALicenseBonus ) s.send(SNotice("mp.bonus.self", []));
+			return;
+		}
+		if( db.displayOf(uid) == null ) return;
+		var t = Lambda.find(sessions, o -> o.uid == uid && o.state == SPlay);
+		var name = t != null ? t.display : files.nameOf(uid);
+		switch( (op : AdminOp) ) {
+		case APromote, ADemote, ACreative, ALicenses, ALicenseBonus if( s.role != Owner ):
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		default:
+		}
+		var isAdmin = uid == files.ownerUid || (t != null ? t.role == Owner : stats.wasOperator(uid));
+		if( isAdmin && (op : AdminOp) != AUnban ) {
+			s.send(SNotice("mp.admin.owner", []));
+			return;
+		}
+		switch( (op : AdminOp) ) {
+		case APromote:
+			files.setManager(uid, true);
+			files.log(s.display + " makes " + name + " a manager");
+		case ADemote:
+			files.setManager(uid, false);
+			files.log(s.display + " demotes " + name);
+		case AKick:
+			if( t == null ) return;
+			files.log(s.display + " kicks " + name);
+			drop(t, RKicked, s.display);
+		case ABan:
+			files.setBanned(uid, true);
+			files.log(s.display + " bans " + name);
+			if( t != null ) drop(t, RBanned, s.display);
+		case AUnban:
+			if( !files.banned.exists(uid) ) return;
+			files.setBanned(uid, false);
+			files.log(s.display + " unbans " + name + " (" + uid + ")");
+		case ACreative, ALicenses:
+			var g : Grant = (op : AdminOp) == ACreative ? GCreative : GLicenses;
+			// solo quien ya lo tiene lo da o lo quita (en una partida de aventura compartida, nadie)
+			if( !s.has(g) ) {
+				s.send(SNotice("mp.admin.nogrant", []));
+				return;
+			}
+			var on = arg == "1";
+			files.setGrant(uid, g, on);
+			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + name);
+		case ALicenseBonus:
+			if( t != null ) licenseBonus(s, t, arg) else offlineBonus(s, uid, name, arg);
+		default:
+			return;
+		}
+		applyFiles();
+		for( o in sessions ) if( o.state == SPlay && o.isManager() ) o.send(serverInfo());
+		s.send(SNotice("mp.admin.done", []));
+	}
+
+	/** licencias de mas de un jugador desconectado: en su partida guardada (como licenseBonus) */
+	function offlineBonus( s : Session, uid : String, name : String, arg : String ) {
+		var n = Std.parseInt(arg);
+		if( n == null ) return;
+		n = Licenses.clampBonus(n);
+		var p = db.getPlayer(uid);
+		var info : SaveData.SaveInfo = null;
+		if( p != null && p.record != "" ) try info = SaveData.parse(haxe.Json.parse(p.record), uid) catch( e : Dynamic ) info = null;
+		if( info == null || info.uni == null ) {
+			s.send(SNotice("mp.bonus.nogame", [name]));
+			return;
+		}
+		var before = Licenses.bonus(info.uni);
+		if( n == before ) return;
+		info.uni.licenseBonus = n == 0 ? null : n;
+		db.begin();
+		db.setRecord(uid, haxe.Json.stringify(info));
+		db.commit();
+		files.log(s.display + " sets the license bonus of " + name + " to " + n + " (was " + before + ", offline)");
+	}
+
+	/** Administracion: jugadores de Gestion de derechos sin busqueda (los ultimos que han entrado) */
+	static inline var ADMIN_RECENT = 20;
+
+	/** Administracion: una lista pedida (CAdminQuery). arg: "clave=valor" separados por |, los valores escapados (AdminArgs) */
+	function adminQuery( s : Session, q : Int, arg : String ) {
+		if( !s.isManager() ) {
+			s.send(SNotice("mp.admin.denied", []));
+			return;
+		}
+		var f = AdminArgs.parse(arg);
+		inline function get( k : String ) return f.exists(k) ? f.get(k) : "";
+		switch( (q : AdminQuery) ) {
+		case QPlayers:
+			s.send(adminPlayers(get("f"), StringTools.trim(get("s"))));
+		case QStats:
+			// el tiempo de juego: el de los conectados en memoria, el de los demas en su partida guardada
+			var play = new Map<String, Float>();
+			var online = new Map<String, Session>();
+			for( o in sessions ) if( o.state == SPlay && o.record != null ) online.set(o.uid, o);
+			var re = ~/"playSeconds":\s*([0-9.eE+-]+)/;
+			for( p in db.playerInfos() ) {
+				var o = online.get(p.uid);
+				if( o != null ) play.set(p.uid, o.record.playSeconds);
+				else {
+					var row = db.getPlayer(p.uid);
+					if( row != null && re.match(row.record) ) {
+						var v = Std.parseFloat(re.matched(1));
+						if( !Math.isNaN(v) ) play.set(p.uid, v);
+					}
+				}
+			}
+			s.send(SAdminStats(stats.report(playersOnline(), play)));
+		case QHistory:
+			var d = Std.parseInt(get("d"));
+			var h = stats.history(get("a"), get("b"), d == null ? 0 : d, get("p"));
+			s.send(SAdminHistory(h.total, h.list));
+		case QChat:
+			// los privados, solo los administradores
+			var isPrivate = get("c") == "v";
+			if( isPrivate && s.role != Owner ) {
+				s.send(SNotice("mp.admin.adminonly", []));
+				return;
+			}
+			var h = chatLog.query(isPrivate, get("p"), get("s"), get("o") == "p");
+			s.send(SAdminChat(h.total, h.list));
+		case QCheats:
+			var c = get("c");
+			var h = cheatLog.query(get("p"), CheatChecks.ALL.indexOf(c) >= 0 ? c : "", get("o"));
+			s.send(SAdminCheats(h.total, h.list));
+		}
+	}
+
+	/**
+	 * Administracion, Gestion de derechos: los jugadores que han entrado alguna vez, del ultimo que entro (los conectados primero);
+	 * filter "t" = equipo (administradores y moderadores), "b" = prohibidos. Con search, los que lo tienen en el nombre (los que
+	 * empiezan por el antes)
+	 */
+	function adminPlayers( filter : String, search : String ) : ServerMsg {
+		var who = ServerStats.fold(search);
+		var online = new Map<String, Session>();
+		for( o in sessions ) if( o.state == SPlay ) online.set(o.uid, o);
+		var rows = [];
+		for( p in db.playerInfos() ) {
+			var name = p.display == null ? "?" : p.display;
+			var o = online.get(p.uid);
+			var role : Int = o != null ? (o.role : Int) : p.uid == files.ownerUid || stats.wasOperator(p.uid) ? (Owner : Int)
+				: files.managers.exists(p.uid) ? (Manager : Int) : (Player : Int);
+			var banned = files.banned.exists(p.uid);
+			if( (filter == "t" && role == (Player : Int)) || (filter == "b" && !banned) ) continue;
+			var fn = ServerStats.fold(name);
+			if( who != "" && fn.indexOf(who) < 0 ) continue;
+			rows.push({ uid : p.uid, name : name, last : p.last, o : o, role : role, banned : banned, first : who != "" && StringTools.startsWith(fn, who) });
+		}
+		rows.sort(function(a, b) {
+			if( a.first != b.first ) return a.first ? -1 : 1;
+			if( (a.o != null) != (b.o != null) ) return a.o != null ? -1 : 1;
+			return a.last < b.last ? 1 : a.last > b.last ? -1 : 0;
+		});
+		var max = who == "" && filter != "t" && filter != "b" ? ADMIN_RECENT : Msg.ADMIN_PLAYERS;
+		var reBonus = ~/"licenseBonus":\s*([0-9]+)/;
+		var list = [for( r in rows.slice(0, max) ) {
+			var bonus = 0;
+			if( r.o != null ) bonus = r.o.record == null ? 0 : Licenses.bonus(r.o.record.uni);
+			else {
+				var row = db.getPlayer(r.uid);
+				if( row != null && reBonus.match(row.record) ) bonus = Licenses.clampBonus(Std.parseInt(reBonus.matched(1)));
+			}
+			var grants = r.o != null ? r.o.grants : r.role == (Owner : Int) && stats.wasOperator(r.uid) ? Grant.ALL : grantsOf(r.uid);
+			({ uid : r.uid, name : SafeText.cut(r.name, Msg.NAME_MAX + 8), role : r.role, grants : grants, bonus : bonus, banned : r.banned,
+				online : r.o != null, last : r.last } : NetAdminPlayer);
+		}];
+		return SAdminPlayers(rows.length, list);
+	}
+
 	/** gestionnaires.txt, bannis.txt o droits.txt han cambiado: papeles y derechos al dia (sin el creativo, a supervivencia) y fuera los prohibidos */
 	function applyFiles() {
 		for( o in sessions ) {
 			if( o.state != SPlay ) continue;
-			if( files.banned.exists(o.uid) && o.uid != files.ownerUid ) {
+			if( files.banned.exists(o.uid) && o.uid != files.ownerUid && !isOperator(o) ) {
 				drop(o, RBanned, "");
 				continue;
 			}
-			var r : Role = o.uid == files.ownerUid ? Owner : (files.managers.exists(o.uid) ? Manager : Player);
-			var g = grantsOf(o.uid);
+			var r = roleOf(o);
+			var g = grantsFor(o);
 			if( r != o.role || g != o.grants ) {
+				var roleChanged = r != o.role, wasManager = o.isManager();
 				o.role = r;
 				o.grants = g;
 				if( !o.has(GCreative) && o.creative ) {
@@ -902,7 +1347,14 @@ class GameServer {
 					saveMode(o);
 					o.send(SMode(false));
 				}
-				for( v in sessions ) if( v.state == SPlay ) v.send(SUserJoin(netPlayer(o, v)));
+				// invisible: solo un administrador en creativo
+				if( o.hidden && !(o.role == Owner && o.creative) ) setHidden(o, false);
+				// su papel lo ven todos; sus derechos, solo el y los gestionnaires (netPlayer)
+				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
+				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas
+				if( wasManager != o.isManager() ) o.send(SPlayers([for( x in sessions ) if( x.state == SPlay ) netPlayer(x, o)]));
+				// en un planeta al que fue con Rejoindre: sus derechos alli con el papel nuevo
+				if( roleChanged ) worlds.roleChanged(o);
 			}
 		}
 	}
@@ -983,6 +1435,7 @@ class GameServer {
 		var uid = t != null ? t.uid : db.uidOfDisplay(pseudo);
 		if( uid == null ) return "nobody with the nickname " + pseudo;
 		if( uid == files.ownerUid ) return "the owner can only be changed in gestionnaires.txt";
+		if( t != null && isOperator(t) ) return "an operator can only be changed in GALAXY55_OPERATORS";
 		var name = t != null ? t.display : pseudo;
 		switch( cmd ) {
 		case "kick":
@@ -1026,6 +1479,7 @@ class GameServer {
 
 	/** responde a las sondas "G55?" de los clientes que buscan partidas en la red local */
 	function pumpUdp() {
+		#if !(nodejs || web)
 		var now = haxe.Timer.stamp();
 		for( u in udps ) for( _ in 0...16 ) {
 			var n = -1;
@@ -1039,6 +1493,7 @@ class GameServer {
 			var b = Bytes.ofString("G55!" + info);
 			try u.sendTo(b, 0, b.length, udpFrom) catch( e : Dynamic ) {}
 		}
+		#end
 	}
 
 	/**
@@ -1047,6 +1502,7 @@ class GameServer {
 	 * total. La direccion de origen de UDP se puede falsear: sin esto, el servidor multiplicaba ~37 veces lo que otro mandara
 	 * hacia una victima
 	 */
+	#if !(nodejs || web)
 	function udpAllowed( now : Float ) : Bool {
 		var ip = try udpFrom.getHost().toString() catch( e : Dynamic ) "";
 		if( lanAddress(ip) ) return true;
@@ -1060,6 +1516,7 @@ class GameServer {
 		udpLast.set(ip, now);
 		return true;
 	}
+	#end
 
 	/** direccion IPv4 de la red local, de este PC o de enlace local */
 	static function lanAddress( ip : String ) : Bool {
@@ -1070,3 +1527,11 @@ class GameServer {
 		return a == 10 || a == 127 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
 	}
 }
+
+#if web
+/** navegador: el GameServer se compila (lo nombra MultiSession) pero no escucha nunca */
+private class NoListener {
+	public function accept() : Null<WsTransport> return null;
+	public function close() {}
+}
+#end

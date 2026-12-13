@@ -7,8 +7,13 @@ bugs, see `BUGS.md` in the repository root); the original Flash game, with its b
 
 ## Play
 
+**In the browser**, nothing to install: [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), with an Eternaltwin
+account. The menu opens the Eternaltwin multiplayer world (an adventure world shared by everyone, kept by the server) and up
+to 3 solo worlds kept in the account; the server and its deployment are described in
+[`eternaltwin/README.md`](eternaltwin/README.md).
+
 Build it (see below) and double-click `jugar.bat`, or download the portable zip from the
-[release](../../../releases/tag/v1.0) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
+[release](../../../releases/tag/v1.1) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
 In New game you choose name and mode: **Adventure** (as in the original, with an empty inventory) or **Creative** (our addition, with biome and size).
 Customize sets the seed and whether dying leaves your equipment on the ground (port addition, on unless changed); Edit, in the saves list, changes it later.
 Saved games (one `.g55` file per game, in `saves`) and settings go to `%APPDATA%\Galaxy55\` (change it with the `GALAXY55_DATA` environment variable), and screenshots (F2) to its `screenshots` folder.
@@ -39,7 +44,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Pause | Esc |
 | Quick save | F5 |
 | Screenshot | F2: a PNG without the helmet or the HUD, at the window size, in `%APPDATA%\Galaxy55\screenshots\` |
-| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private); hold Tab for the player list (a tap still selects the digger) |
+| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private, `/r text`: reply, `/clear`: clear the chat, `/help`: chat commands; Up arrow: messages already sent; mouse wheel or Page Up/Down: history); hold Tab for the player list (a tap still selects the digger). What nearby players say also shows in a bubble above their name. Options > Chat hides deaths, players joining and arrivals on the planet. Logging in brings back the last world messages and your private ones; landing on a planet, the last ones of its chat |
 
 There is no run button, as in the original. Gamepad: left stick moves, right stick looks, A jumps and jetpack, B walks slowly,
 RT digs, LT places, RB/LB or d-pad right/left change slot, Y drops, Back helmet, Start pause. Menus: arrows/Enter/Esc, mouse or gamepad.
@@ -66,8 +71,19 @@ and macOS play together.
   `chat.log`. `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read again by themselves.
 - In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
   give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
-  port too). Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
-  craft) or visitors (they only visit).
+  port too). In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
+  zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers.
+  On-board computer > Planet access lists your guests and the connected players: one click gives or takes back access to your
+  planet, and handing it over is on the row; guests build, break and craft like the owner. A guest can give up a planet from
+  its window on the map or from the on-board computer. Administrators can send a player blocks as a gift (Administration >
+  Rights > Gift): a notice shows at the top right and the gift is collected in on-board computer > Storage. Moderators and
+  administrators can also Join a player who is on a planet (Players online or Rights): their ship lands there (a moderator
+  without access only looks, an administrator can do everything) and taking off goes straight back to their own sector. In
+  creative, an administrator can Go invisible from the palette (I): the others no longer see them at all (no cone, name,
+  laser or jetpack) and the player list shows them in space; they still see everyone, the planet chat and what they build.
+  Leaving creative makes them visible again. In Administration > Chat, moderators and administrators read back the public
+  messages the server keeps (administrators the private ones too), and administrators set the server's chat rules: death
+  notices and the delay between two, players joining, planet arrivals.
 
 ## Build
 
@@ -90,6 +106,8 @@ You need (Windows):
        haxe port\headless.hxml      screenless planet generator, HashLink
        haxe port\headless_flash.hxml  the same program for Flash (reference)
        haxe port\server.hxml        dedicated multiplayer server (-> port\out\server.hl)
+       haxe port\server_node.hxml   the same server for Node.js and PostgreSQL, for Eternaltwin (-> build\server.js;
+                                    needs haxelib install hxnodejs; see port\eternaltwin\README.md)
 
 `jugar.bat` looks for `hl` in the `PATH`; if it is elsewhere, set the `HL` variable to its path first.
 
@@ -108,10 +126,10 @@ The game looks for the original graphics in `res\` (portable package) or, if mis
 
 ### Linux and macOS
 
-The release has a zip for Linux (`galaxy55-offline-v1.0-linux.zip`: `sh jugar.sh` in a terminal; with its `hashlink` folder,
+The release has a zip for Linux (`galaxy55-offline-v1.1-linux.zip`: `sh jugar.sh` in a terminal; with its `hashlink` folder,
 HashLink 1.16 and SDL3, nothing has to be installed on 64-bit Linux with glibc 2.35 or newer) and one for macOS
-(`galaxy55-offline-v1.0-mac.zip`: `sh compilar.sh` compiles the game once on the Mac with Homebrew's HashLink and makes
-"Galaxy 55.app"). The ready-made macOS app (`Galaxy55-1.0-macOS.zip`, Apple Silicon, not signed by Apple: the first time, allow it
+(`galaxy55-offline-v1.1-mac.zip`: `sh compilar.sh` compiles the game once on the Mac with Homebrew's HashLink and makes
+"Galaxy 55.app"). The ready-made macOS app (`Galaxy55-1.1-macOS.zip`, Apple Silicon, not signed by Apple: the first time, allow it
 in System Settings > Privacy & Security) is built by the `.github/workflows/mac.yml` workflow for each `v*` tag. The zips come
 from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh`) and the macOS C code
 (`port/tools/build-hlc-sources.sh`) are made on Linux.
@@ -133,10 +151,19 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   identity (`Identity`) and client (`NetClient`).
 - `server/` the multiplayer server (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
   `ServerDb`, `Upnp`); `ServerMain` is the dedicated server.
+- `node/` the same server in Node.js for Eternaltwin (`NodeServer`): PostgreSQL instead of SQLite and of the server folder
+  (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP and WebSocket for the browser (`NodeHttp`,
+  `NodeWsListener`, `WebStore`) and `NodeCompat`, which gives JavaScript the integers of HashLink (fields
+  that start at 0, `Math.ceil`/`floor`/`round` without -0): the planets come out the same. What gets deployed is `build/` with the root `package.json`
+  (see `eternaltwin/README.md`).
+- `web/` the browser build (`web.hxml`, `WebMain`, `WebPage`): files in memory saved to IndexedDB and to the Eternaltwin
+  account (`WebFs`, `WebIdbStore`, `WebAccountStore`), the WebSocket to the server (`WsTransport`) and the site
+  (`index.html`, `site/`).
 - `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
 - `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship, the saves (`SaveTest`,
-  `SaveTool`), multiplayer networking (`NetTest`) and encryption (`CryptoTest`). With version 0 of the generator, worlds were
+  `SaveTool`), multiplayer networking (`NetTest`), encryption (`CryptoTest`) and the star map names (`NameTest`). With
+  version 0 of the generator, worlds were
   identical to the Flash ones; since version 1 (v0.9), `gen_ref.txt` holds the reference planets of each version (today 1 to 3;
   each planet remembers the version it was first visited with).
 
@@ -257,4 +284,22 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   nothing).
 - Mining the block under it no longer leaves the base of a hexalite crystal or the plant hidden in frozen earth floating (a
   change of this port: a bug of the original).
+- Stairs are an addition of this port: seven stairs (planks, rock walls and hull plating), placed facing the player and
+  climbed walking, like plates. None of them counts as hull in the hangar, and waterfalls and lava do not break them.
+- Sector, system and planet names come from the sector seed (a change of this port: the original had the same 12 system names
+  in every universe). They are not saved: a universe made before v1.1 gets the new names.
+- The ship's assembly slabs must all touch, contain a 2x2 square, have 2 empty blocks above each of them and be reachable on
+  foot (a rule of this port: before v1.1 one reachable slab was enough). Ships saved before keep flying until their next
+  hangar save.
+- The browser version and its Eternaltwin server are an addition of this port (the original was played in Flash on
+  galaxy55.com, with its own server). In the Eternaltwin world the server keeps the game (no Save in the pause), only
+  official blocks exist, the equipment always drops on death and trading is done with the merchant robot.
+- Each death has a cause and its own line, the chat shows the time, coloured names and bubbles above nearby players, and the
+  players of a planet see who arrives and leaves: additions of this port.
+- Kube editor kubes can have a name in each language and a synthesizer recipe (Block page), and the editor has the stairs
+  shape: additions of this port.
+- The Dead city is removed: it was never finished (probability 0 in the original, only reachable from New game in creative).
+  A save whose biome the game does not know opens as Autumn.
+- In creative, bedrock placed by a player can be broken (solo by the player, in multiplayer by an administrator or a
+  moderator); the terrain's bedrock never (a change of this port).
 - What is missing is in `TODO.md`, bugs in `BUGS.md` and ideas for later in `IDEAS.en.md` (repository root).

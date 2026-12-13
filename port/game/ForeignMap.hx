@@ -10,7 +10,7 @@ import ExpData;
 class ForeignMap {
 
 	public static inline var BASE = ExpOffline.FOREIGN;
-	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool }>();
+	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool, sector : Int }>();
 	static var STATUSES = Type.getEnumConstructs(ExpPlanetStatus).length;
 
 	public static inline function isForeign( systemId : Int ) return systemId >= BASE;
@@ -28,6 +28,24 @@ class ForeignMap {
 		if( t == null || !t.mine || Licenses.has(uni, t.pid) ) return -1;
 		for( id => o in targets ) if( id != mapId && o.mine && o.pid == t.pid ) return -1;
 		return t.pid;
+	}
+
+	/**
+	 * planeta de otro jugador en el que este esta invitado y al que puede renunciar (CLeaveAccess), con la lista de ahora: SForeign
+	 * llega en cualquier momento y el mapa (o el planeta en el que se esta) se hizo con otra. Su galaxia, id de verdad y
+	 * propietario; null si no
+	 */
+	public static function guestOf( mapId : Int, list : Array<NetForeign> ) {
+		var t = targets.get(mapId);
+		if( t == null || t.mine || list == null ) return null;
+		for( f in list ) if( f.pub == t.pub ) for( p in f.planets ) if( p.pid == t.pid && p.guest ) return t;
+		return null;
+	}
+
+	/** nombre de un planeta de otro jugador (el de su galaxia), en el idioma actual */
+	public static function planetName( mapId : Int ) : String {
+		var t = targets.get(mapId);
+		return t == null ? "?" : new StarNames(t.sector).planet(Std.int(t.pid / 10), t.pid % 10);
 	}
 
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
@@ -59,7 +77,7 @@ class ForeignMap {
 					var id = sid * 10 + i;
 					copy.planets.push({ id : id, seed : p.seed, size : p.size, distance : p.distance, name : p.name, status : status,
 						gas : p.gas, biome : p.biome });
-					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner, mine : status == PActive });
+					targets.set(id, { pub : f.pub, pid : p.id, owner : f.owner, mine : status == PActive, sector : fd.sector.seed });
 				}
 				d.systems.push(copy);
 			}
@@ -75,7 +93,7 @@ class ForeignMap {
 				var t = targets.get(p.id);
 				if( t == null ) continue;
 				s.name = Lang.t("mp.system.of").split("%n%").join(t.owner);
-				p.name = ExpOffline.systemName(Std.int(t.pid / 10)) + " " + (t.pid % 10 + 1);
+				p.name = new StarNames(t.sector).planet(Std.int(t.pid / 10), t.pid % 10);
 			}
 		}
 	}

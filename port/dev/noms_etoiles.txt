@@ -1,0 +1,72 @@
+# nombres del mapa de estrellas (StarNames) con los mas largos: semilla 12173 = Secteur Canis Major, sus 10 sistemas con
+# designacion de Bayer ("Système Omicron Canis Majoris"; el 0 y el 1 en la misma fila); semilla 653 = sistema 6 con 4 planetas
+# "Omicron Ursae Minoris I..IV", escaneados para que salgan sus nombres (solo los planetas con licencia los llevan) y despues
+# la pantalla Liberar una licencia. Capturas en port/out/noms_*.png. -Timeout 900
+# powershell -File port/dev/devrun.ps1 -Script port/dev/noms_etoiles.txt -Extra "--lang=fr" -Timeout 900
+wait 3
+tuto notuto 12173
+waitfor mapready
+wait 150
+expinfo
+expplanet 2
+waitfor window
+wait 60
+shot noms_ventana
+closewin
+expgo 2400 1000
+waitfor sector
+wait 120
+expinfo
+shot noms_sector
+tuto notuto 653
+waitfor mapready
+waitfor system
+expgo 0 0
+waitfor sector
+expsys 6
+waitfor system
+expplanet 60
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+explore
+waitfor map 6000
+waitfor system
+expplanet 61
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+explore
+waitfor map 6000
+waitfor system
+expplanet 62
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+explore
+waitfor map 6000
+waitfor system
+expplanet 63
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+explore
+waitfor map 6000
+waitfor system
+wait 200
+expinfo
+shot noms_planetas
+expplanet 62
+waitfor window
+wait 60
+shot noms_ventana_larga
+closewin
+# Liberar una licencia tambien lleva los nombres de los planetas
+licenses release
+wait 60
+shot noms_liberar
+quit

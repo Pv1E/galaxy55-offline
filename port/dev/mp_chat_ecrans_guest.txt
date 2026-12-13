@@ -1,0 +1,15 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_chat_ecrans_host.txt, delante del anfitrion, que habla en el chat
+setlang fr
+waitfor planet
+wait 300
+mp join 55296
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+wait 100
+tp 67 64 top 3.14 -0.1
+mp say Salut
+waitfor mpend 6000

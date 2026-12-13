@@ -54,8 +54,8 @@ imán para los bloques sueltos, traje térmico o tanque de oxígeno (cuando haya
 
 ## Multijugador y web
 
-- **Versión web en Eternaltwin:** Biosha ofrece alojarla con servidor (PostgreSQL, Node/Rust/PHP, entrada con OAuth).
-  Primero tiene que funcionar en el navegador para un jugador, y todavía falta bastante.
+- **Versión web en Eternaltwin:** hecha en la v1.1 (https://galaxy55.eternaltwin.org): el juego en el navegador, un servidor
+  de Node.js con PostgreSQL y la entrada con la cuenta de Eternaltwin.
 - **Naves de jugador:** como máximo 17×17×14 (el hangar del original); aparcan dentro de bahías (nave nodriza, gremios).
 - **Naves de gremio:** más grandes, con hangar compartido y permisos de quién puede romper bloques. No aparcan dentro: se
   acoplan desde fuera con tubos de acoplamiento.

@@ -1,0 +1,20 @@
+{
+  "name": "galaxy55-server",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Galaxy55 server for Eternaltwin: the game in the browser, Node.js and PostgreSQL",
+  "license": "CC-BY-NC-SA-4.0",
+  "main": "build/server.js",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "katal:build": "node -e \"require('fs').cpSync('build/web', 'public', { recursive: true })\"",
+    "katal:db:sync": "node build/server.js --db-sync",
+    "start": "node build/server.js"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "ws": "8.23.1"
+  }
+}

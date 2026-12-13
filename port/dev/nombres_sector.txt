@@ -1,0 +1,43 @@
+# nombres de los sistemas en la vista del sector (SectorLabels). Semilla 6: los sistemas 8 (Ikaros) y 9 (Jovan) estan en la
+# misma fila de la rejilla, a 96 px; sus nombres, los dos debajo del icono, se pisaban. Ahora el del 9 va encima de su icono
+# (expinfo: "nombre encima", "nombres que se pisan: 0"). Semilla 32: el 5 (Fenris) y el 6 (Galata), a 100 px, solo se pisan
+# en frances; al cambiar de idioma con el mapa abierto (relabel) se recolocan: en ingles el del 6 vuelve debajo, en frances
+# otra vez encima. Al final, medida en 20000 sectores (explabels). Capturas en port/out/nombres_sector_*.png
+# powershell -File port/dev/devrun.ps1 -Script port/dev/nombres_sector.txt -Extra "--lang=fr" -Timeout 300
+wait 3
+tuto notuto 6
+waitfor mapready
+wait 60
+expgo 2400 1000
+waitfor sector
+expgo 1509 1180
+wait 400
+expinfo
+shot nombres_sector_6
+tuto notuto 32
+waitfor mapready
+wait 60
+expgo 2400 1000
+waitfor sector
+expgo 1187 900
+wait 400
+expinfo
+shot nombres_sector_32_fr
+# setlang abre Opciones > General: dos Esc vuelven al mapa
+setlang en
+wait 2
+tap esc
+wait 5
+tap esc
+wait 5
+expinfo
+shot nombres_sector_32_en
+setlang fr
+wait 2
+tap esc
+wait 5
+tap esc
+wait 5
+expinfo
+explabels 1 20000
+quit

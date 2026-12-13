@@ -1,0 +1,119 @@
+# multijugador (anadido del port), con port/dev/mp_chat_opciones_guest.txt: Opciones > Chat de discussion. El invitado entra (linea de
+# conexion), aterriza en el planeta del anfitrion (llegada), muere (muerte de otro), el anfitrion muere (la suya), el invitado
+# despega (salida) y vuelve, el anfitrion despega y vuelve (el invitado lo ve) y el invitado se va (desconexion). Despues, el
+# chat abierto con todo, con cada opcion quitada (las lineas se esconden, no se borran) y otra vez con todo; al final el panel
+# de opciones (Retour guarda).
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_chat_opciones_host.txt,port/dev/mp_chat_opciones_guest.txt" -Timeout 600
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55262
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+# el invitado aterriza aqui: "Brune est arrivé sur la planète."
+waitfor mpsaidarrive 9000
+wait 60
+print chat
+# en creativo no se muere
+mp mode 0
+wait 30
+mp say meurs
+waitfor mpsaidfini 9000
+wait 20
+die fall
+wait 30
+print chat
+mp say decolle
+# el invitado despega y vuelve
+waitfor mpsaidrevenue 20000
+print chat
+# el anfitrion despega y vuelve: el invitado ve su salida y su llegada
+explore
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+wait 60
+mp say retour
+# el invitado hace sus capturas y se va
+waitfor mpsaidleave 30000
+wait 30
+print chatopt
+tap t
+wait 5
+print chat
+shot mp_chatopt_hote_1_tout
+chatopt mydeath 0
+wait 3
+print chat
+shot mp_chatopt_hote_2_sans_ma_mort
+chatopt mydeath 1
+chatopt deaths 0
+wait 3
+print chat
+shot mp_chatopt_hote_3_sans_morts_autres
+chatopt deaths 1
+chatopt joins 0
+wait 3
+print chat
+shot mp_chatopt_hote_4_sans_connexions
+chatopt joins 1
+chatopt planet 0
+wait 3
+print chat
+shot mp_chatopt_hote_5_sans_planete
+chatopt mydeath 0
+chatopt deaths 0
+chatopt joins 0
+wait 3
+print chat
+shot mp_chatopt_hote_6_tout_coupe
+chatopt mydeath 1
+chatopt deaths 1
+chatopt joins 1
+chatopt planet 1
+wait 3
+print chat
+shot mp_chatopt_hote_7_tout_revenu
+tap esc
+wait 10
+# --- el panel: Pause > Options > Chat de discussion (0 mis muertes, 1 de los demas, 2 conexiones, 3 planeta, 4 volver)
+screen pause
+wait 5
+screen options
+wait 5
+print menu
+shot mp_chatopt_options
+screen options.chat
+wait 5
+print menu
+shot mp_chatopt_panel
+button 3
+wait 3
+print chatopt
+shot mp_chatopt_panel_planete_off
+button 4
+wait 3
+print chatopt
+close
+wait 10
+tap t
+wait 5
+print chat
+shot mp_chatopt_hote_8_planete_off_menu
+tap esc
+chatopt planet 1
+wait 10
+mp leave
+waitfor mpend 600

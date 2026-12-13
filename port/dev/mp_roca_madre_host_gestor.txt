@@ -1,0 +1,23 @@
+# multijugador (anadido del port), con port/dev/mp_roca_madre_guest.txt: el anfitrion (propietario) hace gestionnaire al invitado
+# (sesion 2) y despues le da el derecho al creativo; el invitado, gestionnaire en creativo, rompe la roca madre que pone y el
+# servidor lo acepta. El anfitrion se va cuando el invitado sale (mpchat2: su llegada y su salida).
+# multirun.ps1 -ScriptList "port/dev/mp_roca_madre_host_gestor.txt,port/dev/mp_roca_madre_guest.txt" -Timeout 400
+waitfor planet
+mp host 55188
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 9000
+wait 30
+mp admin 0 2
+wait 30
+mp admin 8 2 1
+wait 60
+print mp
+waitfor mpchat2 30000
+print mp
+mp leave
+waitfor mpend 600

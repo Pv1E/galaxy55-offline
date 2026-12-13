@@ -148,10 +148,23 @@ class PlanetInstance {
 	/**
 	 * Genera el mundo en otro hilo (cambio del port: en el mismo, cada paso del generador, unos 55 ms, paraba el juego del
 	 * anfitrion y el bucle del servidor dedicado). Cada generador tiene su propio tampon: puede ir a la vez que el del juego.
-	 * Se llama en cada vuelta: true cuando esta listo (lo ultimo, finishGen, se hace en este hilo).
+	 * Se llama en cada vuelta: true cuando esta listo (lo ultimo, finishGen, se hace en este hilo). En Node (servidor de Eternaltwin)
+	 * no hay hilos: budgetMs de generador en cada vuelta, en el bucle del servidor.
 	 */
-	public function generateAsync() : Bool {
+	public function generateAsync( budgetMs = 15. ) : Bool {
 		if( isReady ) return true;
+		#if !target.threaded
+		if( genError != null ) return false;
+		genStarted = true;
+		try {
+			if( !world.genStep(haxe.Timer.stamp(), budgetMs) ) return false;
+		} catch( e : Dynamic ) {
+			genError = Std.string(e);
+			return false;
+		}
+		finishGen();
+		return true;
+		#else
 		if( genDone ) {
 			if( genError != null ) return false;
 			finishGen();
@@ -170,6 +183,7 @@ class PlanetInstance {
 			});
 		}
 		return false;
+		#end
 	}
 
 	/** descargado o servidor parado: el hilo deja de generar (si no, seguia con el cerrojo del generador y frenaba los demas) */

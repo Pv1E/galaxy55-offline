@@ -67,7 +67,6 @@ class BlockNames {
 		"BBonusSmall" => "Small Hexalite Crystal", "BBonusMedium" => "Hexalite Crystal", "BBonusLarge" => "Large Hexalite Crystal", "BBonusCharge" => "Hexalite",
 		"BIron" => "Iron", "BIronFence" => "Wire Mesh", "BIronLight" => "Miner's Lantern", "BShipGlassBlack" => "Tinted Toughened Glass",
 		"BShiningWoodPlank" => "Starry Plank", "BHealBox" => "Boxed Calendula", "BCircuit" => "Circuit Block",
-		"BDeadRock" => "Dead Rock", "BDeadSoil" => "Dead Soil", "BDeadSwamp" => "Dead Swamp", "BDeadTree" => "Dead Tree", "BDarkLeaves" => "Dark Leaves",
 		"BMotherHull" => "Mothership Hull", "BMotherPanel" => "Mothership Panel", "BMotherDark" => "Dark Mothership Hull",
 		"BMotherField" => "Hangar Force Field", "BMotherYellow" => "Yellow Plating", "BMotherBlack" => "Black Plating",
 		// kubes de Kube (Motion Twin, 2010): los que se llamarian igual que un bloque de Galaxy 55 (Water, Lava, Cactus, Rock, Pink
@@ -98,6 +97,10 @@ class BlockNames {
 		"BKubeMystery" => "Mystery Kube",
 		"BShipGlassRed" => "Red Tinted Toughened Glass", "BShipGlassBlue" => "Blue Tinted Toughened Glass",
 		"BShipGlassGreen" => "Green Tinted Toughened Glass", "BShipGlassPink" => "Pink Tinted Toughened Glass", "BShopBarrier" => "-",
+		// escaleras (anadidas del port), con el nombre del muro de su material (Rock Wall, Frost Wall...)
+		"BWoodStairs" => "Wooden Stairs", "BRockStairs" => "Rock Stairs", "BHardRockStairs" => "HardRoq Stairs",
+		"BShipHullStairs" => "Armoured Stairs", "BWinterStairs" => "Frost Stairs", "BAcidStairs" => "Soft Rock Stairs",
+		"BMarsStairs" => "Brick Stairs",
 		// tableaux de CroqueMotel (anadidos del port)
 		"BKubePaintingYellowFlowers" => "Yellow Flowers Painting", "BKubePaintingSculpture" => "Sculpture Painting",
 		"BKubePaintingBush" => "Bush Painting", "BKubePaintingPottedPlant" => "Potted Plant Painting",
@@ -131,8 +134,6 @@ class BlockNames {
 		"BWinterHerb2" => "Hierba escarchada corta", "BWinterHerb3" => "Hierba escarchada rasa", "BMarsHerb1" => "Hierba de arena rasa",
 		"BMarsHerb2" => "Hierba de arena corta", "BMarsHerb3" => "Hierba de arena",
 		"BBonusSmall" => "Cristal de hexalita pequeño", "BBonusMedium" => "Cristal de hexalita", "BBonusLarge" => "Cristal de hexalita grande", "BBonusCharge" => "Hexalita",
-		"BDeadRock" => "Roca muerta", "BDeadSoil" => "Tierra muerta", "BDeadSwamp" => "Pantano muerto", "BDeadTree" => "Árbol muerto",
-		"BDarkLeaves" => "Hojas oscuras",
 		"BMotherHull" => "Blindaje de la nodriza", "BMotherPanel" => "Panel de la nodriza", "BMotherDark" => "Blindaje oscuro de la nodriza",
 		"BMotherField" => "Campo de fuerza del hangar", "BMotherYellow" => "Blindaje amarillo", "BMotherBlack" => "Blindaje negro",
 		// kubes de Kube (Motion Twin, 2010): Agua, Lava, Cactus y Hojas oscuras cambian de nombre, si no compartirian ficha en el
@@ -163,6 +164,10 @@ class BlockNames {
 		"BKubeMystery" => "Kube misterioso",
 		"BShipGlassRed" => "Vidrio blindado rojo", "BShipGlassBlue" => "Vidrio blindado azul",
 		"BShipGlassGreen" => "Vidrio blindado verde", "BShipGlassPink" => "Vidrio blindado rosa", "BShopBarrier" => "-",
+		// escaleras (anadidas del port), con el nombre del muro de su material (Muro de piedra, Muro de escarcha...)
+		"BWoodStairs" => "Escalera de madera", "BRockStairs" => "Escalera de piedra", "BHardRockStairs" => "Escalera de volcanita",
+		"BShipHullStairs" => "Escalera blindada", "BWinterStairs" => "Escalera de escarcha", "BAcidStairs" => "Escalera de roca ácida",
+		"BMarsStairs" => "Escalera de ladrillos",
 		// tableaux de CroqueMotel (anadidos del port)
 		"BKubePaintingYellowFlowers" => "Cuadro de las flores amarillas",
 		"BKubePaintingSculpture" => "Cuadro de la escultura", "BKubePaintingBush" => "Cuadro del arbusto",
@@ -197,8 +202,6 @@ class BlockNames {
 		"BWinterHerb2" => "Herbe givrée courte", "BWinterHerb3" => "Herbe givrée rase", "BMarsHerb1" => "Herbe des sables rase",
 		"BMarsHerb2" => "Herbe des sables courte", "BMarsHerb3" => "Herbe des sables",
 		"BBonusSmall" => "Petit cristal d'hexalite", "BBonusMedium" => "Cristal d'hexalite", "BBonusLarge" => "Gros cristal d'hexalite", "BBonusCharge" => "Hexalite",
-		"BDeadRock" => "Roche morte", "BDeadSoil" => "Terre morte", "BDeadSwamp" => "Marais mort", "BDeadTree" => "Arbre mort",
-		"BDarkLeaves" => "Feuillage sombre",
 		"BChest" => "Conteneur ESCorp",
 	];
 
@@ -208,10 +211,13 @@ class BlockNames {
 	public static function table( lang : Int ) : Array<Names.NameData> {
 		if( cache[lang] != null ) return cache[lang];
 		var out = new Array<Names.NameData>();
-		for( b in Block.all ) {
-			// los kubes del editor (EditorKubes, al final de Block.all) se quedan fuera de la tabla: Block.getName da su nombre, el
-			// del editor, aunque cambie despues de hacer la tabla
-			if( b == null || (b != null && b.k == BKubeEditor) ) continue;
+		// solo los bloques de BlockKind: los que se anaden despues al final de Block.all (kubes del editor, EditorKubes; bloques de
+		// remplazo, SaveNames) se quedan fuera de la tabla y Block.getName da el suyo. Antes la tabla de un idioma hecha despues
+		// de un bloque de remplazo llegaba hasta el: los kubes del editor de antes salian "-" y el de remplazo "Kube misterioso"
+		var count = Type.getEnumConstructs(BlockKind).length;
+		for( i in 0...count ) {
+			var b = Block.all[i];
+			if( b == null || b.k == BKubeEditor ) continue;
 			var key = Type.enumConstructor(b.k);
 			var es = NamesGen.ES[b.index] != null ? NamesGen.ES[b.index].name : null;
 			var n : String = switch( lang ) {
@@ -231,8 +237,9 @@ class BlockNames {
 		}
 		for( i in 0...out.length ) if( out[i] == null ) out[i] = { name : "-" };
 		// el original solo nombraba lo que cabe en el inventario (getDrop ya da el bloque base); aqui se apunta a todo
-		for( b in Block.all ) {
-			if( (b != null && b.k == BKubeEditor) ) continue;
+		for( i in 0...count ) {
+			var b = Block.all[i];
+			if( b == null || b.k == BKubeEditor ) continue;
 			var m = b, n = 0;
 			while( m != null && out[m.index].name == "-" && n++ < 8 ) m = base(m);
 			if( m != null && m != b ) out[b.index] = { name : out[m.index].name };

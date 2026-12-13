@@ -1,0 +1,54 @@
+# multijugador (anadido del port), con port/dev/mp_rejoindre_guest.txt: Rejoindre (Administration > Joueurs connectés). El
+# administrador (el anfitrion) va desde su planeta al del invitado (todo) y al despegar sale al sector; despues, de vuelta en su
+# planeta, nombra moderador al invitado, que viene desde el mapa (solo mira). Capturas port/out/mp_rejoindre_*.png
+# multirun.ps1 -ScriptList "port/dev/mp_rejoindre_host.txt,port/dev/mp_rejoindre_guest.txt" -Timeout 900
+setlang fr
+waitfor planet
+mp host 55247
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 20000
+waitfor mpatP 30000
+wait 60
+pause
+mp adminopen mpoptions
+wait 20
+print menu
+rowact 1 goto
+wait 10
+print menu
+shot mp_rejoindre_confirmer
+button 1
+waitfor planet 9000
+waitfor mpremotes1 3000
+wait 120
+print join
+print players
+shot mp_rejoindre_admin
+explore
+waitfor map 9000
+waitfor mapready 9000
+waitfor sector 3000
+print join
+expinfo
+shot mp_rejoindre_admin_secteur
+expsys 0
+waitfor system 3000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+mp admin 0 2
+waitfor mpon0 30000
+waitfor mpremotes1 3000
+wait 120
+print players
+shot mp_rejoindre_hote_voit_moderateur
+waitfor mpatS 30000
+wait 120
+mp leave
+waitfor mpend 600

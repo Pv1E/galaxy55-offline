@@ -38,6 +38,10 @@ class NetGame {
 	public var onOpenChest : Protocol.BlockInventory -> Void;
 	public var onCloseChest : Void -> Void;
 	public var onToast : String -> Void;
+	/** el jugador es el propietario o un gestionnaire del servidor (operador: PortRules.operatorBreaks) */
+	public var manager(get, never) : Bool;
+
+	inline function get_manager() return mp.isManager();
 
 	public function new( mp : MultiSession, g : GameView, root3d : h3d.scene.Object, s2d : h2d.Object ) {
 		this.mp = mp;
@@ -206,6 +210,9 @@ class NetGame {
 		g.inv.display();
 	}
 
+	/** ha muerto de cause (GameView.die): el servidor lo cuenta a todos */
+	public function sentDied( cause : DeathCause ) mp.client.send(CDied(cause));
+
 	public function sentCreative( slot : Int, b : Block, n : Int ) mp.client.send(CCreative(++seq, slot, b.index, n));
 
 	public function sentActivate( x : Int, y : Int, z : Int ) mp.client.send(CActivate(x, y, z));
@@ -319,6 +326,8 @@ class NetGame {
 			g.netShipMoved(x, y);
 		case SHit(dmg):
 			g.netHit(dmg);
+		case SCorrect(kind, x, y, z):
+			g.netCorrect(kind, x, y, z);
 		case SBomb(x, y, z):
 			g.netBomb(x, y, z);
 		default:

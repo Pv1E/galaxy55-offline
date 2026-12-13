@@ -15,6 +15,7 @@ import EscorpUpgrades;
  *   look yaw pitch          orientar la camara
  *   nudge dx dy [dz]        mover al jugador desde donde esta
  *   lookat x y z            mirar a ese punto (planeta)    lookl x y z   (nave)
+ *   lookremote              multijugador: mirar a la cabeza del primer jugador que se ve en el planeta
  *   ship | planet           ir a la nave / bajar al planeta
  *   pilot | pilotgo dx dy | pilotkeys a l | pilotland | pilotstop   pilotar la nave (anadido del port): empezar, moverla de golpe,
  *                           mantener las teclas, dejarla con suavidad (como E) o ya mismo (print pilot|pilotcam)
@@ -29,6 +30,9 @@ import EscorpUpgrades;
  *                           partidas de antes (morir a bordo ya no deja nada)
  *   print deathdrops        equipo dejado al morir o con Mayus+K (DeathDrops): inventario y cargas, creditos, contenedores
  *                           guardados en la partida y los que hay en el mundo
+ *   die [CAUSA]             morir de verdad de esa causa (DeathCause: other, fall, lava, acid, drown, sand, embers, dryad, bomb;
+ *                           sin CAUSA, other), como el dano que mata: en solo su aviso (print toast); en multijugador la linea de
+ *                           todos en el chat (print chat), sin aviso. En creativo no se muere
  *   drop x y z Bloque [vida] soltar un bloque quieto (vida en segundos, 180)
  *   hand Bloque             poner ese bloque en la casilla elegida (como la paleta creativa)
  *   charge Tipo N           contador de cargas de ese tipo (CYellow, CBlue, CPink, CBonus) a N; 0 lo quita (print charges)
@@ -37,6 +41,7 @@ import EscorpUpgrades;
  *   creativegame            la partida de prueba pasa a ser creativa, como creada en creativo (se guarda asi)
  *   mode survival|creative  bascula de una partida creativa, como el boton de la paleta (GalaxyApp.switchMode); print mode
  *   modebutton              pulsar el boton de la bascula de la paleta o de la pantalla de inventario abiertas
+ *   hidebutton              pulsar Devenir invisible / Redevenir visible de la paleta abierta (administrador en multijugador)
  *   set x y z Bloque|none   poner o quitar un bloque (como si el jugador lo hubiera hecho); setl = locales de la nave
  *   breakp x y z            romper un bloque como al jugar (suelta lo suyo); breakl = locales de la nave
  *   activate x y z          activar el bloque de esa celda (puertas, ordenadores); activatel = local; si abre un menu, el guion sigue en el
@@ -45,11 +50,15 @@ import EscorpUpgrades;
  *   press|release TECLA...  pulsar o soltar teclas de verdad (shift, mouseright o una letra), p. ej. press shift k = Mayus+K
  *   explore                 abrir el mapa de estrellas (explorador); expsys N / expgo x y / expinfo lo manejan; expbutton [N]
  *                           pulsa el boton N (0) de la ventana del planeta (1 = Abandonar)
+ *   explabels [DESDE N]     nombres de los sistemas del sector (SectorLabels): en cuantos de N sectores (1000) desde la semilla
+ *                           DESDE (1) se pisaban todos debajo del icono y cuantos se pisan ahora; expinfo dice donde va cada uno
  *   button N                activar el control N de la ventana de confirmacion o del menu abierto (print menu)
  *   comet force N|time S|speed|stats   cometas (anadido del port): el sistema N con cometa en cualquier franja; quedan S
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
+ *   toast TEXTO             el aviso de abajo con TEXTO, como showToast (print toast: donde ha ido y si tapa algo)
  *   rowact N ACCION         en una pantalla de filas (Multijugador, accesos, Liberar una licencia), la accion ACCION de la fila N
  *                           (release, access, remove...), como al pulsarla (print menu)
+ *   rowfocus N [ACCION]     la fila N con el foco (se ven sus acciones) y ACCION marcada, sin pulsarla (para las capturas)
  *   licenses clock H|open|credits N|forget|release   licencias de la ESCorp: adelantar H horas su reloj; abrir su pantalla;
  *                           dejar N creditos; quitar sus datos como en una partida antigua; abrir Liberar una licencia
  *                           (print licenses)
@@ -58,7 +67,9 @@ import EscorpUpgrades;
  *                           de los sistemas), window (ventana del mapa
  *                           abierta), system (dentro de un sistema), planet (jugando en un planeta), mother (jugando en la nave nodriza), ready (cargado: jugando
  *                           o en el mapa), mapready (mapa hecho y conectado), mponN (multijugador: otro jugador en tu planeta
- *                           N); si no llega, lo dice
+ *                           N), mpatX (multijugador: otro jugador en X de la lista de jugadores: S espacio, H hangar, M nave
+ *                           nodriza, P un planeta), mproleN (mi papel: 0 jugador, 1 moderador, 2 administrador), mphiddenN
+ *                           (invisible para los demas: 1 si, 0 no); si no llega, lo dice
  *   waitfor ground          esperar a estar de pie en el suelo (el fotograma del aterrizaje tras una caida)
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
@@ -90,7 +101,8 @@ import EscorpUpgrades;
  *                           categoria, flechas; kub forget|visit|see Bloque|got Bloque|break Bloque|load RUTA olvidan todo,
  *                           exploran el planeta, identifican, recuperan o rompen un bloque como al jugar, o leen otro kubindex.json;
  *                           kub anomaly ID cruza una anomalia, kub goanomaly N lleva junto a la N del planeta, kub all lo da todo
- *                           por recuperado; print kub|kubdata|kuborder (orden de las fichas y las recetas)
+ *                           por recuperado; kub desc Bloque fr|en|es TEXTO pone (sin TEXTO quita) una descripcion de prueba en
+ *                           memoria; print kub|kubdata|kuborder (orden de las fichas y las recetas)|kubdesc Bloque
  *   escorp [upgrades]       ordenador de a bordo > Contactar con la ESCorp (anadido del port) y, con upgrades, su pantalla de
  *                           Mejoras ESCorp (close lo cierra todo; print menu); escorp button pulsa Contactar con la ESCorp en el
  *                           ordenador abierto; escorp hexalite N deja N de hexalita; print upgrades
@@ -149,10 +161,14 @@ import EscorpUpgrades;
  *   type TEXTO              escribir el resto de la linea en el campo de texto en el que se esta escribiendo
  *   print palnames          bloques que deja la busqueda de la paleta creativa (Tab o clic en ella para escribir, y type)
  *   wheel N                 rueda del raton (N > 0 = hacia abajo), donde lo dejo la ultima orden mouse
+ *   chatopt OPCION 0|1      Opciones > Chat (se guarda): mydeath, deaths, joins, planet; print chat solo dice las lineas que
+ *                           dejan ver (y cuantas esconden), print chatopt las cuatro
  *   wheelwrap 0|1|old       opcion Rueda del raton en bucle (se guarda); old quita el campo de settings.json, como el de una version
  *                           anterior (vale al abrir el juego la proxima vez); print wheelwrap: la opcion y lo que dice settings.json
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
+ *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
+ *   print join              multijugador, Rejoindre: derechos en el planeta, donde sale la nave al despegar y planeta de la partida
  *   print mouse             donde cree el juego que esta el puntero (pixeles de la ventana, zona 1280x720) y el cursor del sistema
  *   print helmet            casco (filtro de la visera): OK si tiene la escala de la ventana actual y tapa sus cuatro bordes,
  *                           DESAJUSTADO si se quedo con el tamano de una ventana anterior (port/dev/ordinateur_resize.txt)
@@ -169,6 +185,16 @@ import EscorpUpgrades;
  *   print edkubes|edsave    kubes del editor cargados / los de la partida guardada en disco (celdas, casillas, de remplazo)
  *   print anomalies         anomalias del planeta (World.anomalies): numero, tipo, estructura, origen y caja en coordenadas
  *                           del mundo, y en las que esta el jugador (GameView.anomaliesHere: la tecla F en creativo)
+ *   print overlay           multijugador: si hay una pantalla encima (GalaxyApp.menuOpen) y si se ven el chat y los nombres
+ *                           de los demas (con una pantalla encima, no)
+ *   uifit [NOMBRE]          lo que se sale de su sitio en lo que se ve, con la ventana y el idioma de ahora (UiFit): un texto fuera
+ *                           de su boton, de su panel o de la ventana, textos o botones encima de otros. port/dev/ui_fit.ps1
+ *                           recorre las pantallas en los tres idiomas y en varios tamanos de ventana
+ *   toast CLAVE [S]         el aviso de abajo con Lang.t(CLAVE) (o el texto) durante S segundos (0,7)
+ *   buttonk CLAVE           activa el control de la ventana o del menu abierto cuyo texto es Lang.t(CLAVE)
+ *   ask password|create|server|kubes|newgen   abre esa ventana de Multijugador (o el editor de kubes, con su invitacion tras
+ *                           kubeinvite; newgen: la pregunta de una partida de un generador mas reciente, la mas larga)
+ *   giftnotice N DE         el aviso violeta de N regalos recibidos (1: de DE), como al recibirlos
  *   quit
  */
 class Dev {
@@ -196,6 +222,9 @@ class Dev {
 	public var inPause = false;
 	/** el guion volvio al menu principal (orden `menu`): sigue ejecutandose en los menus de inicio */
 	public var inMenu = false;
+	/** la invitacion del Discord al entrar en el editor de kubes (GalaxyApp.askKubeInvite): los guiones entran sin ella, salvo
+	    despues de la orden `kubeinvite`, que la deja como la primera vez: sale al entrar y ya no (`kubeinvite 0` la quita) */
+	public var kubeInvite = false;
 	/** donde dejo el raton la ultima orden `mouse` (pixeles de la ventana), para `wheel` */
 	var mousePos : Array<Float>;
 	/** tecla de la orden `tap`, que se suelta en la siguiente actualizacion */
@@ -218,7 +247,14 @@ class Dev {
 	var fadeLog : { frames : Int, t0 : Float, a : Float, col : Int, low : Float, riseCol : Int, rises : Array<Float>, steps : Array<Float>, max : Float };
 
 	public function new( path : String ) {
+		UiFit.track();
 		lines = sys.io.File.getContent(path).split("\n").map(StringTools.trim).filter(function(l) return l != "" && l.charAt(0) != "#");
+		// un guion guardado con el BOM de UTF-8 (por un editor): su primera linea no era ni comentario ni orden conocida. Sin el BOM
+		// se vuelve a mirar
+		if( lines.length > 0 && StringTools.startsWith(lines[0], "\u{FEFF}") ) {
+			var l = StringTools.trim(lines[0].substr(1));
+			if( l == "" || l.charAt(0) == "#" ) lines.shift() else lines[0] = l;
+		}
 	}
 
 	static function bk( name : String ) : Block {
@@ -234,6 +270,34 @@ class Dev {
 	}
 
 	static function f( s : String ) return Std.parseFloat(s);
+
+	/**
+	 * \u{HEX} (un caracter cualquiera: emoji, U+202E, NUL), \n, \t y \\ en type, mp say y pseudo: los guiones prueban lo que no se
+	 * escribe en un .txt (port/dev/mp_seguridad_host.txt)
+	 */
+	static function unescape( s : String ) : String {
+		if( s.indexOf("\\") < 0 ) return s;
+		var out = new StringBuf(), i = 0;
+		while( i < s.length ) {
+			var c = s.charAt(i++);
+			if( c != "\\" || i >= s.length ) {
+				out.add(c);
+				continue;
+			}
+			var k = s.charAt(i++);
+			switch( k ) {
+			case "n": out.add("\n");
+			case "t": out.add("\t");
+			case "u" if( s.charAt(i) == "{" && s.indexOf("}", i) > i ):
+				var end = s.indexOf("}", i);
+				var v = Std.parseInt("0x" + s.substring(i + 1, end));
+				if( v != null ) out.add(String.fromCharCode(v));
+				i = end + 1;
+			default: out.add(k);
+			}
+		}
+		return out.toString();
+	}
 
 	/** carpeta de las capturas de los guiones: GALAXY55_SHOTS (runall.ps1) o port/out */
 	public static var SHOTS = {
@@ -324,9 +388,34 @@ class Dev {
 					found = { x : x, y : y, z : w.waterLevel() - 1 };
 				}
 			if( found == null ) Sys.println("find shore: no hay orilla");
+		case "lake":
+			// find lake [R]: agua del mar de al menos 4 de hondo con agua en la superficie (y aire encima) en un radio R (8) alrededor;
+			// la celda de arriba del primero (fz = la capa de arriba del agua, la del nivel del mar). No depende del sitio del lago en
+			// la version del generador
+			var r = a.length > 2 ? Std.parseInt(a[2]) : 8;
+			found = null;
+			for( y in 0...w.size )
+				for( x in 0...w.size )
+					if( found == null && isLake(w, x, y, r) ) found = { x : x, y : y, z : w.waterLevel() };
+			if( found == null ) Sys.println("find lake: no hay lago de radio " + r);
 		default:
 			return false;
 		}
+		return true;
+	}
+
+	/** lago de find lake: 4 capas de agua desde la de arriba (la del nivel del mar) en x y, y esa capa con agua y aire encima en un
+	    radio r */
+	static function isLake( w : World, x : Int, y : Int, r : Int ) : Bool {
+		var wl = w.waterLevel();
+		inline function water( x : Int, y : Int, z : Int ) {
+			var b = w.block(x, y, z);
+			return b != null && b.type == BTWater;
+		}
+		for( d in 0...4 ) if( !water(x, y, wl - d) ) return false;
+		for( dy in -r...r + 1 )
+			for( dx in -r...r + 1 )
+				if( dx * dx + dy * dy <= r * r && (!water(x + dx, y + dy, wl) || w.block(x + dx, y + dy, wl + 1) != null) ) return false;
 		return true;
 	}
 
@@ -411,6 +500,24 @@ class Dev {
 		case "clear":
 			for( p in KubeData.list() ) sys.FileSystem.deleteFile(p);
 			Sys.println("edkube: carpeta kubes vacia");
+		case "names", "recipe":
+			// names ARCHIVO es|en|fr TEXTO: su nombre en ese idioma; recipe ARCHIVO CUANTOS BLOQUE:forma:lado...: su receta, craftable
+			// (BLOQUE: un BlockKind o kube:ARCHIVO; forma single, line o square). Se vuelve a guardar sin su miniatura
+			var path = dir + "/" + a[2] + ".kube", k = KubeData.load(path);
+			if( k == null ) {
+				Sys.println("edkube: no se puede leer kubes/" + a[2] + ".kube");
+				return;
+			}
+			if( a[1] == "names" ) k.names[KubeCore.LANGS.indexOf(a[3])] = a.slice(4).join(" ");
+			else {
+				k.craftable = true;
+				k.recipe = { count : Std.parseInt(a[3]), layers : [for( l in a.slice(4) ) {
+					var p = l.split(":"), size = Std.parseInt(p.pop()), shape = KubeCore.LAYER_SHAPES.indexOf(p.pop());
+					{ shape : shape, size : size, ref : p.join(":") };
+				}] };
+			}
+			k.save(null, [for( _ in KubeData.FACES ) false]);
+			Sys.println("edkube: kubes/" + a[2] + ".kube nombres " + k.names.join("|") + " receta " + haxe.Json.stringify(KubeCore.recipeToJson(k.recipe)));
 		case "refresh":
 			if( g != null ) EditorKubes.attach(g.info) else EditorKubes.refresh();
 			Sys.println(EditorKubes.devInfo());
@@ -644,7 +751,8 @@ class Dev {
 
 	/** casillas con arrastrar y soltar abiertas (SlotGrid): las del stockage de la nave o las de la cantina; null = ninguna */
 	function openGrid( app : GalaxyApp ) : SlotGrid {
-		return app.storage != null ? app.storage.grid : app.chest != null ? app.chest.grid : null;
+		var gift = Std.downcast(@:privateAccess app.current, GiftScreen);
+		return app.storage != null ? app.storage.grid : app.chest != null ? app.chest.grid : gift != null ? gift.grid : null;
 	}
 
 	/** tipo de carga de un nombre: yellow|blue|pink|hexalite (CBonus) o el de ChargeKind (CYellow...); -1 = ninguno */
@@ -688,6 +796,10 @@ class Dev {
 			if( app.storage == null ) Sys.println("storage: no se ha abierto");
 		case "close": app.closeStorage();
 		case "forget": if( info != null ) info.storage = null;
+		case "claim":
+			// storage claim: Recevoir le cadeau (el regalo que se ensena), como al pulsarlo
+			if( app.storage == null || app.storage.gift == null ) Sys.println("storage claim: ningun regalo en el stockage");
+			else app.storage.onClaim(app.storage.gift.id);
 		case "put":
 			var st = StorageData.ensure(info);
 			var n = a.length > 3 ? Std.parseInt(a[3]) : 1;
@@ -812,12 +924,12 @@ class Dev {
 			// el mapa ya hecho y conectado con la partida (al rehacerse, p. ej. tras SForeign, "map" ya se cumple mientras carga)
 			case "mapready": g == null && app.explorer != null && app.explorer.ready && @:privateAccess app.space != null;
 			// en el sector y con la animacion de salida del sistema ya terminada (mientras dura, el mapa no hace caso)
-			case "sector": app.explorer != null && app.explorer.shipPos() != null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "sector": app.explorer != null && !app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "window": app.explorer != null && app.explorer.devWindowOpen();
 			// la nave saltando: del destello de salida (entrada o salida de un sistema) a su llegada
 			case "jump": app.explorer != null && !@:privateAccess app.explorer.shipVisible;
 			// dentro de un sistema solar, con la animacion de entrada ya terminada
-			case "system": app.explorer != null && app.explorer.shipPos() == null && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
+			case "system": app.explorer != null && app.explorer.inSystem() && !@:privateAccess app.explorer.locked && !@:privateAccess app.explorer.serverLock;
 			case "planet": playing && g != null && g.info.mothership != true && g.hangar == null;
 			case "mother": playing && g != null && g.info.mothership == true;
 			case "ready": playing || (g == null && app.explorer != null);
@@ -830,10 +942,26 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpremotes") ): g != null && g.net != null && g.net.remotes.count() >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpplayers") ): app.mp != null && Lambda.count(app.mp.players) >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
+			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
+			case w if( StringTools.startsWith(w, "mpsaid") ): app.mp != null && Lambda.exists(app.mp.chat, c -> c.msg.indexOf(w.substr(6)) >= 0);
+			// mphiddenN: soy invisible para los demas (1) o no (0), segun el servidor (SHidden)
+			case w if( StringTools.startsWith(w, "mphidden") ): app.mp != null && (app.mp.hidden ? 1 : 0) == Std.parseInt(w.substr(8));
+			// mproleN: mi papel en el servidor es N (Msg.Role: 0 jugador, 1 moderador, 2 administrador)
+			case w if( StringTools.startsWith(w, "mprole") ): app.mp != null && (app.mp.role : Int) == Std.parseInt(w.substr(6));
 			// mpgrantN: tengo los derechos N del servidor (Msg.Grant: 1 creativo, 2 licencias sin limite, 3 los dos; 0 ninguno)
 			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
 			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
 			case w if( StringTools.startsWith(w, "mpon") ): @:privateAccess app.playersOn(Std.parseInt(w.substr(4))).length > 0;
+			// mpadminrowsN: Gestion de derechos tiene la respuesta del servidor con N jugadores o mas (SAdminPlayers)
+			case w if( StringTools.startsWith(w, "mpadminrows") ): app.mp != null && app.mp.adminPlayers != null && app.mp.adminPlayers.list.length >= Std.parseInt(w.substr(11));
+			// mpgiftsN: me esperan N regalos (SGifts)
+			case w if( StringTools.startsWith(w, "mpgifts") ): app.mp != null && app.mp.gifts.length == Std.parseInt(w.substr(7));
+			// mpatX: otro jugador esta en X en la lista de jugadores (NetPlayer.place sin "|planeta"): S espacio, H hangar, M nave
+			// nodriza, P un planeta o una cometa (su bioma)
+			case w if( StringTools.startsWith(w, "mpat") ): app.mp != null && Lambda.exists(app.mp.players, function( p ) {
+				var at = p.place.split("|")[0], want = w.substr(4);
+				return p.id != app.mp.myId && (want == "S" ? at == "" : want == "P" ? at.length > 1 : at == want);
+			});
 			default: true;
 		}
 	}
@@ -916,11 +1044,32 @@ class Dev {
 					g.px += f(a[1]);
 					g.py += f(a[2]);
 					if( a.length > 3 ) g.pz += f(a[3]);
+				case "tpremote":
+					// tpremote [DIST]: a DIST bloques (4) de otro jugador del planeta, un poco mas alto, mirandole: su nombre y su
+					// bocadillo salen en la captura sea cual sea el terreno (port/dev/mp_seguridad_host.txt)
+					var d = a.length > 1 ? f(a[1]) : 4.;
+					if( g.net != null ) for( r in @:privateAccess g.net.remotes.remotes ) {
+						g.px = r.x - d;
+						g.py = r.y;
+						g.pz = r.z + 2.5;
+						g.yaw = 0;
+						g.pitch = Math.atan2(r.z + 2.2 - (g.pz + g.viewZ), d);
+						break;
+					}
 				case "lookat", "lookl":
 					var l = a[0] == "lookl";
 					var dx = f(a[1]) + (l ? sdx : 0) - g.px, dy = f(a[2]) + (l ? sdy : 0) - g.py, dz = f(a[3]) + (l ? sz : 0) - (g.pz + g.viewZ);
 					g.yaw = Math.atan2(dy, dx);
 					g.pitch = Math.atan2(dz, Math.sqrt(dx * dx + dy * dy));
+				case "lookremote":
+					var r = null;
+					if( g.net != null ) for( x in @:privateAccess g.net.remotes.remotes ) if( r == null ) r = x;
+					if( r == null ) Sys.println("lookremote: nadie en el planeta");
+					else {
+						var dx = r.x - g.px, dy = r.y - g.py, dz = r.z + 1.6 - (g.pz + g.viewZ);
+						g.yaw = Math.atan2(dy, dx);
+						g.pitch = Math.atan2(dz, Math.sqrt(dx * dx + dy * dy));
+					}
 				case "ship": g.gotoShip(true);
 				// pilotar la nave (anadido del port): pilot empieza (como el boton del ordenador), pilotgo DX DY la mueve de golpe,
 				// pilotkeys AVANCE LADO mantiene las teclas (-1..1; "pilotkeys 0 0" las suelta), pilotland la deja como E (frena y
@@ -958,6 +1107,11 @@ class Dev {
 					g.life = f(a[1]);
 					if( a.length > 2 ) g.oxygen = f(a[2]);
 				case "hurt": g.hit(f(a[1]));
+				case "die":
+					var c = a.length > 1 ? DeathCause.byName(a[1]) : DeathCause.DOther;
+					if( c == null ) Sys.println("die: causa desconocida " + a[1]);
+					else if( g.creative ) Sys.println("die: en creativo no se muere");
+					else g.hit(g.life + 1, c);
 				case "shake": g.shake = f(a[1]); // shake V: pone el temblor (la bomba antigua lo pone a 1)
 				case "waves": Settings.waterWaves = a[1] == "1"; // waves 0|1: opcion de olas del agua
 				case "fov": Settings.fov = Std.parseInt(a[1]); // fov N: opcion de campo de vision
@@ -1184,6 +1338,11 @@ class Dev {
 				case "expsys": app.explorer.devClickSystem(Std.parseInt(a[1]));
 				case "expplanet": app.explorer.devClickPlanet(Std.parseInt(a[1]));
 				case "expbutton": app.explorer.devPressButton(a.length > 1 ? Std.parseInt(a[1]) : 0);
+				case "toast":
+					// toast CLAVE [SEGUNDOS]: el aviso de abajo con Lang.t(CLAVE) (0,7 s, los scripts ui_fit); toast TEXTO: con el texto tal
+					// cual (6 s, toast_boutons.txt). Donde lo pone el juego (placeToast)
+					var key = a.length <= 3 && Lang.t(a[1]) != a[1] && (a.length < 3 || !Math.isNaN(f(a[2])));
+					@:privateAccess app.showToast(key ? Lang.t(a[1]) : a.slice(1).join(" "), key ? (a.length > 2 ? f(a[2]) : 0.7) : 6);
 				case "rowact":
 					// rowact N ACCION: la accion ACCION de la fila N de la pantalla abierta (ServerListScreen), como al pulsarla
 					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
@@ -1192,6 +1351,15 @@ class Dev {
 					else {
 						row.action = row.actions.indexOf(a[2]);
 						row.activate();
+					}
+				case "rowfocus":
+					// rowfocus N [ACCION]: la fila N con el foco y ACCION marcada, sin pulsarla
+					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
+					var row = l == null || i == null || i < 0 || i >= l.rows.length ? null : l.rows[i];
+					if( row == null ) Sys.println("rowfocus: no hay fila " + a[1]);
+					else {
+						l.setFocus(l.widgets.indexOf(row));
+						if( a.length > 2 && row.actions.indexOf(a[2]) >= 0 ) row.action = row.actions.indexOf(a[2]);
 					}
 				case "button":
 					// button N: activa el control N de la ventana de confirmacion o del menu abierto (print menu los lista)
@@ -1215,7 +1383,7 @@ class Dev {
 					default: Sys.println("licenses: orden desconocida " + a[1]);
 					}
 				case "comet":
-					// cometas (Comets, añadido del port): comet force N = el sistema N tiene cometa en cualquier franja (y se ve ya si
+					// cometas (Comets, aÃ±adido del port): comet force N = el sistema N tiene cometa en cualquier franja (y se ve ya si
 					// estas en el); comet time S = quedan S segundos en la cometa; comet speed = velocidad de la nave y tiempo de amarre;
 					// comet stats = cometas de cada sistema ahora y proporcion en 6000 franjas
 					var info = app.curInfo();
@@ -1243,6 +1411,7 @@ class Dev {
 				case "expangle": Sys.println(app.explorer.devShipAngle());
 				case "expship": app.explorer.devDumpShip(shotPath(a[1]));
 				case "expinfo": Sys.println(app.explorer.devInfo());
+				case "explabels": Sys.println(SectorLabels.devScan(a.length > 1 ? Std.parseInt(a[1]) : 1, a.length > 2 ? Std.parseInt(a[2]) : 1000));
 				case "exprobot": app.explorer.devClickRobot();
 				case "exprsys": app.explorer.devClickRobotSystem(); // el sistema abierto mas cercano al robot
 				case "exprinfo": Sys.println(app.explorer.devRobotInfo());
@@ -1270,6 +1439,19 @@ class Dev {
 					g.debugSpeed = f(a[1]) * 0.15;
 					g.debugStrafe = a.length > 2 ? f(a[2]) * 0.15 : 0;
 				case "jet": g.debugJet = a[1] == "1";
+				// el pseudo del multijugador (antes de mp host o mp join): los guiones del chat escriben a un pseudo conocido
+				case "pseudo": Settings.pseudo = unescape(l.substr(l.indexOf(" ") + 1));
+				case "chatopt":
+					// chatopt OPCION 0|1: una de Opciones > Chat (ChatBox.ChatKind), guardada como desde el menu
+					var on = a[2] == "1";
+					switch( a[1] ) {
+						case "mydeath": Settings.chatMyDeath = on;
+						case "deaths": Settings.chatDeaths = on;
+						case "joins": Settings.chatJoins = on;
+						case "planet": Settings.chatPlanet = on;
+						default: Sys.println("chatopt: " + a[1] + "? (mydeath, deaths, joins, planet)");
+					}
+					Settings.save();
 				case "press", "release":
 					// eventos de teclado de la ventana: hxd.Key los ve como si se hubieran pulsado (isPressed en la siguiente actualizacion)
 					for( n in a.slice(1) ) keyEvent(a[0] == "press", keyCode(n));
@@ -1277,10 +1459,13 @@ class Dev {
 					keyEvent(true, keyCode(a[1]));
 					tapKey = keyCode(a[1]);
 				case "type":
-					var text = l.substr(l.indexOf(" ") + 1);
-					for( i in 0...text.length ) {
+					// por caracteres, como SDL (un emoji, un evento con todo su punto de codigo, no sus dos mitades)
+					var text = unescape(l.substr(l.indexOf(" ") + 1)), i = 0;
+					while( i < text.length ) {
+						var c = text.charCodeAt(i++);
+						if( c >= 0xD800 && c <= 0xDBFF && i < text.length ) c = (((c - 0xD800) << 10) | (text.charCodeAt(i++) - 0xDC00)) + 0x10000;
 						var e = new hxd.Event(ETextInput);
-						e.charCode = text.charCodeAt(i);
+						e.charCode = c;
 						hxd.Window.getInstance().event(e);
 					}
 				case "wheel":
@@ -1319,6 +1504,10 @@ class Dev {
 						ks.setFocus(i);
 						ks.rows[i].slot = Std.parseInt(a[2]);
 					}
+				case "kubeinvite":
+					// como la primera vez: la ventana sale al entrar en el editor (una vez, como en el juego)
+					kubeInvite = a[1] != "0";
+					if( kubeInvite ) Settings.kubeInvited = false;
 				case "kube":
 					var k = Std.downcast(@:privateAccess app.current, KubeEditor);
 					if( k == null ) Sys.println("kube: el editor de kubes no esta abierto");
@@ -1337,6 +1526,18 @@ class Dev {
 						case "zoom": k.devZoom(f(a[2]));
 						case "view": k.devView();
 						case "px": Sys.println("kube px " + a[2] + "," + a[3] + ": " + k.devPixels(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 1));
+						// pagina Bloque (KubeBlockPage): page 0|1, bname es|en|fr TEXTO, craftable, layer N (elegir), addlayer, dellayer N,
+						// lshape N single|line|square LADO, count N, pick BLOQUE (clic en Kubes del juego), pickfile N (en Mis kubes)
+						case "page": k.devPage(Std.parseInt(a[2]));
+						case "bname": k.devBlockPage().devName(a[2], a.slice(3).join(" "));
+						case "craftable": k.devBlockPage().devCraftable();
+						case "layer": k.devBlockPage().devSelect(Std.parseInt(a[2]));
+						case "addlayer": k.devBlockPage().devAdd();
+						case "dellayer": k.devBlockPage().devRemove(Std.parseInt(a[2]));
+						case "lshape": k.devBlockPage().devShape(Std.parseInt(a[2]), a[3], a.length > 4 ? Std.parseInt(a[4]) : 1);
+						case "count": k.devBlockPage().devCount(Std.parseInt(a[2]));
+						case "pick": k.devPickBlock(bk(a[2]));
+						case "pickfile": k.devPickFile(Std.parseInt(a[2]));
 						default: Sys.println("kube: orden desconocida " + a[1]);
 					}
 				case "edkube":
@@ -1344,6 +1545,40 @@ class Dev {
 				case "winsize":
 					// winsize ANCHO ALTO: tamano de la ventana, para probar ventanas mas anchas o mas altas que 16:9
 					hxd.Window.getInstance().resize(Std.parseInt(a[1]), Std.parseInt(a[2]));
+				case "uifit":
+					// uifit [NOMBRE]: lo que se sale de su sitio en lo que se ve (UiFit): textos fuera de su boton, de su panel o de
+					// la ventana, textos o botones encima de otros
+					var e = h3d.Engine.getCurrent();
+					var bad = UiFit.check(@:privateAccess app.s2d, @:privateAccess app.ui);
+					var head = "uifit " + (a.length > 1 ? a[1] + " " : "") + "(" + e.width + "x" + e.height + " " + Lang.code() + ", " + @:privateAccess app.currentName + ")";
+					Sys.println(head + (bad.length == 0 ? ": OK" : ": " + bad.length));
+					for( b in bad ) Sys.println("  " + b);
+				case "buttonk":
+					// buttonk CLAVE: activa el control de la ventana o del menu abierto cuyo texto es Lang.t(CLAVE) (Anadir, Crear...)
+					var s = @:privateAccess (app.modal != null && app.modal.parent != null ? app.modal : app.current), done = false;
+					if( s != null ) for( w in s.widgets ) if( !done && @:privateAccess w.label.text == Lang.t(a[1]) ) {
+						s.setFocus(s.widgets.indexOf(w));
+						w.activate();
+						done = true;
+					}
+					if( !done ) Sys.println("buttonk: no hay control " + a[1]);
+				case "ask":
+					// ask password|create|server|kubes|newgen: abre esa ventana (o el editor de kubes con su invitacion, despues de
+					// kubeinvite; newgen: la pregunta de una partida de un generador mas reciente)
+					@:privateAccess switch( a[1] ) {
+						case "password": app.askPassword({ name : "Serveur de la Galaxie lointaine", host : "127.0.0.1", port : 55055 });
+						case "create": app.askCreate(app.current);
+						case "server": app.askServer(app.current, null, null);
+						case "kubes": app.openKubes();
+						// la pregunta mas larga (titulo en dos lineas y el aviso en cuatro): partida de un generador mas reciente
+						case "newgen": app.askConfirm(app.current, Lang.t("newgen.ask"), Lang.t("newgen.warn"), Ui.Theme.DANGER, function() {}, null, null, Lang.t("continue"), Lang.t("back"));
+						default: Sys.println("ask: ventana desconocida " + a[1]);
+					}
+				case "giftnotice":
+					// giftnotice N DE: el aviso violeta de N regalos (1: de DE) arriba a la izquierda, como al recibirlos
+					var n = Std.parseInt(a[1]), from = a.slice(2).join(" ");
+					var l : Array<Msg.NetGift> = [for( i in 0...n ) { id : i, from : from, t : 0, items : [{ k : Block.get(BWood).index, n : 40 }] }];
+					@:privateAccess app.giftNotify.push(app.giftNews(l));
 				case "cover":
 					// cover NOMBRE: lo abierto tapa toda la ventana? (y guarda port/out/cover_NOMBRE.png con solo eso dibujado)
 					Sys.println("cover " + (a.length > 1 ? a[1] + " " : "") + app.devCover(a[1]));
@@ -1379,6 +1614,11 @@ class Dev {
 					// mode survival|creative: si no esta ya en ese modo, la bascula como desde el boton (en aventura no hace nada)
 					if( g.creative == (a[1] == "survival") ) app.switchMode();
 					Sys.println("modo: " + modeInfo(app, g));
+				case "hidebutton":
+					// el boton Devenir invisible / Redevenir visible de la paleta abierta (administrador en multijugador)
+					var b = @:privateAccess app.hideBtn;
+					if( b == null ) Sys.println("hidebutton: no hay boton (paleta cerrada, o no es administrador en multijugador)");
+					else b.activate();
 				case "modebutton":
 					if( app.invScreen != null && app.invScreen.corner != null ) cast(app.invScreen.corner, Ui.Button).activate();
 					else if( app.palette != null )
@@ -1522,7 +1762,11 @@ class Dev {
 					while( z > 0 && w.block(x, y, z) == null ) z--;
 					w.setBlock(x, y, z + 1, bk(a[3]));
 					Sys.println("settop " + x + "," + y + "," + (z + 1));
-				case "hangarexit": if( g != null && g.onHangarExit != null ) g.onHangarExit(); // sin partida (en el mapa) no hace nada
+				case "hangarexit":
+					// sin partida (en el mapa) no hace nada; con la nave no valida abre la ventana de salir sin guardar (el juego en
+					// pausa): el guion sigue en ella
+					if( g != null && g.onHangarExit != null ) g.onHangarExit();
+					if( Type.enumConstructor(@:privateAccess app.state) == "Paused" ) inPause = true;
 				case "chestclick":
 					// chestclick LADO N: clic de verdad en la casilla N de la cantina (0) o del inventario (1), como slots click
 					if( app.chest != null ) slots(app, ["slots", "click", a[1] + ":" + a[2]]);
@@ -1580,6 +1824,8 @@ class Dev {
 					case "pick": if( app.database != null ) app.database.pick(KubData.get().entryOrCharge(bk(a[2])));
 					case "page": if( app.database != null ) app.database.view.page(Std.parseInt(a[2]));
 					case "nav": if( app.database != null ) app.database.view.nav(Std.parseInt(a[2]), Std.parseInt(a[3]));
+					// scroll N: N pasos de la rueda hacia abajo en la pestana (el final de las recetas: las de los kubes del editor)
+					case "scroll": if( app.database != null ) for( _ in 0...Std.parseInt(a[2]) ) app.database.view.scroll(1);
 					case "forget": info.kub = Kubindex.empty();
 					case "visit": Kubindex.visit(info);
 					case "all":
@@ -1622,6 +1868,12 @@ class Dev {
 					case "got": Kubindex.gain(info, bk(a[2]));
 					case "break": Kubindex.broke(info, bk(a[2]));
 					case "load": KubData.reload(a[2]);
+					case "desc":
+						// kub desc Bloque idioma texto: descripcion de prueba de la ficha (solo en memoria; \n = salto de linea); sin
+						// texto, la quita
+						var words = l.split(" ").filter(function(s) return s != "");
+						var d = KubData.get();
+						d.setDescription(d.entryOrCharge(bk(a[2])), a[3], words.slice(4).join(" ").split("\\n").join("\n"));
 					default:
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
@@ -1784,7 +2036,12 @@ class Dev {
 	/**
 	 * Multijugador (anadido del port): mp host PUERTO [adventure] (hospeda en 127.0.0.1 con sus archivos en la carpeta de datos,
 	 * mp_serveur; adventure: como una partida de aventura compartida, sin creativo ni licencias sin limite),
-	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave
+	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
+	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
+	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
+	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
+	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
+	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -1797,21 +2054,28 @@ class Dev {
 			var m = MultiSession.join("127.0.0.1", Std.parseInt(a[2]), a.length > 3 ? a[3] : "", null, 0);
 			m.autoNewGame = false;
 			app.startMulti(m);
+		case "jointuto":
+			// mp jointuto PUERTO: como join, pero un jugador nuevo empieza con el tutorial
+			var m = MultiSession.join("127.0.0.1", Std.parseInt(a[2]), "", null, 1);
+			m.autoNewGame = true;
+			app.startMulti(m);
 		case "joinat":
 			// mp joinat HOST PUERTO: un servidor de otro equipo o sistema (pruebas entre Windows, Linux y macOS)
 			var m = MultiSession.join(a[2], Std.parseInt(a[3]), "", null, 0);
 			m.autoNewGame = false;
 			app.startMulti(m);
 		case "say":
-			app.mp.say(rest);
+			app.mp.say(unescape(rest));
 		case "pm":
 			app.mp.say(a.slice(3).join(" "), CPrivate, Std.parseInt(a[2]));
 		case "admin":
 			app.mp.client.send(CAdmin(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? a[4] : ""));
-		case "access":
-			app.mp.client.send(CAccess(Std.parseInt(a[2]), a[3] == "1", a.length > 4 && a[4] == "1", a.length > 5 && a[5] == "1", a.length > 6 ? Std.parseInt(a[6]) : 0));
+		case "servervisit":
+			app.mp.client.send(CAccess(Std.parseInt(a[2]), a[3] == "1"));
 		case "invite":
-			app.mp.client.send(CInvite(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 0));
+			app.mp.client.send(CInvite(Std.parseInt(a[2]), Std.parseInt(a[3])));
+		case "accessopen":
+			@:privateAccess app.openPlanetAccess();
 		case "give":
 			// mp give ID Bloque [n]: solo el anfitrion, directo a su servidor (el inventario es del servidor)
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
@@ -1819,8 +2083,35 @@ class Dev {
 			else app.mp.server.worlds.items.devGive(s, bk(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 50);
 		case "landforeign":
 			app.devLandForeign();
+		case "adminopen":
+			// mp adminopen PANTALLA: una pantalla de la Administracion pidiendo lo suyo al servidor (adminrights, adminstats...)
+			@:privateAccess app.openAdmin(a[2]);
+		case "fakestats":
+			// mp fakestats: Statistiques con lo que puede mandar el servidor de mas largo (diez mejores jugadores de pseudo largo, un
+			// tipo de planeta de cada, cifras grandes), sin pedirlo
+			var l : Array<Msg.NetStat> = [];
+			for( k in ["players.total", "players.online", "players.today", "players.peak", "players.play", "planets", "comets", "anoms.generated",
+				"anoms.counted", "anoms.found", "anoms.entries", "anoms.types", "place", "break", "walk", "ship", "buy", "sell", "spent", "earned"] )
+				l.push({ k : k, v : 1234567 });
+			l.push({ k : "players.avg7", v : 123.4 });
+			l.push({ k : "players.avg30", v : 123.4 });
+			l.push({ k : "since", v : 1.7e9 });
+			for( d in 1...8 ) l.push({ k : "day:2026-12-" + StringTools.lpad("" + d, "0", 2), v : 12345 });
+			for( b in ["BIAutumn", "BIWinterPeaks", "BIMars", "BIMoon", "BIAcidForest", "BICometCinder"] ) l.push({ k : "biome:" + b, v : 12345 });
+			for( i in 0...5 ) l.push({ k : "top.play:MaximilienWWGalactique4" + i, v : 9876543 });
+			for( i in 0...5 ) l.push({ k : "top.finds:MaximilienWWGalactique4" + i, v : 12345 });
+			app.mp.adminStats = l;
+			@:privateAccess app.openAdmin("adminstats", false);
 		case "mode":
 			app.mp.client.send(CSetMode(a[2] == "1"));
+		case "hide":
+			// mp hide 1|0: invisible para los demas o no (CHide, sin la paleta)
+			app.mp.client.send(CHide(a[2] == "1"));
+		case "giftsend":
+			// mp giftsend: Envoyer en la pantalla del regalo abierta (GiftScreen; despues button 0 = Oui en la confirmacion)
+			var gs = Std.downcast(@:privateAccess app.current, GiftScreen);
+			if( gs == null ) Sys.println("mp giftsend: la pantalla del regalo no esta abierta");
+			else gs.onSend();
 		case "leave":
 			app.mp.close();
 		default:
@@ -1859,6 +2150,27 @@ class Dev {
 			Sys.println(g == null || g.net == null ? "remotos: sin partida multijugador" : g.net.devInfo());
 			return;
 		}
+		if( a[1] == "join" ) {
+			// Rejoindre: derechos en el planeta (Msg.Rights), donde sale la nave al despegar (uni.pos) y el planeta de la partida
+			var info = app.curInfo(), u = info == null ? null : info.uni;
+			Sys.println("rejoindre: derechos " + @:privateAccess app.mpRights + " pos " + (u == null ? "-" : "" + u.pos) + " planeta "
+				+ (u == null ? "-" : "" + u.planetId) + " espacio " + (u == null ? "-" : "" + u.space));
+			return;
+		}
+		if( a[1] == "gifts" ) {
+			// regalos que me esperan (SGifts) y, si esta abierta, la pantalla para mandar uno
+			var gs = Std.downcast(@:privateAccess app.current, GiftScreen);
+			Sys.println(app.mp == null ? "regalos: sin multijugador" : "regalos: " + app.mp.gifts.length + " " + [for( g in app.mp.gifts ) "#" + g.id + " de " + g.from + " ["
+				+ [for( x in g.items ) x == null ? "-" : EditorKubes.label(Block.all[x.k]) + "x" + x.n].join(" ") + "]"].join(", ")
+				+ (gs == null ? "" : " | pantalla: " + gs.devInfo()) + " | aviso: " + app.giftNotify.devInfo());
+			return;
+		}
+		if( a[1] == "players" ) {
+			// la lista de jugadores (Tab) tal como se ve: donde esta cada uno, y el codigo que manda el servidor
+			Sys.println(app.mp == null ? "jugadores: sin multijugador" : "jugadores: " + [for( p in app.mp.players ) p.name + " = "
+				+ ChatBox.PlayerList.placeName(p.place) + " [" + p.place + "]"].join(", "));
+			return;
+		}
 		if( a[1] == "mp" ) {
 			// y si el juego tiene el raton (sin cursor): al acabar la sesion en plena partida tiene que soltarlo
 			Sys.println((app.mp == null ? "mp ninguno" : app.mp.devInfo()) + " raton=" + (@:privateAccess app.captured ? "capturado" : "libre"));
@@ -1869,12 +2181,32 @@ class Dev {
 			Sys.println("cellhash " + g.world.seed + " " + g.world.biomeName + " " + (g.world.size >> 7) + ": " + g.world.cellHash());
 			return;
 		}
+		if( a[1] == "overlay" ) {
+			// lo que se ve encima del juego en multijugador: el chat y los nombres de los demas (no con una pantalla encima, menuOpen)
+			var c = @:privateAccess app.chatBox;
+			var names = g == null || g.net == null ? null : @:privateAccess g.net.remotes.s2d;
+			Sys.println("encima: menu=" + (@:privateAccess app.menuOpen() ? 1 : 0) + " chat=" + (c == null ? "-" : c.visible ? "1" : "0")
+				+ " nombres=" + (names == null ? "-" : names.visible ? "1" : "0"));
+			return;
+		}
 		if( a[1] == "screen" ) {
 			Sys.println("pantalla " + @:privateAccess app.currentName);
 			return;
 		}
 		if( a[1] == "menu" ) {
 			Sys.println(app.devMenuInfo());
+			return;
+		}
+		if( a[1] == "gpu" ) {
+			// texturas y buffers vivos en la tarjeta grafica (h3d MemoryManager), tambien en el mapa y en el menu: para ver fugas
+			var s = h3d.Engine.getCurrent().mem.stats();
+			Sys.println("gpu: texturas " + s.textureCount + " (" + Std.int(s.textureMemory / 1024) + " KB) buffers " + s.bufferCount + " (" + Std.int(s.bufferMemory / 1024) + " KB)");
+			return;
+		}
+		if( a[1] == "waves" ) {
+			// olas del agua del planeta a la vista (el de la partida o el del fondo del menu): tiempo y amplitud
+			var w = g != null ? g.world : @:privateAccess (app.bgIndex < app.bgWorlds.length ? app.bgWorlds[app.bgIndex] : null);
+			Sys.println(w == null || w.wave == null ? "olas: ninguna" : "olas " + w.biomeName + ": tiempo " + Math.round(w.wave.time * 100) / 100 + " amplitud " + w.wave.amp);
 			return;
 		}
 		if( a[1] == "saves" ) {
@@ -1900,6 +2232,29 @@ class Dev {
 		if( a[1] == "kube" ) {
 			var k = Std.downcast(@:privateAccess app.current, KubeEditor);
 			Sys.println(k == null ? "kube: el editor de kubes no esta abierto" : k.devInfo());
+			return;
+		}
+		if( a[1] == "kubeshapes" ) {
+			// bloques de la lista del editor de kubes que, cargados en el (KubeData.fromBlock), no dan la misma malla que en el juego:
+			// los vertices de IconMesh.polygon del bloque y del de la vista previa, al pixel (1/32) por las cajas redondeadas
+			function shape( b : Block ) : String {
+				var p = IconMesh.polygon(b, true);
+				if( p == null ) return "-";
+				var l = [for( v in p.points ) [v.x, v.y, v.z].map(c -> "" + Math.round(c * 32)).join(",")];
+				p.dispose();
+				l.sort(Reflect.compare);
+				var u = [];
+				for( s in l ) if( u.length == 0 || u[u.length - 1] != s ) u.push(s);
+				return u.join(" ");
+			}
+			var n = 0, bad = [];
+			for( b in Block.all ) {
+				if( !@:privateAccess KubeEditor.listed(b) ) continue;
+				n++;
+				var k = KubeData.fromBlock(b);
+				if( shape(b) != shape(k.previewBlock()) ) bad.push(Type.enumConstructor(b.k) + "(" + k.shape.id + ")");
+			}
+			Sys.println("kubeshapes: " + n + " bloques, " + bad.length + " con otra forma en el editor" + (bad.length == 0 ? "" : ": " + bad.join(" ")));
 			return;
 		}
 		if( a[1] == "shots" ) {
@@ -1935,8 +2290,23 @@ class Dev {
 			return;
 		}
 		if( a[1] == "toast" ) {
+			// el aviso, su linea de arriba y cuantos botones o controles tapa (GalaxyApp.placeToast: 0)
 			var t = @:privateAccess app.toast;
-			Sys.println("aviso: " + (t.visible ? t.text : "-"));
+			var h = t.textHeight * t.scaleY, tw = t.textWidth * t.scaleX;
+			var over = !t.visible ? 0 : Lambda.count(@:privateAccess app.toastObstacles(640 - tw * 0.5, 640 + tw * 0.5), b -> t.y < b.yMax && t.y + h > b.yMin);
+			Sys.println("aviso: " + (t.visible ? t.text + " y=" + Math.round(t.y) + " tapa " + over : "-"));
+			return;
+		}
+		if( a[1] == "chat" ) {
+			// las lineas del chat multijugador que se ven (ChatBox), de la mas vieja a la mas nueva; las que esconde Opciones > Chat no
+			var c = @:privateAccess app.chatBox;
+			var hid = c == null ? 0 : @:privateAccess c.lines.length - c.visibleLines().length;
+			Sys.println("chat: " + (c == null ? "-" : [for( t in c.visibleLines() ) t.text].join(" | ")) + (hid > 0 ? " (" + hid + " escondidas)" : ""));
+			return;
+		}
+		if( a[1] == "chatopt" ) {
+			Sys.println("chatopt: mydeath=" + (Settings.chatMyDeath ? 1 : 0) + " deaths=" + (Settings.chatDeaths ? 1 : 0) + " joins=" + (Settings.chatJoins ? 1 : 0)
+				+ " planet=" + (Settings.chatPlanet ? 1 : 0));
 			return;
 		}
 		if( a[1] == "licenses" ) {
@@ -1954,7 +2324,7 @@ class Dev {
 		if( g == null ) {
 			// en el mapa de estrellas
 			var u = app.curInfo().uni;
-			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) : "") + " recorrido " + Std.int(u.traveled));
+			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "") + " recorrido " + Std.int(u.traveled));
 			return;
 		}
 		var w = g.world;
@@ -2028,7 +2398,7 @@ class Dev {
 				+ " planetas=" + [for( p in k.planets ) p.id + ":" + p.b].join(",") + " cometas=" + [for( c in k.comets ) c.sys + "/" + c.slot + ":" + c.b].join(",")
 				+ " recetas=" + [for( c in k.crafts ) c.id + "x" + c.n].join(",") + " stats=" + [for( s in k.stats ) s.k + ":" + s.p + "/" + s.b + (s.r == null ? "" : "/azar" + s.r)].join(",")
 				+ " anomalias=" + k.anomalies.join(",") + (g == null ? "" : " (planeta: " + [for( an in g.world.anomalies() ) an.n + "@" + an.x + "," + an.y + "," + an.z].join(" ") + ")")
-				+ " descubiertas=" + [for( r in Data.CRAFT ) if( Kubindex.recipeKnown(info, r) ) r].length + "/" + Data.CRAFT.length
+				+ " descubiertas=" + [for( r in Data.allCraft() ) if( Kubindex.recipeKnown(info, r) ) r].length + "/" + Data.allCraft().length
 				+ " panel=" + (app.database == null ? "cerrado" : "pestana " + app.database.tab + " desplazado=" + kubScrolls(app.database.view).join("/"))
 				+ " tuto=" + (info.tuto == null ? "-" : "" + info.tuto.step) + " avisos=" + app.kubNotify.devInfo());
 		case "roll":
@@ -2039,24 +2409,29 @@ class Dev {
 				var got = new Map<String, Int>();
 				for( i in 0...n )
 					for( o in Data.craftRoll(r) ) {
-						var k = Std.string(o.k);
+						var k = Std.string(o.b.k);
 						got.set(k, (got.exists(k) ? got.get(k) : 0) + o.n);
 					}
 				Sys.println("roll receta " + r.id + " x" + n + ": " + [for( k in r.random ) Std.string(k) + "=" + (got.exists(Std.string(k)) ? got.get(Std.string(k)) : 0)].join(" "));
 			}
+		case "kubdesc":
+			// kubdesc Bloque: la descripcion de su ficha que sale en el idioma del juego (con el que se busca si falta) y la de cada idioma
+			var d = KubData.get(), e = d.entryOrCharge(bk(a[2]));
+			Sys.println("kubdesc " + a[2] + " (" + Lang.code() + "): " + (d.description(e) == null ? "ninguna" : "'" + d.description(e) + "'")
+				+ " | " + [for( l in Lang.CODES ) l + "=" + (d.descriptionIn(e, l) == null ? "-" : "" + d.descriptionIn(e, l).length)].join(" "));
 		case "kuborder":
 			// orden de la base de datos: las fichas, las de la categoria Fabricados y los resultados de las recetas
 			var d = KubData.get();
 			Sys.println("fichas: " + [for( e in d.sortEntries(d.entries.copy()) ) e.getName()].join(", "));
 			Sys.println("fabricados: " + [for( e in d.sortEntries([for( e in d.entries ) if( d.has(e, CCraft) ) e], true) ) e.getName()].join(", "));
-			Sys.println("recetas: " + [for( r in d.sortRecipes(Data.CRAFT.copy()) ) Block.get(r.out).getName()].join(", "));
+			Sys.println("recetas: " + [for( r in d.sortRecipes(Data.allCraft().copy()) ) Data.craftOut(r).getName()].join(", "));
 		case "kubmakes":
 			// kubmakes Bloque: las recetas que lo fabrican (id, esquema, cuantos da) en el orden de su ficha y en el de la pestana Recetas
 			var d = KubData.get(), e = d.entryOf(bk(a[2]));
 			var made = d.recipesMaking(e);
 			inline function txt( l : Array<CraftRule> ) return [for( r in l ) r.id + " " + r.schema + " x" + r.count].join(" | ");
 			Sys.println("ficha " + e.getName() + ": " + txt(made));
-			Sys.println("pestana recetas: " + txt([for( r in d.sortRecipes(Data.CRAFT.copy()) ) if( made.indexOf(r) >= 0 ) r]));
+			Sys.println("pestana recetas: " + txt([for( r in d.sortRecipes(Data.allCraft().copy()) ) if( made.indexOf(r) >= 0 ) r]));
 		case "paldup":
 			// paleta creativa: cuantos bloques tiene, los que salen mas de una vez y donde estan las aguas
 			Sys.println("paleta: " + (app.palette == null ? "cerrada" : app.palette.devRepeated()));
@@ -2168,7 +2543,11 @@ class Dev {
 			Sys.println("teclas info: " + (ks == null ? "cerrada" : @:privateAccess ks.info.text));
 		case "hud":
 			// texto de arriba a la izquierda (coordenadas y fps de la tecla F, ayuda en pantalla) en una linea
-			Sys.println("hud: " + @:privateAccess app.hud.text.split("\n").join(" | "));
+			var h = @:privateAccess app.hud;
+			Sys.println("hud: " + h.text.split("\n").join(" | "));
+			// donde acaba el texto a la derecha (ancho de lo que se ve, partido en lineas) y donde empiezan los avisos de arriba a la
+			// derecha (KubNotify)
+			Sys.println("hud: borde derecho " + Std.int(h.x + h.textWidth * h.scaleX) + ", avisos desde x=" + Std.int(app.kubNotify.leftX()) + " (" + app.kubNotify.devInfo() + ")");
 		case "zones":
 			for( i in 0...g.ship.crafts.length ) {
 				var c = g.ship.crafts[i];
@@ -2199,6 +2578,9 @@ class Dev {
 			}
 			Sys.println("celdas de la zona: " + out.join("  ") + "   texto: " + c.curText);
 		case "mode": Sys.println("modo: " + modeInfo(app, g));
+		case "bars":
+			// barras de vida y de oxigeno del casco (solo se ven si no estan llenas; en creativo, nunca la de vida)
+			Sys.println("barras: vida " + (@:privateAccess app.lifeBar.visible ? "visible" : "oculta") + " oxigeno " + (@:privateAccess app.oxyBar.visible ? "visible" : "oculta"));
 		case "hit": Sys.println(g.debugPick());
 		case "charges":
 			// contadores de cargas (cantidad / maximo), el aviso que hay junto a ellas (InvBar: lo recogido en el tutorial) y los de
@@ -2385,7 +2767,7 @@ class Dev {
 			Sys.println("pilotando: " + (g.piloting ? "si" : "no") + " pausa: " + (@:privateAccess app.current != null) + " guardado shipAt: " + g.info.shipAt
 				+ (g.ship != null ? " rumbo " + Math.round(g.ship.heading * 100) / 100 + " velocidad " + Math.round(Math.sqrt(@:privateAccess (g.pilotVX * g.pilotVX + g.pilotVY * g.pilotVY)) * 10) / 10 + " jugador " + Math.round(g.px * 100) / 100 + "," + Math.round(g.py * 100) / 100 : ""));
 		case "comet":
-			// cometa (Comets, añadido del port): tamano del mundo, altura del terreno, capas de roca madre, fuentes de lava,
+			// cometa (Comets, aÃ±adido del port): tamano del mundo, altura del terreno, capas de roca madre, fuentes de lava,
 			// etherium y la cuenta atras
 			var top = 0, lava = 0, ether = 0, bed = World.HEIGHT;
 			for( y in 0...w.size )

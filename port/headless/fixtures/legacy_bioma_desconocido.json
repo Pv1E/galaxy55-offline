@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Bioma de otra version",
+  "seed": 4321,
+  "biome": "BIBiomaFuturo",
+  "sizeChunks": 1,
+  "created": 1767225600000,
+  "saved": 1767225600000,
+  "savedWith": "0.8.1",
+  "playSeconds": 600,
+  "creative": true,
+  "genVersion": 1,
+  "edits": [1056868, 18]
+}

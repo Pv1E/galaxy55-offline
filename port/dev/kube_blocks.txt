@@ -323,20 +323,15 @@ set 100 112 100 BShipGlassBlack
 set 101 112 100 BShiningWoodPlank
 set 102 112 100 BHealBox
 set 103 112 100 BCircuit
-set 104 112 100 BDeadRock
-set 105 112 100 BDeadSoil
-set 106 112 100 BDeadSwamp
-set 107 112 100 BDeadTree
-set 108 112 100 BDarkLeaves
-set 109 112 100 BMotherHull
-set 110 112 100 BMotherPanel
-set 111 112 100 BMotherDark
-set 112 112 100 BMotherField
-set 113 112 100 BMotherYellow
-set 114 112 100 BMotherBlack
+set 104 112 100 BMotherHull
+set 105 112 100 BMotherPanel
+set 106 112 100 BMotherDark
+set 107 112 100 BMotherField
+set 108 112 100 BMotherYellow
+set 109 112 100 BMotherBlack
 wait 10
 print block 100 100 100
-print block 114 112 100
+print block 109 112 100
 hand BMotherBlack
 print inv
 tp 44.5 44.5 58 0 0

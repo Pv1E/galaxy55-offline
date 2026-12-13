@@ -7,8 +7,13 @@ connus, voir `BUGS.fr.md` à la racine du dépôt) ; le jeu Flash d'origine, ave
 
 ## Jouer
 
+**Dans le navigateur**, sans rien installer : [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), avec un compte
+Eternaltwin. Le menu ouvre le monde multijoueur Eternaltwin (un monde d'aventure partagé par tous, gardé par le serveur) et
+jusqu'à 3 mondes en solo gardés dans le compte ; le serveur et son déploiement sont décrits dans
+[`eternaltwin/README.md`](eternaltwin/README.md).
+
 Compile-le (voir plus bas) et double-clique sur `jugar.bat`, ou télécharge le zip portable depuis la
-[release](../../../releases/tag/v1.0) et lance `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
+[release](../../../releases/tag/v1.1) et lance `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
 Dans Nouvelle partie, tu choisis le nom et le mode : **Aventure** (comme dans l'original, inventaire vide) ou **Créatif** (notre ajout, avec biome et taille).
 Personnaliser fixe la graine (« Seed ») et le dépôt de l'équipement à la mort (ajout du port, activé sauf changement) ; Modifier, dans la liste des parties, le change ensuite.
 Les parties (un fichier `.g55` par partie, dans `saves`) et les réglages sont enregistrés dans `%APPDATA%\Galaxy55\` (modifiable avec la variable d'environnement `GALAXY55_DATA`), et les captures d'écran (F2) dans son dossier `screenshots`.
@@ -39,7 +44,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Capture d'écran | F2 : un PNG sans le casque ni le HUD, à la taille de la fenêtre, dans `%APPDATA%\Galaxy55\screenshots\` |
-| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage) |
+| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé, `/r texte` : répondre, `/clear` : vider le chat, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom. Options > Chat de discussion masque les morts, les connexions et les arrivées sur la planète. En se connectant, on retrouve les derniers messages du monde et ses messages privés ; en arrivant sur une planète, les derniers de son chat |
 
 Il n'y a pas de touche pour courir, comme dans l'original. Manette : stick gauche pour se déplacer, stick droit pour regarder,
 A saute et jetpack, B marche lentement, RT creuse, LT pose, RB/LB ou croix droite/gauche changent de case, Y jette, Back casque,
@@ -67,10 +72,22 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   (mode créatif et licences illimitées de chaque joueur), `monde.sqlite` (les mondes et les parties des joueurs), `kubes.json`,
   `serveur.log` et `chat.log`. `gestionnaires.txt` et `droits.txt` se modifient à la main : ils sont relus tout seuls.
 - En jeu : chat et liste des joueurs (voir Commandes) et Pause > Options multijoueur, où les gestionnaires nomment des
-  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe, le
-  réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Tes planètes s'ouvrent aux autres dans Licences
-  d'exploration > « Ouvrir à d'autres explorateurs » : explorateurs (ils construisent, cassent et fabriquent) ou visiteurs (ils
-  visitent seulement).
+  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe,
+  le réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Dans Droits, ils donnent aussi à un autre joueur le
+  nombre de licences bonus qu'ils veulent, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Les
+  droits et les licences bonus d'un joueur, seuls lui et les gestionnaires les voient. Ordinateur de bord > Accès à la
+  planète liste tes invités et les joueurs connectés : un clic donne ou retire l'accès à ta planète, et la céder se fait sur
+  la ligne ; les invités construisent, cassent et fabriquent comme le propriétaire. Un invité peut renoncer à une planète
+  depuis sa fenêtre sur la carte ou depuis l'ordinateur de bord. Les administrateurs peuvent offrir des blocs à un joueur
+  (Administration > Gestion des droits > Cadeau) : un avis s'affiche en haut à droite et le cadeau se récupère dans le
+  Stockage de l'ordinateur de bord. Les modérateurs et administrateurs peuvent aussi Rejoindre un joueur sur sa planète
+  (Joueurs connectés ou Gestion des droits) : leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un
+  administrateur peut tout faire) et au décollage il repart directement dans son secteur. En créatif, un administrateur peut
+  Devenir invisible depuis la palette (I) : les autres ne le voient plus du tout (ni cône, ni nom, ni laser, ni jetpack) et
+  la liste des joueurs le met dans l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit.
+  Quitter le créatif le rend de nouveau visible. Dans Administration > Chat, modérateurs et administrateurs relisent les
+  messages publics gardés par le serveur (les administrateurs aussi les privés) et les administrateurs règlent le chat du
+  serveur : avis de mort et délai entre deux, connexions, arrivées sur les planètes.
 
 ## Compiler
 
@@ -94,6 +111,8 @@ Il faut (Windows) :
        haxe port\headless.hxml      générateur de planètes sans écran, HashLink
        haxe port\headless_flash.hxml  le même programme pour Flash (référence)
        haxe port\server.hxml        serveur multijoueur dédié (-> port\out\server.hl)
+       haxe port\server_node.hxml   le même serveur pour Node.js et PostgreSQL, pour Eternaltwin (-> build\server.js ;
+                                    il faut haxelib install hxnodejs ; voir port\eternaltwin\README.md)
 
 `jugar.bat` cherche `hl` dans le `PATH` ; s'il est ailleurs, indique d'abord son chemin dans la variable `HL`.
 
@@ -112,10 +131,10 @@ Le jeu cherche les graphismes d'origine dans `res\` (paquet portable) ou, à dé
 
 ### Linux et macOS
 
-La release contient un zip pour Linux (`galaxy55-offline-v1.0-linux.zip` : `sh jugar.sh` dans un terminal ; avec son dossier
+La release contient un zip pour Linux (`galaxy55-offline-v1.1-linux.zip` : `sh jugar.sh` dans un terminal ; avec son dossier
 `hashlink`, HashLink 1.16 et SDL3, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent) et un pour macOS
-(`galaxy55-offline-v1.0-mac.zip` : `sh compilar.sh` compile une fois le jeu sur le Mac avec le HashLink de Homebrew et fabrique
-« Galaxy 55.app »). L'app macOS toute prête (`Galaxy55-1.0-macOS.zip`, puce Apple, non signée par Apple : la première fois, il
+(`galaxy55-offline-v1.1-mac.zip` : `sh compilar.sh` compile une fois le jeu sur le Mac avec le HashLink de Homebrew et fabrique
+« Galaxy 55.app »). L'app macOS toute prête (`Galaxy55-1.1-macOS.zip`, puce Apple, non signée par Apple : la première fois, il
 faut l'autoriser dans Réglages Système > Confidentialité et sécurité) est fabriquée par le workflow `.github/workflows/mac.yml`
 pour chaque tag `v*`. Les zips sortent de `port/tools/package.ps1` ; le HashLink de Linux (`port/tools/build-hl-linux.sh`) et le
 code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
@@ -138,10 +157,19 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   identité (`Identity`) et client (`NetClient`).
 - `server/` le serveur multijoueur (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
   `ServerDb`, `Upnp`) ; `ServerMain` est le serveur dédié.
+- `node/` le même serveur en Node.js pour Eternaltwin (`NodeServer`) : PostgreSQL au lieu de SQLite et du dossier du serveur
+  (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP et WebSocket pour le navigateur (`NodeHttp`, `NodeWsListener`,
+  `WebStore`) et `NodeCompat`, qui donne à JavaScript les entiers de HashLink (champs qui commencent à 0,
+  `Math.ceil`/`floor`/`round` sans -0) : les planètes sortent identiques. On déploie `build/` avec le `package.json` de la
+  racine (voir `eternaltwin/README.md`).
+- `web/` la version navigateur (`web.hxml`, `WebMain`, `WebPage`) : fichiers en mémoire enregistrés dans IndexedDB et dans le
+  compte Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), le WebSocket vers le serveur (`WsTransport`) et le site
+  (`index.html`, `site/`).
 - `explore/` la carte stellaire (`Explorer`, avec le robot marchand et les flèches GPS).
 - `shim/` couche de compatibilité `flash.*` pour que les générateurs d'origine compilent en HashLink.
 - `headless/` programmes de vérification : le générateur (empreinte Adler-32, eau et blocs), le vaisseau, les sauvegardes
-  (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`) et le chiffrement (`CryptoTest`). Avec la version 0 du
+  (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`), le chiffrement (`CryptoTest`) et les noms de la carte
+  stellaire (`NameTest`). Avec la version 0 du
   générateur, les mondes étaient identiques à ceux de Flash ; depuis la version 1 (v0.9), `gen_ref.txt` garde les planètes de
   référence de chaque version (aujourd'hui de la 1 à la 3 ; chaque planète retient la version de sa première visite).
 
@@ -275,4 +303,24 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   (l'original ne disait rien).
 - Miner le bloc dessous ne laisse plus flotter la base d'un cristal d'hexalite ni la plante cachée dans la terre glaciale
   (changement du portage : bug de l'original).
+- Les escaliers sont un ajout de ce portage : sept escaliers (planches, murs de roche et blindage), posés face au joueur et
+  montés en marchant, comme les plaques. Aucun ne compte comme coque au hangar, et les cascades et la lave ne les cassent
+  pas.
+- Les noms des secteurs, des systèmes et des planètes viennent de la graine du secteur (changement de ce portage : l'original
+  avait les mêmes 12 noms de système dans tous les univers). Ils ne sont pas sauvegardés : un univers d'avant la v1.1 prend
+  les nouveaux noms.
+- Les dalles d'assemblage du vaisseau doivent toutes se toucher, former un carré de 2x2, avoir chacune 2 blocs vides
+  au-dessus et s'atteindre à pied (règle de ce portage : avant la v1.1, une dalle accessible suffisait). Les vaisseaux
+  sauvegardés avant volent comme avant jusqu'à leur prochaine sauvegarde au hangar.
+- La version navigateur et son serveur Eternaltwin sont un ajout de ce portage (l'original se jouait en Flash sur
+  galaxy55.com, avec son serveur). Dans le monde Eternaltwin, le serveur garde la partie (la pause n'a pas Sauvegarder), il
+  n'y a que les blocs officiels, l'équipement tombe toujours au sol à la mort et on commerce avec le robot marchand.
+- Chaque mort a sa cause et sa phrase, le chat affiche l'heure, les noms en couleur et des bulles au-dessus des joueurs
+  proches, et les joueurs d'une planète voient qui arrive et qui part : ajouts de ce portage.
+- Les kubes de l'éditeur peuvent avoir un nom dans chaque langue et une recette du synthétiseur (page Bloc), et l'éditeur a
+  la forme Escalier : ajouts de ce portage.
+- La Cité morte disparaît : elle n'a jamais été finie (probabilité 0 dans l'original, accessible seulement depuis Nouvelle
+  partie, en créatif). Une partie dont le jeu ne connaît pas le biome s'ouvre en Automne.
+- En créatif, la roche mère posée par un joueur peut être cassée (en solo par le joueur, en multijoueur par un administrateur
+  ou un modérateur) ; celle du terrain, jamais (changement de ce portage).
 - Ce qui manque est dans `TODO.fr.md`, les bugs dans `BUGS.fr.md` et les idées pour plus tard dans `IDEAS.fr.md` (racine du dépôt).

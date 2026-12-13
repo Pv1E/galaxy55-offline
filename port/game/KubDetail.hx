@@ -4,9 +4,9 @@ import Kubindex.KubState;
 import KubData.KubCat;
 
 /**
- * Ficha de un kube en el Kubindex: imagen (oscurecida si solo se ha localizado), nombre, donde encontrarlo y, una vez
- * recuperado, lo que da al minarlo, la carga que pide, cuantos se han puesto y roto y sus recetas (las que lo fabrican y las
- * que lo usan; lo que no se conoce sale como sombra con "???").
+ * Ficha de un kube en el Kubindex: imagen (oscurecida si solo se ha localizado), nombre, su descripcion (si tiene), donde
+ * encontrarlo y, una vez recuperado, lo que da al minarlo, la carga que pide, cuantos se han puesto y roto y sus recetas (las
+ * que lo fabrican y las que lo usan; lo que no se conoce sale como sombra con "???").
  */
 class KubDetail extends h2d.Object {
 
@@ -56,6 +56,7 @@ class KubDetail extends h2d.Object {
 			sy += 24;
 		}
 		cy = Math.max(116, sy + 8);
+		description(e);
 		for( l in d.placeLines(info, e) ) line(l, 1.3, Theme.TEXT);
 		if( st != Got ) {
 			cy += 8;
@@ -97,6 +98,7 @@ class KubDetail extends h2d.Object {
 		Theme.text(o, KubText.get("kub.status.got"), 1.4, Theme.CYAN, 118, sy);
 		Theme.text(o, KubText.get("kub.tag.charge"), 1.5, KubDraw.chargeColor(e.charge), 118, sy + 24);
 		cy = Math.max(116, sy + 56);
+		description(e);
 		for( l in d.placeLines(info, e) ) line(l, 1.3, Theme.TEXT);
 		var src = d.chargeSources(e);
 		if( src.length > 0 ) {
@@ -142,6 +144,24 @@ class KubDetail extends h2d.Object {
 			case CSpecial: "kub.tag.special";
 			case CCharge: "kub.tag.charge";
 		}
+	}
+
+	/**
+	 * descripcion de la ficha (kubindex.json descriptions) en un recuadro bajo la cabecera, con el texto partido en lineas; si es
+	 * larga, la ficha se desplaza con la rueda como lo demas. Sin descripcion no sale nada (ni el recuadro)
+	 */
+	function description( e : Block ) {
+		var s = KubData.get().description(e);
+		if( s == null ) return;
+		var o = box.content;
+		var g = new h2d.Graphics(o);
+		var y = Math.round(cy);
+		var t = Theme.text(o, s, 1.3, Theme.TEXT, 14, y + 8);
+		t.maxWidth = (w - 34) / t.scaleX;
+		var h = Math.ceil(t.textHeight * t.scaleY) + 16;
+		Theme.rect(g, 0, y, w - 10, h, 0xFFFFFF, 0.05);
+		Theme.rect(g, 0, y, 3, h, Theme.ACCENT, 0.8);
+		cy = y + h + 10;
 	}
 
 	function header( s : String ) {

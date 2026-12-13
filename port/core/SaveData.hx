@@ -19,6 +19,9 @@ typedef UniPlanet = {
 	@:optional var size : Null<Int>;
 }
 
+/** sitio de la nave en el mapa: en el sector o, con sys, dentro de ese sistema */
+typedef MapShip = { x : Float, y : Float, ?sys : Int };
+
 /**
  * Universo de la partida: el sector del mapa de estrellas, el planeta en el que estas y donde esta la nave en el mapa.
  * `start` es el planeta con el que empezo la partida (sistema 0, planeta 0 del mapa).
@@ -37,8 +40,9 @@ typedef UniInfo = {
 	@:optional var robot : { x : Float, y : Float };
 	/** la partida esta en el espacio (despegaste y no has aterrizado): al cargarla se abre el mapa */
 	@:optional var space : Bool;
-	/** en el espacio, fuera de un sistema: donde esta la nave en el sector */
-	@:optional var ship : { x : Float, y : Float };
+	/** en el espacio: donde esta la nave en el sector o, con sys, dentro de ese sistema (anadido del port; antes no se guardaba y al
+	    cargar la partida la nave salia en la entrada del sistema) */
+	@:optional var ship : MapShip;
 	/** distancia recorrida en el mapa (Space.travel; base para el combustible y otras ideas del viaje) */
 	@:optional var traveled : Float;
 	/** licencias de la ESCorp (Licenses, anadido del port): planetas escaneados, el principal incluido */
@@ -48,6 +52,8 @@ typedef UniInfo = {
 	/** hora real (s) del ultimo cambio de planeta principal y cuantos cambios se han hecho (el primero es gratis) */
 	@:optional var mainTime : Null<Float>;
 	@:optional var mainChanges : Null<Int>;
+	/** licencias de mas dadas por un gestor del servidor (Licenses.bonus, multijugador; las pone solo el servidor) */
+	@:optional var licenseBonus : Null<Int>;
 	/** planetas abandonados: ya no se puede ir a ellos */
 	@:optional var abandoned : Array<Int>;
 	/** sistemas que desaparecieron (todos sus planetas abandonados), en orden: cada uno dejo otro cerca (ExpOffline.replaceSystem) */
@@ -329,23 +335,32 @@ class SaveData {
 		if( o.seed == null || o.planetId == null || o.pos == null || o.start == null || o.planets == null ) throw "faltan seed, planetId, pos, start o planets";
 		return {
 			seed : int(o.seed), planetId : int(o.planetId), pos : ints(o.pos),
-			start : { seed : int(o.start.seed), biome : Std.string(o.start.biome), size : int(o.start.size) },
+			start : { seed : int(o.start.seed), biome : SaveNames.biome(Std.string(o.start.biome)), size : int(o.start.size) },
 			planets : [for( p in arr(o.planets) ) {
 				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion), events : strs(p.events),
-				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? Std.string(p.biome) : null, size : p.size != null ? int(p.size) : null,
+				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? SaveNames.biome(Std.string(p.biome)) : null, size : p.size != null ? int(p.size) : null,
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
 			space : o.space == true ? true : null,
-			ship : o.ship != null ? { x : num(o.ship.x), y : num(o.ship.y) } : null,
+			ship : readMapShip(o.ship),
 			traveled : o.traveled != null ? num(o.traveled) : 0,
 			licenses : ints(o.licenses),
 			main : o.main != null ? int(o.main) : null,
 			mainTime : o.mainTime != null ? num(o.mainTime) : null,
 			mainChanges : o.mainChanges != null ? int(o.mainChanges) : 0,
+			licenseBonus : o.licenseBonus != null && Licenses.clampBonus(int(o.licenseBonus)) > 0 ? Licenses.clampBonus(int(o.licenseBonus)) : null,
 			abandoned : ints(o.abandoned),
 			gone : ints(o.gone),
 			comets : ints(o.comets),
 		};
+	}
+
+	/** sitio de la nave en el mapa (UniInfo.ship): null si no lo hay */
+	static function readMapShip( o : Dynamic ) : MapShip {
+		if( o == null ) return null;
+		var s : MapShip = { x : num(o.x), y : num(o.y) };
+		if( o.sys != null ) s.sys = int(o.sys);
+		return s;
 	}
 
 	/** donde estaba el jugador al guardar dentro de la nave nodriza: null si no estaba dentro */
@@ -494,7 +509,7 @@ class SaveData {
 		var tuto = field("tuto", function() return readTuto(o.tuto));
 		if( uni != null ) Licenses.migrate(uni, tuto != null);
 		return field("partida", function() : SaveInfo return {
-			version : int(o.version), id : id, name : o.name != null ? Std.string(o.name) : id, seed : int(o.seed), biome : Std.string(o.biome),
+			version : int(o.version), id : id, name : o.name != null ? Std.string(o.name) : id, seed : int(o.seed), biome : SaveNames.biome(Std.string(o.biome)),
 			sizeChunks : o.sizeChunks != null ? int(o.sizeChunks) : 1,
 			created : o.created != null ? num(o.created) : 0, saved : o.saved != null ? num(o.saved) : 0,
 			createdWith : o.createdWith != null ? Std.string(o.createdWith) : null, savedWith : o.savedWith != null ? Std.string(o.savedWith) : null,
@@ -545,7 +560,7 @@ class SaveData {
 	/** una fila de la lista desde meta.json (SaveArchive.meta) */
 	static function fromMeta( m : Dynamic, id : String ) : SaveInfo {
 		return {
-			version : VERSION, id : id, name : Std.string(m.name), seed : int(m.seed), biome : Std.string(m.biome), sizeChunks : int(m.sizeChunks),
+			version : VERSION, id : id, name : Std.string(m.name), seed : int(m.seed), biome : SaveNames.biome(Std.string(m.biome)), sizeChunks : int(m.sizeChunks),
 			created : num(m.created), saved : num(m.saved), createdWith : m.createdWith, savedWith : m.savedWith,
 			playSeconds : num(m.playSeconds), px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false,
 			creative : m.creative == true, survival : m.survival == true ? true : null, dropOnDeath : m.dropOnDeath != false,
@@ -557,7 +572,7 @@ class SaveData {
 	static function unreadable( id : String, path : String, why : String ) : SaveInfo {
 		var t = try sys.FileSystem.stat(path).mtime.getTime() catch( e : Dynamic ) 0.;
 		return {
-			version : VERSION, id : id, name : id, seed : 0, biome : "BIAutumn", sizeChunks : 1, created : t, saved : t, playSeconds : 0,
+			version : VERSION, id : id, name : id, seed : 0, biome : SaveNames.DEFAULT_BIOME, sizeChunks : 1, created : t, saved : t, playSeconds : 0,
 			px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, listOnly : true, unreadable : why,
 		};
 	}

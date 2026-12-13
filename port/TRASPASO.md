@@ -414,6 +414,77 @@ añade a la release si ya existe cuando se empuja la etiqueta; si no, relanzarlo
 artefactos. La pre-release `multijoueur-mac` del fork de Cornor923 (la publicaba el workflow antiguo con la rama de prueba
 `feat/multijoueur`, nunca se difundió) se ha borrado.
 
+## PR 177-195 de Cornor923 integrados (2026-12-04 a 2026-12-11)
+Cornor fusionó en GitHub el 177 (2026-12-04, la rama del servidor de Eternaltwin, `eternaltwin/feat/eternaltwin-serveur`),
+del 178 al 186, el 188 y el 182 (2026-12-08), y del 189 al 195 (2026-12-11; el 195 reconstruye `build/` con todo lo
+anterior). Cada PR trae su guion en `port/dev/` (ver su entrada en RESUMEN). Añadidos del port: 177 (servidor de Node y
+PostgreSQL), 179 (página Bloque del editor de kubes), 184 (escaleras), 189 (versión del navegador), 193 (operadores) y 194
+(licencias de bonificación). Cambios del port: 183 (roca madre en creativo), 185 (nombres de estrellas) y 186 (losas de la
+nave). Quitado: 182 (Ciudad muerta). Arreglos: 180, 181, 188, 190, 191 y 192.
+A tener en cuenta:
+- Protocolo 15 en `upstream/main` (14 con el 179, 15 con el 194) y 22 con el lote Eternaltwin.
+- Generador: sigue en la versión 3; quitar la Ciudad muerta no cambia ningún otro planeta (GENREF y `--steps` idénticos).
+- `BlockKind`: 28 bloques de escalera al final; los cinco de la Ciudad muerta, fuera (las partidas guardan por nombre y
+  `SaveNames.UPSTREAM` los conserva para las `.json` antiguas).
+- Nombres de estrellas: no se guardan; tocar las tablas de `StarNames` renombra planetas de los universos que ya existen
+  (comprobar con `haxe port/headless/name_test.hxml` y `hl port/out/name_test.hl --list`).
+- `build/server.js` y `build/web` solo se regeneran en `chore/eternaltwin-build`, desde fuentes con LF (un checkout con CRLF
+  mete `\r\n` en las cadenas del juego).
+
+## Lote Eternaltwin para la v1.1 (PR 196-227, 2026-12-12 y 13)
+PR 196-227 de Pv1E, fusionadas en este orden el 2026-12-13 con commits de fusión; cada rama lleva fusionada la anterior, así
+GitHub solo ve una base común con `main`: `fix/web-perlin-noise` (196), `fix/map-click-freeze` (197),
+`fix/remote-players-display` (198), `fix/eternaltwin-playtest` (199), `feat/eternaltwin-admin` (200), `feat/site-nav-discord`
+(201), `feat/clean-urls` (202), `feat/web-news` (203), `feat/chat-kube` (204), `feat/death-messages` (205),
+`feat/planet-access-simple` (206), `feat/player-places` (207), `feat/staff-join` (208), `feat/admin-invisible` (209),
+`fix/kube-editor-no-boxed-plants` (210), `fix/kube-editor-stairs` (211), `fix/options-save` (227, cortada de `upstream/main`:
+`settings.json` solo se escribe si algo ha cambiado; las siguientes ponen sus campos en `Settings.json()`),
+`feat/kube-editor-discord` (212), `feat/chat-options` (213), `feat/admin-chat-log` (214), `feat/gifts` (215),
+`fix/toast-over-buttons` (216), `fix/chat-behind-screens` (217), `fix/hangar-stair-turns` (218: escaleras, puertas y cuadros
+girados en el hangar), `fix/ui-fit-pr` (219) y `chore/eternaltwin-build` (220, `build/` reconstruido una sola vez). Después
+el lote C: `feat/anticheat` (221), `fix/chat-safety-pr` (222: los 3 commits de `fix/chat-safety` sobre `feat/anticheat`),
+`fix/solo-followups-pr` (223: los 15 commits de `fix/solo-followups` sobre la pila, con las barras del HUD) y
+`perf/loading-pr` (224: los 11 commits de `perf/loading`). Al final, `docs/release-v1.1` (225) y
+`chore/eternaltwin-build-v1.1` (226, `build/` en 1.1). Las ramas de origen (`fix/ui-fit`, `fix/chat-safety`,
+`fix/solo-followups`, `perf/loading`) se quedan como están.
+A tener en cuenta:
+- Protocolo 22; 23 con `feat/anticheat` (servidor 44 `SCorrect`, 45 `SAdminCheats`, consulta `QCheats` 4) y 24 con
+  `fix/chat-safety-pr` (`CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`, `CLeaveAccess`, `CWhere`,
+  `CStaffJoin`, `CHide`, `CGiftSend`, `CGiftClaim`; servidor 36-43: `SAdminPlayers`, `SAdminStats`, `SAdminHistory`,
+  `SHidden`, `SAdminChat`, `SChatRules`, `SChatReplay`, `SGifts`.
+- Lo nuevo que guarda el servidor (estadísticas, historial de anomalías, historial y reglas del chat, regalos) va en la tabla
+  `meta`: ni SQLite ni PostgreSQL necesitan tablas nuevas.
+- `settings.json`: `chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet`, `chatCleared` y `kubeInvited` (en la web, en la
+  cuenta). `Settings.save` solo lo escribe si algo ha cambiado (`Settings.json()` comparado con lo último leído o escrito,
+  `fix/options-save`): antes cada salida de Opciones lo reescribía y en el navegador lo subía a la cuenta con el aviso
+  "Sauvegarde…".
+- Anti-trampas (`feat/anticheat`): `GALAXY55_ANTICHEAT` lo enciende (1) o lo apaga (0); por defecto solo en el servidor de
+  Node. No expulsa ni bloquea: corrige (vuelta al sitio bueno, bloque sin romper, `SCorrect`) o mata (caída mortal, sin aire,
+  más daño que la vida; si el juego no aplica la muerte, el servidor la aplica 5 s después con `ServerItems.forceDeath` y no
+  deja tocar nada hasta la vuelta a la nave), y el jugador ve "Acción prohibida". Comprobaciones `nohurt` (daño) y `sight`
+  (bloque que el láser no alcanza); el turbo minero solo cuenta cerca de un turbo. Ante la duda no cuenta: el tiempo bajo el
+  agua sale de las actualizaciones del juego (una pestaña en segundo plano no se ahoga) y un bloque no visto solo cuenta si
+  sigue otro antes de 10 s. Los límites salen de `HeroStats` (el cuerpo del jugador, que usan también `GameView` y `Ship`);
+  `DeathCause.ofBlock` y `damageOf` son comunes al juego y al servidor. Diario en Administración > Antitrampas
+  (`ServerCheatLog`, tabla `meta` "cheatlog"); detalles en `port/eternaltwin/README.md`. No se anuncia a los jugadores.
+- Los papeles se llaman Administrador (propietario y operadores) y Moderador (gestores); los moderadores solo expulsan,
+  prohíben y levantan la prohibición.
+- Fuera de la v1.1 (en curso el 2026-12-12, de otra sesión): `fix/mp-followups`. Sube el protocolo: tras la v1.1 tiene que
+  pasar al número siguiente.
+
+## v1.1 preparada (2026-12-12)
+Changelogs ES/EN/FR con la sección "v1.1" (PR 177-195 y el lote Eternaltwin) y ERRORES/BUGS con su línea v1.1; enlaces de los
+README a `releases/tag/v1.1` y nombres de los zips (`galaxy55-offline-v1.1.zip`, `-linux.zip` y `-mac.zip`, y la app
+`Galaxy55-1.1-macOS.zip`); `GameVersion.VERSION = "1.1"` (menú, versión de las partidas y la que comparan el servidor y los
+clientes: el servidor de Eternaltwin necesita `build/` reconstruido con ella); notas en `port/RELEASE.md` (3 idiomas) y
+"Novedades de la v1.1" en el README, sin fotos nuevas por ahora; la v1.0 queda en una línea con su enlace.
+LEEME/README/LISEZMOI: cómo jugar en el navegador, `web/` en "Qué hay" y las diferencias nuevas. `package.json` y
+`package-lock.json` pasan a 1.1.0; TODO, PENDIENTES e IDEAS dan la versión web por hecha.
+Falta: fotos para el README (escaleras, chat en el navegador), compilar el juego, la versión DirectX y el servidor, los zips
+(`package.ps1 -Version 1.1 -HashLink ..\tools-portable\hashlink\hashlink-1.16.0-win`, con `-LinuxHashLink` y `-Hlc`),
+probarlos, la etiqueta `v1.1` y una sola release con el texto de `RELEASE.md`. La sección multijugador de
+LEEME/README/LISEZMOI se actualiza cuando el lote Eternaltwin esté en `main` (lo toca también el lote).
+
 ## Lo siguiente (orden acordado en octubre; la lista al día es `PENDIENTES.md`)
 1. (HECHO: bahías del hangar y tienda en el centro, v0.8) **Pvie está construyendo en Minecraft el hangar y la zona de comercio dentro de la Hades:**
    - 3 bahías de al menos 19x19 y 18 de alto (caben las naves del hangar, como máximo 17x17x14), y puestos de comercio;

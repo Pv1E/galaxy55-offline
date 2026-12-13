@@ -7,6 +7,11 @@ conocidos, ver `ERRORES.md` en la raíz); el juego original en Flash, con sus ar
 
 ## Jugar
 
+**En el navegador**, sin instalar nada: [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), con una cuenta de
+Eternaltwin. El menú abre el mundo multijugador de Eternaltwin (un mundo de aventura compartido por todos, que guarda el
+servidor) y hasta 3 mundos en solitario guardados en la cuenta; el servidor y su despliegue se explican en
+[`eternaltwin/README.md`](eternaltwin/README.md).
+
 Compila (ver abajo) y haz doble clic en `jugar.bat`. Abre el menú de inicio: Continuar (la lista de partidas: jugar, modificar o borrar; cada una dice con qué versión del juego se creó y se guardó), Nueva partida, Multijugador (añadido del port, ver más abajo), Editor de kubes (añadido del port: dibujar bloques nuevos y guardarlos como `.kube` en la carpeta `kubes` de los datos), Opciones y Salir.
 En Nueva partida eliges nombre y modo: **Aventura** (como el original, con el inventario vacío) o **Creativo** (añadido nuestro, con bioma y tamaño).
 Personalizar fija la semilla y si al morir se deja el equipo en el suelo (añadido del port, activado si no se cambia); Modificar, en la lista de partidas, lo cambia después.
@@ -38,7 +43,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Pausa | Esc |
 | Guardado rápido | F5 |
 | Captura de pantalla | F2: un PNG sin el casco ni el HUD, al tamaño de la ventana, en `%APPDATA%\Galaxy55\screenshots\` |
-| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador) |
+| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado, `/r texto`: responder, `/clear`: vaciar el chat, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre. Opciones > Chat esconde las muertes, las conexiones y las llegadas al planeta. Al entrar vuelven los últimos mensajes del mundo y tus privados; al llegar a un planeta, los últimos de su chat |
 
 No hay botón de correr, como en el original. Mando: palanca izquierda mueve, derecha mira, A salta y jetpack, B camina despacio,
 RT excava, LT coloca, RB/LB o cruceta derecha/izquierda cambian de casilla, Y tira el bloque, Back casco, Start pausa. Menús: flechas/Intro/Esc, ratón o mando.
@@ -64,10 +69,22 @@ de Windows, Linux y macOS juegan juntos.
 - Carpeta del servidor: `serveur.json` (opciones), `gestionnaires.txt` (propietario y gestores), `bannis.txt`, `droits.txt`
   (modo creativo y licencias sin límite de cada jugador), `monde.sqlite` (los mundos y las partidas de los jugadores),
   `kubes.json`, `serveur.log` y `chat.log`. `gestionnaires.txt` y `droits.txt` se pueden editar a mano: se vuelven a leer solos.
-- En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran gestores,
-  expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el equipo al suelo
-  (el anfitrión, también el puerto). Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
-  exploradores (construyen, rompen y fabrican) o visitantes (solo visitan).
+- En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran
+  gestores, expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el
+  equipo al suelo (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran,
+  y se las pueden quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo
+  los ven él y los gestores. Ordenador de a bordo > Acceso al planeta lista tus invitados y los jugadores conectados: un clic
+  da o quita el acceso a tu planeta, y cederlo está en la fila; los invitados construyen, rompen y fabrican como el
+  propietario. Un invitado puede renunciar a un planeta desde su ventana en el mapa o desde el ordenador de a bordo. Los
+  administradores pueden regalar bloques a un jugador (Administración > Gestión de derechos > Regalo): sale un aviso arriba a
+  la derecha y el regalo se recoge en el Almacén del ordenador de a bordo. Los moderadores y administradores también pueden
+  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso
+  solo mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador
+  puede Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y
+  la lista de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el
+  creativo vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que
+  guarda el servidor (los administradores también los privados) y los administradores ajustan el chat del servidor: avisos de
+  muerte y plazo entre dos, conexiones, llegadas a los planetas.
 
 ## Compilar
 
@@ -90,6 +107,8 @@ Hace falta (Windows):
        haxe port\headless.hxml      generador de planetas sin pantalla, HashLink
        haxe port\headless_flash.hxml  el mismo programa para Flash (referencia)
        haxe port\server.hxml        servidor multijugador dedicado (-> port\out\server.hl)
+       haxe port\server_node.hxml   el mismo servidor para Node.js y PostgreSQL, para Eternaltwin (-> build\server.js;
+                                    hace falta haxelib install hxnodejs; ver port\eternaltwin\README.md)
 
 `jugar.bat` busca `hl` en el `PATH`; si lo tienes en otra carpeta, define la variable `HL` con su ruta antes de ejecutarlo.
 
@@ -108,10 +127,10 @@ El juego busca los gráficos del original en `res\` (paquete portátil) o, si no
 
 ### Linux y macOS
 
-La release trae un zip para Linux (`galaxy55-offline-v1.0-linux.zip`: `sh jugar.sh` en una terminal; con su carpeta `hashlink`,
+La release trae un zip para Linux (`galaxy55-offline-v1.1-linux.zip`: `sh jugar.sh` en una terminal; con su carpeta `hashlink`,
 HashLink 1.16 y SDL3, no hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo) y otro para macOS
-(`galaxy55-offline-v1.0-mac.zip`: `sh compilar.sh` compila una vez el juego en el Mac con el HashLink de Homebrew y hace
-"Galaxy 55.app"). La app de macOS lista para usar (`Galaxy55-1.0-macOS.zip`, procesador Apple, sin firma de Apple: la primera vez
+(`galaxy55-offline-v1.1-mac.zip`: `sh compilar.sh` compila una vez el juego en el Mac con el HashLink de Homebrew y hace
+"Galaxy 55.app"). La app de macOS lista para usar (`Galaxy55-1.1-macOS.zip`, procesador Apple, sin firma de Apple: la primera vez
 hay que permitirla en Ajustes del Sistema > Privacidad y seguridad) la hace el workflow `.github/workflows/mac.yml` en cada
 etiqueta `v*`. Los zips salen de `port/tools/package.ps1`; el HashLink de Linux (`port/tools/build-hl-linux.sh`) y el código C de
 macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
@@ -134,10 +153,19 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   (`Identity`) y cliente (`NetClient`).
 - `server/` el servidor del multijugador (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
   `ServerDb`, `Upnp`); `ServerMain` es el servidor dedicado.
+- `node/` el mismo servidor en Node.js para Eternaltwin (`NodeServer`): PostgreSQL en lugar de SQLite y de la carpeta del
+  servidor (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP y WebSocket para el navegador (`NodeHttp`,
+  `NodeWsListener`, `WebStore`) y `NodeCompat`, que da a JavaScript los enteros de HashLink (campos que empiezan en 0,
+  `Math.ceil`/`floor`/`round` sin -0): los planetas salen iguales. Se despliega `build/` con el `package.json` de la raíz
+  (ver `eternaltwin/README.md`).
+- `web/` la versión del navegador (`web.hxml`, `WebMain`, `WebPage`): archivos en memoria guardados en IndexedDB y en la
+  cuenta de Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), el WebSocket al servidor (`WsTransport`) y el sitio
+  (`index.html`, `site/`).
 - `explore/` el mapa de estrellas (`Explorer`, con el robot comerciante y las flechas GPS).
 - `shim/` capa de compatibilidad `flash.*` para que los generadores originales compilen en HashLink.
 - `headless/` programas de verificación: el generador (hash Adler-32, agua y bloques), la nave, las partidas (`SaveTest`,
-  `SaveTool`), la red del multijugador (`NetTest`) y el cifrado (`CryptoTest`). Con la versión 0 del generador los mundos eran
+  `SaveTool`), la red del multijugador (`NetTest`), el cifrado (`CryptoTest`) y los nombres del mapa de estrellas
+  (`NameTest`). Con la versión 0 del generador los mundos eran
   idénticos a los de Flash; desde la versión 1 (v0.9), `gen_ref.txt` guarda los planetas de referencia de cada versión (hoy de
   la 1 a la 3; cada planeta recuerda la versión con la que se visitó por primera vez).
 
@@ -260,4 +288,24 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   el original los rompía todos la carga rosa). Picar sin la carga que hace falta da un aviso (el original no decía nada).
 - Al picar el bloque de debajo, la base de un cristal de hexalita y la planta escondida en la tierra glacial ya no se quedan
   flotando (cambio de este port: fallo del original).
+- Las escaleras son un añadido de este port: siete escaleras (tablones, muros de roca y blindaje), que se ponen de cara al
+  jugador y se suben andando, como las placas. Ninguna cuenta como casco en el hangar, y las cascadas y la lava no las
+  rompen.
+- Los nombres de los sectores, los sistemas y los planetas salen de la semilla del sector (cambio de este port: el original
+  tenía los mismos 12 nombres de sistema en todos los universos). No se guardan: un universo de antes de la v1.1 recibe los
+  nombres nuevos.
+- Las losas de ensamblaje de la nave tienen que tocarse todas, formar un cuadrado de 2x2, tener 2 bloques vacíos encima cada
+  una y alcanzarse a pie (regla de este port: antes de la v1.1 bastaba con una losa accesible). Las naves guardadas antes
+  siguen volando hasta que se guardan otra vez en el hangar.
+- La versión del navegador y su servidor de Eternaltwin son un añadido de este port (el original se jugaba en Flash en
+  galaxy55.com, con su servidor). En el mundo de Eternaltwin el servidor guarda la partida (la pausa no tiene Guardar), solo
+  hay bloques oficiales, el equipo cae siempre al suelo al morir y se comercia con el robot comerciante.
+- Cada muerte tiene su causa y su frase, el chat dice la hora, pone los nombres en color y burbujas encima de los jugadores
+  cercanos, y los jugadores de un planeta ven quién llega y quién se va: añadidos de este port.
+- Los kubes del editor pueden tener un nombre en cada idioma y una receta del sintetizador (página Bloque), y el editor tiene
+  la forma Escalera: añadidos de este port.
+- La Ciudad muerta desaparece: nunca se terminó (probabilidad 0 en el original, solo salía en Nueva partida, en creativo).
+  Una partida cuyo bioma no conoce el juego se abre en Otoño.
+- En creativo, la roca madre puesta por un jugador se puede romper (en solitario, el jugador; en multijugador, un
+  administrador o un moderador); la del terreno, nunca (cambio de este port).
 - Lo que falta está en `PENDIENTES.md`, los fallos en `ERRORES.md` y las ideas para más adelante en `IDEAS.md` (raíz del repositorio).

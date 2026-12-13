@@ -6,8 +6,8 @@
 # Lo que no cambia es la suma (el mundo); los nombres de las anomalias si pueden cambiar (las cascadas con lava: cavelava, lavafall).
 # Version 1 (azar por nombre, estructuras por regiones: Generator, Structures): las lineas de la version 0 se han quitado, ese
 # generador ya no existe (un planeta de version 0 se genera con la 1: "Ancienne partie"). Todos los biomas en los tres tamanos,
-# la Cite muerta, el hangar (BIShed de tamano 3, que antes no acababa; sin estructuras ni cristales de hexalita: no es un
-# planeta) y la cometa.
+# el hangar (BIShed de tamano 3, que antes no acababa; sin estructuras ni cristales de hexalita: no es un planeta) y la
+# cometa.
 1234 BIAutumn 2 1 7C40384B cavegarden,cavelava
 5 BIAutumn 1 1 861CBEE4 -
 808 BIAutumn 3 1 7DA3DAAC cavegarden,cavecascade,cavecascade,cavegarden,cavecascade,largepit,crater,invisible,invisible
@@ -23,9 +23,6 @@
 31 BIAcidForest 2 1 220F13D1 -
 600 BIAcidForest 1 1 EC1F694C -
 123 BIAcidForest 3 1 6AA49A23 ruins,invisible
-1234 BIDeadCity 1 1 77D4A417 -
-77 BIDeadCity 2 1 97336BAF crater
-2048 BIDeadCity 3 1 DA780A6E meadow,meadow
 5 BIShed 3 1 E1BE6430 -
 1 BICometCinder 1 1 82E465F3 -
 777 BICometCinder 1 1 81C8742F -
@@ -46,9 +43,6 @@
 31 BIAcidForest 2 2 220F13D1 -
 600 BIAcidForest 1 2 EC1F694C -
 123 BIAcidForest 3 2 6AA49A23 ruins,invisible
-1234 BIDeadCity 1 2 77D4A417 -
-77 BIDeadCity 2 2 97336BAF crater
-2048 BIDeadCity 3 2 DA780A6E meadow,meadow
 5 BIShed 3 2 E1BE6430 -
 1 BICometCinder 1 2 82E465F3 -
 777 BICometCinder 1 2 81C8742F -
@@ -69,9 +63,6 @@
 31 BIAcidForest 2 3 220F13D1 -
 600 BIAcidForest 1 3 EC1F694C -
 123 BIAcidForest 3 3 6AA49A23 ruins,invisible
-1234 BIDeadCity 1 3 77D4A417 -
-77 BIDeadCity 2 3 97336BAF crater
-2048 BIDeadCity 3 3 DA780A6E meadow,meadow
 5 BIShed 3 3 E1BE6430 -
 1 BICometCinder 1 3 82E465F3 -
 777 BICometCinder 1 3 81C8742F -
@@ -85,6 +76,5 @@
 5 BIMars 1 3 CCCD0279 christmastree events=christmas
 5 BIWinterPeaks 1 3 37155AF5 christmastree events=christmas
 5 BIAcidForest 1 3 9344FCF0 christmastree events=christmas
-5 BIDeadCity 1 3 5A32E772 christmastree events=christmas
 1234 BIAutumn 2 3 7C40384B cavegarden,cavelava events=christmas
 4242 BIWinterPeaks 2 3 09E8071A cavecascade,cavelava,crater events=christmas

@@ -150,12 +150,21 @@ class BitmapData {
 	public function colorTransform( r : Rectangle, ct : ColorTransform ) {
 		var x0 = Std.int(Math.max(0, r.x)), y0 = Std.int(Math.max(0, r.y));
 		var x1 = Std.int(Math.min(width, r.x + r.width)), y1 = Std.int(Math.min(height, r.y + r.height));
-		for( y in y0...y1 )
+		// cambio del port: el resultado de un pixel igual al anterior (zonas vacias o lisas) no se vuelve a calcular; es el mismo
+		var last = 0, lastOut = 0, has = false;
+		var opaque = transparent ? 0 : 0xFF000000;
+		for( y in y0...y1 ) {
+			var i = x0 + y * width;
 			for( x in x0...x1 ) {
-				var i = x + y * width;
-				var c = applyCT(px[i], ct);
-				px[i] = transparent ? c : (c | 0xFF000000);
+				var c = px[i];
+				if( !has || c != last ) {
+					last = c;
+					lastOut = applyCT(c, ct) | opaque;
+					has = true;
+				}
+				px[i++] = lastOut;
 			}
+		}
 	}
 
 	public function copyPixels( src : BitmapData, srcRect : Rectangle, dest : Point, ?alphaBitmap : BitmapData, ?alphaPoint : Point, mergeAlpha = false ) {
@@ -176,8 +185,7 @@ class BitmapData {
 					s = (Std.int(sa * aa / 255) << 24) | (s & 0xFFFFFF);
 				}
 				var i = dx + dy * width;
-				var o = (mergeAlpha || !src.transparent) && src.transparent ? over(px[i], s) : s;
-				if( mergeAlpha ) o = over(px[i], s) else o = s;
+				var o = mergeAlpha ? over(px[i], s) : s;
 				px[i] = transparent ? o : (o | 0xFF000000);
 			}
 		}
@@ -208,19 +216,21 @@ class BitmapData {
 		var sx0 = Std.int(srcRect.x), sy0 = Std.int(srcRect.y), sw = Std.int(srcRect.width), sh = Std.int(srcRect.height);
 		var dx0 = Std.int(dest.x), dy0 = Std.int(dest.y);
 		var t = thr & mask;
+		// la operacion se mira una vez y no en cada pixel (cambio del port)
+		var op = switch( operation ) { case "<": 0; case "<=": 1; case ">": 2; case ">=": 3; case "==": 4; case "!=": 5; default: -1; };
 		for( y in 0...sh )
 			for( x in 0...sw ) {
 				var dx = dx0 + x, dy = dy0 + y;
 				if( dx < 0 || dy < 0 || dx >= width || dy >= height ) continue;
 				var s : Int = src.getPixel32(sx0 + x, sy0 + y);
 				var v : UInt = s & mask;
-				var ok = switch( operation ) {
-					case "<": v < t;
-					case "<=": v <= t;
-					case ">": v > t;
-					case ">=": v >= t;
-					case "==": v == t;
-					case "!=": v != t;
+				var ok = switch( op ) {
+					case 0: v < t;
+					case 1: v <= t;
+					case 2: v > t;
+					case 3: v >= t;
+					case 4: v == t;
+					case 5: v != t;
 					default: false;
 				}
 				if( ok ) {
@@ -235,10 +245,10 @@ class BitmapData {
 	// ------------------------------------------------------------------ ruido
 
 	public function noise( randomSeed : Int, low = 0, high = 255, channelOptions = 7, grayScale = false ) {
-		var s = (randomSeed * 1103515245 + 12345) & 0x7FFFFFFF;
+		var s = (imul(randomSeed, 1103515245) + 12345) & 0x7FFFFFFF;
 		if( s == 0 ) s = 1;
 		inline function rnd() {
-			s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+			s = (imul(s, 1103515245) + 12345) & 0x7FFFFFFF;
 			return (s >> 8) & 0xFFFF;
 		}
 		var range = high - low + 1;
@@ -253,9 +263,18 @@ class BitmapData {
 	}
 
 	static inline function hash( x : Int, y : Int, seed : Int ) : Int {
-		var h = x * 374761393 + y * 668265263 + seed * 1274126177;
-		h = (h ^ (h >>> 13)) * 1274126177;
+		var h = imul(x, 374761393) + imul(y, 668265263) + imul(seed, 1274126177);
+		h = imul(h ^ (h >>> 13), 1274126177);
 		return h ^ (h >>> 16);
+	}
+
+	/** producto de 32 bits que da la vuelta como en HashLink (en JavaScript un producto grande pierde los bits de abajo) */
+	static inline function imul( a : Int, b : Int ) : Int {
+		#if js
+		return js.Syntax.code("Math.imul({0}, {1})", a, b);
+		#else
+		return a * b;
+		#end
 	}
 
 	static inline function fade( t : Float ) return t * t * t * (t * (t * 6 - 15) + 10);
@@ -281,13 +300,42 @@ class BitmapData {
 	/** contraste del ruido Perlin (ajustado a ojo para parecerse al de Flash) */
 	public static var perlinGain = 1.0;
 
+	/**
+	 * Mismo resultado, bit a bit, que gradNoise en cada pixel, pero los gradientes de las esquinas de la rejilla (cos y sin, casi
+	 * todo el tiempo) se calculan una vez por octava, y lo que solo depende de la columna o de la fila, una vez por columna o fila.
+	 * En el navegador el mapa genera los sistemas en el hilo de la pantalla: era la mitad de cada sistema.
+	 */
 	public function perlinNoise( baseX : Float, baseY : Float, numOctaves : Int, randomSeed : Int, stitch : Bool, fractalNoise : Bool, channelOptions = 7, grayScale = false, ?offsets : Array<Point> ) {
-		var chans = [for( c in 0...4 ) (channelOptions & (1 << c)) != 0];
-		var vals = [for( c in 0...4 ) new Vector<Float>(width * height)];
+		for( p in perlinNoiseParts(baseX, baseY, numOctaves, randomSeed, stitch, fractalNoise, channelOptions, grayScale, offsets) ) p();
+	}
+
+	/** filas de pixeles de cada parte de perlinNoiseParts (unos 60000 pixeles) */
+	static inline var PERLIN_PART_PIXELS = 60000;
+
+	/**
+	 * perlinNoise en partes que se hacen en orden (cambio del port): cada octava de cada plano por bandas de filas, y la vuelta a
+	 * pixeles. Cada pixel suma lo mismo en el mismo orden: juntas dan lo mismo que perlinNoise. El navegador reparte asi entre
+	 * imagenes los fondos del mapa (ExpRoom)
+	 */
+	public function perlinNoiseParts( baseX : Float, baseY : Float, numOctaves : Int, randomSeed : Int, stitch : Bool, fractalNoise : Bool, channelOptions = 7, grayScale = false, ?offsets : Array<Point> ) : Array<Void -> Void> {
+		var n = width * height;
+		var c0 = (channelOptions & 1) != 0, c1 = (channelOptions & 2) != 0, c2 = (channelOptions & 4) != 0, c3 = (channelOptions & 8) != 0;
+		var chans = [c0, c1, c2, c3];
 		var nch = grayScale ? 1 : 4;
+		var parts : Array<Void -> Void> = [];
+		var vals : Array<Vector<Float>> = null;
+		var colT : Vector<Float> = null, colU : Vector<Float> = null, col0 : Vector<Int> = null, col1 : Vector<Int> = null;
+		// solo los planos que se calculan; los demas valen 0 (a cero: en JavaScript un Vector nuevo no lo esta)
+		parts.push(function() {
+			vals = [for( c in 0...4 ) c < nch && chans[c] ? new Vector<Float>(n, 0.) : null];
+			colT = new Vector<Float>(width);
+			colU = new Vector<Float>(width);
+			col0 = new Vector<Int>(width);
+			col1 = new Vector<Int>(width);
+		});
+		var rows = Std.int(Math.max(1, PERLIN_PART_PIXELS / Math.max(1, width)));
 		for( c in 0...nch ) {
 			if( !chans[c] ) continue;
-			var out = vals[c];
 			for( o in 0...numOctaves ) {
 				var fx = (1 << o) / Math.max(1., baseX), fy = (1 << o) / Math.max(1., baseY);
 				var perX = Std.int(Math.max(1, Math.round(width * fx))), perY = Std.int(Math.max(1, Math.round(height * fy)));
@@ -295,53 +343,114 @@ class BitmapData {
 				fy = perY / height;
 				var amp = 1. / (1 << o);
 				var seed = randomSeed * 31 + c * 977 + o * 7919;
-				for( y in 0...height )
-					for( x in 0...width ) {
-						var n = gradNoise(x * fx, y * fy, perX, perY, seed);
-						out[x + y * width] += (fractalNoise ? n : Math.abs(n) * 2 - 0.5) * amp * perlinGain;
+				if( perX * perY > n ) {
+					// rejilla mas fina que la imagen: no compensa la tabla
+					var y = 0;
+					while( y < height ) {
+						var y0 = y, y1 = Std.int(Math.min(height, y + rows));
+						parts.push(function() {
+							var out = vals[c];
+							for( y in y0...y1 )
+								for( x in 0...width ) {
+									var v = gradNoise(x * fx, y * fy, perX, perY, seed);
+									out[x + y * width] += (fractalNoise ? v : Math.abs(v) * 2 - 0.5) * amp * perlinGain;
+								}
+						});
+						y = y1;
 					}
-			}
-		}
-		for( i in 0...width * height ) {
-			var v = [0, 0, 0, 0];
-			for( c in 0...4 ) {
-				var src = (grayScale && c < 3) ? 0 : c;
-				if( grayScale && c < 3 ) {
-					v[c] = chans[0] ? clamp255((vals[0][i] * 0.5 + 0.5) * 255) : 0;
-				} else if( chans[src] )
-					v[c] = clamp255((vals[src][i] * 0.5 + 0.5) * 255);
-				else
-					v[c] = c == 3 ? 255 : 0;
-			}
-			if( grayScale ) v[3] = chans[3] ? clamp255((vals[3][i] * 0.5 + 0.5) * 255) : 255;
-			if( grayScale && !chans[0] ) {
-				// sin canal rojo: se usa el primero que haya
-				for( c in 1...3 ) if( chans[c] ) {
-					var g = clamp255((vals[c][i] * 0.5 + 0.5) * 255);
-					v[0] = v[1] = v[2] = g;
-					break;
+					continue;
+				}
+				var gx : Vector<Float> = null, gy : Vector<Float> = null;
+				parts.push(function() {
+					gx = new Vector<Float>(perX * perY);
+					gy = new Vector<Float>(perX * perY);
+					for( cy in 0...perY )
+						for( cx in 0...perX ) {
+							var h = hash(cx, cy, seed) & 0xFFFF;
+							var a = h / 65536 * Math.PI * 2;
+							gx[cx + cy * perX] = Math.cos(a);
+							gy[cx + cy * perX] = Math.sin(a);
+						}
+					for( x in 0...width ) {
+						var xf = x * fx;
+						var x0 = Math.floor(xf);
+						var ix = Std.int(x0);
+						colT[x] = xf - x0;
+						colU[x] = fade(xf - x0);
+						col0[x] = ((ix % perX) + perX) % perX;
+						col1[x] = (((ix + 1) % perX) + perX) % perX;
+					}
+				});
+				var y = 0;
+				while( y < height ) {
+					var ya = y, yb = Std.int(Math.min(height, y + rows));
+					parts.push(function() {
+						var out = vals[c];
+						for( y in ya...yb ) {
+							var yf = y * fy;
+							var y0 = Math.floor(yf);
+							var iy = Std.int(y0);
+							var ty = yf - y0, v = fade(yf - y0);
+							var r0 = (((iy % perY) + perY) % perY) * perX, r1 = ((((iy + 1) % perY) + perY) % perY) * perX;
+							var row = y * width;
+							for( x in 0...width ) {
+								var tx = colT[x];
+								var k00 = col0[x] + r0, k10 = col1[x] + r0, k01 = col0[x] + r1, k11 = col1[x] + r1;
+								var n00 = gx[k00] * tx + gy[k00] * ty, n10 = gx[k10] * (tx - 1) + gy[k10] * ty;
+								var n01 = gx[k01] * tx + gy[k01] * (ty - 1), n11 = gx[k11] * (tx - 1) + gy[k11] * (ty - 1);
+								var u = colU[x];
+								var a = n00 + (n10 - n00) * u, b = n01 + (n11 - n01) * u;
+								var nv = a + (b - a) * v;
+								out[row + x] += (fractalNoise ? nv : Math.abs(nv) * 2 - 0.5) * amp * perlinGain;
+							}
+						}
+					});
+					y = yb;
 				}
 			}
-			px[i] = transparent ? ((v[3] << 24) | (v[0] << 16) | (v[1] << 8) | v[2]) : (0xFF000000 | (v[0] << 16) | (v[1] << 8) | v[2]);
 		}
+		parts.push(function() {
+			// un plano sin calcular vale 0: (0 * 0.5 + 0.5) * 255
+			var zero = clamp255(0.5 * 255);
+			inline function level( p : Vector<Float>, i : Int ) return p == null ? zero : clamp255((p[i] * 0.5 + 0.5) * 255);
+			var pr = vals[0], pg = vals[1], pb = vals[2], pa = vals[3];
+			for( i in 0...n ) {
+				var r, g, b;
+				if( grayScale ) {
+					// sin canal rojo, el primero que haya (en gris su plano no se calcula)
+					r = c0 ? level(pr, i) : (c1 || c2 ? zero : 0);
+					g = b = r;
+				} else {
+					r = c0 ? level(pr, i) : 0;
+					g = c1 ? level(pg, i) : 0;
+					b = c2 ? level(pb, i) : 0;
+				}
+				var a = c3 ? level(pa, i) : 255;
+				px[i] = transparent ? ((a << 24) | (r << 16) | (g << 8) | b) : (0xFF000000 | (r << 16) | (g << 8) | b);
+			}
+			vals = null;
+		});
+		return parts;
 	}
 
 	// ------------------------------------------------------------------ filtros
 
 	public function applyFilter( src : BitmapData, srcRect : Rectangle, dest : Point, filter : BitmapFilter ) {
 		var sx0 = Std.int(srcRect.x), sy0 = Std.int(srcRect.y), sw = Std.int(srcRect.width), sh = Std.int(srcRect.height);
+		var dx0 = Std.int(dest.x), dy0 = Std.int(dest.y);
+		// cambio del port: la imagen entera sobre si misma (lo que hacen los fondos del mapa) se filtra sin copiarla pixel a pixel
+		// antes y despues: los filtros de color y el desenfoque la cambian en su sitio, los demas dan una imagen nueva que la
+		// sustituye. El resultado es el mismo
+		if( src == this && transparent && sx0 == 0 && sy0 == 0 && dx0 == 0 && dy0 == 0 && sw == width && sh == height ) {
+			var out = runFilter(this, filter);
+			if( out != this ) px = out.px;
+			return;
+		}
 		var tmp = new BitmapData(sw, sh, true, 0);
 		for( y in 0...sh )
 			for( x in 0...sw )
 				tmp.px[x + y * sw] = src.getPixel32(sx0 + x, sy0 + y);
-		var out : BitmapData = null;
-		if( Std.isOfType(filter, ColorMatrixFilter) ) out = filterMatrix(tmp, cast filter);
-		else if( Std.isOfType(filter, BlurFilter) ) out = filterBlur(tmp, cast filter);
-		else if( Std.isOfType(filter, GlowFilter) ) out = filterGlow(tmp, cast filter);
-		else if( Std.isOfType(filter, DropShadowFilter) ) out = filterShadow(tmp, cast filter);
-		else if( Std.isOfType(filter, DisplacementMapFilter) ) out = filterDisplace(tmp, cast filter);
-		else out = tmp;
-		var dx0 = Std.int(dest.x), dy0 = Std.int(dest.y);
+		var out = runFilter(tmp, filter);
 		for( y in 0...sh )
 			for( x in 0...sw ) {
 				var dx = dx0 + x, dy = dy0 + y;
@@ -351,82 +460,157 @@ class BitmapData {
 			}
 	}
 
+	/** el filtro sobre b (a b, o una imagen nueva) */
+	static function runFilter( b : BitmapData, filter : BitmapFilter ) : BitmapData {
+		if( Std.isOfType(filter, ColorMatrixFilter) ) return filterMatrix(b, cast filter);
+		if( Std.isOfType(filter, BlurFilter) ) return filterBlur(b, cast filter);
+		if( Std.isOfType(filter, GlowFilter) ) return filterGlow(b, cast filter);
+		if( Std.isOfType(filter, DropShadowFilter) ) return filterShadow(b, cast filter);
+		if( Std.isOfType(filter, DisplacementMapFilter) ) return filterDisplace(b, cast filter);
+		return b;
+	}
+
 	static function filterMatrix( b : BitmapData, f : ColorMatrixFilter ) : BitmapData {
 		var m = f.matrix;
+		var m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3], m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7], m8 = m[8], m9 = m[9];
+		var m10 = m[10], m11 = m[11], m12 = m[12], m13 = m[13], m14 = m[14], m15 = m[15], m16 = m[16], m17 = m[17], m18 = m[18], m19 = m[19];
+		var p = b.px;
+		// cambio del port: el resultado de un pixel igual al anterior (zonas vacias o lisas) no se vuelve a calcular; es el mismo
+		var last = 0, lastOut = 0, has = false;
 		for( i in 0...b.width * b.height ) {
-			var c = b.px[i];
-			var a = (c >>> 24) & 0xFF, r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, bl = c & 0xFF;
-			var nr = clamp255(m[0] * r + m[1] * g + m[2] * bl + m[3] * a + m[4]);
-			var ng = clamp255(m[5] * r + m[6] * g + m[7] * bl + m[8] * a + m[9]);
-			var nb = clamp255(m[10] * r + m[11] * g + m[12] * bl + m[13] * a + m[14]);
-			var na = clamp255(m[15] * r + m[16] * g + m[17] * bl + m[18] * a + m[19]);
-			b.px[i] = (na << 24) | (nr << 16) | (ng << 8) | nb;
+			var c = p[i];
+			if( !has || c != last ) {
+				var a = (c >>> 24) & 0xFF, r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, bl = c & 0xFF;
+				var nr = clamp255(m0 * r + m1 * g + m2 * bl + m3 * a + m4);
+				var ng = clamp255(m5 * r + m6 * g + m7 * bl + m8 * a + m9);
+				var nb = clamp255(m10 * r + m11 * g + m12 * bl + m13 * a + m14);
+				var na = clamp255(m15 * r + m16 * g + m17 * bl + m18 * a + m19);
+				last = c;
+				lastOut = (na << 24) | (nr << 16) | (ng << 8) | nb;
+				has = true;
+			}
+			p[i] = lastOut;
 		}
 		return b;
 	}
 
 	/** desenfoque de caja sobre un plano de floats (relleno de ceros fuera) */
 	static function boxBlur( plane : Vector<Float>, w : Int, h : Int, bx : Float, by : Float, quality : Int ) {
-		var tmp = new Vector<Float>(Std.int(Math.max(w, h)));
+		var tmp = new Vector<Float>(w);
+		// pasada vertical (cambio del port): fila a fila, con la suma de cada columna (sums) y las filas de antes de la pasada (prev),
+		// en vez de columna a columna (saltando de fila en fila por la memoria). Cada columna hace las mismas sumas y restas, en el
+		// mismo orden: el resultado es el mismo
+		var sums : Vector<Float> = null, prev : Vector<Float> = null;
 		for( q in 0...Std.int(Math.max(1, quality)) ) {
 			var kx = Std.int(Math.max(1, Math.round(bx)));
 			if( kx > 1 ) for( y in 0...h ) {
-				var sum = 0.;
 				var lo = -(kx >> 1), hi = lo + kx - 1;
-				for( x in 0...w ) tmp[x] = plane[x + y * w];
-				for( x in lo...hi + 1 ) if( x >= 0 && x < w ) sum += tmp[x];
+				var row = y * w;
+				for( x in 0...w ) tmp[x] = plane[row + x];
 				// ventana [x+lo, x+hi]
-				sum = 0;
+				var sum = 0.;
 				for( i in lo...hi + 1 ) if( i >= 0 && i < w ) sum += tmp[i];
 				for( x in 0...w ) {
-					plane[x + y * w] = sum / kx;
+					plane[row + x] = sum / kx;
 					var rm = x + lo, ad = x + hi + 1;
 					if( rm >= 0 && rm < w ) sum -= tmp[rm];
 					if( ad >= 0 && ad < w ) sum += tmp[ad];
 				}
 			}
 			var ky = Std.int(Math.max(1, Math.round(by)));
-			if( ky > 1 ) for( x in 0...w ) {
+			if( ky > 1 ) {
+				var n = w * h;
+				if( sums == null ) {
+					sums = new Vector<Float>(w);
+					prev = new Vector<Float>(n);
+				}
+				Vector.blit(plane, 0, prev, 0, n);
+				for( x in 0...w ) sums[x] = 0.;
 				var lo = -(ky >> 1), hi = lo + ky - 1;
-				for( y in 0...h ) tmp[y] = plane[x + y * w];
-				var sum = 0.;
-				for( i in lo...hi + 1 ) if( i >= 0 && i < h ) sum += tmp[i];
+				for( i in lo...hi + 1 )
+					if( i >= 0 && i < h ) {
+						var r = i * w;
+						for( x in 0...w ) sums[x] += prev[r + x];
+					}
 				for( y in 0...h ) {
-					plane[x + y * w] = sum / ky;
+					var row = y * w;
+					for( x in 0...w ) plane[row + x] = sums[x] / ky;
 					var rm = y + lo, ad = y + hi + 1;
-					if( rm >= 0 && rm < h ) sum -= tmp[rm];
-					if( ad >= 0 && ad < h ) sum += tmp[ad];
+					if( rm >= 0 && rm < h ) {
+						var r = rm * w;
+						for( x in 0...w ) sums[x] -= prev[r + x];
+					}
+					if( ad >= 0 && ad < h ) {
+						var r = ad * w;
+						for( x in 0...w ) sums[x] += prev[r + x];
+					}
 				}
 			}
 		}
 	}
 
 	static function filterBlur( b : BitmapData, f : BlurFilter ) : BitmapData {
-		var w = b.width, h = b.height, n = w * h;
-		var pa = new Vector<Float>(n), pr = new Vector<Float>(n), pg = new Vector<Float>(n), pb = new Vector<Float>(n);
-		for( i in 0...n ) {
-			var c = b.px[i];
-			var a = ((c >>> 24) & 0xFF) / 255;
-			pa[i] = a;
-			pr[i] = ((c >> 16) & 0xFF) * a;
-			pg[i] = ((c >> 8) & 0xFF) * a;
-			pb[i] = (c & 0xFF) * a;
-		}
-		for( p in [pa, pr, pg, pb] ) boxBlur(p, w, h, f.blurX, f.blurY, f.quality);
-		for( i in 0...n ) {
-			var a = pa[i];
-			if( a <= 0.0001 ) {
-				b.px[i] = 0;
-				continue;
-			}
-			b.px[i] = (clamp255(a * 255 + 0.5) << 24) | (clamp255(pr[i] / a + 0.5) << 16) | (clamp255(pg[i] / a + 0.5) << 8) | clamp255(pb[i] / a + 0.5);
-		}
+		for( p in blurParts(b, f) ) p();
 		return b;
 	}
 
+	/**
+	 * El desenfoque de b sobre si misma en partes, en orden (cambio del port): los planos, cada plano y la vuelta a pixeles. El
+	 * navegador reparte asi entre imagenes los fondos del mapa (ExpRoom); juntas dan lo mismo que filterBlur
+	 */
+	static function blurParts( b : BitmapData, f : BlurFilter ) : Array<Void -> Void> {
+		var w = b.width, h = b.height, n = w * h;
+		var pa : Vector<Float> = null, pr : Vector<Float> = null, pg : Vector<Float> = null, pb : Vector<Float> = null;
+		return [
+			function() {
+				pa = new Vector<Float>(n);
+				pr = new Vector<Float>(n);
+				pg = new Vector<Float>(n);
+				pb = new Vector<Float>(n);
+				for( i in 0...n ) {
+					var c = b.px[i];
+					var a = ((c >>> 24) & 0xFF) / 255;
+					pa[i] = a;
+					pr[i] = ((c >> 16) & 0xFF) * a;
+					pg[i] = ((c >> 8) & 0xFF) * a;
+					pb[i] = (c & 0xFF) * a;
+				}
+			},
+			function() boxBlur(pa, w, h, f.blurX, f.blurY, f.quality),
+			function() boxBlur(pr, w, h, f.blurX, f.blurY, f.quality),
+			function() boxBlur(pg, w, h, f.blurX, f.blurY, f.quality),
+			function() boxBlur(pb, w, h, f.blurX, f.blurY, f.quality),
+			function() {
+				for( i in 0...n ) {
+					var a = pa[i];
+					if( a <= 0.0001 ) {
+						b.px[i] = 0;
+						continue;
+					}
+					b.px[i] = (clamp255(a * 255 + 0.5) << 24) | (clamp255(pr[i] / a + 0.5) << 16) | (clamp255(pg[i] / a + 0.5) << 8) | clamp255(pb[i] / a + 0.5);
+				}
+			},
+		];
+	}
+
+	/**
+	 * applyFilter(this, rect, (0, 0), f) de un desenfoque de toda la imagen, en partes que se hacen en orden (blurParts; anadido del
+	 * port para los fondos del mapa en el navegador). Solo para una imagen con transparencia
+	 */
+	public function blurSelfParts( f : BlurFilter ) : Array<Void -> Void> {
+		if( !transparent ) throw "blurSelfParts: imagen sin transparencia";
+		return blurParts(this, f);
+	}
 	static function glowCommon( b : BitmapData, color : Int, alpha : Float, blurX : Float, blurY : Float, strength : Float, quality : Int, inner : Bool, knockout : Bool, dx : Int, dy : Int, hide : Bool ) : BitmapData {
 		var w = b.width, h = b.height, n = w * h;
 		var plane = new Vector<Float>(n);
+		if( dx == 0 && dy == 0 ) {
+			// sin desplazar (el brillo): sin mirar los bordes en cada pixel (cambio del port; los mismos valores)
+			for( i in 0...n ) {
+				var a = ((b.px[i] >>> 24) & 0xFF) / 255;
+				plane[i] = inner ? 1 - a : a;
+			}
+		} else
 		for( y in 0...h )
 			for( x in 0...w ) {
 				var sx = x - dx, sy = y - dy;

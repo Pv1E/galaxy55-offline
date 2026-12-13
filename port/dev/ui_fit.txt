@@ -1,0 +1,241 @@
+# Todo lo que se sale de su sitio en las pantallas del juego en solo (UiFit, orden uifit): juego, pausa, ordenador de a bordo y
+# lo que abre, paneles, avisos, hangar, mapa de estrellas, nave nodriza y tutorial; los menus de inicio van en
+# port/dev/ui_fit_menus.txt. Cada "uifit NOMBRE" dice OK o lo que sale (de su boton, de su panel, de la ventana) y lo que se pisa.
+# Los lanza port/dev/ui_fit.ps1 (los dos a la vez) en los tres idiomas y en varios tamanos de ventana (pone "winsize" delante y
+# "--lang="); solo, en la ventana de 1280x720 y en espanol.
+# El multijugador (Administracion, derechos, regalos, chat) va aparte: port/dev/ui_fit_mp_host.txt y ui_fit_mp_guest.txt.
+wait 3
+# la partida de prueba
+planet
+wait 30
+creative
+set 64 64 120 BChest
+upgrade storage_slots 8
+escorp hexalite 999
+licenses credits 99999
+kub all
+wait 5
+uifit juego
+toast comet.over
+wait 2
+uifit juego_aviso
+wait 50
+kub got BWood
+wait 30
+uifit juego_kubindex
+giftnotice 3 Alba
+wait 40
+uifit juego_regalo
+pause
+wait 5
+uifit pausa
+toast mp.abandon.occupied
+wait 2
+uifit pausa_aviso
+wait 50
+screen2 options
+wait 3
+uifit pausa_opciones
+close
+wait 5
+computer
+wait 5
+uifit ordenador
+close
+wait 5
+licenses open
+wait 5
+uifit licencias
+close
+wait 5
+licenses release
+wait 5
+uifit liberar
+close
+wait 5
+escorp
+wait 5
+uifit escorp
+close
+wait 5
+escorp upgrades
+wait 5
+uifit mejoras
+button 0
+wait 5
+uifit mejoras_confirmar
+tap esc
+wait 3
+close
+wait 5
+contracts
+wait 5
+uifit contratos
+close
+wait 5
+shop
+wait 5
+uifit tienda
+close
+wait 5
+kub
+wait 10
+uifit kubindex
+kub tab 1
+wait 5
+uifit kubindex_1
+kub tab 2
+wait 5
+uifit kubindex_2
+kub tab 3
+wait 5
+uifit kubindex_3
+kub pick BWood
+wait 5
+uifit kubindex_ficha
+kub close
+wait 5
+storage open
+wait 5
+uifit stockage
+close
+wait 5
+# los nombres de bloque mas largos (es, en, fr) en las lineas de abajo de los paneles, con el raton encima
+contracts empty
+give BKubePaintingYellowFlowers 50
+give BShipGlassGreen 50
+give BMotherDark 50
+wait 5
+storage open
+wait 5
+slots move 2:0
+wait 3
+uifit stockage_nombre_es
+slots move 2:1
+wait 3
+uifit stockage_nombre_en
+slots move 2:2
+wait 3
+uifit stockage_nombre_fr
+close
+wait 5
+invscreen open
+wait 5
+invscreen move 0
+wait 3
+uifit inventario_nombre_es
+invscreen move 1
+wait 3
+uifit inventario_nombre_en
+invscreen move 2
+wait 3
+uifit inventario_nombre_fr
+close
+wait 5
+activate 64 64 120
+wait 5
+uifit cantina
+close
+wait 5
+invscreen open
+wait 5
+uifit inventario
+close
+wait 5
+palette
+wait 5
+uifit paleta
+close
+wait 5
+creativegame
+mode survival
+palette
+wait 5
+uifit paleta_bascula
+close
+mode creative
+wait 5
+# hangar (Modificar la nave): su ayuda y su paleta
+ship
+wait 10
+hangar
+wait 90
+uifit hangar
+palette
+wait 5
+uifit hangar_paleta
+close
+wait 5
+hangarexit
+wait 90
+planet
+wait 30
+# mapa de estrellas
+explore
+waitfor mapready 3000
+wait 30
+uifit mapa
+toast mp.abandon.occupied
+wait 2
+uifit mapa_aviso
+wait 50
+waitfor system 3000
+expplanet 0
+waitfor window
+wait 10
+uifit mapa_planeta
+toast mp.abandon.occupied
+wait 2
+uifit mapa_planeta_aviso
+wait 50
+expbutton 1
+wait 5
+uifit mapa_abandonar
+tap esc
+wait 5
+exppause
+wait 5
+uifit mapa_pausa
+close
+wait 300
+# nave nodriza: la charla con el robot comerciante (RobotDialog) y su tienda
+mothership
+waitfor mother 3000
+wait 60
+tp 191.5 203.3 43
+wait 10
+lookat 191.5 207.5 43.9
+wait 5
+talk
+wait 140
+uifit robot
+button 1
+wait 60
+uifit robot_charla
+close
+wait 10
+# tutorial: la guia, el ordenador con Saltar el tutorial y su confirmacion
+tuto new
+waitfor mapready 3000
+wait 30
+uifit tuto_mapa
+waitfor system 3000
+expplanet 0
+waitfor window
+wait 10
+uifit tuto_ventana
+expbutton
+waitfor planet 6000
+wait 60
+uifit tuto_planeta
+computer
+wait 5
+uifit tuto_ordenador
+tuto ask
+wait 5
+uifit tuto_saltar
+tap esc
+wait 3
+close
+wait 5
+quit

@@ -1,0 +1,47 @@
+# Nombres de los kubes del editor tras un bloque de remplazo (BlockNames.table). La tabla de nombres de un idioma se hace la
+# primera vez que se elige; antes llegaba hasta el ultimo bloque de Block.all, y si ya habia un bloque de remplazo (un kube del
+# editor cuyo archivo ya no esta) los kubes del editor de antes salian "-" en ese idioma: la busqueda de la paleta no los
+# encontraba. Ahora la tabla es solo la de los bloques de BlockKind y cada kube del editor da su nombre (Block.getName).
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/kube_noms_remplacement.txt -Timeout 300 -Extra "--lang=fr"
+# Debe salir "paleta: Pierre A" dos veces (en frances y, tras setlang es, en espanol).
+wait 3
+edkube clear
+edkube make test-a cube opaque FFB0B0B0 Pierre A
+edkube make test-b cube opaque FF30C030 Pierre B
+creativegame
+reload
+waitfor planet 6000
+wait 30
+print edkubes
+# test-b puesto en el mundo: la partida lo guarda por su archivo
+filla 54 54 76 76 57 110 none
+filla 54 54 76 76 56 56 BRock
+set 60 60 57 kube:test-b
+wait 5
+print block 60 60 57
+reload
+waitfor planet 6000
+wait 20
+# sin su archivo, al volver a jugarla test-b pasa a un bloque de remplazo, detras de los kubes del editor en Block.all
+edkube delete test-b
+reload
+waitfor planet 6000
+wait 30
+print edkubes
+print block 60 60 57
+palette
+tap tab
+type pierre
+wait 10
+print palnames
+close
+# el espanol no se habia elegido aun: su tabla se hace ahora, con el bloque de remplazo ya creado
+setlang es
+wait 10
+palette
+tap tab
+type pierre
+wait 10
+print palnames
+close
+edkube clear

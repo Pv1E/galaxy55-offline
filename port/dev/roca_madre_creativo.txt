@@ -1,0 +1,53 @@
+# Roca madre puesta en creativo (PortRules.operatorBreaks, cambio del port): en solo, el jugador en creativo (el operador) la
+# rompe como cualquier bloque si no es del terreno (z >= 1); la capa 0 no se rompe nunca, y la puesta tampoco en supervivencia.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/roca_madre_creativo.txt -Timeout 300
+# en la salida:
+#   1) creativo, roca madre puesta con la mano en z = 1: "bloque: Bedrock", luego "excavar BBedrock: ... s" y "bloque: nada"
+#   2) creativo, capa 0: "excavar BBedrock: no se rompe" y "bloque: Bedrock"
+#   3) supervivencia, roca madre puesta en z = 1: "bloque: Bedrock" tras 3 s de laser (shot roca_madre_supervivencia: el cubo que
+#      parpadea de lo que no se rompe), "excavar BBedrock: no se rompe" y "bloque: Bedrock"
+wait 3
+planet
+wait 30
+creativegame
+filla 60 60 68 68 1 100 none
+tp 62.5 64.5 1.01
+wait 20
+print mode
+# 1) se pone con la mano encima de la capa 0 y se rompe
+give BBedrock 5
+slot 10
+lookat 64.5 64.5 0.95
+wait 5
+key place
+wait 8
+unkey
+wait 10
+print block 64 64 1
+mine 64 64 1
+print block 64 64 1
+# 2) la capa 0 no
+mine 64 64 0
+print block 64 64 0
+# 3) otra vez puesta, en supervivencia no
+slot 10
+lookat 64.5 64.5 0.95
+wait 5
+key place
+wait 8
+unkey
+wait 10
+print block 64 64 1
+mode survival
+wait 10
+slot 0
+lookat 64.5 64.5 1.5
+wait 5
+key dig
+wait 96
+shot roca_madre_supervivencia
+unkey
+print block 64 64 1
+mine 64 64 1
+print block 64 64 1
+quit

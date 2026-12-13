@@ -44,6 +44,7 @@ class KubText {
 		"kub.where.anomalies" => ["Anomalías:", "Anomalies:", "Anomalies :"],
 		"kub.where.comets" => ["Cometas:", "Comets:", "Comètes :"],
 		"kub.where.special" => ["Especial: solo lo suministra la ESCorp", "Special: supplied by ESCorp only", "Spécial : fourni uniquement par l'ESCorp"],
+		"kub.where.editor" => ["Kube del Editor de kubes", "Kube Editor kube", "Kube de l'Éditeur de kubes"],
 		"kub.short.craft" => ["Sintetizador", "Synthesizer", "Synthétiseur"],
 		// carga que pide el laser, bajo las categorias de la ficha (con su color)
 		"chargetag.CYellow" => ["Carga amarilla", "Yellow charge", "Charge jaune"],

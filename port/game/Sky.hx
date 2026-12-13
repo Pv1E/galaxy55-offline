@@ -24,9 +24,15 @@ class FogShader extends hxsl.Shader {
 
 			// el planeta es redondo: como en el original (Shaders.hx: fpos.z -= (dx*dx + dy*dy) * cam.w) cada vertice baja
 			// con el cuadrado de su distancia horizontal a la camara; curve = 2 / tamano del planeta
+			// cambio del port: la bajada es exacta en las esquinas de las celdas y lineal entre ellas (interpolacion bilineal de
+			// dot(d, d) en la rejilla de bloques: sumar f(1 - f) por eje). Un vertice en medio de un borde (escalon de una escalera
+			// junto a una dalle o un bloque) cae asi justo en ese borde; con la parabola exacta quedaba hasta 0.25 * curve por encima
+			// y por la rendija se veia una linea de puntos oscuros. Los bloques enteros (vertices en las esquinas) no cambian
 			function vertex() {
 				var d = transformedPosition.xy - camera.position.xy;
-				var p = vec3(transformedPosition.x, transformedPosition.y, transformedPosition.z - dot(d, d) * curve);
+				var f = fract(transformedPosition.xy);
+				var drop = (dot(d, d) + f.x * (1.0 - f.x) + f.y * (1.0 - f.y)) * curve;
+				var p = vec3(transformedPosition.x, transformedPosition.y, transformedPosition.z - drop);
 				fogDelta = p - camera.position;
 				projectedPosition = vec4(p, 1.0) * camera.viewProj;
 			}

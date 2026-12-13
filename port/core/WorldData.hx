@@ -63,8 +63,10 @@ class WorldData {
 	 * cada planeta en su propio hilo (PlanetInstance.generateAsync) o de una vez
 	 */
 	var genThread = false;
+	#if target.threaded
 	/** el hilo ha acabado (lo suelta al terminar); null hasta que empieza */
 	var genLock : sys.thread.Lock;
+	#end
 	/** error del generador en el hilo (se lanza en el principal) */
 	var genError : Dynamic;
 	/** lo que ha tardado en el hilo (s) */
@@ -130,6 +132,7 @@ class WorldData {
 		return g;
 	}
 
+	#if target.threaded
 	/** genera el planeta en otro hilo (genThread); genLock se suelta al acabar, con genError si ha fallado */
 	function startGenThread() {
 		genLock = new sys.thread.Lock();
@@ -145,6 +148,7 @@ class WorldData {
 			lock.release();
 		});
 	}
+	#end
 
 	/** --gencheck: el planeta otra vez, en el hilo principal: tiene que salir igual que en el hilo (por nombre de bloque) */
 	function checkThreadGen() {
@@ -214,13 +218,16 @@ class WorldData {
 			return true;
 		}
 		if( !genFinished ) {
+			#if target.threaded
 			if( genThread ) {
 				if( genLock == null ) startGenThread();
 				if( !genLock.wait(0.) ) return false;
 				if( genError != null ) throw genError;
 				load.gen = genSpent;
 				checkThreadGen();
-			} else {
+			} else
+			#end
+			{
 				var p0 = gen.progress;
 				var busy = gen.process(Std.int(budgetMs));
 				var tg = haxe.Timer.stamp();
@@ -289,8 +296,12 @@ class WorldData {
 	function wideCells( src : haxe.io.Bytes ) {
 		var n = src.length;
 		cells = haxe.io.Bytes.alloc(n << 1);
+		#if hl
 		var s = hl.Bytes.fromBytes(src), d = hl.Bytes.fromBytes(cells);
 		for( p in 0...n ) d.setUI16(p << 1, s[p]);
+		#else
+		for( p in 0...n ) cells.setUInt16(p << 1, src.get(p));
+		#end
 	}
 
 	public inline function voxel( x : Int, y : Int, z : Int ) : Int {
@@ -350,6 +361,8 @@ class WorldData {
 		if( id == 0 ) return false;
 		var b = gen.blocks[id];
 		if( b == null || !b.collide ) return false;
+		// cambio del port: una escalera (Stair) choca con sus dos cajas, la dalle de abajo y la mitad alta del lado del respaldo
+		if( b.stair >= 0 ) return Stair.inside(b.stair, x - ix, y - iy, z - iz);
 		if( b.size == null ) return true;
 		var fz = z - iz;
 		// cambio del port: un tableau (BFOnWall) solo choca con su placa; los demas bloques parciales, con todo el ancho de la celda
@@ -599,6 +612,17 @@ class WorldData {
 	/** antes de cambiar la celda p: si es la primera vez, lo que tenia (generated) */
 	inline function noteGenerated( p : Int ) {
 		if( !generated.exists(p) ) generated.set(p, globalAt(p));
+	}
+
+	/**
+	 * Anadido del port: el generador puso b en la celda (lo que tiene si no ha cambiado nunca; si no, lo que tenia antes de su primer
+	 * cambio, generated). Fuera del volumen del planeta y en la nave, nada es del generador
+	 */
+	public function generatedHas( x : Int, y : Int, z : Int, b : Block ) : Bool {
+		if( isShip || z < 0 || z >= HEIGHT ) return false;
+		var p = cellKey(x, y, z);
+		var g = generated.get(p);
+		return (g != null ? g : globalAt(p)) == b.index;
 	}
 
 	/** la celda p ha vuelto a lo que puso el generador (sin nivel de agua): ya no es un cambio. Nunca el agua del mar (generated) */

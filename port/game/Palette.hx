@@ -59,6 +59,13 @@ class Palette extends h2d.Object {
 			if( b.index > 0 && (b.basePrice != null || b.k == BChest) && b.charge == null && b.type != BTInvisible )
 				(KubeData.isKube(b.k) ? kubes : all).push(b);
 		for( b in kubes ) all.push(b);
+		// las escaleras (anadidas al final de los bloques) van junto a lo de su material: la dalle en bois, los muros, la dalle blindee
+		for( p in [[BWoodStairs, BWoodPlate], [BRockStairs, BRockWall], [BHardRockStairs, BHardRockWall], [BShipHullStairs, BShipPlate],
+			[BWinterStairs, BWinterWall], [BAcidStairs, BAcidWall], [BMarsStairs, BMarsWall]] ) {
+			var b = Block.get(p[0]), after = Block.get(p[1]);
+			if( all.indexOf(after) < 0 || !all.remove(b) ) continue;
+			all.insert(all.indexOf(after) + 1, b);
+		}
 		// lo que da cargas al romperlo y no tiene precio en los datos: los tres cristales de hexalita (las gemas verdes: 1, 5 y 25
 		// cargas de hexalita), lo que da citronox (planta, estalactita, cactus florido) o etherium (planta, meteorito) y la carga
 		// rosa (la carga misma, que en el mundo es un bloque: como al copiarla con L3). En creativo se pueden poner, justo despues
@@ -382,12 +389,17 @@ class Palette extends h2d.Object {
 		setInfo(focus >= 0 && focus < pageCount() ? label(blocks[page * COLS * ROWS + focus]) : "");
 	}
 
+	/** borde derecho libre de la fila del nombre del bloque (addCornerButton) */
+	var cornerRight = -1.;
+
 	/** boton abajo a la derecha, en la fila del nombre del bloque y alineado con la cuadricula (la bascula a supervivencia,
-	    ModeSwitch.button) */
+	    ModeSwitch.button); el siguiente, a su izquierda (Devenir invisible, de un administrador en multijugador) */
 	public function addCornerButton( b : Ui.Widget ) {
 		addChild(b);
-		b.x = Std.int(x0 + COLS * CELL - b.w);
+		if( cornerRight < 0 ) cornerRight = x0 + COLS * CELL;
+		b.x = Std.int(cornerRight - b.w);
 		b.y = Std.int(info.y + (info.font.lineHeight * info.scaleY - b.h) * 0.5);
+		cornerRight = b.x - 12;
 	}
 
 	/** banco de pruebas (orden palhover): el raton entra en la casilla i de la pagina (o sale de ella) */

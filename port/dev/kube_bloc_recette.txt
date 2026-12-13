@@ -1,0 +1,147 @@
+# Pagina Bloque del editor de kubes (KubeBlockPage): nombre en cada idioma, craftable y receta, guardados con el kube y efectivos
+# en el juego. Un kube "Neon test" (nombres fr/en, es vacio = el principal) se fabrica con 2 roches en linea y un kube del editor
+# (Cristal test) encima, y da 3. Luego en una partida creativa: el sintetizador lo reconoce y lo fabrica, la base de datos ESCorp
+# tiene su ficha y su receta, el nombre sigue al idioma (setlang fr/en/es), y sin el kube ingrediente la receta deja de valer.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/kube_bloc_recette.txt -Timeout 600 -Extra "--lang=fr"
+# Capturas port/out/kubebloc_*.png
+wait 3
+setlang fr
+# el kube ingrediente, en la carpeta kubes de los datos de prueba
+edkube clear
+edkube make test-cristal cube blend 80409CFF Cristal test
+# la partida de prueba pasa a creativa (los kubes del editor solo se cargan en creativo); se guarda al ir al menu
+creativegame
+# 1) editor: el kube, sus nombres, craftable y la receta
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 30
+kube view
+kube name Néon test
+kube paint 0 0 31 31 FF5FCDE4
+kube paint 0 0 31 1 FF306082
+kube tab 1
+kube page 1
+wait 5
+shot kubebloc_vide
+kube bname fr Néon de test
+kube bname en Test neon
+kube craftable
+# sin capa elegida, el clic en la lista anade una: 2 roches en linea abajo
+kube pick BRock
+kube lshape 0 line 2
+# un bloque que no va en el sintetizador (agua: liquido) se rechaza
+kube addlayer
+kube pick BWater
+print kube
+# encima, el kube del editor de Mis kubes (el unico: Cristal test)
+kube pickfile 0
+kube count 3
+wait 5
+print kube
+shot kubebloc_recette
+# una capa que no puede ir encima (cuadrado 2x2 sobre una linea de 2): el aviso, y se deshace
+kube addlayer
+kube pick BWood
+kube lshape 2 square 2
+wait 3
+print kube
+shot kubebloc_imposible
+kube layer 2
+kube lshape 2 single 1
+wait 3
+print kube
+# la capa 3 de madera se quita (su boton x): queda la receta de 2 capas, que se guarda con el kube
+kube dellayer 2
+kube save
+wait 5
+print kube
+# 2) la partida creativa (Esc vuelve al menu; Continuar e Intro: la partida mas reciente): el kube cargado con su nombre y su
+# receta en el sintetizador
+tap esc
+waitfor menu
+tap enter
+wait 2
+tap enter
+waitfor planet 6000
+wait 30
+print edkubes
+ship
+wait 10
+tpl 62.5 63.5 3.0 3.14 -0.45
+wait 5
+setl 59 62 3 BRock
+setl 60 62 3 BRock
+setl 60 62 4 kube:test-cristal
+wait 5
+print msg
+shot kubebloc_synthe
+activatel 61 62 4
+wait 40
+print drops
+wait 120
+print inv
+# 3) base de datos ESCorp: la ficha del kube (Especiales/Fabricados) y su receta en la pestana Recetas
+kub
+wait 10
+kub pick kube:neon-test
+wait 10
+shot kubebloc_fiche_fr
+kub tab 2
+wait 10
+print kub
+# la receta del kube va al final de la pestana
+kub scroll 200
+wait 20
+shot kubebloc_recettes
+kub close
+# 4) el nombre sigue al idioma: ingles (su nombre), espanol (vacio: el principal)
+setlang en
+wait 10
+print edkubes
+kub
+wait 10
+kub pick kube:neon-test
+wait 10
+shot kubebloc_fiche_en
+kub close
+# la paleta creativa: la busqueda lo encuentra por su nombre en ingles
+palette
+tap tab
+type neon
+wait 10
+print palnames
+palhover 1
+wait 2
+shot kubebloc_palette_en
+close
+setlang es
+wait 10
+print edkubes
+print msg
+kub
+wait 10
+kub pick kube:neon-test
+wait 10
+shot kubebloc_fiche_es
+kub close
+setlang fr
+wait 10
+# 5) sin el kube ingrediente, la receta no vale (vuelve con su archivo)
+edkube delete test-cristal
+edkube refresh
+setl 60 62 4 none
+setl 60 62 4 BWood
+wait 5
+print msg
+kub
+wait 10
+kub tab 2
+wait 10
+print kub
+kub close
+# la carpeta kubes de los datos de prueba queda vacia (SaveTest carga los kubes que encuentra en ella)
+edkube clear

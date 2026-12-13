@@ -1,0 +1,29 @@
+# Roca madre de una cometa (PortRules.operatorBreaks, cambio del port): las 3 capas de abajo (z = 0 a 2) son del terreno y no se
+# rompen ni en creativo; la puesta encima (z = 3) si. Terreno de cometa con --bgbiome, como cometa_terreno.txt:
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/roca_madre_cometa.txt -Extra "--seed=11 --bgbiome=BICometCinder" -Timeout 300
+# en la salida: "bloque: Bedrock" en z = 1 y 2; la puesta en z = 3: "bloque: Bedrock", "excavar BBedrock: ... s", "bloque: nada";
+# la del terreno en z = 2: "excavar BBedrock: no se rompe" y "bloque: Bedrock"
+wait 3
+planet
+wait 30
+creativegame
+filla 40 40 48 48 3 100 none
+tp 42.5 44.5 3.01
+wait 20
+print mode
+print block 44 44 1
+print block 44 44 2
+give BBedrock 5
+slot 10
+lookat 44.5 44.5 2.95
+wait 5
+key place
+wait 8
+unkey
+wait 10
+print block 44 44 3
+mine 44 44 3
+print block 44 44 3
+mine 44 44 2
+print block 44 44 2
+quit

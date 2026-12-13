@@ -2,6 +2,91 @@
 
 [Español : `CHANGELOG.md`](CHANGELOG.md) · [English: `CHANGELOG.en.md`](CHANGELOG.en.md)
 
+## v1.1
+- **Galaxy55 dans le navigateur, sur le serveur multijoueur d'Eternaltwin** (ajout du port, PR 177, 189-197, 199 et
+  201-203) : on joue sur https://galaxy55.eternaltwin.org avec son compte Eternaltwin, sans rien installer. Le menu ouvre
+  d'abord le monde Eternaltwin, un monde multijoueur d'aventure pour tous que le serveur garde (la pause n'a pas
+  « Sauvegarder ») ; il y a aussi jusqu'à 3 mondes en solo, gardés dans le compte. Dans le monde Eternaltwin, il n'y a que
+  les blocs officiels, l'équipement tombe au sol à la mort et on commerce avec le robot marchand (« Contacter l'ESCorp »
+  depuis le vaisseau garde les contrats et les améliorations, sans « Commercer »). L'Éditeur de Kubes télécharge et importe
+  des fichiers `.kube`. Les joueurs restent connectés avec l'onglet caché, et le jeu le dit quand le serveur redémarre. Le
+  site présente le jeu, avec un lien vers le Discord, et le menu a un encart Nouveautés. La version PC ne change pas, avec
+  son multijoueur et son serveur dédié.
+- **Escaliers** (ajout du port, PR 184 et 211) : sept escaliers à l'aspect de leur mur : Escalier en bois, en rosh, en
+  rouge'rosh, blindé, du frimas, de roche douce et en briquettes. Recette : 2 blocs du matériau en ligne et 1 au-dessus de
+  l'un d'eux donnent 2 escaliers. Ils se posent face au joueur (en visant le côté d'un bloc, la partie haute s'appuie contre
+  lui ; au sol ou au plafond, vers où l'on regarde), se montent en marchant, sans sauter, et se descendent sans chute. Les
+  cascades et la lave ne les cassent pas ; au hangar, aucun ne compte comme coque (un Escalier blindé dans un mur laisse un
+  trou). Le robot les achète mais ne les vend pas. L'Éditeur de Kubes a la forme Escalier.
+- **Chat refait** (ajout du port, PR 204, 213, 214 et 222) : messages jusqu'à 255 caractères (avant 200), l'heure sur chaque
+  ligne et les noms en couleur (le sien en vert), aussi dans la liste des joueurs (Tab) ; plus d'historique pendant la saisie
+  (molette, Page précédente et Page suivante), Haut et Bas pour retrouver ce qui a été envoyé, `/r` pour répondre au dernier
+  message privé, `/clear` pour vider le chat et `/help` pour voir tout cela. Ce que disent les joueurs proches s'affiche
+  quelques secondes dans une bulle au-dessus de leur nom. Le chat dure toute la session et ce qui a été dit avant revient à
+  la connexion et à l'atterrissage. Les arrivées et départs de joueurs sur la planète s'affichent en gris, et Options > Chat
+  de discussion masque ses propres morts, celles des autres, les connexions et déconnexions, et les arrivées et départs.
+- **Morts par cause** (ajout du port, PR 205) : chute, lave, eau acide, noyade, sable mouvant, braises, dryades urticantes,
+  bombe antique ou autre, avec 8 phrases par cause. En solo, la phrase s'affiche en bas de l'écran ; en multijoueur, elle va
+  dans le chat de tous, en rouge, au plus une fois toutes les 5 minutes par joueur.
+- **Noms d'étoiles** (changement du portage, PR 185 : dans l'original ils étaient les mêmes dans tous les univers) : secteurs,
+  systèmes et planètes prennent leur nom de la graine du secteur : une constellation latine pour le secteur (Secteur Lyra), une
+  étoile ou une désignation de Bayer pour le système (Capella, Epsilon Lyrae) et, pour la planète, son étoile et son orbite
+  (Epsilon Lyrae III) ou un nom mythologique (Thalassa, Hyperion Borealis). La même graine donne toujours les mêmes noms ; les
+  univers qui existent déjà prennent les nouveaux noms. Sur la carte du secteur, les noms des systèmes ne se chevauchent plus
+  (PR 188).
+- **Multijoueur** (ajout du port, PR 198, 206, 207 et 215) : l'accès aux planètes est plus simple : ordinateur de bord >
+  « Accès à la planète » liste les invités et les joueurs connectés, un clic donne ou retire l'accès et céder la planète se
+  fait sur la ligne ; les invités construisent, cassent et fabriquent comme le propriétaire (plus de rôle de visiteur ; les
+  anciennes parties ne donnent à personne plus qu'avant). Un invité peut renoncer à une planète depuis sa fenêtre sur la
+  carte ou depuis l'ordinateur de bord. La liste des joueurs dit où est chacun (Espace, Hangar, Robot marchand ou le type de
+  planète). Les autres joueurs se fondent dans le brouillard comme le terrain et leur nom se voit à toute distance (avant,
+  « ? »). Les administrateurs peuvent offrir des blocs à un joueur connecté : un avis s'affiche en haut à droite et le cadeau
+  se récupère dans ordinateur de bord > Stockage. Les rôles s'appellent maintenant Administrateur et Modérateur, et l'équipe
+  du serveur a des outils d'administration et de modération (PR 193, 194, 200, 208 et 209).
+- **Éditeur de Kubes : page Bloc** (ajout du port, PR 179, 210 et 212) : à côté de Modèle, le nom du kube en français, en
+  anglais et en espagnol, « Fabricable » et sa recette du synthétiseur (jusqu'à 4 couches, chacune avec un bloc du jeu ou un
+  autre kube de l'éditeur, et combien elle en donne), avec un avertissement si la recette ne peut pas marcher. Le jeu utilise
+  ce nom selon la langue et la recette dans le synthétiseur et dans la base de données ESCorp, aussi en multijoueur. À la
+  première ouverture de l'éditeur, une fenêtre invite à créer beaucoup de kubes et à les envoyer sur le Discord de Galaxy55.
+  Les plantes en boîte ne sont plus dans la liste des kubes du jeu (comme modèle, elles ne donnaient que la boîte).
+- Le vaisseau a besoin de ses dalles d'assemblage groupées (changement du portage, PR 186 : avant, une seule suffisait) : elles se
+  touchent toutes par un côté, forment un carré de 2x2 comme le vaisseau de départ, et chacune a 2 blocs vides au-dessus et
+  s'atteint à pied. Les zones de fabrication sont les dalles qui se touchent (une dalle de plus à côté du carré ne le coupe plus
+  en bandes). Les vaisseaux d'avant volent comme avant ; la règle s'applique à la sauvegarde au hangar.
+- La Cité morte disparaît, avec ses cinq blocs (PR 182) : elle n'a jamais été finie (probabilité 0 dans l'original) et n'apparaissait
+  que dans Nouvelle partie, en créatif. Les autres planètes ne changent pas. Une partie dont le biome est inconnu de cette version
+  s'ouvre en Automne, avec ses changements en place, au lieu de fermer le jeu (PR 181).
+- En créatif, le joueur (en multijoueur, un administrateur ou un modérateur) casse la roche mère posée par un joueur ; celle du
+  terrain reste incassable (PR 183).
+- Hangar, carte et menu (ajout du port, PR 223) : au hangar, la fenêtre « quitter sans sauvegarder » répond au clavier et à
+  la manette ; sur la carte, la position du vaisseau dans un système solaire est enregistrée ; les vagues de l'eau bougent
+  sur la planète du menu principal ; les icônes des petits blocs sont plus grandes et centrées ; l'avertissement des blocs
+  inconnus dit quelle version a enregistré la partie.
+- Chargements plus rapides (PR 224) : sur PC, les grandes planètes se chargent environ deux fois plus vite (une géante, de
+  16-17 s à 7,5 s) et la génération des planètes est environ 40 % plus rapide, avec exactement les mêmes mondes ; la carte
+  des étoiles est prête plus tôt et, dans le navigateur, s'ouvre sans figer l'écran de chargement ; l'arrivée dans un système
+  ne marque plus d'arrêt ; le premier son de la partie ne fige plus le jeu. Le clavier et la manette utilisés ensemble ne
+  doublent plus la vitesse.
+- Corrections : en multijoueur, le tutoriel continue après l'atterrissage (il demandait sans fin de descendre par le
+  téléporteur, PR 190) ; en multijoueur, poser au hangar un escalier, une porte ou un tableau tourné ne fait plus refuser le
+  vaisseau par le serveur (PR 218) ; les coffres du vaisseau ont le même contenu au hangar et dans le vaisseau-mère (ils
+  paraissaient vides et un dépôt pouvait se perdre ou se dupliquer) ; le reste d'une pile ramassée en partie reste aux pieds
+  du joueur ; en créatif, plus de barre de vie ni de flash bleu de soin ; la carte ne garde plus ses textures en mémoire à
+  chaque ouverture ; l'aide à l'écran s'arrête avant les avis en haut à droite ; sous macOS, le bouton « Ouvrir le dossier »
+  de l'éditeur de kubes fonctionne (PR 223) ; les kubes de l'éditeur gardent leur nom après un Kube mystère (PR 180) ; les
+  avis du bas ne couvrent plus les boutons des menus, des panneaux ni de la carte (PR 216) ; boutons, textes et avis restent
+  dans leurs panneaux et dans la fenêtre (pseudos longs, barre d'inventaire sous les menus, fiches de recettes, fenêtre de
+  mot de passe ; PR 219) ; le chat et les noms des joueurs ne passent plus par-dessus les écrans de menu (PR 217) ; un émoji
+  n'est plus coupé en morceaux à la fin d'un message et s'affiche comme un seul caractère ; le chat et les pseudos retirent
+  les caractères invisibles, l'inversion droite-gauche et les accents empilés ; un mot très long ne sort plus du chat ni des
+  bulles ; une liste de noms, un historique ou des cadeaux trop longs ne déconnectent plus du serveur (PR 222) ; les options
+  ne sont plus réenregistrées quand rien n'a changé (dans le navigateur, plus de « Sauvegarde… » en sortant des options sans
+  rien toucher ; PR 227).
+- Banc d'essai et serveur (PR 177, 178, 189 et 219) : le serveur multijoueur se compile aussi pour Node.js avec PostgreSQL et
+  se déploie avec Katal (`port/eternaltwin/README.md`) ; la base de données ESCorp peut afficher une description pour chaque
+  bloc (pas encore de textes), avec un outil d'export et d'import pour qui les écrira ; WsBots vérifie un serveur par son
+  WebSocket et `port/dev/ui_fit.ps1` vérifie que rien ne sort de son panneau dans les trois langues et sept tailles de
+  fenêtre.
 ## v1.0
 - **Multijoueur** (ajout du port, PR 156) : bouton Multijoueur au menu principal, entre Nouvelle partie et l'Éditeur de Kubes,
   avec les serveurs enregistrés et les parties du réseau local (état, joueurs, ping, version), ajout et modification, mot de

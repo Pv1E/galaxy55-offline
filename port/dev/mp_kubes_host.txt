@@ -1,9 +1,12 @@
 # multijugador (anadido del port), con port/dev/mp_kubes_guest.txt: los kubes del editor del servidor. El anfitrion tiene dos
 # .kube en su carpeta; los dos juegos los tienen (print edkubes: srv:...), el anfitrion pone uno con la paleta y el invitado ve
-# el mismo terreno (cellhash igual) con el kube puesto.
+# el mismo terreno (cellhash igual) con el kube puesto. Beton lleva su nombre en ingles y una receta con acier (protocolo 14):
+# los dos juegos la tienen (print edkubes: nombres y receta).
 waitfor planet
 edkube import port/kubes/acier.kube
 edkube import port/kubes/beton.kube
+edkube names beton en Concrete
+edkube recipe beton 3 BRock:line:2 kube:acier:single:1
 mp host 55185
 waitfor map 6000
 waitfor system
@@ -11,11 +14,10 @@ expplanet 0
 waitfor window
 expbutton
 waitfor planet 6000
-mp access 0 1
 tp 64 64 top 0.8 -1.0
 waitfor mpplayers2 9000
 wait 60
-mp invite 0 2 0
+mp invite 0 2
 waitfor mpremotes1 9000
 wait 120
 print edkubes

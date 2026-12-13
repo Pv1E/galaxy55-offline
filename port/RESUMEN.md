@@ -448,6 +448,132 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
       solo sube la app a una release que ya existe.
     - GENREF OK (72), SaveTest 247/0, NetTest FIN OK (587), CryptoTest FIN OK. Guiones `mp_menu_solo`, `mp_login_planet` y
       `mp_turbo_contenedor`.
+- PR 177-195 de Cornor923 (2026-12-04 a 2026-12-11):
+  - 177 (añadido del port): el servidor multijugador también se compila a JavaScript (`port/server_node.hxml`,
+    `build/server.js`) para Node.js y PostgreSQL: `ServerDb` lee sus filas de un `ServerStore` (`SqliteStore` en HashLink,
+    `PgStore` en Node: todo en memoria al arrancar, cada transacción escrita en orden y reintentada mientras PostgreSQL no
+    responde); los archivos de la carpeta del servidor son filas de `server_files` y los kubes del editor, de `kubes`.
+    `NodeCompat` (macro) da a JavaScript los enteros de HashLink: `gen_ref.txt` y 188 planetas más salen idénticos. `NetZip`
+    con el zlib de Node. Despliegue con Katal (`package.json` en la raíz, `build/server.js` en el repositorio, `katal:build`,
+    `katal:db:sync` = `--db-sync`). Pruebas `RemoteTest`, `gen_node.hxml` y `crypto_test_node.hxml`;
+    `port/eternaltwin/README.md`.
+  - 178: sección `descriptions` de `kubindex.json` (fr/en/es, vacía), `KubData.description()` y su cuadro en `KubDetail`;
+    `KubDescTool` (`port/kubdesc.hxml`: `--export`, `--import`, `--check`). Guion `kubindex_descripciones`.
+  - 179 (añadido del port): pestañas Modelo y Bloque del editor de kubes; `kube.json` con `names`, `craftable` y `recipe`;
+    `KubeCore.setNames`, `KubeRecipes.layout`; recetas `Data.EDITOR_CRAFT` con id 100000 + número del kube; `CraftEngine`
+    compara índices de bloque; `SKubeDef` lleva nombres y receta (protocolo 14). Guiones `kube_bloc_recette` y
+    `mp_kubes_host/guest`.
+  - 180: `BlockNames.table(lang)` solo cubre `BlockKind`; los demás bloques dan su nombre con `Block.getName`;
+    `EditorKubes.rebuild` sin atlas (servidor, SaveTest). Guion `kube_noms_remplacement`.
+  - 181: `SaveNames.biome` y `SaveNames.DEFAULT_BIOME` (Otoño) para un bioma desconocido en la partida, la lista, el servidor
+    (`ServerDb.getPlanet`/`allPlanets`) y los mapas de otros jugadores (`ServerWorlds`). SaveTest 256/0; guion
+    `bioma_desconocido` con `port/headless/fixtures/legacy_bioma_desconocido.json`.
+  - 182: fuera `BIDeadCity` y sus cinco bloques (`BDeadRock`, `BDeadSoil`, `BDeadSwamp`, `BDeadTree`, `BDarkLeaves`), su caso
+    de `BiomeGenerator`, `EXTRA_BIOMES`, sus nombres y `hiddenBiomes` de `kubindex.json`. `SaveNames.UPSTREAM` conserva los
+    cinco nombres (en una partida `.json` antigua salen como bloque sustituto). GENREF 62 casos idénticos, 280 planetas
+    idénticos con `GenMain --steps`, SaveTest 248/0.
+  - 183 (cambio del port): `PortRules.operatorBreaks`: la roca madre puesta por un jugador la rompe en creativo el jugador en
+    solitario, o el propietario o un gestor en multijugador; la del terreno (y las 3 capas de abajo de una cometa), nunca.
+    Guiones `roca_madre_creativo`, `roca_madre_cometa` y `mp_roca_madre_*`.
+  - 184 (añadido del port): escaleras, 7 x 4 bloques al final de `BlockKind` (`BFStair(turn)`, `Block.stair`/`stairTurn`);
+    geometría en `Stair.hx` (`World.addStair`, `IconMesh.stair`, caras partidas a media altura y profundidad, `Stair.inset`);
+    colisión de dos cajas (`WorldData.collidePoint`, `GameView.pick`), subida con `canStepOn` y bajada con
+    `GameView.stepDown`; recetas 75-81; ninguna cuenta como casco en el hangar; las cascadas y la lava no las rompen;
+    `Sky.FogShader` interpola la caída de la curvatura. Guiones `escaliers` y `escaliers_craft`.
+  - 185 (cambio del port): `StarNames`: nombres de sector, sistema y planeta según la semilla del sector (1976 sistemas y
+    14204 planetas posibles; cada elección es el nombre libre con el hash más alto); no se guardan. `NameTest`; guion
+    `noms_etoiles`.
+  - 186 (cambio del port): `Hangar.check` pide losas juntas con un 2x2, 2 de aire encima y accesibles (`need_craft`,
+    `access_craft`, `craft_isolated`); `ShipData.groupCrafts` = losas que se tocan; `Hangar.speedOf` no cambia. Guion
+    `hangar_losas_motores`.
+  - 188: `SectorLabels` coloca los nombres de los sistemas sin que se toquen (debajo, encima, una línea más abajo o más
+    arriba). Dev `expinfo`, `explabels`; guion `nombres_sector`.
+  - 189 (añadido del port): versión del navegador: `port/web.hxml` (Heaps en WebGL), `port/web` (`WebFs` en memoria,
+    IndexedDB y `/api/files` de la cuenta; `fflate`), el mundo de Eternaltwin primero, hasta 3 mundos en solitario, sin
+    Salir; `NodeHttp` (OAuth de Eternaltwin, sesión `g55_session` guardada con hash 30 días en `web_sessions`, `/api/files`
+    con versiones, `If-Match` y cuotas de 2 MiB por archivo y 50 MiB por cuenta en `web_files`), `NodeWsListener` (`/ws`,
+    Origin y cookie), mundo de aventura con bloques oficiales (`adventureWorld`, `officialKubesOnly`, `requireAccount`);
+    iconos sin texturas float (`--packedicons`); `build/web` en el repositorio (`port/tools/web.ps1 -Release`); `WsBots`.
+  - 190: el paso del aterrizaje del tutorial avanza en cuanto el jugador está en el planeta con la nave, aunque ponga los
+    bloques el servidor (`SPatch "tuto"`).
+  - 191: páginas con el título Galaxy55 y el icono de galaxy55.com (`port/web/favicon.ico`, en `NOTICE`).
+  - 192: el servidor de Node hace ping a cada WebSocket cada 10 s y `Transport.heardAt` cuenta como mensaje antes de echar a
+    un jugador (30 s).
+  - 193: `GALAXY55_OPERATORS` (ids de cuenta de Eternaltwin).
+  - 194: licencias de bonificación (`UniInfo.licenseBonus`, `CAdmin ALicenseBonus`, `Licenses.BONUS_MAX`, `SPatch
+    "licenseBonus"`, protocolo 15).
+  - 195: `build/server.js` y `build/web` reconstruidos desde fuentes con LF.
+- Lote Eternaltwin de Cornor923 para la v1.1 (2026-12-11 a 13, PR 196-227; protocolo 22):
+  - PR de Pv1E, en el orden de fusión: 196 `fix/web-perlin-noise`, 197 `fix/map-click-freeze`,
+    198 `fix/remote-players-display`, 199 `fix/eternaltwin-playtest`, 200 `feat/eternaltwin-admin`,
+    201 `feat/site-nav-discord`, 202 `feat/clean-urls`, 203 `feat/web-news`, 204 `feat/chat-kube`, 205 `feat/death-messages`,
+    206 `feat/planet-access-simple`, 207 `feat/player-places`, 208 `feat/staff-join`, 209 `feat/admin-invisible`,
+    210 `fix/kube-editor-no-boxed-plants`, 211 `fix/kube-editor-stairs`, 227 `fix/options-save`,
+    212 `feat/kube-editor-discord`, 213 `feat/chat-options`, 214 `feat/admin-chat-log`, 215 `feat/gifts`,
+    216 `fix/toast-over-buttons`, 217 `fix/chat-behind-screens`, 218 `fix/hangar-stair-turns`, 219 `fix/ui-fit-pr`,
+    220 `chore/eternaltwin-build`, 221 `feat/anticheat`, 222 `fix/chat-safety-pr`, 223 `fix/solo-followups-pr`,
+    224 `perf/loading-pr`, 225 `docs/release-v1.1` y 226 `chore/eternaltwin-build-v1.1`.
+  - `fix/web-perlin-noise` (el ruido Perlin de la web empieza en cero: el mapa salía negro), `fix/map-click-freeze`
+    (`ExpSteps`: el sistema se genera a pasos, unos por fotograma en la web; Perlin con una tabla por octava) y
+    `fix/remote-players-display` (los demás jugadores con el shader de niebla y su nombre a cualquier distancia; guion
+    `mp_lejos`).
+  - `fix/eternaltwin-playtest`: Escape y ratón en la web, una fila de jugador solo se selecciona, confirmaciones, desbanear
+    (`AUnban`), papeles Administrador y Moderador, derechos en el mundo de Eternaltwin (`adventureGrants`), opciones fijas
+    (`fixedOptions`), Escape al pilotar, sin Comerciar ni Guardar en el mundo de Eternaltwin, aviso de reinicio del servidor.
+  - `feat/eternaltwin-admin`, `feat/staff-join` y `feat/admin-invisible`: Pausa > Administración (también desde la pausa del
+    mapa); `ServerStats` y el historial de anomalías en `meta`; mensajes `CAdminUid`, `CAdminQuery`, `CStaffJoin`, `CHide` y
+    `SHidden`.
+  - `feat/site-nav-discord`, `feat/clean-urls` y `feat/web-news`: menú del sitio (Presentación, Jugar, Discord), la página
+    del juego en `/play`, recuadro Novedades (`port/web/site/news.json`) y versión del menú legible.
+  - `feat/chat-kube`, `feat/chat-options` y `feat/admin-chat-log`: `ChatBox` con hora, colores, historial, `/r`, `/help` y
+    burbujas; Opciones > Chat (`Settings.chatMyDeath`, `chatDeaths`, `chatJoins`, `chatPlanet`); `Msg.TALK_ARRIVE` y
+    `TALK_DEPART`; `ServerChatLog` en `meta`, reglas del chat del servidor, `SChatReplay` y `/clear`
+    (`Settings.chatCleared`).
+  - `feat/death-messages`: `DeathCause` (9 causas, 8 líneas por causa), `CDied`, un aviso por jugador cada 5 min
+    (`ServerItems.DEATH_NOTICE_GAP`). Guiones `muertes`, `muertes_recorrido` y `mp_muertes_*`.
+  - `feat/planet-access-simple` (`CLeaveAccess`, un solo papel de invitado) y `feat/player-places` (`CWhere`,
+    `NetPlayer.place`; guiones `mp_lieux_*`).
+  - `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs` (forma Escalera al final de `KubeCore.SHAPES`) y
+    `feat/kube-editor-discord` (ventana del Discord, una sola vez: `Settings.kubeInvited`; dev `kubeinvite`).
+  - `fix/options-save`: `Settings.save` solo escribe `settings.json` si `Settings.json()` ha cambiado desde lo leído o
+    escrito (`Settings.stored`); en la web ya no sale "Sauvegarde…" al salir de las opciones sin tocar nada. Guion
+    `port/dev/opciones_sin_cambios.ps1`.
+  - `feat/gifts`: `GiftScreen`, `CGiftSend`, `CGiftClaim` y `SGifts`, guardados en `meta` (`gifts:<uid>`).
+  - `fix/toast-over-buttons` (`placeToast`), `fix/chat-behind-screens` y `fix/ui-fit` (`UiFit`, `port/dev/ui_fit.ps1`).
+  - `fix/chat-safety` (lote C, protocolo 24; PR desde `fix/chat-safety-pr`, sobre `feat/anticheat`): `Msg.CHAT_MAX` 200 ->
+    255 en puntos de código; `SafeText.cut` no deja trozos de emoji y `SafeText.clean` quita invisibles, U+202E, saltos de
+    línea y marcas apiladas (más de 4) en chat, privados, pseudos y nombres de servidor y de kube; `Theme.shown` dibuja un
+    emoji como un solo glifo y `Theme.breakLong` corta las palabras largas; todo texto o lista codificado se corta a lo que
+    lee el otro lado. NetTest `chatSafetyTest` (y `net_test.hl --textos`), guiones `mp_seguridad_host/guest` y
+    `port/dev/web_seguridad.js` (contra un servidor de Node).
+  - `fix/hangar-stair-turns` (lote C, desde upstream/main): `Hangar.delta` gasta lo puesto como su `getMain()`, como
+    `ServerItems.placesFrom`; una escalera girada (`…StairsTurn1-3`), una puerta en Y o un cuadro girado puestos en el hangar
+    hacían que el servidor rechazara la nave (`counts (…: has 0, could have -1)`). NetTest `hangarTest`: escalera girada
+    puesta y quitada.
+  - `fix/solo-followups` (lote C; para el PR, `fix/solo-followups-pr`: sus 15 commits sobre la pila): ventana de salir del
+    hangar con teclado y mando, posición de la nave en el sistema guardada, cofres de la nave iguales en el hangar y en la
+    nave nodriza, resto de una pila recogida a los pies, sin barra de vida ni curación en creativo, olas del agua en el menú,
+    texturas del mapa liberadas al cerrarlo, ayuda en pantalla antes de los avisos, iconos de los bloques pequeños, versión
+    en el aviso de bloques desconocidos, Abrir carpeta en macOS; `print gpu`/`find lake` en los guiones dev, BOM ignorado,
+    `headless_dbg.hxml` compila.
+  - `feat/anticheat` (lote C, sobre la pila; protocolo 23: `SCorrect` 44, `SAdminCheats` 45, `QCheats` 4): `ServerAnticheat`
+    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques andando o cayendo, sin daño de caída, sin aire, más
+    daño que la vida (lava, ácido, caídas, bombas), cadencia del láser, turbo minero lejos de un turbo, bloque que el láser
+    no alcanza, lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida,
+    oxígeno, láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman).
+    Corrige en vez de bloquear o expulsar (`ac.denied`, "Acción prohibida"): vuelta al último sitio bueno, bloque sin romper
+    o muerte; si el juego no aplica una muerte, el servidor la aplica 5 s después (`ServerItems.forceDeath`, `SCorrect`
+    `KHurt`) y no deja tocar nada hasta la vuelta a la nave. Ante la duda no cuenta nada: el tiempo bajo el agua y en la lava
+    sale de las actualizaciones del juego, una puerta que se cierra o un solo bloque no visto no cuentan. Lo apunta en
+    `ServerCheatLog` (tabla `meta` "cheatlog"), que se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por
+    defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest `--triche`, guiones
+    `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
+  - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
+    un sistema subidas durante el vuelo, filtros de los fondos más rápidos (mismos píxeles), capas de estrellas y nubes en
+    una sola baldosa, audio abierto en un hilo al arrancar, mallas de los trozos de un planeta en varios hilos (mismas
+    mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
+    de flujo solo en las columnas con su bloque, separación de los árboles del bosque ácido y `removeBlobs` más cortos, con
+    los mismos mundos (GENREF OK, sumas por paso iguales). Sin cambio de protocolo, de generador ni de partidas.
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |
@@ -538,6 +664,11 @@ PR 150-175 (2026-11-22/29): `escorp hexalite N` y `storage invcharge hexalite N`
 `rowact N ACCION` y `waitfor mapready|mponN` (159); `date AAAA-MM-DD|MM-DD|off`, `--date=` y GenMain `--events` (161);
 `print anomalies` (162); `upgrade ID [N]`, `upgrade buy|on|off ID`, `buoys N`, `print buoys` y `deathdrop oldship dx dy Bloque
 n` (164); `kube px X Y [N]` (167); `print kubmakes Bloque` (168); GenMain `--liquidos` (170); `print mallas` (172).
+PR 177-195 y lote Eternaltwin (2026-12): `kub desc Bloque idioma TEXTO` y `print kubdesc Bloque` (178), `expinfo` y
+`explabels [DESDE N]` (188), `--packedicons` (189), `die <causa>` y `print chat`, `pseudo NOMBRE`, `waitfor mpsaidTEXTO`,
+`waitfor mpatX`, `print players`, `mp invite|servervisit|accessopen|jointuto|fakestats`, `waitfor mpadminrowsN`,
+`kubeinvite`, `print kubeshapes`, `toast TEXTO`, `print toast`, `uifit`, `buttonk`, `ask` y `giftnotice` (lote Eternaltwin);
+`port/headless/NameTest.hx`, `KubDescTool`, `WsBots` (`ws_bots_node.hxml`), `RemoteTest` y `port/dev/ui_fit.ps1`.
 Los ganchos antiguos `--screen=... --craft --at=...` siguen funcionando, pero para pruebas nuevas se usa Dev.
 
 ## Paquete de prueba (HECHO: zips con `package.ps1` y pre-releases en GitHub desde la v0.4; plan original de octubre de 2026)
@@ -589,9 +720,9 @@ Crear un **zip portátil** (no instalador todavía) y publicarlo como **pre-rele
      13. Al fabricar en el sintetizador no desaparecen los bloques con los que se fabrica: hoy, si el inventario aún tiene esos bloques, se gastan los del inventario y los puestos en la zona se quedan (así lo hace `ShipLogic.activateBlock` del original: `hasInv`). Decidir si se copia tal cual o se cambia a gastar siempre los puestos en la zona (parece lo esperado por quien juega).
    - (HECHO en la v0.2, `Hand.hx`) **Ver en la mano el bloque elegido** (el original dibuja el bloque en `Render.hx`, `drawBlock(block, curLight)` con `curLight` suavizado; hoy solo se ve en la barra).
    - **Opción de calidad** (distancia de dibujado, caras de las hojas) para PC lentas; el valor por defecto sigue siendo la mejor calidad.
-   - Vida, daño, curación, oxígeno y lava; bloques activables, cofres, `BFTransform`; sonido; partículas al romper; planeta Shed y Ciudad muerta completos.
+   - (HECHO) Vida, daño, curación, oxígeno y lava; bloques activables, cofres, `BFTransform`; sonido; partículas al romper. El Shed (bioma `BIShed`) no es un planeta: es el cobertizo del hangar (`Hangar.hx`); la Ciudad muerta se quitó (PR 182).
 5. Decidir SDL (actual) o DirectX; empaquetar como instalable; multijugador y Steam.
-   - **Evaluar versión web** (Heaps JS/WebGL; pedida por la comunidad de Eternaltwin; NO probado). Trabajo: sustituir `sys.io.File`/`sys.FileSystem` por recursos incrustados o descargados; guardados en localStorage/IndexedDB; versión JS del shim `flash.Memory`; ratón bloqueado, mando y pantalla completa con APIs del navegador; comprobar los filtros por software del explorador y `Ship.captureFrames`. Riesgos: velocidad y memoria de la generación de mundos en JS, y los ~5 s de generación del explorador.
+   - (HECHO en la v1.1, PR 189: https://galaxy55.eternaltwin.org) **Versión web** (Heaps JS/WebGL; pedida por la comunidad de Eternaltwin). Trabajo: sustituir `sys.io.File`/`sys.FileSystem` por recursos incrustados o descargados; guardados en localStorage/IndexedDB; versión JS del shim `flash.Memory`; ratón bloqueado, mando y pantalla completa con APIs del navegador; comprobar los filtros por software del explorador y `Ship.captureFrames`. Riesgos: velocidad y memoria de la generación de mundos en JS, y los ~5 s de generación del explorador.
 6. (HECHO el 2026-10-14) Fusionar `port-hashlink` en `main` ("hacerlo oficial"); la rama `port-hashlink` se borró el 2026-11-12.
 
 

@@ -52,8 +52,8 @@ damage exist).
 
 ## Multiplayer and web
 
-- **Web version on Eternaltwin:** Biosha offers to host it with a backend (PostgreSQL, Node/Rust/PHP, OAuth login). First it
-  has to run in a browser for one player, and there is still a lot to do.
+- **Web version on Eternaltwin:** done in v1.1 (https://galaxy55.eternaltwin.org): the game in the browser, a Node.js server
+  with PostgreSQL and the Eternaltwin login.
 - **Player ships:** at most 17×17×14 (the original hangar); they park inside bays (mothership, guilds).
 - **Guild ships:** bigger, with a shared hangar and permissions for who can break blocks. They don't park inside: they dock
   from outside with docking tubes.

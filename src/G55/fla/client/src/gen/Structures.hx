@@ -64,7 +64,7 @@ class Structures {
 	 * los planetas de verdad: solo ellos tienen estructuras y cristales de hexalita (bonus, DetailsGenerator.hasStructures). El
 	 * hangar (BIShed) no es un planeta (se construye con shipData), ni el bioma de prueba (BITest) ni las cometas (CometGenerator)
 	 */
-	public static var PLANET_BIOMES = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest", "BIDeadCity"];
+	public static var PLANET_BIOMES = ["BIAutumn", "BIMoon", "BIMars", "BIWinterPeaks", "BIAcidForest"];
 
 	/** biomas con grutas (los que guardan las celdas CAVE: saveCaveMask) */
 	static var CAVE_BIOMES = ["BIAutumn", "BIWinterPeaks", "BIMars"];
@@ -93,9 +93,9 @@ class Structures {
 		def("bigcrater", "bigcrater", Surface, 100, (g, x, y, z) -> g.detBigCrater(x, y, z)),
 		def("crater", "crater", Surface, 10, (g, x, y, z) -> g.detSmallCrater(x, y, z)),
 		def("pillars", "pillars", Surface, 200, (g, x, y, z) -> g.detStrangePilars(x, y, z)),
-		def("highbuilding", "ruins", Surface, 40, (g, x, y, z) -> g.detHighBuilding(x, y, z), null, null, null, ["BIAcidForest", "BIDeadCity"]),
+		def("highbuilding", "ruins", Surface, 40, (g, x, y, z) -> g.detHighBuilding(x, y, z), null, null, null, ["BIAcidForest"]),
 		def("groundbuilding", "ruins", Surface, 60, (g, x, y, z) -> g.detGroundBuilding(x, y, z)),
-		def("artifact", "artifact", Surface, 20, (g, x, y, z) -> g.detGroundArtifact(x, y, z), null, null, null, ["BIDeadCity"]),
+		def("artifact", "artifact", Surface, 20, (g, x, y, z) -> g.detGroundArtifact(x, y, z)),
 		def("fence", "fence", Surface, 15, (g, x, y, z) -> g.detFence(x, y, z)),
 		def("capsule", "capsule", Surface, 250, (g, x, y, z) -> g.detCapsule(x, y, z)),
 		def("bigmush", "bigmush", Surface, 50, (g, x, y, z) -> g.detBigChampi(x, y, z)),
@@ -110,7 +110,7 @@ class Structures {
 		def("largepit", "largepit", Surface, 50, (g, x, y, z) -> g.detLargePit(x, y, z)),
 		def("pit", "pit", Surface, 20, (g, x, y, z) -> g.detSmallPit(x, y, z)),
 		def("ruin", "ruins", Surface, 50, (g, x, y, z) -> g.detRuin(x, y, z)),
-		def("cascade", "cascade", Surface, 7, (g, x, y, z) -> g.detCascade(x, y, z), null, null, null, ["BIDeadCity"], "lavafall"),
+		def("cascade", "cascade", Surface, 7, (g, x, y, z) -> g.detCascade(x, y, z), null, null, null, null, "lavafall"),
 		def("heal", "heal", Surface, 5, (g, x, y, z) -> g.detHeal(x, y, z)),
 		// aire (la anomalia Invisible: ~1 planeta normal de cada 8, flotando sobre lo mas alto de debajo)
 		def("invisible", "invisible", Air, 8, (g, x, y, z) -> g.detInvisible(x, y) >= 0),

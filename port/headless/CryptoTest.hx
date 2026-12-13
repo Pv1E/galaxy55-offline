@@ -203,10 +203,13 @@ class CryptoTest {
 		sys.io.File.saveBytes(seed, Bytes.alloc(10));
 		SecureRandom.init(dir);
 		checkBool("azar: semilla cortada no cuenta, azar del sistema (" + SecureRandom.source + ")", SecureRandom.source == "system");
+		// en Node (servidor de Eternaltwin) no hay semilla en un archivo: el azar del sistema esta siempre
+		#if !nodejs
 		var first = sys.io.File.getBytes(seed);
 		checkBool("azar: semilla nueva entera, sin .tmp", first.length == 64 && !sys.FileSystem.exists(seed + ".tmp"));
 		SecureRandom.init(dir);
 		checkBool("azar: la semilla cambia en cada arranque", sys.io.File.getBytes(seed).compare(first) != 0);
+		#end
 		var k = SecureRandom.keyBytes(32);
 		checkBool("azar: clave de siempre con el azar del sistema", k.length == 32 && !SecureRandom.lastKeyWeak && !SecureRandom.takeWeakKey());
 		checkBool("azar: dos peticiones distintas", SecureRandom.bytes(32).compare(SecureRandom.bytes(32)) != 0);

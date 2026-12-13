@@ -39,10 +39,15 @@ class NetClient {
 	var tuto : Int;
 	var expectedFp : Null<String>;
 	var eph : { pk : Bytes, sk : Bytes };
+	#if web
+	/** navegador: el WebSocket que se esta abriendo (connectWs) */
+	var connectingWs : WsTransport;
+	#elseif !nodejs
 	var connecting : sys.thread.Deque<Dynamic>;
 	/** conexion abandonada (finish antes de que el hilo conecte: Cancelar, tiempo agotado): el hilo cierra el socket que abra */
 	var connectAbandoned = false;
 	var connectLock : sys.thread.Mutex;
+	#end
 	var connectStart = 0.;
 	public var serverName(default, null) = "";
 	/** la clave publica del servidor en hexadecimal (Handshake.pin): lo que se recuerda de el */
@@ -65,6 +70,13 @@ class NetClient {
 		this.expectedFp = expectedFp;
 	}
 
+	#if web
+	/** navegador: WebSocket al servidor de Eternaltwin (wss://.../ws); abre solo, pump espera a que este abierto */
+	public function connectWs( url : String ) {
+		connectStart = haxe.Timer.stamp();
+		connectingWs = new WsTransport(url);
+	}
+	#elseif !nodejs
 	public function connectTcp( host : String, port : Int ) {
 		connecting = new sys.thread.Deque();
 		connectLock = new sys.thread.Mutex();
@@ -82,6 +94,7 @@ class NetClient {
 			} catch( e : Dynamic ) q.add("error: " + Std.string(e));
 		});
 	}
+	#end
 
 	public function connectLocal( t : Transport ) {
 		start(t);
@@ -107,6 +120,24 @@ class NetClient {
 	public function pump() {
 		if( state == CDone ) return;
 		if( state == CConnecting ) {
+			#if web
+			if( connectingWs == null ) return;
+			if( connectingWs.closed ) {
+				var why = connectingWs.closeReason;
+				connectingWs = null;
+				finish(why);
+				return;
+			}
+			if( !connectingWs.opened ) {
+				if( haxe.Timer.stamp() - connectStart > CONNECT_TIMEOUT ) finish("no answer");
+				return;
+			}
+			var t = connectingWs;
+			connectingWs = null;
+			start(t);
+			#elseif nodejs
+			return; // Node (pruebas, WsBots): solo connectLocal
+			#else
 			if( connecting == null ) return;
 			var r : Dynamic = connecting.pop(false);
 			if( r == null ) {
@@ -119,6 +150,7 @@ class NetClient {
 				return;
 			}
 			start(new Transport.TcpTransport(r));
+			#end
 		}
 		var n = 0;
 		while( state != CDone && n++ < 500 ) {
@@ -190,6 +222,12 @@ class NetClient {
 	function finish( why : String ) {
 		if( state == CDone ) return;
 		state = CDone;
+		#if web
+		if( connectingWs != null ) {
+			connectingWs.close(why);
+			connectingWs = null;
+		}
+		#elseif !nodejs
 		if( connecting != null ) {
 			// aun conectando: el hilo cierra el socket si conecta despues; el que ya hubiera dejado se cierra aqui
 			connectLock.acquire();
@@ -199,6 +237,7 @@ class NetClient {
 			connectLock.release();
 			connecting = null;
 		}
+		#end
 		if( channel != null ) channel.close(why);
 		events.push(EClosed(why));
 	}
@@ -210,7 +249,8 @@ class NetClient {
 			channel.send(Msg.encodeClient(CBye));
 			channel.flush();
 			var t0 = haxe.Timer.stamp();
-			while( channel.transport.pending() > 0 && !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
+			// en el navegador no se puede esperar: el WebSocket manda solo lo que ya tiene
+			while( #if !(web || nodejs) channel.transport.pending() > 0 && #else false && #end !channel.transport.closed && haxe.Timer.stamp() - t0 < CLOSE_WAIT ) {
 				Sys.sleep(0.005);
 				channel.flush();
 			}

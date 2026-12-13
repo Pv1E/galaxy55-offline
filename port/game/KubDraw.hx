@@ -54,6 +54,24 @@ class KubDraw {
 		t.text = StringTools.rtrim(s) + "...";
 	}
 
+	/**
+	 * un texto en varias lineas (lines como mucho) de maxW de ancho: una palabra mas larga que eso no se corta y salia de la ficha
+	 * (Conglomerado bruto): se achica un poco y, si aun no cabe, queda en una linea recortada
+	 */
+	public static function wrap( t : h2d.Text, maxW : Float, lines : Int ) {
+		var s0 = t.scaleX;
+		inline function fits() return t.textWidth * t.scaleX <= maxW + 0.5 && t.textHeight <= t.font.lineHeight * lines + 1;
+		t.maxWidth = maxW / t.scaleX;
+		while( !fits() && t.scaleX > s0 * 0.8 ) {
+			t.setScale(t.scaleX - 0.05);
+			t.maxWidth = maxW / t.scaleX;
+		}
+		if( fits() ) return;
+		t.setScale(s0);
+		t.maxWidth = null;
+		fit(t, maxW);
+	}
+
 	/** color de cada carga (amarilla, azul, rosa, hexalita verde) */
 	public static function chargeColor( c : ChargeKind ) : Int {
 		return switch( c ) {
@@ -72,15 +90,15 @@ class KubDraw {
 		var x = 0.;
 		var layered = r.schema.length > 1;
 		for( i in 0...r.schema.length ) {
-			var s = r.schema[i];
-			var b = null, n = 1, shape = "";
-			switch( s ) {
-				case CSSingle(k): b = k;
-				case CSBase(k, size): b = k; n = size * size; shape = KubText.get("rc.square").split("%n%").join("" + size);
-				case CSLine(k, len): b = k; n = len; shape = KubText.get("rc.line").split("%n%").join("" + len);
+			// el bloque por Data.craftLayer: los kubes del editor comparten BlockKind
+			var l = Data.craftLayerShape(r, i);
+			var shape = switch( l.shape ) {
+				case 1: KubText.get("rc.line").split("%n%").join("" + l.size);
+				case 2: KubText.get("rc.square").split("%n%").join("" + l.size);
+				default: "";
 			}
 			if( layered ) Theme.text(parent, KubText.get("rc.layer").split("%n%").join("" + (i + 1)), 1.05, Theme.DIM, x + 2, 0);
-			item(parent, Block.get(b), n, shape, info, atlas, x, 16, onPick, box);
+			item(parent, Data.craftLayer(r, i), l.n, shape, info, atlas, x, 16, onPick, box);
 			x += ITEM_W;
 		}
 		var g = new h2d.Graphics(parent);
@@ -96,14 +114,14 @@ class KubDraw {
 		if( r.random != null ) {
 			Theme.text(parent, KubText.get("rc.random"), 1.05, Theme.DIM, x + 2, 0);
 			for( o in Data.craftOutputs(r) ) {
-				choice(parent, Block.get(o.k), info, atlas, x, 16, onPick, box);
+				choice(parent, o.b, info, atlas, x, 16, onPick, box);
 				x += CHOICE_W;
 			}
 			return x;
 		}
 		// sus resultados uno tras otro (el ojo de Grozarb da dos: lumine y planchas)
 		for( o in Data.craftOutputs(r) ) {
-			item(parent, Block.get(o.k), o.n, "", info, atlas, x, 16, onPick, box);
+			item(parent, o.b, o.n, "", info, atlas, x, 16, onPick, box);
 			x += ITEM_W;
 		}
 		return x;
@@ -128,7 +146,7 @@ class KubDraw {
 		var tx = 52, tw = ITEM_W - 6 - tx - 4;
 		var nm = Theme.text(o, e == null ? "-" : charge ? b.getName() : name(info, e), 1.15, st == Got ? Theme.TEXT : st == Seen ? Theme.DIM : Theme.DISABLED, tx, 4);
 		// sin forma ni sitio debajo, el nombre puede ocupar dos lineas (cargas de citronox)
-		if( shape == "" && st != Unknown ) nm.maxWidth = tw / nm.scaleX else fit(nm, tw);
+		if( shape == "" && st != Unknown ) wrap(nm, tw, 2) else fit(nm, tw);
 		var ly = 22.;
 		if( shape != "" ) {
 			fit(Theme.text(o, shape, 1.05, Theme.DIM, tx, ly), tw);

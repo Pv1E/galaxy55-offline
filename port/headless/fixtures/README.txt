@@ -7,3 +7,5 @@ Partidas .json de antes para SaveTest (migracion a .g55):
   legacy_desconocidos.json  creativa con los bloques 400 y 401 en el inventario, que ninguna de las dos lineas tiene: pasan a
                       kubes de remplazo ("#400", "#401") que se guardan tal cual (port/dev/bloques_desconocidos.txt); con
                       genVersion 1 para que no sea una partida antigua (esa la prueba port/dev/partida_antigua.txt)
+  legacy_bioma_desconocido.json  creativa con el bioma "BIBiomaFuturo", que esta version no tiene, y una lanterne (bloque 18)
+                      en 64 64 100: se juega en Terres Rouges con la lanterne en su sitio (port/dev/bioma_desconocido.txt)

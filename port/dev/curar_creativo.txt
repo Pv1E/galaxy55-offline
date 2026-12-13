@@ -1,0 +1,50 @@
+# creativo: ni curacion ni barra de vida. Antes heal() no miraba el modo: sobre una planta de curacion la pantalla parpadeaba en
+# azul, y una partida herida (vuelta de supervivencia, o una de aventura cargada con --creative) seguia con la barra a medias
+wait 3
+planet
+wait 30
+filla 54 54 76 76 57 90 none
+filla 54 54 76 76 56 56 BRock
+set 66 64 57 BHealPlant
+tp 64.5 64.5 57.01 0 0
+waitfor ground
+wait 10
+# 1) partida de aventura herida (vida 40) jugada en creativo, como con --creative: sin barra; sobre la planta, sin fundido azul
+# y la vida no cambia
+life 40
+creative
+wait 10
+vitals
+print bars
+tp 66.5 64.5 57.01 0 0
+wait 12
+print fade
+shot curar_creativo
+wait 60
+vitals
+print bars
+# 2) partida creativa: herida en supervivencia, de vuelta en creativo sin barra; otra vez en supervivencia, vida llena (como antes)
+tp 64.5 64.5 57.01 0 0
+creativegame
+mode survival
+hurt 30
+wait 30
+vitals
+print bars
+mode creative
+wait 10
+vitals
+print bars
+mode survival
+wait 10
+vitals
+print bars
+# 3) en supervivencia la planta cura como siempre (+2 cada 20), con el fundido azul
+life 40
+tp 66.5 64.5 57.01 0 0
+wait 12
+print fade
+wait 60
+vitals
+print bars
+quit

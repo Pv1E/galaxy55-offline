@@ -1,0 +1,27 @@
+# Juego en el navegador (anadido del port): JavaScript + WebGL2 con Heaps. port/web cambia Sys, sys.* y haxe.zip por los
+# del navegador (WebFs, fflate); port/node solo aporta la macro NodeCompat (numeros como en HashLink).
+# Desde la raiz del repo: haxe port/web.hxml ; lo arma todo port/tools/web.ps1 (con el worker y los recursos).
+--macro allowPackage('flash')
+--macro allowPackage('sys')
+--macro NodeCompat.init()
+--macro includeFile('port/web/vendor/fflate.js', 'top')
+-cp port/game
+-cp port/core
+-cp port/net
+-cp port/server
+-cp port/explore
+-cp libs/libs-haxe3
+-cp libs/libs-haxe2
+-cp src/G55/com
+-cp src/G55/fla/client/src
+-cp stubs
+-cp port/shim
+-cp port/node
+-cp port/web
+-lib heaps
+-D haxe3
+-D web
+-D analyzer-optimize
+-resource src/G55/fla/client/gfx/mush_recent.png@mush_recent.png
+-main WebMain
+-js port/out/web/galaxy55.js

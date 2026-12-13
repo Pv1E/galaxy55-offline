@@ -1,0 +1,92 @@
+# cantina de la nave en el hangar y en la nave nodriza: es la misma que en vuelo (clave s:X,Y,Z, locales de la nave). Antes en el
+# hangar y en la nodriza la clave era la del planeta (p<planeta>:x,y,z con las coordenadas de alli): la cantina salia vacia y lo
+# dejado en ella no llegaba a la nave
+wait 3
+ship
+wait 10
+hangar
+wait 60
+# una cantina dentro de la nave, en el suelo, dos casillas delante del ordenador del sintetizador: la nave sigue valida y se guarda
+find BCrafterComputer 30
+set fx fy+2 fz-1 BChest
+wait 5
+print hangar
+hangarexit
+waitfor planet
+wait 30
+# 1) en vuelo: el congelador (casilla 1 del inventario) a la cantina
+ship
+wait 10
+activatel 61 64 3
+wait 5
+chestclick 1 1
+chestclick 0 0
+wait 5
+print chest
+close
+wait 5
+# 2) en el hangar: la misma cantina, con el congelador; se deja en ella el aluminio (casilla 3) y se sale sin cambiar la nave
+hangar
+wait 60
+find BChest 30
+activate fx fy fz
+wait 5
+print chest
+chestclick 1 3
+chestclick 0 1
+wait 5
+print chest
+close
+wait 5
+hangarexit
+waitfor planet
+wait 30
+# 3) en vuelo: los dos, y el aluminio ya no esta en el inventario
+ship
+wait 10
+activatel 61 64 3
+wait 5
+print chest
+print inv
+close
+wait 5
+# 4) en el hangar se deja el hierro (casilla 4) y se sale sin guardar (nave no valida): la cantina y el inventario quedan como
+# estaban (ni se pierde ni se duplica)
+hangar
+wait 60
+find BChest 30
+activate fx fy fz
+wait 5
+chestclick 1 4
+chestclick 0 2
+wait 5
+print chest
+close
+wait 5
+find BCrafterComputer 30
+set fx fy fz none
+wait 30
+hangarexit
+wait 5
+tap down
+wait 2
+tap enter
+waitfor planet
+wait 30
+ship
+wait 10
+activatel 61 64 3
+wait 5
+print chest
+print inv
+close
+wait 5
+# 5) en la nave nodriza, con la nave aparcada en su plaza: la misma cantina
+mothership
+wait 300
+find BChest 40
+activate fx fy fz
+wait 5
+print chest
+shot cofre_nodriza
+quit

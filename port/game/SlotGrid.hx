@@ -26,6 +26,12 @@ class SlotZone {
 	public var cols : Int;
 	/** cargas: el limite de cada contador debajo de su casilla, "/ 24" o "/ ∞" (Theme.limit), alineado a la derecha */
 	public var showMax = false;
+	/**
+	 * solo se mira (lo que trae un regalo, en el Stockage): el nombre al pasar por encima, pero nada se coge ni se deja en ella;
+	 * tint: el color de sus casillas
+	 */
+	public var readOnly = false;
+	public var tint = 0xFFFFFF;
 
 	function new() {}
 
@@ -160,6 +166,8 @@ class SlotGrid extends h2d.Object {
 	public var onChange : Void -> Void;
 	/** nombre y cantidad de la casilla bajo el raton o marcada, o de lo que lleva el cursor ("" = nada) */
 	public var onInfo : String -> Void;
+	/** false: el raton no hace nada (una ventana encima, la confirmacion de GiftScreen) */
+	public var enabled = true;
 
 	var atlas : h3d.mat.Texture;
 	var cells : h2d.Object;
@@ -248,7 +256,7 @@ class SlotGrid extends h2d.Object {
 				c.y = cellY(z, i);
 				var g = new h2d.Graphics(c);
 				var on = s == hover || s == focus;
-				Theme.rect(g, 2, 2, CELL - 4, CELL - 4, on ? Theme.ACCENT : 0xFFFFFF, on ? 0.25 : 0.07);
+				Theme.rect(g, 2, 2, CELL - 4, CELL - 4, on ? Theme.ACCENT : z.tint, on ? 0.25 : z.tint == 0xFFFFFF ? 0.07 : 0.16);
 				if( s == focus ) frame(g, Theme.ACCENT, 1);
 				var n = shownCount(s);
 				// una carga se ve siempre (apagada a 0); un bloque, mientras quede algo en la casilla
@@ -336,7 +344,18 @@ class SlotGrid extends h2d.Object {
 		return new h2d.col.Point(cellX(zz, i) + CELL * 0.5, cellY(zz, i) + CELL * 0.5);
 	}
 
+	/** se ve (ella y sus padres): una pantalla escondida (otra encima, GiftScreen) no coge los clics */
+	function onScreen() : Bool {
+		var o : h2d.Object = this;
+		while( o != null ) {
+			if( !o.visible ) return false;
+			o = o.parent;
+		}
+		return true;
+	}
+
 	function onEvent( e : hxd.Event ) {
+		if( !enabled || !onScreen() ) return;
 		switch( e.kind ) {
 		case EPush, ERelease, EMove:
 			// de pixeles de la ventana a la zona W x H (LetterBox), como InvScreen
@@ -441,7 +460,7 @@ class SlotGrid extends h2d.Object {
 	    vale: bloques sobre cargas o al reves) */
 	function target( s : Int ) : Int {
 		var z = zones[zoneOf(s)];
-		if( z.isCharges() != zones[held.z].isCharges() ) return -1;
+		if( z.readOnly || z.isCharges() != zones[held.z].isCharges() ) return -1;
 		return z.isCharges() ? zoneOf(s) * ZONE + held.k : s;
 	}
 
@@ -454,7 +473,7 @@ class SlotGrid extends h2d.Object {
 		dragging = false;
 		var z = zones[zoneOf(s)], i = indexOf(s);
 		if( held == null ) {
-			if( z.kind(i) < 0 ) return;
+			if( z.kind(i) < 0 || z.readOnly ) return;
 			held = { z : zoneOf(s), from : i, k : z.kind(i), n : amount(z.count(i)) };
 			dragging = mouse;
 			moved = false;
@@ -531,7 +550,7 @@ class SlotGrid extends h2d.Object {
 		var z = zones[zoneOf(s)], i = indexOf(s);
 		painted = null;
 		if( held == null ) {
-			if( z.kind(i) < 0 ) return;
+			if( z.kind(i) < 0 || z.readOnly ) return;
 			held = { z : zoneOf(s), from : i, k : z.kind(i), n : Math.ceil(z.count(i) / 2) };
 			refresh();
 			return;
@@ -572,7 +591,7 @@ class SlotGrid extends h2d.Object {
 		for( pass in 0...2 )
 			for( oz in 0...zones.length ) {
 				var o = zones[oz];
-				if( o.isCharges() ) continue;
+				if( o.isCharges() || o.readOnly ) continue;
 				for( j in 0...o.length ) {
 					if( (oz == zs && j == i) || z.count(i) >= max ) continue;
 					if( o.kind(j) != k || (pass == 0 && o.count(j) >= max) ) continue;

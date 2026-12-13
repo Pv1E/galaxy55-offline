@@ -32,7 +32,7 @@ class OfflineData {
 			y : 25,
 			status : SystemStatus.SOpen,
 		}
-		// mismos pesos (proba) que los biomas del juego; BIDeadCity tiene proba 0 (no sale al azar)
+		// mismos pesos (proba) que los biomas del juego
 		var biomes = [ Common.BiomeKind.BIAutumn, Common.BiomeKind.BIWinterPeaks, Common.BiomeKind.BIMars, Common.BiomeKind.BIMoon, Common.BiomeKind.BIAcidForest ];
 		var bweights = [ 100, 100, 80, 80, 50 ];
 		var bnames = BNAMES;

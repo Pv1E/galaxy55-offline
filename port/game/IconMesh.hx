@@ -11,6 +11,8 @@ class IconMesh {
 
 	/** caja parcial en curso (x1, y1, x2, y2, z2): sus caras muestran un recorte de la casilla, como en el mundo */
 	static var rb : Array<Float> = null;
+	/** escaleras: cuanto se meten hacia dentro sus coordenadas de la casilla (Stair.inset) */
+	static var rbInset = 0.;
 	/** con las 6 caras: primero las de atras (-x, +y, abajo), para mezclar bien las translucidas sin escribir profundidad */
 	static var backFirst = false;
 
@@ -22,6 +24,7 @@ class IconMesh {
 		var b = m.pts.length;
 		for( k in 0...4 ) m.pts.push(new h3d.col.Point(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]));
 		if( face >= 0 && rb != null ) {
+			var us = [], vs = [];
 			for( k in 0...4 ) {
 				var px = p[k * 3], py = p[k * 3 + 1], pz = p[k * 3 + 2];
 				var u : Float, v : Float;
@@ -32,8 +35,14 @@ class IconMesh {
 				case 4: u = rb[2] - px; v = rb[4] - pz;
 				default: u = px - rb[0]; v = rb[4] - pz;
 				}
-				m.uvs.push(new h3d.prim.UV((tx + u * TE) / 64, (ty + v * TE) / 64));
+				us.push(u);
+				vs.push(v);
 			}
+			if( rbInset > 0 ) {
+				Stair.inset(us, rbInset);
+				Stair.inset(vs, rbInset);
+			}
+			for( k in 0...4 ) m.uvs.push(new h3d.prim.UV((tx + us[k] * TE) / 64, (ty + vs[k] * TE) / 64));
 		} else {
 			m.uvs.push(new h3d.prim.UV(u0, v1));
 			m.uvs.push(new h3d.prim.UV(u1, v1));
@@ -77,6 +86,36 @@ class IconMesh {
 		quad(m, [x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2], tlr, sy, 4);
 		if( all && !backFirst ) back();
 		rb = null;
+	}
+
+	/**
+	 * Escalera (Stair): sus caras con la textura como en el mundo (World.addStair). El icono (all = false) se dibuja sin profundidad:
+	 * solo las caras que miran a su camara (+x, -y, arriba) y de la mas lejana a la mas cercana; si no, el respaldo tapaba el escalon
+	 */
+	static function stair( m : MeshBuf, b : Block, all : Bool ) {
+		var su = Math.sqrt(b.shadeUp), sd = Math.sqrt(b.shadeDown), sx = Math.sqrt(b.shadeX), sy = Math.sqrt(b.shadeY);
+		var list = Stair.faces(b.stair);
+		if( !all ) {
+			// hacia la camara de draw (cam.pos - cam.target)
+			inline function depth( f : Stair.StairFace ) return 4.1 * (f.x1 + f.x2) - 4.1 * (f.y1 + f.y2) + 3.4 * (f.z1 + f.z2);
+			list = [for( f in list ) if( 4.1 * Stair.FACE_DX[f.f] - 4.1 * Stair.FACE_DY[f.f] + 3.4 * Stair.FACE_DZ[f.f] > 0 ) f];
+			list.sort(function(a, c) return Reflect.compare(depth(a), depth(c)));
+		}
+		rbInset = Stair.UV_INSET;
+		for( f in list ) {
+			rb = [0, 0, 1, 1, f.top];
+			var x1 = f.x1, y1 = f.y1, z1 = f.z1, x2 = f.x2, y2 = f.y2, z2 = f.z2;
+			switch( f.f ) {
+			case 0: quad(m, [x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2], b.tu, su, 0);
+			case 1: quad(m, [x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1], b.td, sd, 1);
+			case 2: quad(m, [x1, y2, z1, x1, y1, z1, x1, y1, z2, x1, y2, z2], b.tlr, sx, 2);
+			case 3: quad(m, [x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2], b.tlr, sx, 3);
+			case 4: quad(m, [x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2], b.tlr, sy, 4);
+			default: quad(m, [x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2], b.tlr, sy, 5);
+			}
+		}
+		rb = null;
+		rbInset = 0;
 	}
 
 	static function model( m : MeshBuf, b : Block ) {
@@ -127,6 +166,8 @@ class IconMesh {
 		switch( b.type ) {
 		case BTModel, BTModel2Side, BTSprite:
 			model(m, b);
+		case BTReduced if( b.stair >= 0 ):
+			stair(m, b, all);
 		case BTReduced:
 			var s = b.size;
 			if( s == null ) box(m, b, 0, 0, 0, 1, 1, 1, all) else box(m, b, s.x1, s.y1, s.z1, s.x2, s.y2, s.z2, all, true);
@@ -148,6 +189,51 @@ class IconMesh {
 		poly.uvs = m.uvs;
 		poly.colors = m.cols;
 		return poly;
+	}
+
+	/**
+	 * Lo que se ve de b en su casilla (0..1), para encuadrar su icono (anadido del port): su tamano si es una caja reducida, la caja
+	 * de su modelo y, en un modelo en cruz, la parte de su casilla del atlas que no es transparente (el pequeno cristal de hexalita
+	 * solo llena un rincon). null: se dibuja como siempre (cubos, escaleras, tableaux, sin el atlas).
+	 */
+	public static function visibleBox( b : Block ) : { x1 : Float, y1 : Float, z1 : Float, x2 : Float, y2 : Float, z2 : Float } {
+		switch( b.type ) {
+		case BTReduced if( b.stair < 0 ):
+			return b.size;
+		case BTModel, BTModel2Side, BTSprite if( b.wall < 0 ):
+			if( b.model != null && b.model != MCross ) return Models.of(b).box;
+			// la cruz: dos casillas en diagonal, x = y = u en una y x = u, y = 1 - u en la otra; z = 1 arriba de la casilla
+			var a = opaqueRect(b.tlr);
+			if( a == null ) return null;
+			return { x1 : a.u0, y1 : Math.min(a.u0, 1 - a.u1), z1 : 1 - a.v1, x2 : a.u1, y2 : Math.max(a.u1, 1 - a.u0), z2 : 1 - a.v0 };
+		default:
+			return null;
+		}
+	}
+
+	static var opaqueRects = new Map<Int, { u0 : Float, v0 : Float, u1 : Float, v1 : Float }>();
+
+	/** la casilla tile del atlas ha cambiado (un kube del editor: Icons.forget): su rectangulo se vuelve a medir */
+	public static function forgetTile( tile : Int ) opaqueRects.remove(tile);
+
+	/** rectangulo (0..1, v hacia abajo) de los pixeles de la casilla tile que no recorta killAlpha (alfa >= 128); null sin ninguno */
+	static function opaqueRect( tile : Int ) {
+		var pix = Atlas.pixels;
+		if( pix == null || tile < 0 || tile >= 0xFFF ) return null;
+		if( opaqueRects.exists(tile) ) return opaqueRects.get(tile);
+		var ts = Std.int(pix.width / 64), x0 = (tile & 63) * ts, y0 = (tile >> 6) * ts;
+		var minX = ts, minY = ts, maxX = -1, maxY = -1;
+		for( y in 0...ts )
+			for( x in 0...ts )
+				if( (pix.getPixel(x0 + x, y0 + y) >>> 24) >= 128 ) {
+					if( x < minX ) minX = x;
+					if( x > maxX ) maxX = x;
+					if( y < minY ) minY = y;
+					if( y > maxY ) maxY = y;
+				}
+		var r = maxX < 0 ? null : { u0 : minX / ts, v0 : minY / ts, u1 : (maxX + 1) / ts, v1 : (maxY + 1) / ts };
+		opaqueRects.set(tile, r);
+		return r;
 	}
 
 	/**
@@ -237,6 +323,9 @@ class Icons {
 	static inline var SIZE = 90;
 	/** lado mayor de un tableau en su icono, en bloques (anadido del port) */
 	static inline var PAINTING_SPAN = 1.45;
+	/** lado mayor, en bloques, al que se agranda un bloque pequeno en su icono (anadido del port), y cuanto como mucho */
+	static inline var SMALL_SPAN = 0.8;
+	static inline var SMALL_GROW = 2.5;
 	/** tamano de los iconos: 256 px con mipmaps, para dibujarlos lisos a cualquier tamano */
 	static inline var HIRES = 256;
 
@@ -315,6 +404,7 @@ class Icons {
 	 */
 	public static function forget( b : Block ) {
 		hiresCache.remove(b.index);
+		IconMesh.forgetTile(b.tlr);
 	}
 
 	/** iconos grandes de reserva (los de la Base de datos ESCorp, antes de abrirla): pump los hace despues de los pedidos */
@@ -340,6 +430,22 @@ class Icons {
 	static var warmed = 0;
 
 	/**
+	 * navegador sin dibujo en texturas de coma flotante (EXT_color_buffer_float: moviles, tarjetas modestas): las sumas de
+	 * IconAlphaSum (hasta 15 x 255) van en una RGBA normal, repartidas en dos canales (R = suma / 256, G = el resto), exactas
+	 */
+	static var packedSums(get, never) : Bool;
+	static function get_packedSums() : Bool {
+		#if web
+		// --packedicons (pruebas en localhost): el mismo camino en un navegador que si tiene texturas flotantes
+		return !h3d.Engine.getCurrent().driver.hasFeature(FloatTextures) || Sys.args().indexOf("--packedicons") >= 0;
+		#else
+		return false;
+		#end
+	}
+
+	static function sumFormat() : h3d.mat.Data.TextureFormat return packedSums ? RGBA : R32F;
+
+	/**
 	 * La primera vez, pump compila los tres shaders de los iconos (el del bloque, IconAlphaSum, IconOutline) uno por llamada,
 	 * con un icono de prueba por partes: los tres en la misma imagen paraban la pantalla de carga ~140 ms
 	 */
@@ -347,7 +453,7 @@ class Icons {
 		var src = drawTex.get(HIRES);
 		if( src == null ) {
 			drawTex.set(HIRES, src = new h3d.mat.Texture(HIRES, HIRES, [Target]));
-			sumTex.set(HIRES, new h3d.mat.Texture(HIRES, HIRES, [Target], R32F));
+			sumTex.set(HIRES, new h3d.mat.Texture(HIRES, HIRES, [Target], sumFormat()));
 		}
 		if( sumFx == null ) {
 			sumFx = new h3d.pass.ScreenFx(new IconAlphaSum());
@@ -404,7 +510,7 @@ class Icons {
 		var src = drawTex.get(size);
 		if( src == null ) {
 			drawTex.set(size, src = new h3d.mat.Texture(size, size, [Target]));
-			sumTex.set(size, new h3d.mat.Texture(size, size, [Target], R32F));
+			sumTex.set(size, new h3d.mat.Texture(size, size, [Target], sumFormat()));
 		}
 		if( !draw(b, atlas, src) ) {
 			// sin malla (bloques invisibles): vacio
@@ -423,6 +529,7 @@ class Icons {
 		var sum = sumTex.get(size);
 		sumFx.shader.src = src;
 		sumFx.shader.size = size;
+		sumFx.shader.packed = packedSums ? 1 : 0;
 		sumFx.shader.radius = blur >> 1;
 		engine.pushTarget(sum);
 		sumFx.render();
@@ -430,6 +537,7 @@ class Icons {
 		var s = outlineFx.shader;
 		s.src = src;
 		s.sums = sum;
+		s.packed = packedSums ? 1 : 0;
 		s.size = size;
 		s.radius = blur >> 1;
 		s.blur = blur;
@@ -485,6 +593,17 @@ class Icons {
 			pivot.setRotation(0, 0, Math.PI * 0.25 - Math.PI * 0.5 * b.wall);
 			pivot.setScale(Math.min(2.5, PAINTING_SPAN / Math.max(Math.max(s.x2 - s.x1, s.y2 - s.y1), s.z2 - s.z1)));
 			mesh.setPosition(-c.x, -c.y, -c.z);
+		} else {
+			// bloque pequeno (medio bloque o menos: Vieux citronox, camara, cristales de hexalita; o una cruz cuya imagen solo llena
+			// una parte de su casilla): agrandado y centrado. En el fondo de su casilla salia diminuto en la paleta, el inventario y
+			// la Base de datos ESCorp
+			var bx = IconMesh.visibleBox(b);
+			var span = bx == null ? 1. : Math.max(Math.max(bx.x2 - bx.x1, bx.y2 - bx.y1), bx.z2 - bx.z1);
+			if( span > 0 && span < SMALL_SPAN ) {
+				pivot.setPosition(0.5, 0.5, 0.5);
+				pivot.setScale(Math.min(SMALL_GROW, SMALL_SPAN / span));
+				mesh.setPosition(-(bx.x1 + bx.x2) * 0.5, -(bx.y1 + bx.y2) * 0.5, -(bx.z1 + bx.z2) * 0.5);
+			}
 		}
 		var cam = scene.camera;
 		// vista isometrica aproximada: perspectiva con angulo muy estrecho, desde +x, -y y arriba
@@ -516,6 +635,7 @@ private class IconAlphaSum extends h3d.shader.ScreenShader {
 		@param var src : Sampler2D;
 		@param var size : Float;
 		@param var radius : Float;
+		@param var packed : Float;
 
 		function fragment() {
 			var p = floor(fragCoord.xy);
@@ -525,7 +645,9 @@ private class IconAlphaSum extends h3d.shader.ScreenShader {
 				var x = p.x + float(i) - 7.;
 				if( abs(float(i) - 7.) <= radius && x >= 0. && x < size ) sum += floor(src.fetch(ivec2(vec2(x, p.y))).a * 255. + 0.5);
 			}
-			pixelColor = vec4(sum, 0., 0., 0.);
+			// en una RGBA (packed, navegador sin texturas flotantes): dos bytes, la suma cabe en 12 bits
+			if( packed > 0. ) pixelColor = vec4(floor(sum / 256.) / 255., mod(sum, 256.) / 255., 0., 1.);
+			else pixelColor = vec4(sum, 0., 0., 0.);
 		}
 	};
 }
@@ -546,13 +668,17 @@ private class IconOutline extends h3d.shader.ScreenShader {
 		@param var radius : Float;
 		@param var blur : Float;
 		@param var translucent : Float;
+		@param var packed : Float;
 
 		function fragment() {
 			var p = floor(fragCoord.xy);
 			var sum = 0.;
 			for( i in 0...15 ) {
 				var y = p.y + float(i) - 7.;
-				if( abs(float(i) - 7.) <= radius && y >= 0. && y < size ) sum += sums.fetch(ivec2(vec2(p.x, y))).r;
+				if( abs(float(i) - 7.) <= radius && y >= 0. && y < size ) {
+					var t = sums.fetch(ivec2(vec2(p.x, y)));
+					sum += packed > 0. ? floor(t.r * 255. + 0.5) * 256. + floor(t.g * 255. + 0.5) : t.r;
+				}
 			}
 			// alfa del contorno: round(sum / blur^2), como clamp255(ga * 255 + 0.5) en el shim
 			var k = blur * blur;

@@ -1,0 +1,7 @@
+--macro NodeCompat.init()
+-cp port/node
+-cp port/net
+-cp port/headless
+-lib hxnodejs
+-main CryptoTest
+-js port/out/node/crypto_test.js

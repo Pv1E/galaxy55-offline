@@ -1,0 +1,51 @@
+# Descripciones del Kubindex (kubindex.json "descriptions", anadido del port): la ficha de un kube con descripcion la muestra en
+# un recuadro bajo la cabecera, partida en lineas; la de uno sin descripcion no muestra nada (ni el recuadro); si falta en el
+# idioma del juego sale en otro (KubData.DESCRIPTION_FALLBACK: ingles, frances, espanol). Los textos son de prueba, solo en
+# memoria (kub desc): los de verdad los escriben redactores (port/headless/KubDescTool.hx).
+# Lanzar en frances y en ingles, cada uno con su carpeta de capturas:
+#   devrun.ps1 -Script port/dev/kubindex_descripciones.txt -Extra "--lang=fr" -Shots port/out/kubdesc_fr
+#   devrun.ps1 -Script port/dev/kubindex_descripciones.txt -Extra "--lang=en" -Shots port/out/kubdesc_en
+# Esperado: kubdesc_madera con el texto de su idioma (300 caracteres en frances: 6 lineas), kubdesc_roca con el texto frances en
+# los dos idiomas, kubdesc_hielo sin recuadro, kubdesc_carga con el suyo, kubdesc_larga con la barra de desplazamiento y, tras
+# la rueda, "desplazado=0/N" con N > 0 en print kub.
+wait 3
+ship
+wait 10
+kub all
+kub desc BWood fr Le bois des Terres Rouges pousse vite et brûle mal : les premiers colons de l'ESCorp en ont fait des cabanes, des ponts et, faute de mieux, des cure-dents. Les géologues jurent qu'il chante quand le vent souffle entre ses cernes. Personne ne les a jamais crus.
+kub desc BWood en Red Lands wood grows fast and burns badly: early ESCorp settlers made huts, bridges and, for lack of anything better, toothpicks out of it.
+kub desc BRock fr Le rosh : la roche la plus banale de la galaxie. Pourtant, chaque mineur garde un caillou fétiche dans sa poche.
+kub desc BYellowCharge fr Une charge de citronox, le carburant du laser minier. À garder au sec.
+print kubdesc BWood
+print kubdesc BRock
+print kubdesc BIce
+print kubdesc BYellowCharge
+kub
+wait 3
+kub pick BWood
+wait 2
+shot kubdesc_madera
+kub pick BRock
+wait 2
+shot kubdesc_roca
+kub pick BIce
+wait 2
+shot kubdesc_hielo
+kub pick BYellowCharge
+wait 2
+shot kubdesc_carga
+# muy larga, con un salto de linea: la ficha (ya larga por las recetas de la madera) se desplaza con la rueda
+kub desc BWood fr Le bois des Terres Rouges pousse vite et brûle mal : les premiers colons de l'ESCorp en ont fait des cabanes, des ponts et, faute de mieux, des cure-dents. Les géologues jurent qu'il chante quand le vent souffle entre ses cernes.\nPersonne ne les a jamais crus, mais personne n'a jamais dormi tranquille dans une cabane en bois rouge les nuits de tempête. Les rapports de l'ESCorp parlent de « résonance fibreuse » et recommandent des bouchons d'oreilles.
+kub desc BWood en Red Lands wood grows fast and burns badly: early ESCorp settlers made huts, bridges and, for lack of anything better, toothpicks out of it. Geologists swear it sings when the wind blows through its rings.\nNobody ever believed them, but nobody ever slept well in a red wood hut on a stormy night either. ESCorp reports call it "fibrous resonance" and recommend earplugs.
+kub pick BRock
+kub pick BWood
+wait 2
+shot kubdesc_larga
+mouse 950 450
+wheel 3
+wait 2
+print kub
+shot kubdesc_larga_rueda
+kub close
+wait 3
+quit

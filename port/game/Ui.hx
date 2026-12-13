@@ -8,6 +8,8 @@ class Theme {
 	public static inline var DIM = 0x8693B3;
 	public static inline var DISABLED = 0x4A5470;
 	public static inline var DANGER = 0xFF5C5C;
+	/** los regalos (aviso al recibirlos, su parte del Stockage, la pantalla para mandarlos) */
+	public static inline var VIOLET = 0xA678FF;
 
 	/** zona de diseno de la interfaz: la escena 2D usa LetterBox(W, H) (GalaxyApp) */
 	public static inline var W = 1280;
@@ -20,9 +22,51 @@ class Theme {
 		font.tile.getTexture().filter = Nearest;
 	}
 
+	/**
+	 * un texto para la fuente (la de Heaps, con lo que trae: latin y poco mas): cada emoji, con todas sus piezas, y cada caracter que
+	 * no tiene, un solo "?"; las marcas que se combinan, fuera (SafeText.shown). Antes un emoji salia "??" (una por unidad UTF-16) y
+	 * cada pieza de una familia o una bandera otra mas. Los textos del juego (Lang) no cambian
+	 */
+	public static function shown( s : String ) : String {
+		return SafeText.shown(s, hasGlyph, 0xFFFD);
+	}
+
+	/** la fuente pinta c (o uno parecido: Charset, una letra con acento sin el); los controles (salto de linea) los trata Text */
+	static function hasGlyph( c : Int ) : Bool {
+		return c < 32 || font.charset.resolveChar(c, @:privateAccess font.glyphs) != null;
+	}
+
+	/**
+	 * s con un salto de linea dentro de cada palabra mas ancha que maxW (pixeles de la fuente, sin escala): Text y HtmlText solo
+	 * cortan en los espacios, y una palabra muy larga (255 letras seguidas en el chat) se salia del chat o del bocadillo. Para un
+	 * texto ya pasado por shown (sin pares de sustitutos)
+	 */
+	public static function breakLong( s : String, maxW : Float ) : String {
+		var out : StringBuf = null, w = 0., from = 0;
+		for( i in 0...s.length ) {
+			var c = StringTools.fastCodeAt(s, i);
+			if( c == " ".code || c == "\n".code ) {
+				w = 0;
+				continue;
+			}
+			var cw = font.getChar(c).width + 1;
+			if( w > 0 && w + cw > maxW && (c < 0xDC00 || c > 0xDFFF) ) {
+				if( out == null ) out = new StringBuf();
+				out.addSub(s, from, i - from);
+				out.addChar("\n".code);
+				from = i;
+				w = 0;
+			}
+			w += cw;
+		}
+		if( out == null ) return s;
+		out.addSub(s, from, s.length - from);
+		return out.toString();
+	}
+
 	public static function text( parent : h2d.Object, str : String, scale : Float, color : Int, ?x : Float = 0, ?y : Float = 0 ) : h2d.Text {
 		var t = new h2d.Text(font, parent);
-		t.text = str;
+		t.text = shown(str);
 		t.setScale(scale);
 		t.textColor = color;
 		t.x = x;
@@ -36,11 +80,29 @@ class Theme {
 		t.y = Std.int((h - t.textHeight * t.scaleY) * 0.5);
 	}
 
+	/**
+	 * un titulo en maxW: mas pequeno (hasta minScale) si no cabe en una linea y, si aun no cabe, en varias lineas centradas.
+	 * Devuelve lo que ha crecido hacia abajo respecto a una linea a su escala de antes
+	 */
+	public static function fitWidth( t : h2d.Text, maxW : Float, minScale : Float ) : Float {
+		var s0 = t.scaleY, h0 = t.textHeight * s0;
+		while( t.textWidth * t.scaleX > maxW && t.scaleX > minScale ) t.setScale(Math.max(minScale, t.scaleX - 0.1));
+		if( t.textWidth * t.scaleX > maxW ) {
+			t.maxWidth = maxW / t.scaleX;
+			t.textAlign = Center;
+		}
+		return Math.max(0, t.textHeight * t.scaleY - h0);
+	}
+
 	public static function rect( g : h2d.Graphics, x : Float, y : Float, w : Float, h : Float, color : Int, alpha : Float = 1.0 ) {
 		g.beginFill(color, alpha);
 		g.drawRect(x, y, w, h);
 		g.endFill();
+		if( onRect != null ) onRect(g, x, y, w, h, color, alpha);
 	}
+
+	/** Dev (UiFit, orden uifit): cada rectangulo dibujado, para saber donde estan los paneles; null al jugar */
+	public static var onRect : (h2d.Graphics, Float, Float, Float, Float, Int, Float) -> Void;
 
 	/** limite de un contador: "/ 24", o "/ ∞" con max < 0 (LimitText) */
 	public static function limit( parent : h2d.Object, max : Int, scale : Float, color : Int ) : LimitText {

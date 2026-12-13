@@ -202,26 +202,6 @@ class BiomeGenerator extends Generator {
 				removeBlobs();
 			});
 		
-		case BIDeadCity:
-			waterLevel = 32;
-			globalScale = 1.0;
-			Macro.generate({
-				var t = 0.;
-				t += addHeight(1, 1);
-				t += addHeight(2, 0.5);
-				t += addHeight(3, 0.333);
-				t += addHeight(4, 0.25);
-				t += addHeight(10, 0.4);
-				addMulHeight(t, 0.5 / t);
-				adjustHeight(1, 1);
-				addMulHeight( -0.5, 2);
-				fillHeight([ { v : -1., h : -32 }, { v : -0.5, h : 0 }, /*{ v : 0, h : 30 }, { v : 0.7, h : 0 }, { v : 0.7, h : 20 },*/ { v : 1.3, h : 40 } ]);
-				createHeightsLevels(35, 5);
-				fillSoil(0);
-				
-				addDeadDetails();
-			});
-					
 		default:
 			waterLevel = 64;
 			globalScale = 5;
@@ -912,6 +892,30 @@ class BiomeGenerator extends Generator {
 		var fruit = alloc(BStainGreen);
 		
 		var trees = new Array<{x:Int,y:Int,z:Int,h:Int}>();
+		// anadido del port: los arboles ya puestos tambien por casillas de 16 x 16: uno a menos de 15 solo puede estar en la casilla
+		// del sitio o en sus 8 vecinas (dando la vuelta al mapa). Mismo resultado que mirarlos todos (eran dos tercios del paso);
+		// con un tamano que no es multiplo de 16, todos como antes
+		var gn = size >> 4;
+		var grid = size % 16 == 0 ? [for( i in 0...gn * gn ) new Array<{x:Int,y:Int,z:Int,h:Int}>()] : null;
+		function near( list : Array<{x:Int,y:Int,z:Int,h:Int}>, x : Int, y : Int ) {
+			for( t in list ) {
+				var dx = realDist(t.x - x);
+				var dy = realDist(t.y - y);
+				var d = dx * dx + dy * dy;
+				if( d < 15 * 15 )
+					return true;
+			}
+			return false;
+		}
+		function found( x : Int, y : Int ) {
+			if( grid == null ) return near(trees, x, y);
+			var cx = x >> 4, cy = y >> 4;
+			for( j in -1...2 )
+				for( i in -1...2 )
+					if( near(grid[(cx + i + gn) % gn + ((cy + j + gn) % gn) * gn], x, y) )
+						return true;
+			return false;
+		}
 		for( i in 0...Math.ceil(size * size / 200) ) {
 			var ntry = 1000;
 			while( ntry-->0 ) {
@@ -923,19 +927,11 @@ class BiomeGenerator extends Generator {
 				var h = max(rnd.random(100 - z), rnd.random(100 - z));
 				if( h < 30 )
 					continue;
-				var found = false;
-				for( t in trees ) {
-					var dx = realDist(t.x - x);
-					var dy = realDist(t.y - y);
-					var d = dx * dx + dy * dy;
-					if( d < 15 * 15 ) {
-						found = true;
-						break;
-					}
-				}
-				if( found )
+				if( found(x, y) )
 					continue;
-				trees.push( { x:x, y:y, z : z, h:h } );
+				var t = { x:x, y:y, z : z, h:h };
+				trees.push(t);
+				if( grid != null ) grid[(x >> 4) + (y >> 4) * gn].push(t);
 				break;
 			}
 		}
@@ -1447,210 +1443,6 @@ class BiomeGenerator extends Generator {
 				n--;
 			}
 		}
-	}
-	
-	function createHeightsLevels( hmin, hmod ) {
-		for( y in 0...size )
-			for( x in 0...size ) {
-				var h = height(x, y) - hmin;
-				if( h < 0 )
-					continue;
-				setHeight(x, y, hmin + (h - (h % hmod)));
-			}
-	}
-	
-	
-	function addDeadDetails() {
-		var tree = alloc(BDeadTree);
-		var leaves = alloc(BDarkLeaves);
-		var deadWindows = [];
-		
-		var swamp = alloc(BDeadSwamp);
-		for( x in 0...size )
-			for( y in 0...size ) {
-				var z = height(x, y);
-				if( z <= waterLevel + 2 && get(x, y, z-1) == SOIL )
-					set(x, y, z-1, swamp);
-			}
-				
-		
-		function genDeadHouse(x, y, z) {
-			var w = 4 + rnd.random(5);
-			var h = 4 + rnd.random(5);
-			function check() {
-				for( dx in 0...w +1 )
-					for( dy in 0...h + 1 ) {
-						if( get(x+dx, y+dy, z) != EMPTY || !isSolid(get(x+dx, y+dy, z - 1)) || get(x+dx,y+dy,z-1) == swamp )
-							return false;
-					}
-				return true;
-			}
-			if( !check() )
-				return false;
-
-				
-			// walls
-			var mat = rnd.random(5) == 0 ? ROCK : tree;
-			var imat = mat == ROCK ? tree : ROCK;
-			
-			var stairs = 1 + min(rnd.random(4), rnd.random(4));
-			var height = 5 * stairs;
-
-			for( dz in 0...height ) {
-				for( dx in 0...w + 1 ) {
-					set(x + dx, y, z + dz, mat);
-					set(x + dx, y + h, z + dz, mat);
-				}
-				for( dy in 0...h + 1 ) {
-					set(x, y + dy, z + dz, mat);
-					set(x + w, y + dy, z + dz, mat);
-				}
-			}
-
-			for( i in 0...stairs+1 ) {
-				var z = z + i * 5;
-				if( i == stairs ) z--;
-				set(x, y, z, imat);
-				set(x + w, y, z, imat);
-				set(x + w, y + h, z, imat);
-				set(x, y + h, z, imat);
-			}
-			
-			// stairs
-			for( s in 0...stairs ) {
-				var z = z + s * 5;
-				
-				if( s > 0 ) {
-					for( dx in 1...w )
-						for( dy in 1...h )
-							oset(x + dx, y + dy, z - 1, leaves);
-				}
-				
-				// entrance - window
-				{
-					var dx = 0, dy = 0;
-					switch( rnd.random(4) ) {
-					case 0: dx++;
-					case 1: dx--;
-					case 2: dy++;
-					case 3: dy--;
-					}
-					var x = x, y = y;
-					x += 2 + rnd.random(w - 4);
-					y += 2 + rnd.random(h - 4);
-					var steps = 0;
-					while( get(x, y, z) == EMPTY && steps++ < size ) {
-						x += dx;
-						y += dy;
-					}
-					if( s > 0 )
-						deadWindows.push( { x:x, y:y, z:z, dx:dx,dy:dy } );
-					var count = 2;
-					while( get(x, y, z) != EMPTY && count-- > 0 ) {
-						for( dz in 0...3 )
-							set(x, y, z+dz, EMPTY);
-						x += dx;
-						y += dy;
-					}
-				}
-				
-			}
-			
-			
-			
-			// roof
-			while( w >= 1 && h >= 1 ) {
-				w -= 2;
-				h -= 2;
-				x++;
-				y++;
-				for( dx in 0...w +1 )
-					for( dy in 0...h + 1 )
-						set(x + dx, y + dy, z + height, leaves);
-				height++;
-			}
-			
-			return true;
-		}
-		
-		// villages
-		gen(0.01, 100, function() {
-			var x = rnd.random(size);
-			var y = rnd.random(size);
-			var z = height(x, y);
-			if( z > waterLevel || get(x, y, z) != WATER )
-				return false;
-			for( i in 0...15 ) {
-				var ntry = 100;
-				while( ntry-- > 0 ) {
-					var x = real( x + rnd.random(50) - 25 );
-					var y = real( y + rnd.random(50) - 25 );
-					var z = height(x, y);
-					if( genDeadHouse(x, y, z) )
-						break;
-				}
-			}
-			return true;
-		});
-		
-		// add passerels
-		
-		for( d in deadWindows ) {
-			var x = d.x;
-			var y = d.y;
-			var z = d.z;
-			var dx = d.dx;
-			var dy = d.dy;
-			var dist = 0;
-			while( get(x, y, z) == EMPTY && dist++ < 8 ) {
-				x += dx;
-				y += dy;
-			}
-			if( get(x, y, z) == tree && get(x - dy, y - dx, z) == tree && get(x + dy, y + dx, z) == tree ) {
-				x = d.x + dx;
-				y = d.y + dy;
-				z--;
-				for( i in 1...dist ) {
-					oset(x, y, z, tree);
-					oset(x + dy, y + dx, z, tree);
-					oset(x - dy, y - dx, z, tree);
-					x += dx;
-					y += dy;
-				}
-				z++;
-				for( dz in 0...3 )
-					set(x, y, z + dz, EMPTY);
-			}
-		}
-		
-		// trees
-		gen(0.03, 100, function() {
-			var x = rnd.random(size);
-			var y = rnd.random(size);
-			for( i in 0...30 ) {
-				var x = real( x + rnd.random(30) - 15 );
-				var y = real( y + rnd.random(30) - 15 );
-				var z = height(x, y);
-				if( get(x, y, z) != EMPTY || get(x, y, z - 1) != SOIL )
-					continue;
-				for( dz in 4...9 )
-					if( get(x, y, z + dz) != EMPTY ) {
-						z = -1;
-						break;
-					}
-				if( z < 0 ) continue;
-					
-				var h = 6 + rnd.random(8);
-				var sz = z;
-				line(x, y, z, rnd.random(5) - 2, rnd.random(5) - 2, h >> 1, function(x, y, z) {
-					oset(x, y, z, tree);
-					if( z == sz + (h >> 1) )
-						for( i in 0...4 )
-							line(x, y, z, rnd.random(11) - 5, rnd.random(11) - 5, h >> 1, function(x,y,z) oset(x,y,z,leaves));
-				});
-			}
-			return true;
-		});
 	}
 		
 }

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galaxy55</title>
+<script>
+	// /play sin .html: el nginx de Katal (ssr false) contesta index.html a toda ruta que no es un fichero (try_files $uri /index.html),
+	// y el servidor de desarrollo hace lo mismo; la pagina elige aqui lo que ensena, antes de pintar nada. play.html es una copia de
+	// esta pagina (port/tools/web.ps1): sirve tambien con un servidor de ficheros sin mas, y la direccion queda en /play
+	(function() {
+		var p = location.pathname;
+		// una sola barra delante: con //otro.sitio/ la direccion quedaria relativa al protocolo y llevaria a otro sitio
+		if( p.length > 1 && p.charAt(p.length - 1) == "/" ) { location.replace("/" + p.replace(/^\/+|\/+$/g, "") + location.search + location.hash); return; }
+		if( p == "/play.html" ) {
+			try { history.replaceState(null, "", "/play" + location.search + location.hash); } catch( e ) {}
+			p = "/play";
+		}
+		document.documentElement.className = p == "/play" ? "on-play" : "on-about";
+	})();
+</script>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<div id="siteHeader"><div class="banner">
+	<a class="logo" href="/" aria-label="Galaxy55"></a>
+	<div class="account" id="account" style="display: none"><span data-t="account.as"></span><b id="account-name"></b><button id="logout" type="button" data-t="account.logout"></button></div>
+	<div class="tools"><a href="#" data-lang="fr">FR</a> <a href="#" data-lang="en">EN</a> <a href="#" data-lang="es">ES</a></div>
+	<nav>
+		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a><a href="/oauth/login?next=%2Fplay" id="nav-login" data-t="nav.login"></a></span>
+	</nav>
+</div></div>
+
+<div id="siteBg"><div class="page">
+
+<div id="page-about">
+
+		<div class="sbox">
+			<div class="media">
+				<div class="main"><img id="shot-main" alt=""><div class="caption" id="shot-caption"></div></div>
+				<div class="thumbs">
+					<button type="button" data-shot="autumn"><img loading="lazy" src="/site/img/shots/autumn_s.jpg" alt=""></button>
+					<button type="button" data-shot="acidforest"><img loading="lazy" src="/site/img/shots/acidforest_s.jpg" alt=""></button>
+					<button type="button" data-shot="mars"><img loading="lazy" src="/site/img/shots/mars_s.jpg" alt=""></button>
+					<button type="button" data-shot="winterpeaks"><img loading="lazy" src="/site/img/shots/winterpeaks_s.jpg" alt=""></button>
+					<button type="button" data-shot="canyon"><img loading="lazy" src="/site/img/shots/canyon_s.jpg" alt=""></button>
+					<button type="button" data-shot="acidforest2"><img loading="lazy" src="/site/img/shots/acidforest2_s.jpg" alt=""></button>
+				</div>
+			</div>
+			<p style="margin: 8px 0 0"><a class="bigButton gold" href="/play" data-t="home.playnow"></a></p>
+			<div class="follow">
+				<span class="label" data-t="home.follow"></span>
+				<a class="smallButton" href="https://eternaltwin.org/">Eternaltwin</a>
+				<a class="smallButton" href="https://github.com/eternaltwin/galaxy55" data-t="home.source"></a>
+			</div>
+		</div>
+
+		<div class="cols">
+			<div class="sbox">
+				<h2 data-t="future.title"></h2>
+				<div class="timeline">
+					<div class="start"></div>
+					<div class="step"><div class="tag" data-t="step1.tag"></div><div class="box"><h4 data-t="step1.title"></h4><ul>
+						<li data-t="step1.b1"></li><li data-t="step1.b2"></li><li data-t="step1.b3"></li></ul></div></div>
+					<div class="step"><div class="tag" data-t="step2.tag"></div><div class="box"><h4 data-t="step2.title"></h4><ul>
+						<li data-t="step2.b1"></li><li data-t="step2.b2"></li><li data-t="step2.b3"></li></ul></div></div>
+					<div class="step"><div class="tag" data-t="step3.tag"></div><div class="box"><h4 data-t="step3.title"></h4><ul>
+						<li data-t="step3.b1"></li><li data-t="step3.b2"></li><li data-t="step3.b3"></li></ul></div></div>
+					<div class="step"><div class="tag" data-t="step4.tag"></div><div class="box"><h4 data-t="step4.title"></h4><ul>
+						<li data-t="step4.b1"></li><li data-t="step4.b2"></li><li data-t="step4.b3"></li></ul></div></div>
+					<div class="step here"><div class="tag" data-t="step5.tag"></div><div class="box"><h4 data-t="step5.title"></h4><ul>
+						<li data-t="step5.b1"></li><li data-t="step5.b2"></li><li data-t="step5.b3"></li></ul></div></div>
+					<div class="step new"><div class="tag" data-t="step6.tag"></div><div class="box"><h4 data-t="step6.title"></h4><ul>
+						<li data-t="step6.b1"></li><li data-t="step6.b2"></li><li data-t="step6.b3"></li></ul></div></div>
+					<div class="end"></div>
+				</div>
+			</div>
+			<div>
+				<div class="sbox">
+					<h2 data-t="about.title"></h2>
+					<h3 data-t="about.h1"></h3>
+					<p class="story" data-t="about.p1"></p>
+					<p class="story" data-t="about.p2"></p>
+					<h3 data-t="about.h2"></h3>
+					<p data-t="about.p3"></p>
+					<p data-t="about.p4"></p>
+				</div>
+				<div class="sbox news">
+					<h2 data-t="news.title"></h2>
+					<div class="item"><div class="date" data-t="news1.date"></div><h4 data-t="news1.title"></h4><div class="box" data-t="news1.text"></div></div>
+					<div class="item"><div class="date" data-t="news2.date"></div><h4 data-t="news2.title"></h4><div class="box"><span data-t="news2.text"></span>
+						<div style="margin-top: 8px"><a class="smallButton" href="https://github.com/eternaltwin/galaxy55" data-t="news2.link"></a></div></div></div>
+				</div>
+			</div>
+		</div>
+
+</div>
+
+<div id="page-play">
+
+		<div class="sbox gameClient">
+			<div class="warning" id="warn-login" style="display: none"><span data-t="play.warn"></span></div>
+			<div class="gameFrame" id="game">
+				<canvas id="webgl" tabindex="0" style="width: 100%; height: 100%"></canvas>
+				<div id="status" data-t="play.loading"></div>
+				<div id="login">
+					<h3 data-t="play.loginbox"></h3>
+					<a id="login-button" class="bigButton gold" href="/oauth/login?next=%2Fplay" data-t="play.login"></a>
+					<p id="login-message"></p>
+				</div>
+			</div>
+			<div class="underGame">
+				<button id="fullscreen" class="smallButton" type="button" data-t="play.fullscreen"></button>
+				<span id="saving"></span>
+				<span class="space"></span>
+			</div>
+		</div>
+
+		<div class="cols">
+			<div class="sbox">
+				<h2 data-t="controls.title"></h2>
+				<div class="controls">
+					<div><span class="key">Z</span><span class="key">Q</span><span class="key">S</span><span class="key">D</span> <span data-t="c.or"></span>
+						<span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> <span data-t="c.or"></span>
+						<span class="key">&#9664;</span><span class="key">&#9650;</span><span class="key">&#9660;</span><span class="key">&#9654;</span> : <span data-t="c.move"></span></div>
+					<div><span class="key" data-t="k.space"></span> : <span data-t="c.jump"></span></div>
+					<div><span class="key mouse" data-t="c.left"></span> <span data-t="c.or"></span> <span class="key">E</span> : <span data-t="c.action"></span></div>
+					<div><span class="key mouse" data-t="c.right"></span> : <span data-t="c.synth"></span></div>
+					<div><span class="key mouse" data-t="c.wheel"></span> <span data-t="c.or"></span> <span class="key">1</span>…<span class="key">0</span> : <span data-t="c.slots"></span></div>
+					<div><span class="key">Tab</span> : <span data-t="c.digger"></span></div>
+					<div><span class="key">I</span> : <span data-t="c.inv"></span> · <span class="key">R</span> : <span data-t="c.drop"></span> · <span class="key">T</span> : <span data-t="c.chat"></span></div>
+					<div><span class="key">H</span> : <span data-t="c.helmet"></span> · <span class="key">F</span> : <span data-t="c.coords"></span></div>
+					<div><span class="key">F2</span> : <span data-t="c.shot"></span> · <span class="key">F5</span> : <span data-t="c.save"></span></div>
+					<div><span class="key" data-t="k.esc"></span> : <span data-t="c.pause"></span></div>
+					<div style="margin-top: 8px"><i data-t="c.change"></i></div>
+				</div>
+			</div>
+			<div class="sbox">
+				<h2 data-t="tips.title"></h2>
+				<ul class="tips">
+					<li data-t="tips.3"></li>
+					<li data-t="tips.4"></li>
+					<li data-t="tips.5"></li>
+				</ul>
+			</div>
+		</div>
+
+</div>
+
+</div></div>
+
+<div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
+
+<script src="/site/site.js"></script>
+<script>
+if( document.documentElement.className == "on-play" ) (function() {
+	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock)
+	document.getElementById("fullscreen").onclick = function() {
+		var el = document.getElementById("game");
+		try {
+			if( document.fullscreenElement ) document.exitFullscreen().catch(function() {});
+			else if( el.requestFullscreen ) el.requestFullscreen().then(function() {
+				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock().catch(function() {});
+			}).catch(function() {});
+		} catch( e ) {}
+		document.getElementById("webgl").focus();
+	};
+	// con el juego enfocado: las teclas del juego no hacen lo del navegador (bajar la pagina, guardarla, buscar...)
+	document.getElementById("webgl").addEventListener("keydown", function( e ) {
+		// pas Espace: sans keydown, pas de keypress, et Heaps n'ecrit rien (le chat sans espaces); il bloque deja le defilement
+		if( ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"].indexOf(e.key) >= 0 ) e.preventDefault();
+		if( (e.ctrlKey || e.metaKey) && ["a", "s", "d", "f", "g", "p", "r"].indexOf(e.key.toLowerCase()) >= 0 ) e.preventDefault();
+		if( ["F1", "F2", "F3", "F5", "F6", "F7"].indexOf(e.key) >= 0 ) e.preventDefault();
+	}, true);
+	window.addEventListener("beforeunload", function( e ) {
+		if( window.G55 && window.G55.leaving ) return;
+		if( window.galaxy55Playing && window.galaxy55Playing() ) { e.preventDefault(); e.returnValue = ""; }
+	});
+	// el juego, solo en /play
+	var s = document.createElement("script");
+	s.src = "/galaxy55.js";
+	document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>
