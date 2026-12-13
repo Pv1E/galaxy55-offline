@@ -45,6 +45,8 @@ class RemotePlayers {
 	static inline var BUBBLE_TAIL = 7;
 	/** bloques hasta los que sale el bocadillo de lo que dice (cerca: donde el original aun ponia el nombre en vez de "?") */
 	static inline var BUBBLE_DIST = 14;
+	/** bloques hasta los que rompe un jugador (ServerWorlds.REACH) */
+	static inline var REACH = 10.;
 
 	var g : GameView;
 	var s2d : h2d.Object;
@@ -262,7 +264,9 @@ class RemotePlayers {
 					r.beam.mesh.material.texture = r.beam.tex[id];
 				}
 				var start = new h3d.Vector(r.x + Math.cos(r.yaw) * 0.3, r.y + Math.sin(r.yaw) * 0.3, r.z + 1.3 - drop);
-				var ex = near(t.hx, g.px), ey = near(t.hy, g.py);
+				// el punto, en la copia del planeta mas cercana a el (no a quien mira): a casi medio planeta, su bloque podia caer al
+				// otro lado de la vuelta y el rayo cruzaba todo el planeta
+				var ex = near(t.hx, r.x), ey = near(t.hy, r.y);
 				var edx = ex - cx, edy = ey - cy;
 				var end = new h3d.Vector(ex, ey, t.hz - (edx * edx + edy * edy) * curve);
 				Fx.placeBeam(r.beam.root, r.beam.mesh, r.beam.uv, id, start, end, time);
@@ -275,9 +279,34 @@ class RemotePlayers {
 
 	public function count() return Lambda.count(remotes);
 
+	/**
+	 * el jugador que ha podido romper el bloque de la columna (x, y): el mas cerca, a su alcance (ServerWorlds.REACH); null si no
+	 * hay. Los trozos salen en su copia del planeta, junto a el y a su laser (NetGame.apply)
+	 */
+	public function breaker( x : Float, y : Float ) : NetState {
+		var best : NetState = null, bestD = REACH * REACH;
+		for( r in remotes ) {
+			var t = r.target;
+			if( t == null || (t.flags & FInShip) != 0 ) continue;
+			var dx = near(t.x, x) - x, dy = near(t.y, y) - y;
+			var d = dx * dx + dy * dy;
+			if( d <= bestD ) {
+				best = t;
+				bestD = d;
+			}
+		}
+		return best;
+	}
+
+	/** para las pruebas (waitfor mplaser): se ve el laser de alguno */
+	public function laserShown() : Bool {
+		for( r in remotes ) if( r.beam.root.visible ) return true;
+		return false;
+	}
+
 	/** para las pruebas (print remotes) */
 	public function devInfo() : String {
-		var l = [for( r in remotes ) r.id + "@" + Math.round(r.x * 10) / 10 + "," + Math.round(r.y * 10) / 10 + "," + Math.round(r.z * 10) / 10 + (r.root.visible ? "" : "(oculto)") + (r.beam.root.visible ? " laser" : "")
+		var l = [for( r in remotes ) r.id + "@" + Math.round(r.x * 10) / 10 + "," + Math.round(r.y * 10) / 10 + "," + Math.round(r.z * 10) / 10 + (r.root.visible ? "" : "(oculto)") + (r.beam.root.visible ? " laser " + Math.round(r.beam.root.scaleX * 10) / 10 : "")
 			+ (r.fog < 1 ? " niebla " + Math.round(Math.max(0, r.fog) * 100) / 100 : "") + (r.label.visible ? " nombre=" + r.label.text : "")];
 		l.sort(Reflect.compare);
 		return "remotos " + l.length + ": " + l.join(" ");

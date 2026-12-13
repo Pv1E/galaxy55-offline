@@ -9,6 +9,10 @@ private class Part {
 	public var vz : Float;
 	public var life = 50.;
 	public var light : Float;
+	/** su columna (la del bloque, o donde esta el jugador que lo rompe): se dibuja en la copia del planeta donde ella queda mas
+	    cerca del ojo (shownX) */
+	public var ox : Float;
+	public var oy : Float;
 	/** 3 vertices: desplazamiento en pantalla (dx, dy) y uv */
 	public var v : Array<Float>;
 	public function new() {}
@@ -103,15 +107,19 @@ class Parts {
 		mat.textureShader.killAlphaThreshold = 0.03;
 	}
 
-	/** Particles.doBreak (count: intentos, 75 en el original) */
-	public function doBreak( x : Int, y : Int, z : Int, b : Block, count = 75 ) {
+	/**
+	 * Particles.doBreak (count: intentos, 75 en el original). (refX, refY): donde esta el jugador que lo rompe (NetGame); los
+	 * trozos van en su copia del planeta. Sin el, la del bloque: todos juntos, aunque la vuelta del planeta pase por el
+	 */
+	public function doBreak( x : Int, y : Int, z : Int, b : Block, count = 75, ?refX : Float, ?refY : Float ) {
+		var ox : Float = refX == null ? x + 0.5 : refX, oy : Float = refY == null ? y + 0.5 : refY;
 		// cambio del port: un tableau (BFOnWall) salta en trozos desde su placa, no desde toda la celda como un bloque
 		if( b.wall >= 0 && b.size != null ) {
 			var s = b.size;
 			for( i in 0...Std.int(count / 3) ) {
 				var fx = x + s.x1 + Math.random() * (s.x2 - s.x1), fy = y + s.y1 + Math.random() * (s.y2 - s.y1);
 				var fz = z + s.z1 + Math.random() * (s.z2 - s.z1);
-				if( world.lightAt(x, y, z) > 0 ) add(fx, fy, fz, b, x, y, z, 2.);
+				if( world.lightAt(x, y, z) > 0 ) add(fx, fy, fz, b, x, y, z, 2., ox, oy);
 			}
 			return;
 		}
@@ -134,23 +142,25 @@ class Parts {
 				fz += face & 1;
 			}
 			if( world.lightAt(Math.floor(fx), Math.floor(fy), Math.floor(fz)) <= 0 ) continue;
-			add(fx, fy, fz, b, x, y, z, 2.);
+			add(fx, fy, fz, b, x, y, z, 2., ox, oy);
 		}
 	}
 
 	/** Game.update: un trozo en el punto de impacto del laser (doBreakParts con scale 1); (bx, by, bz) el bloque golpeado */
 	public function doLaser( sx : Float, sy : Float, sz : Float, b : Block, bx : Int, by : Int, bz : Int ) {
-		add(sx, sy, sz, b, bx, by, bz, 1.);
+		add(sx, sy, sz, b, bx, by, bz, 1., bx + 0.5, by + 0.5);
 	}
 
 	/** Particles.doBreakParts (la velocidad inicial que depende de la direccion se sustituye enseguida, como en el original) */
-	function add( sx : Float, sy : Float, sz : Float, b : Block, bx : Int, by : Int, bz : Int, scale : Float ) {
+	function add( sx : Float, sy : Float, sz : Float, b : Block, bx : Int, by : Int, bz : Int, scale : Float, ox : Float, oy : Float ) {
 		// cambio del port: como mucho MAX trozos a la vez (una cadena de bombas antiguas soltaba decenas de miles)
 		if( list.length >= MAX ) return;
 		var p = new Part();
 		p.x = sx;
 		p.y = sy;
 		p.z = sz;
+		p.ox = ox;
+		p.oy = oy;
 		p.light = Math.min(1.3, lightAt(sx, sy, sz) / World.LBASE);
 		if( p.x % 1 > 0.01 ) {
 			var d;
@@ -282,7 +292,7 @@ class Parts {
 		// DirectX exige la entrada 'normal' del shader aunque no se use (OpenGL la descarta): la del triangulo, que mira a la camara
 		var nx = -fwd.x, ny = -fwd.y, nz = -fwd.z;
 		for( p in list ) {
-			var x = p.x + s * Math.round((eyeX - p.x) / s), y = p.y + s * Math.round((eyeY - p.y) / s);
+			var x = shownX(p, eyeX), y = shownY(p, eyeY);
 			for( k in 0...3 ) {
 				var ox = p.v[k * 4] * tx, oy = p.v[k * 4 + 1] * ty;
 				var vx = x + right.x * ox + up.x * oy, vy = y + right.y * ox + up.y * oy, vz = p.z + right.z * ox + up.z * oy;
@@ -304,6 +314,37 @@ class Parts {
 		prim.verts = verts;
 		// se sube al dibujarla (PartsPrim.render), una vez aunque se dibuje en varias pasadas
 		prim.dirty = true;
+	}
+
+	/**
+	 * donde se dibuja el trozo en x: junto a su columna (ox), en la copia del planeta de ella mas cercana al ojo. Antes cada trozo
+	 * iba en la suya: un bloque roto justo en la vuelta del planeta salia la mitad a cada lado
+	 */
+	inline function shownX( p : Part, eyeX : Float ) : Float {
+		var s = world.size;
+		var o = p.ox + s * Math.round((eyeX - p.ox) / s);
+		return p.x + s * Math.round((o - p.x) / s);
+	}
+
+	inline function shownY( p : Part, eyeY : Float ) : Float {
+		var s = world.size;
+		var o = p.oy + s * Math.round((eyeY - p.oy) / s);
+		return p.y + s * Math.round((o - p.y) / s);
+	}
+
+	/** para las pruebas (print parts): cuantos hay y entre que x e y se dibujan, vistos desde (eyeX, eyeY) */
+	public function devInfo( eyeX : Float, eyeY : Float ) : String {
+		if( list.length == 0 ) return "trozos: 0";
+		var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+		for( p in list ) {
+			var x = shownX(p, eyeX), y = shownY(p, eyeY);
+			if( x < x0 ) x0 = x;
+			if( x > x1 ) x1 = x;
+			if( y < y0 ) y0 = y;
+			if( y > y1 ) y1 = y;
+		}
+		inline function r( v : Float ) return Math.round(v * 10) / 10;
+		return "trozos: " + list.length + " x " + r(x0) + ".." + r(x1) + " y " + r(y0) + ".." + r(y1);
 	}
 
 	/** sin trozos: la malla se queda en la escena, oculta y con su buffer, para la proxima vez */
