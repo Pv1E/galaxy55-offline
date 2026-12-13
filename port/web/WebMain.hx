@@ -2,7 +2,7 @@ import haxe.io.Bytes;
 import js.lib.Promise;
 
 /**
- * Arranque del juego en el navegador (anadido del port, -main de port/web.hxml), en la pagina Jouer (port/web/play.html, con el
+ * Arranque del juego en el navegador (anadido del port, -main de port/web.hxml), en la pagina Jouer (/play, port/web/index.html, con el
  * site.js del sitio: textos en fr, en y es, sesion, menu). Antes de GalaxyApp, que lee sus archivos sin esperar:
  * 1. la sesion de Eternaltwin (GET /api/session): sin cuenta no se juega, el marco del juego ofrece entrar (/oauth/login);
  * 2. los recursos en WebFs (res/, lista en res/manifest.json, la hace port/tools/web.ps1);
@@ -120,7 +120,7 @@ class WebMain {
 		box.style.display = "block";
 		// le bouton reste toujours la (sans reponse du serveur, il garde le lien de la page vers /oauth/login)
 		var a : js.html.AnchorElement = cast d.getElementById("login-button");
-		if( login != null ) a.href = login + "?next=" + StringTools.urlEncode("/play.html");
+		if( login != null ) a.href = login + "?next=" + StringTools.urlEncode("/play");
 		else if( answered ) {
 			a.style.display = "none";
 			setKey("login-message", "login.disabled");

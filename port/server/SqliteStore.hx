@@ -116,6 +116,10 @@ class SqliteStore implements ServerStore {
 		return [for( o in cnx.request("SELECT uid FROM players") ) Std.string(o.uid)];
 	}
 
+	public function playerInfos() : Array<{ uid : String, display : String, last : Float }> {
+		return [for( o in cnx.request("SELECT uid, display, last FROM players") ) { uid : Std.string(o.uid), display : Std.string(o.display), last : o.last }];
+	}
+
 	public function allPlanets() : Array<PlanetRow> {
 		return [for( o in cnx.request("SELECT * FROM planets") ) planetOf(o)];
 	}

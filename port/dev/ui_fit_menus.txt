@@ -1,0 +1,132 @@
+# Lo que se sale de su sitio en los menus de inicio (UiFit, orden uifit), con port/dev/ui_fit.txt: menu principal, idioma,
+# partidas y sus ventanas (modificar, borrar, la pregunta mas larga: partida de un generador mas reciente), Nueva partida y
+# Personalizar, opciones y cada seccion, teclas, Multijugador (servidores guardados de nombre largo: ui_fit.ps1 los pone) con
+# sus ventanas, editor de kubes con su invitacion al Discord. Avisos largos encima del menu y de Multijugador.
+wait 3
+devsaves 6
+menu
+waitfor menu
+wait 10
+uifit menu
+toast mp.weakrandom
+wait 2
+uifit menu_aviso
+wait 50
+screen firstlang
+wait 3
+uifit idioma
+screen load
+wait 5
+uifit partidas
+tap right
+wait 2
+uifit partidas_modificar_foco
+tap enter
+wait 5
+uifit partidas_modificar
+tap esc
+wait 2
+tap esc
+wait 3
+tap right
+wait 2
+tap enter
+wait 5
+uifit partidas_borrar
+tap esc
+wait 3
+ask newgen
+wait 5
+uifit partidas_generador
+tap esc
+wait 3
+screen new
+wait 5
+uifit nueva
+button 1
+wait 3
+uifit nueva_creativo
+button 5
+wait 5
+uifit nueva_personalizar
+tap esc
+wait 3
+screen options
+wait 3
+uifit opciones
+screen options.general
+wait 3
+uifit opciones_general
+screen options.controls
+wait 3
+uifit opciones_controles
+screen options.graphics
+wait 3
+uifit opciones_graficos
+screen options.interface
+wait 3
+uifit opciones_interfaz
+screen options.chat
+wait 3
+uifit opciones_chat
+screen options.keys
+wait 3
+uifit opciones_teclas
+tap pgdown
+wait 3
+uifit opciones_teclas_abajo
+screen multi
+wait 150
+uifit multi
+rowfocus 0 delete
+wait 3
+uifit multi_acciones
+# la fila del servidor de nombre largo (la segunda, o la tercera si hay una partida en la red local)
+rowfocus 1 delete
+wait 3
+uifit multi_acciones_largo
+rowfocus 2 delete
+wait 3
+uifit multi_acciones_largo2
+toast mp.weakrandom
+wait 2
+uifit multi_aviso
+wait 50
+ask server
+wait 5
+uifit multi_anadir
+tap esc
+wait 2
+tap esc
+wait 3
+ask create
+wait 5
+uifit multi_crear
+tap esc
+wait 3
+ask password
+wait 5
+uifit multi_clave
+tap esc
+wait 2
+tap esc
+wait 3
+screen main
+wait 3
+kubeinvite
+ask kubes
+wait 20
+uifit kubes_invitacion
+tap esc
+wait 5
+uifit kubes
+kube tab 1
+wait 5
+uifit kubes_juego
+kube page 1
+wait 5
+uifit kubes_bloque
+kube page 0
+wait 3
+kubeinvite 0
+quit

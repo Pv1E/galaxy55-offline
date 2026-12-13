@@ -1,0 +1,44 @@
+# resto de una pila recogida en parte: se queda a los pies del jugador. Antes la atraccion (Dummy.update del original, 0.2 / d^2)
+# solo tenia tope para los contenedores: en la imagen de la recogida se pasaba del jugador y lo que no cabia (la carga rosa por
+# encima de su maximo, o bloques con el inventario casi lleno) salia despedido de 1 a 10 bloques
+wait 3
+planet
+wait 30
+filla 54 54 76 76 57 110 none
+filla 54 54 76 76 56 56 BRock
+wait 20
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+wait 10
+# 1) 64 cargas rosas (maximo 10) tiradas al suelo; se va a por ellas: 10 al contador, 54 en el suelo junto al jugador
+charge CPink 0
+slot 1
+hand BPinkCharge
+invscreen open
+wait 5
+invscreen drag 0 out
+wait 5
+invscreen close
+wait 120
+print loose
+tp 65.9 60.5 57.01 0 0
+waitfor ground
+wait 120
+print charges
+print pos
+print loose
+# captura desde 2.5 bloques atras, mirando hacia donde se fue a por la pila
+nudge -2.5 0
+look 0 -0.45
+wait 5
+shot resto_pila
+# 2) otra vez, a un bloque de la pila (tploose) y con 4 cargas gastadas: 4 mas al contador, el resto sigue a los pies
+charge CPink 6
+wait 30
+tploose BPinkCharge
+waitfor ground
+wait 120
+print charges
+print pos
+print loose
+quit

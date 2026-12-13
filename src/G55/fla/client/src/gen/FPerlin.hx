@@ -270,6 +270,55 @@ class FPerlin {
 		return linear(v1, v2, zs);
 	}
 
+	// columnas (anadido del port): gradient3DAt a lo largo de una columna, x e y fijos
+	var colX = 0.;
+	var colY = 0.;
+	var colIx = 0;
+	var colIy = 0;
+	var colXs = 0.;
+	var colYs = 0.;
+	var colIz = -1;
+	var colPart = new haxe.ds.Vector<Float>(8);
+	var colGz = new haxe.ds.Vector<Float>(8);
+
+	/**
+	 * Empieza una columna para columnAt: x e y ya escalados, como en gradient3DAt. Anadido del port para Generator.holesRow (los
+	 * agujeros 3D: en las montanas nevadas, casi un tercio de la generacion)
+	 */
+	public inline function startColumn( x : Float, y : Float ) {
+		colX = x;
+		colY = y;
+		colIx = Std.int(x);
+		colXs = scurve(x - colIx);
+		colIy = Std.int(y);
+		colYs = scurve(y - colIy);
+		colIz = -1;
+	}
+
+	/**
+	 * gradient3DAt(x, y, z) en la columna de startColumn. Las 8 esquinas de la caja de z en curso (su indice, sus gradientes y la
+	 * parte de x e y del producto) se calculan al entrar en ella y no en cada celda. Mismo resultado, bit a bit: cada esquina suma
+	 * gx * dx + gy * dy y luego gz * dz, en el orden de gradient3D, y se mezclan como en gradient3DAt
+	 */
+	public function columnAt( z : Float ) : Float {
+		var iz = Std.int(z), zs = scurve(z - iz);
+		if( iz != colIz ) {
+			colIz = iz;
+			for( k in 0...8 ) {
+				var ix = colIx + (k & 1), iy = colIy + ((k >> 1) & 1), kz = iz + (k >> 2);
+				var index = seed * 1013 + (ix % repeat) * 1619 + (iy % repeat) * 31337 + kz * 6971;
+				index = ((index ^ (index >>> 8)) & 0xFF) << 5;
+				colPart[k] = double(index) * (colX - ix) + double(index + 8) * (colY - iy);
+				colGz[k] = double(index + 16);
+			}
+		}
+		var d0 = z - iz, d1 = z - (iz + 1);
+		var xs = colXs, ys = colYs;
+		var v1 = linear(linear(colPart[0] + colGz[0] * d0, colPart[1] + colGz[1] * d0, xs), linear(colPart[2] + colGz[2] * d0, colPart[3] + colGz[3] * d0, xs), ys);
+		var v2 = linear(linear(colPart[4] + colGz[4] * d1, colPart[5] + colGz[5] * d1, xs), linear(colPart[6] + colGz[6] * d1, colPart[7] + colGz[7] * d1, xs), ys);
+		return linear(v1, v2, zs);
+	}
+
 	public inline function gradient2DAt( x : Float, y : Float ) {
 		var ix = Std.int(x), xs = scurve(x - ix);
 		var iy = Std.int(y), ys = scurve(y - iy);

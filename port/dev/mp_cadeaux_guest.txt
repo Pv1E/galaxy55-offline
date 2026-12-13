@@ -1,0 +1,41 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_cadeaux_host.txt. Entra, aterriza en su planeta y espera: le llega el
+# regalo (aviso violeta arriba a la izquierda), lo ve en el Stockage y pulsa Recevoir le cadeau
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55270
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+print gifts
+mp say pret
+waitfor mpgifts1 20000
+wait 40
+print gifts
+shot mp_cadeau_avis
+wait 30
+print inv
+storage open
+wait 10
+print slots
+slots move 4:0
+wait 5
+shot mp_cadeau_stockage
+storage claim
+waitfor mpgifts0 3000
+wait 20
+print gifts
+print inv
+print slots
+shot mp_cadeau_recu
+storage close
+wait 20
+mp say fini
+wait 120
+waitfor mpend 9000

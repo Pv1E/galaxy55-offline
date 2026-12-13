@@ -74,11 +74,24 @@ private class Spot {
 	public var planet : ExpPlanet;
 	/** nombre de un sistema abierto en el sector (SectorLabels lo pone debajo o encima del icono) */
 	public var label : h2d.Text;
+	/** la imagen de un planeta, solo suya: se libera al quitarlo del mapa (Explorer.removeSpot) */
+	public var tex : h3d.mat.Texture;
 	public function new() {}
 }
 
-/** Un sistema solar generado (Explorer.generateSystem): sus dos habitaciones y los pixeles de textura de sus capas, en su orden. */
-private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool };
+/**
+ * Lo que prepara el mapa al abrirlo (Explorer.mapSteps): parts = partes ya hechas (nave, fondo comun, sector y sistema de la nave);
+ * ship, common y sector = los pixeles de sus texturas; error = lo que fallo (se lanza en prepare)
+ */
+private typedef StartJob = { done : Bool, parts : Int, ship : Array<hxd.Pixels>, common : Array<hxd.Pixels>, sector : Array<hxd.Pixels>, error : Dynamic };
+
+/**
+ * Un sistema que se genera en segundo plano: sus habitaciones (la del sistema y su fondo de estrellas), los pixeles de textura de
+ * sus capas y, cuando ya esta hecho, sus texturas, que se suben poco a poco mientras la nave vuela hacia el (Explorer.pumpUploads;
+ * null hasta la primera)
+ */
+private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool,
+	roomTiles : Array<h2d.Tile>, starsTiles : Array<h2d.Tile> };
 
 /** Una escena del mapa: una habitacion (fondos con paralaje) y sus capas ya como imagenes. */
 private class View {
@@ -121,6 +134,10 @@ class Explorer extends h2d.Object {
 	public dynamic function canAbandon( p : ExpPlanet ) : Bool return false;
 	/** boton Abandonar: el juego pide confirmacion y, si se abandona, llama a abandoned */
 	public dynamic function onAbandon( p : ExpPlanet, s : ExpSystem ) {}
+	/** multijugador: la ventana de un planeta de otro jugador que te ha invitado tiene el boton Renunciar (ForeignMap) */
+	public dynamic function canGiveUp( p : ExpPlanet ) : Bool return false;
+	/** boton Renunciar: el juego pide confirmacion y el servidor manda el mapa sin el planeta */
+	public dynamic function onGiveUp( p : ExpPlanet ) {}
 	/** el planeta principal de la partida (se indica en su ventana) */
 	public dynamic function isMain( p : ExpPlanet ) : Bool return false;
 	/** la cometa que tiene ahora el sistema, o null (Comets, añadido del port): solo se ve dentro del sistema */
@@ -140,8 +157,9 @@ class Explorer extends h2d.Object {
 	public dynamic function onUnlock( s : ExpSystem ) {}
 	/** posicion guardada del robot comerciante (la pone el juego antes de abrir el mapa; null = en un sistema al azar) */
 	public static var robotStart : { x : Float, y : Float } = null;
-	/** al volver de la nave del robot: la nave aparece donde se acoplo (en el sector) */
-	public static var shipStart : { x : Float, y : Float } = null;
+	/** donde aparece la nave (UniInfo.ship): en el sector (al volver de la nave del robot, donde se acoplo) o, con sys, dentro de ese
+	    sistema */
+	public static var shipStart : SaveData.MapShip = null;
 	/** al despegar de una cometa (Comets, añadido del port): la nave aparece donde estaba, aunque la cometa ya no se vea */
 	public static var cometStart : ExpPlanet = null;
 
@@ -158,6 +176,9 @@ class Explorer extends h2d.Object {
 	var shipObj : h2d.Graphics;
 	var shipBmp : h2d.Bitmap;
 	var shipTiles : Array<h2d.Tile>;
+	/** texturas del mapa que no son de una vista ni de un planeta (tiles.png, bordes, barrido, imagenes de la nave): dispose las
+	    libera. Antes se quedaban en la tarjeta grafica: unas 40 (6 MB) mas en cada apertura del mapa */
+	var ownTextures : Array<h3d.mat.Texture> = [];
 	var shipFrames : Array<flash.display.BitmapData>;
 	var shipWorld : h2d.Object;
 	/** Manager.gps: flechas verdes alrededor de la nave hacia los planetas activos (en el port, los visitados) o hacia los
@@ -238,6 +259,7 @@ class Explorer extends h2d.Object {
 		var img = hxd.res.Any.fromBytes("tiles.png", Res.exploreBytes("tiles.png")).toTile();
 		img.getTexture().filter = Nearest;
 		tiles = img;
+		ownTextures.push(img.getTexture());
 
 		// fondo comun (Room.generateCommon) y fondo del sector: se generan en otro hilo y sus capas se crean en prepare
 		common = makeView(new ExpRoom(infos.sector.seed, VW, VH));
@@ -296,6 +318,7 @@ class Explorer extends h2d.Object {
 			}
 		var btex = new h3d.mat.Texture(VW, VH);
 		btex.uploadPixels(bpx);
+		ownTextures.push(btex);
 		new h2d.Bitmap(h2d.Tile.fromTexture(btex), content);
 
 		// lineas de barrido (Buffer.makeScanline): una linea oscura cada 3 pixeles
@@ -303,6 +326,7 @@ class Explorer extends h2d.Object {
 		for( y in 0...VH ) spx.bytes.setInt32(y * 4, (y % 3 == 2) ? (Std.int(0.22 * 255) << 24) : 0);
 		var stex = new h3d.mat.Texture(1, VH);
 		stex.uploadPixels(spx);
+		ownTextures.push(stex);
 		var scan = new h2d.Bitmap(h2d.Tile.fromTexture(stex), content);
 		scan.scaleX = VW;
 
@@ -337,74 +361,105 @@ class Explorer extends h2d.Object {
 		visible = false;
 		startAt = shipStart;
 		shipStart = null;
-		var c = common.room, s = sector.room, w = infos.sector.width, h = infos.sector.height;
 		var si = startSystem();
 		var sysJob = newSystemJob();
 		if( si != null ) jobs.set(si.id, sysJob);
 		startParts = si != null ? 4 : 3;
 		var job = startJob;
-		var parts : Array<Void -> Void> = [
-			function() {
-				if( shipBmp != null ) {
-					if( finishFrame != null ) for( bd in frames ) finishFrame(bd);
-					job.ship = [for( bd in frames ) toPixels(bd)];
-				}
-				job.parts++;
-			},
-			function() {
-				c.generateCommon();
-				job.common = convertLayers(c);
-				job.parts++;
-			},
-			function() {
-				s.generateSectorBackground(w, h);
-				job.sector = convertLayers(s);
-				job.parts++;
-			},
-			function() {
-				if( si != null ) {
-					generateSystem(si, sysJob);
-					job.parts++;
-				}
-			},
-		];
+		var q = mapSteps(common.room, sector.room, infos.sector.width, infos.sector.height, si, sysJob, shipBmp != null ? frames : null, finishFrame, job);
 		#if web
-		// navegador: una parte por vuelta (la pantalla de carga avanza entre una y otra en vez de quedarse parada todo el rato)
-		function next( i : Int ) {
-			if( i >= parts.length ) {
-				job.done = true;
-				return;
-			}
-			var t0 = haxe.Timer.stamp();
-			try parts[i]() catch( e : Dynamic ) {
-				job.error = e;
-				job.done = true;
-				return;
-			}
-			if( Dev.trace ) Sys.println("web: fondo " + i + " del mapa en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
-			haxe.Timer.delay(next.bind(i + 1), 0);
-		}
-		haxe.Timer.delay(next.bind(0), 0);
+		// navegador: unos pasos en cada imagen de la pantalla de carga (prepare). Antes iba una parte entera por vuelta (el sistema
+		// de la nave, el fondo del sector...): la pantalla se quedaba parada hasta 1.2 s en cada una
+		webStart = { steps : q, start : haxe.Timer.stamp(), frames : 0, longest : 0. };
 		#else
 		background(function() {
-			try {
-				for( p in parts ) p();
-			} catch( e : Dynamic ) job.error = e;
+			try q.run() catch( e : Dynamic ) job.error = e;
 			job.done = true;
 		});
 		#end
 	}
 
-	/** el hilo que prepara el mapa al abrirlo: parts = partes ya hechas (nave, fondo comun, sector y sistema de la nave); ship,
-	    common y sector = los pixeles de sus texturas; error = lo que fallo alli (se lanza en este hilo) */
-	var startJob : { done : Bool, parts : Int, ship : Array<hxd.Pixels>, common : Array<hxd.Pixels>, sector : Array<hxd.Pixels>, error : Dynamic }
-		= { done : false, parts : 0, ship : null, common : null, sector : null, error : null };
+	/**
+	 * Los fondos del mapa al abrirlo, en pasos cortos (ExpSteps) y en el orden de antes: las imagenes de la nave (frames, si hay),
+	 * el fondo comun, el del sector y el sistema en el que esta la nave (si, null si esta en el sector), con los pixeles de las
+	 * texturas de sus capas. Solo calcula imagenes: en el PC se hace de una vez en otro hilo, en el navegador unos pasos por imagen
+	 * (prepare)
+	 */
+	static function mapSteps( c : ExpRoom, s : ExpRoom, w : Int, h : Int, si : ExpSystem, sysJob : SystemJob, frames : Array<flash.display.BitmapData>, finishFrame : flash.display.BitmapData -> Void, job : StartJob ) : ExpSteps {
+		var q = new ExpSteps();
+		if( frames != null ) {
+			job.ship = [];
+			for( bd in frames )
+				q.add(function() {
+					if( finishFrame != null ) finishFrame(bd);
+					job.ship.push(toPixels(bd));
+				});
+		}
+		q.add(function() job.parts++);
+		c.commonSteps(q);
+		q.add(function() layerPixels(c, q, function( px ) {
+			job.common = px;
+			job.parts++;
+		}));
+		s.sectorBackgroundSteps(w, h, q);
+		q.add(function() layerPixels(s, q, function( px ) {
+			job.sector = px;
+			job.parts++;
+		}));
+		if( si != null ) {
+			systemSteps(si, sysJob, q);
+			q.add(function() job.parts++);
+		}
+		return q;
+	}
+
+	/** los pixeles de textura de las capas de la habitacion, una en cada paso (despues del que llama); done los recibe en orden */
+	static function layerPixels( room : ExpRoom, q : ExpSteps, done : Array<hxd.Pixels> -> Void ) {
+		var px = [];
+		for( l in room.layers ) q.add(function() px.push(toPixels(l.bd, l.screen)));
+		q.add(function() done(px));
+	}
+
+	var startJob : StartJob = { done : false, parts : 0, ship : null, common : null, sector : null, error : null };
 	var startParts = 0;
+	#if web
+	/** navegador: los pasos de los fondos del mapa que quedan (mapSteps), y cuantas imagenes y el paso mas largo (Dev.trace) */
+	var webStart : { steps : ExpSteps, start : Float, frames : Int, longest : Float };
+
+	/** navegador: los pasos de los fondos que quepan en unos milisegundos (por lo menos uno) en esta imagen de la carga */
+	function pumpWebStart() {
+		var w = webStart;
+		if( w == null ) return;
+		var t0 = haxe.Timer.stamp();
+		w.frames++;
+		try {
+			do {
+				var ts = haxe.Timer.stamp();
+				w.steps.step();
+				var d = haxe.Timer.stamp() - ts;
+				if( d > w.longest ) w.longest = d;
+			} while( !w.steps.done() && haxe.Timer.stamp() - t0 < WEB_START_BUDGET );
+		} catch( e : Dynamic ) {
+			startJob.error = e;
+			startJob.done = true;
+			webStart = null;
+			return;
+		}
+		if( w.steps.done() ) {
+			if( Dev.trace ) Sys.println("tiempos: fondos del mapa en " + w.frames + " imagenes (" + w.steps.count() + " pasos, " + Std.int((haxe.Timer.stamp() - w.start) * 1000) + "ms), paso mas largo " + Std.int(w.longest * 1000) + "ms");
+			startJob.done = true;
+			webStart = null;
+		}
+	}
+
+	/** navegador: tiempo de los fondos por imagen de la pantalla de carga (s); con lo que se dibuja, cada imagen queda por debajo de unos 30 ms */
+	static inline var WEB_START_BUDGET = 0.012;
+	#end
 	/** lo que queda por hacer con los fondos ya generados, un paso por imagen (prepare) */
 	var startSteps : Array<Void -> Void>;
 	var startStepsTotal = 0;
-	/** donde aparece la nave en el sector (shipStart al crear el mapa) */
-	var startAt : { x : Float, y : Float };
+	/** donde aparece la nave en el sector o en su sistema (shipStart al crear el mapa) */
+	var startAt : SaveData.MapShip;
 	var startTime = haxe.Timer.stamp();
 	/** el mapa esta hecho y se ve */
 	public var ready(default, null) = false;
@@ -431,6 +486,9 @@ class Explorer extends h2d.Object {
 	public function prepare() : Bool {
 		if( ready ) return true;
 		if( startSteps == null ) {
+			#if web
+			pumpWebStart();
+			#end
 			if( !startJob.done ) return false;
 			if( startJob.error != null ) throw startJob.error;
 			if( Dev.trace ) Sys.println("tiempos: fondos del mapa=" + Std.int((haxe.Timer.stamp() - startTime) * 1000) + "ms (en segundo plano)");
@@ -440,6 +498,7 @@ class Explorer extends h2d.Object {
 				startJob.ship = null;
 				startSteps.push(function() {
 					shipTiles = [for( p in px ) pixelsTile(p, true).center()];
+					for( t in shipTiles ) ownTextures.push(t.getTexture());
 					shipBmp.tile = shipTiles[0];
 				});
 			}
@@ -447,8 +506,15 @@ class Explorer extends h2d.Object {
 			startJob.common = startJob.sector = null;
 			for( k in 0...views.length ) {
 				var v = views[k], px = pixels[k];
-				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], px[i]));
+				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], layerTile(v.room.layers[i], px[i])));
 				startSteps.push(function() sortLayers(v));
+			}
+			// las texturas del sistema en el que esta la nave, tambien una por imagen (start las usa): antes se subian todas en la
+			// imagen que muestra el mapa
+			var si = startSystem(), job = si == null ? null : jobs.get(si.id);
+			if( job != null && job.done ) {
+				uploadTarget = si.id;
+				for( _ in 0...job.starsPx.length + job.roomPx.length ) startSteps.push(function() uploadNext(job));
 			}
 			startSteps.push(start);
 			startStepsTotal = startSteps.length;
@@ -480,7 +546,7 @@ class Explorer extends h2d.Object {
 			ship.x = sector.room.center.x;
 			ship.y = sector.room.center.y;
 		}
-		if( startAt != null ) {
+		if( startAt != null && startAt.sys == null ) {
 			ship.x = startAt.x;
 			ship.y = startAt.y;
 		}
@@ -533,6 +599,14 @@ class Explorer extends h2d.Object {
 	/** la imagen como pixeles de textura; no toca la tarjeta grafica, asi que se puede hacer en otro hilo */
 	static function toPixels( bd : flash.display.BitmapData, premultiply = false ) : hxd.Pixels {
 		var px = hxd.Pixels.alloc(bd.width, bd.height, BGRA);
+		#if js
+		if( !premultiply ) {
+			// navegador: los mismos bytes por una vista de enteros (setInt32 de haxe.io.Bytes pasa por un DataView: mas lento)
+			var n = bd.width * bd.height, v = new js.lib.Int32Array(px.bytes.getData(), px.offset, n);
+			for( i in 0...n ) v[i] = bd.px[i];
+			return px;
+		}
+		#end
 		for( i in 0...bd.width * bd.height ) {
 			var c = bd.px[i];
 			if( premultiply ) {
@@ -552,9 +626,6 @@ class Explorer extends h2d.Object {
 		return h2d.Tile.fromTexture(tex);
 	}
 
-	/** los pixeles de las capas de una habitacion, en su orden (en el hilo que la genera: al crear la vista solo queda subirlos) */
-	static function convertLayers( room : ExpRoom ) : Array<hxd.Pixels> return [for( l in room.layers ) toPixels(l.bd, l.screen)];
-
 	function makeView( room : ExpRoom ) : View {
 		var v = new View();
 		v.room = room;
@@ -562,14 +633,23 @@ class Explorer extends h2d.Object {
 		return v;
 	}
 
-	/** px: los pixeles de las capas, si los hizo el hilo que genero la habitacion (convertLayers) */
-	function buildLayers( v : View, ?px : Array<hxd.Pixels> ) {
-		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], px == null ? null : px[i]);
+	/** las capas de la habitacion de la vista con sus texturas, en su orden (uploadNext) */
+	function buildLayers( v : View, tiles : Array<h2d.Tile> ) {
+		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], tiles[i]);
 		sortLayers(v);
 	}
 
-	function addLayer( v : View, l : ExpLayer, ?px : hxd.Pixels ) {
-		var b = new h2d.Bitmap(pixelsTile(px != null ? px : toPixels(l.bd, l.screen)), v.root);
+	/** la textura de una capa con sus pixeles (px: los que hizo el trabajo que genero la habitacion, mapSteps o systemSteps) */
+	function layerTile( l : ExpLayer, ?px : hxd.Pixels ) : h2d.Tile {
+		var t = pixelsTile(px != null ? px : toPixels(l.bd, l.screen));
+		// la textura se repite en la capa (ExpLayer), del tamano del bitmap repetido del original
+		if( l.repeat ) t.setSize(l.texWid * l.repeatX, l.texHei * l.repeatY);
+		return t;
+	}
+
+	function addLayer( v : View, l : ExpLayer, t : h2d.Tile ) {
+		var b = new h2d.Bitmap(t, v.root);
+		b.tileWrap = l.repeat;
 		b.blendMode = l.screen ? Screen : (l.additive ? Add : Alpha);
 		v.layers.push({ l : l, b : b });
 	}
@@ -578,6 +658,13 @@ class Explorer extends h2d.Object {
 	function sortLayers( v : View ) {
 		v.layers.sort(function(a, b) return Reflect.compare(a.l.z, b.l.z));
 		for( o in v.layers ) v.root.addChild(o.b);
+	}
+
+	/** quita un planeta o un sistema del mapa, con su imagen si es suya (los planetas: antes se quedaba al salir del sistema) */
+	function removeSpot( sp : Spot ) {
+		sp.obj.remove();
+		if( sp.tex != null ) sp.tex.dispose();
+		sp.tex = null;
 	}
 
 	function disposeView( v : View ) {
@@ -799,8 +886,11 @@ class Explorer extends h2d.Object {
 
 	/** donde esta el robot (para guardarlo) */
 	public function robotPos() return robot == null ? null : { x : robot.e.x, y : robot.e.y };
-	/** donde esta la nave en el sector (null dentro de un sistema) */
-	public function shipPos() return inSolar ? null : { x : ship.x, y : ship.y };
+	/** donde esta la nave, para guardarla (UniInfo.ship): en el sector o dentro del sistema abierto (antes null: no se guardaba) */
+	public function shipPos() : SaveData.MapShip return inSolar ? { x : ship.x, y : ship.y, sys : curSystem.id } : { x : ship.x, y : ship.y };
+
+	/** la nave esta dentro de un sistema (no en el sector) */
+	public function inSystem() return inSolar;
 
 	/** viaja de un sistema abierto a otro y se para un rato en cada uno; parado si lo estas siguiendo */
 	function updateRobot( tmod : Float, dt : Float ) {
@@ -931,9 +1021,11 @@ class Explorer extends h2d.Object {
 			centerView();
 			return;
 		}
-		// si el sistema aun se esta generando en segundo plano, se espera (con el icono de carga girando)
+		// si el sistema aun se esta generando en segundo plano o le faltan texturas, se espera (con el icono de carga girando; las
+		// texturas van mas deprisa: pumpUploads)
 		var job = jobs.get(si.id);
-		if( job != null && !job.done ) {
+		if( job != null && (!job.done || !uploaded(job)) ) {
+			targetUploads(si.id);
 			loading(true);
 			tw.delay(50, function() gotoSolar(si, true));
 			return;
@@ -1054,7 +1146,7 @@ class Explorer extends h2d.Object {
 		curSystem = si;
 		disposeView(solar);
 		disposeView(solarStars);
-		for( s in solarSpots ) s.obj.remove();
+		for( s in solarSpots ) removeSpot(s);
 		solarSpots = [];
 		solarRelabels = [];
 		if( worldSolar != null ) worldSolar.remove();
@@ -1067,11 +1159,16 @@ class Explorer extends h2d.Object {
 			if( Dev.trace ) Sys.println("tiempos: sistema y fondo=" + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms (sin segundo plano)");
 		}
 		jobs.remove(si.id);
+		if( uploadTarget == si.id ) uploadTarget = -1;
+		var t1 = haxe.Timer.stamp(), ready = job.starsTiles == null ? 0 : job.starsTiles.length + job.roomTiles.length;
+		// las texturas que no se han subido mientras la nave volaba hacia el sistema
+		while( uploadNext(job) ) {}
 		var room = job.room;
 		solar = makeView(room);
 		solarStars = makeView(job.stars);
-		buildLayers(solarStars, job.starsPx);
-		buildLayers(solar, job.roomPx);
+		buildLayers(solarStars, job.starsTiles);
+		buildLayers(solar, job.roomTiles);
+		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms (" + ready + " de " + (job.starsTiles.length + job.roomTiles.length) + " ya subidas)");
 		content.addChildAt(solarStars.root, content.getChildIndex(sector.root) + 1);
 		content.addChildAt(solar.root, content.getChildIndex(solarStars.root) + 1);
 		worldSolar = new h2d.Object(content);
@@ -1097,43 +1194,161 @@ class Explorer extends h2d.Object {
 	 * calcula imagenes (BitmapData por software), se puede hacer en otro hilo
 	 */
 	static function generateSystem( si : ExpSystem, job : SystemJob ) {
-		var room = new ExpRoom(si.seed, VW, VH);
-		room.generateSolarSystem(si);
-		var stars = new ExpRoom(si.seed, VW, VH);
-		stars.bgColor = room.bgColor;
-		stars.generateSolarStars();
-		job.roomPx = convertLayers(room);
-		job.starsPx = convertLayers(stars);
-		job.room = room;
-		job.stars = stars;
-		job.done = true;
+		systemSteps(si, job).run();
 	}
 
 	/**
-	 * trabajo de fondo: otro hilo en HashLink; en el navegador (sin hilos que compartan memoria) va en el hilo principal en
-	 * cuanto acaba la imagen actual (los fondos congelan entonces la pantalla de carga mientras se calculan)
+	 * generateSystem en pasos cortos (ExpSteps): el fondo de estrellas, cuando ya se sabe el color del sistema; las texturas, con
+	 * las capas ya hechas. En el navegador se reparten entre las imagenes (pumpWebJob)
 	 */
-	static function background( f : Void -> Void ) {
+	static function systemSteps( si : ExpSystem, job : SystemJob, ?q : ExpSteps ) : ExpSteps {
+		if( q == null ) q = new ExpSteps();
+		var room = new ExpRoom(si.seed, VW, VH);
+		room.solarSystemSteps(si, q);
+		q.add(function() {
+			var stars = new ExpRoom(si.seed, VW, VH);
+			stars.bgColor = room.bgColor;
+			stars.solarStarsSteps(q);
+			q.add(function() {
+				// los pixeles de las texturas, una capa en cada paso
+				job.roomPx = [];
+				job.starsPx = [];
+				for( l in room.layers ) q.add(function() job.roomPx.push(toPixels(l.bd, l.screen)));
+				for( l in stars.layers ) q.add(function() job.starsPx.push(toPixels(l.bd, l.screen)));
+				q.add(function() {
+					job.room = room;
+					job.stars = stars;
+					job.done = true;
+				});
+			});
+		});
+		return q;
+	}
+
+	/**
+	 * PC: algun fondo se esta generando en otro hilo (los del mapa al abrirlo o un sistema); mientras, GalaxyApp.limitFps no deja
+	 * que la pantalla vaya sin limite. En el navegador no hay hilos
+	 */
+	public function busy() : Bool {
 		#if web
-		haxe.Timer.delay(f, 0);
+		return false;
 		#else
-		sys.thread.Thread.create(f);
+		if( !startJob.done ) return true;
+		for( j in jobs ) if( !j.done ) return true;
+		return false;
 		#end
 	}
 
-	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false };
+	#if !web
+	/** trabajo de fondo: otro hilo (el navegador no tiene hilos que compartan memoria: alli los fondos van por partes) */
+	static function background( f : Void -> Void ) {
+		sys.thread.Thread.create(f);
+	}
+	#end
+
+	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false, roomTiles : null, starsTiles : null };
+
+	/**
+	 * el sistema cuyas texturas se suben antes de llegar (pumpUploads): el ultimo hacia el que va la nave; -1 = ninguno. Las del
+	 * anterior se sueltan (sus pixeles se quedan: si se vuelve hacia el, se suben otra vez)
+	 */
+	var uploadTarget = -1;
+
+	function targetUploads( id : Int ) {
+		if( uploadTarget == id ) return;
+		var old = jobs.get(uploadTarget);
+		if( old != null && old.starsTiles != null ) {
+			for( t in old.starsTiles.concat(old.roomTiles) ) t.getTexture().dispose();
+			old.starsTiles = old.roomTiles = null;
+		}
+		uploadTarget = id;
+	}
+
+	/** sube la textura de la siguiente capa de un sistema ya generado (las estrellas y luego el sistema); false si ya estaban todas */
+	function uploadNext( job : SystemJob ) : Bool {
+		if( job.starsTiles == null ) {
+			job.starsTiles = [];
+			job.roomTiles = [];
+		}
+		var i = job.starsTiles.length;
+		if( i < job.starsPx.length ) {
+			job.starsTiles.push(layerTile(job.stars.layers[i], job.starsPx[i]));
+			return true;
+		}
+		i = job.roomTiles.length;
+		if( i < job.roomPx.length ) {
+			job.roomTiles.push(layerTile(job.room.layers[i], job.roomPx[i]));
+			return true;
+		}
+		return false;
+	}
+
+	inline function uploaded( job : SystemJob ) return job.starsTiles != null && job.starsTiles.length == job.starsPx.length && job.roomTiles.length == job.roomPx.length;
+
+	/**
+	 * Cambio del port: las texturas del sistema hacia el que va la nave se suben ya generado, unos milisegundos por imagen (por lo
+	 * menos una), mientras vuela. Antes se subian todas al llegar, en la imagen del salto (70-125 ms en este PC). Si ya ha llegado
+	 * y espera (el icono de carga gira), mas por imagen
+	 */
+	function pumpUploads() {
+		var job = jobs.get(uploadTarget);
+		if( job == null || !job.done ) return;
+		var budget = spinner.visible ? 0.012 : 0.003, t0 = haxe.Timer.stamp();
+		while( uploadNext(job) && haxe.Timer.stamp() - t0 < budget ) {}
+	}
 
 	/** empieza a generar un sistema en segundo plano (mientras la nave vuela hacia el) */
 	function pregen( si : ExpSystem ) {
+		targetUploads(si.id);
 		if( jobs.exists(si.id) ) return;
 		var job = newSystemJob();
 		jobs.set(si.id, job);
+		#if web
+		// navegador: sin hilos, generarlo de una vez paraba la pantalla 1 o 2 s justo despues del clic (la nave no salia). Sus
+		// pasos se hacen poco a poco en update, el ultimo sistema pulsado primero: el que se dejaba a medias se olvida (al volver
+		// a pulsarlo se empieza otra vez)
+		if( webJob != null && !webJob.job.done && jobs.get(webJob.id) == webJob.job ) jobs.remove(webJob.id);
+		webJob = { id : si.id, job : job, steps : systemSteps(si, job), start : haxe.Timer.stamp(), frames : 0, longest : 0. };
+		#else
 		background(function() {
 			var t0 = haxe.Timer.stamp();
 			generateSystem(si, job);
 			if( Dev.trace ) Sys.println("tiempos: sistema generado en segundo plano en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
 		});
+		#end
 	}
+
+	#if web
+	/** navegador: el sistema que se esta generando por pasos (pregen) */
+	var webJob : { id : Int, job : SystemJob, steps : ExpSteps, start : Float, frames : Int, longest : Float };
+
+	/**
+	 * unos pasos del sistema que se genera, los que quepan en unos milisegundos (por lo menos uno): la nave sigue volando
+	 * suave. Si ya ha llegado y espera al sistema (el icono de carga gira), mas por imagen
+	 */
+	function pumpWebJob() {
+		var w = webJob;
+		if( w == null ) return;
+		// prepareSolar lo ha hecho de una vez o se ha olvidado
+		if( jobs.get(w.id) != w.job ) {
+			webJob = null;
+			return;
+		}
+		var budget = spinner.visible ? 0.030 : 0.006;
+		var t0 = haxe.Timer.stamp();
+		w.frames++;
+		do {
+			var ts = haxe.Timer.stamp();
+			w.steps.step();
+			var d = haxe.Timer.stamp() - ts;
+			if( d > w.longest ) w.longest = d;
+		} while( !w.steps.done() && haxe.Timer.stamp() - t0 < budget );
+		if( w.steps.done() ) {
+			if( Dev.trace ) Sys.println("tiempos: sistema generado en " + w.frames + " imagenes (" + w.steps.count() + " pasos, " + Std.int((haxe.Timer.stamp() - w.start) * 1000) + "ms), paso mas largo " + Std.int(w.longest * 1000) + "ms");
+			webJob = null;
+		}
+	}
+	#end
 
 	/** processEnd de Manager.gotoSolar */
 	function finishSolar( si : ExpSystem ) {
@@ -1180,6 +1395,11 @@ class Explorer extends h2d.Object {
 		}
 		cometStart = null;
 		finishSolar(si);
+		// partida guardada con la nave dentro de este sistema: donde estaba (anadido del port; antes en la entrada, al este)
+		if( startAt != null && startAt.sys == si.id ) {
+			ship.x = startAt.x;
+			ship.y = startAt.y;
+		}
 		solar.viewX = solarStars.viewX = ship.x;
 		solar.viewY = solarStars.viewY = ship.y;
 		ship.rotation = planetId >= 0 || fromComet ? 180 : 180 + arrival * 180 / Math.PI;
@@ -1195,7 +1415,9 @@ class Explorer extends h2d.Object {
 		sp.e.y = pv.y;
 		var obj = new h2d.Object(worldSolar);
 		sp.obj = obj;
-		var bmp = new h2d.Bitmap(bmpTile(pv.bd, true).center(), obj);
+		var tile = bmpTile(pv.bd, true);
+		sp.tex = tile.getTexture();
+		var bmp = new h2d.Bitmap(tile.center(), obj);
 		bmp.setScale(pv.scale);
 		if( pv.icon > 0 ) {
 			var ic = pv.icon >= ExpRoom.ICON_OPEN ? mpIcon(pv.icon, obj) : new h2d.Bitmap(tiles.sub(pv.icon * 16, 0, 16, 16, -8, -8), obj);
@@ -1254,7 +1476,7 @@ class Explorer extends h2d.Object {
 		// el sistema se encoge hasta un punto
 		var d = total * 1.;
 		var e = TBurnIn;
-		for( s in solarSpots ) s.obj.remove();
+		for( s in solarSpots ) removeSpot(s);
 		solarSpots = [];
 		solarRelabels = [];
 		disposeView(solar);
@@ -1592,7 +1814,8 @@ class Explorer extends h2d.Object {
 		// anadido del port (Licenses): la ventana dice si es el principal o esta abandonado, y ofrece abandonarlo
 		if( p.status == PAbandonned ) bname += "  ·  " + Lang.t("exp.abandoned");
 		else if( isMain(p) ) bname += "  ·  " + Lang.t("exp.main");
-		var abandon = canAbandon(p) ? { label : Lang.t("exp.abandon"), cb : function() onAbandon(p, curSystem) } : null;
+		var abandon = canAbandon(p) ? { label : Lang.t("exp.abandon"), cb : function() onAbandon(p, curSystem) }
+			: canGiveUp(p) ? { label : Lang.t("exp.giveup"), cb : function() onGiveUp(p) } : null;
 		switch( p.status ) {
 		case PUnexplored:
 			openWindow(sp, p.name, bname, Lang.t("exp.scan"), function() startScan(p), abandon);
@@ -1766,7 +1989,7 @@ class Explorer extends h2d.Object {
 		for( i in 0...solarSpots.length ) {
 			var old = solarSpots[i];
 			if( old.planet.id != p.id ) continue;
-			old.obj.remove();
+			removeSpot(old);
 			var sp = addPlanet(solar.room.repaintPlanet(p));
 			solarSpots.pop();
 			solarSpots[i] = sp;
@@ -1898,6 +2121,10 @@ class Explorer extends h2d.Object {
 		var tmod = dt * 30;
 		lastTmod = tmod;
 		if( getScene() != null ) layout();
+		#if web
+		pumpWebJob();
+		#end
+		pumpUploads();
 		tw.update(tmod);
 		ExpPart.updateAll(tmod);
 		if( spinner.visible && spinner.alpha > 0 ) spinner.rotation += 25 * Math.PI / 180 * tmod;
@@ -2103,12 +2330,27 @@ class Explorer extends h2d.Object {
 	}
 
 	public function dispose() {
+		#if web
+		webJob = null;
+		#end
+		targetUploads(-1);
 		tw.clear();
 		ExpPart.clearAll();
 		disposeView(common);
 		disposeView(sector);
 		disposeView(solar);
 		disposeView(solarStars);
+		// cambio del port: tambien lo demas que el mapa subio a la tarjeta grafica (antes solo las capas de las vistas)
+		for( sp in solarSpots ) removeSpot(sp);
+		solarSpots = [];
+		for( t in ownTextures ) t.dispose();
+		ownTextures = [];
+		setCache(null);
+		// el fondo (setBg) y el anterior que se desvanece: propios desde el primer setBg (antes, el negro compartido de Heaps)
+		if( bgColor >= 0 ) {
+			if( bgBmp.tile != null ) bgBmp.tile.getTexture().dispose();
+			if( oldBg.tile != null && oldBg.tile.getTexture() != null ) oldBg.tile.getTexture().dispose();
+		}
 		remove();
 	}
 }

@@ -55,6 +55,13 @@ class ServerItems {
 	/** el fundido de la vuelta a la nave (GameView.returnToShip), en las unidades de Drops (1/32 s) */
 	static inline var DEATH_DELAY = 100.;
 	static inline var USE_REACH = 10.;
+	/**
+	 * segundos de un minuto de la regla del chat ChatRules.DEATH_GAP (minutos entre dos muertes contadas de un mismo jugador: died).
+	 * Variable para las pruebas
+	 */
+	public static var GAP_MINUTE = 60.;
+	/** cuando se conto la ultima muerte de cada jugador (uid: volver a entrar no lo cambia), haxe.Timer.stamp */
+	var deathNoticed = new Map<String, Float>();
 
 	public function new( worlds : ServerWorlds, server : GameServer, db : ServerDb ) {
 		this.worlds = worlds;
@@ -398,6 +405,12 @@ class ServerItems {
 	 * (sauvegarde d'equipement de las cometas o de su planeta principal, bouee, que se gasta): se queda con todo. Si no, todo el
 	 * equipo a un contenedor donde esta (DeathDrops.leave). Despues, su inventario y sus mejoras (SPatch "escorp") tal como quedan
 	 */
+	/** el anti-triche le mata (el juego no lo hacia): lo de morir, como si lo dijera el (CDeath, CDied) */
+	public function forceDeath( s : Session, cause : DeathCause ) {
+		death(s, false);
+		died(s, cause);
+	}
+
 	function death( s : Session, manual : Bool ) {
 		var inst = s.instance, p = s.pos;
 		var info = s.record;
@@ -418,6 +431,24 @@ class ServerItems {
 		}
 		sendInv(s);
 		s.send(SPatch("escorp", haxe.Json.stringify(EscorpUpgrades.state(info))));
+	}
+
+	/**
+	 * Anadido del port: s ha muerto de cause (GameView.die). Todos los jugadores (el tambien, para su chat) lo saben con una de
+	 * las frases de los demas, la misma para todos (SNotice "death.<causa>.otherN" con su pseudo). Con las reglas del chat del
+	 * servidor (ChatRules): nada si los avisos de muerte estan quitados, y una muerte por jugador cada DEATH_GAP minutos como mucho:
+	 * las de en medio no se cuentan a nadie (la muerte es la misma). Va tambien al ritmo del chat (chatRate): si se pasa, no se dice
+	 * nada. En creativo no se muere
+	 */
+	function died( s : Session, cause : DeathCause ) {
+		if( s.creative || server.chatLog.rule(ChatRules.DEATHS) == 0 ) return;
+		var now = haxe.Timer.stamp(), last = deathNoticed.get(s.uid);
+		if( last != null && now - last < server.chatLog.rule(ChatRules.DEATH_GAP) * GAP_MINUTE ) return;
+		if( !s.chatRate.take() ) return;
+		deathNoticed.set(s.uid, now);
+		var key = cause.key(true, Std.random(DeathCause.LINES));
+		server.files.log(s.display + " dies (" + cause.name() + ")");
+		for( o in server.playing() ) o.send(SNotice(key, [s.display]));
 	}
 
 	/** todo el equipo de s a un contenedor donde esta (death) */
@@ -492,6 +523,13 @@ class ServerItems {
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
 		var l = inst.items.leases.get(k);
+		// la tiene abierta un administrador invisible (GameServer.setHidden): se le cierra y la abre este, que no sabe que esta alli
+		if( l != null && l != s && l.instance == inst && l.hidden && !s.hidden ) {
+			inst.items.leases.remove(k);
+			l.chest = null;
+			l.send(SChest(x, y, z, -1, [], ""));
+			l = null;
+		}
 		if( l != null && l != s && l.instance == inst ) {
 			s.send(SChest(x, y, z, -1, [], l.display));
 			return;
@@ -582,7 +620,10 @@ class ServerItems {
 			var hx = wd(p.pos.x - x, size), hy = wd(p.pos.y - y, size), hz = p.pos.z - z;
 			var pow = 1 - (hx * hx + hy * hy + hz * hz) / (ray * ray);
 			var dmg = Math.ceil(130 * pow) + 20;
-			if( dmg > 0 ) p.send(SHit(dmg));
+			if( dmg > 0 ) {
+				p.send(SHit(dmg));
+				server.cheat.onHurt(p, dmg, DBomb);
+			}
 		}
 		for( dx in -ray...ray )
 			for( dy in -ray...ray )
@@ -620,7 +661,8 @@ class ServerItems {
 			// sin carga a quien no lo mandaba. Se sigue aceptando, sin efecto
 		case CPick(seq, id):
 			s.ack = seq;
-			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else pick(s, id);
+			// muerto por el anti-triche y aun no en su nave: no recoge nada (su equipo, alli)
+			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else if( !worlds.server.cheat.dead(s) ) pick(s, id);
 			sendInv(s);
 		case CThrow(seq, slot, n):
 			s.ack = seq;
@@ -631,27 +673,36 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
-			death(s, manual);
+			// false: ya le ha matado el servidor (anti-triche), no otra vez
+			if( worlds.server.cheat.onDeath(s) ) death(s, manual);
 			sendInv(s);
+		case CDied(cause):
+			if( worlds.server.cheat.onDeath(s) ) died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
 			creativeSet(s, slot, gi, n);
 			sendInv(s);
 		case CChestOpen(x, y, z):
 			// z de la nave + SHIP_Z: una cantina de su nave (ServerShip)
-			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestOpen(x, y, z - WorldData.SHIP_Z) else chestOpen(s, x, y, z);
+			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestOpen(x, y, z - WorldData.SHIP_Z) else if( !worlds.server.cheat.dead(s) ) chestOpen(s, x, y, z);
 		case CChestMove(x, y, z, ver, chest, ni):
-			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestMove(x, y, z - WorldData.SHIP_Z, ver, chest, ni) else chestMove(s, x, y, z, ver, chest, ni);
+			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestMove(x, y, z - WorldData.SHIP_Z, ver, chest, ni)
+			else if( !worlds.server.cheat.dead(s) ) chestMove(s, x, y, z, ver, chest, ni);
 			sendInv(s);
 		case CChestClose:
 			release(s);
 		case CActivate(x, y, z):
-			activate(s, x, y, z);
+			if( !worlds.server.cheat.dead(s) ) activate(s, x, y, z);
 		case CShipOffset(dx, dy):
 			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
 			var size = s.instance != null ? s.instance.world.size : 0;
-			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
-			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
+			var nx = size > 0 ? ((dx % size) + size) % size : dx;
+			var ny = size > 0 ? ((dy % size) + size) % size : dy;
+			// anti-triche: una nave que salta se queda donde estaba
+			if( worlds.server.cheat.onShipOffset(s, nx, ny) ) {
+				s.shipDX = nx;
+				s.shipDY = ny;
+			}
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):

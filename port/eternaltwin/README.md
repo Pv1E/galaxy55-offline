@@ -6,8 +6,9 @@ JavaScript by Haxe; everything it keeps goes to PostgreSQL, never to files.
 
 - Players log in with their Eternaltwin account: it is required, even to play alone.
 - **The Eternaltwin world** is the multiplayer world of the server: each player has their own planets and can open them to the
-  others. Classic adventure only (no creative mode, no unlimited licenses), and only the official blocks of the game: kubes made
-  with the kube editor never go to the server.
+  others. Classic adventure: creative mode and unlimited licenses only for the operators and the players they give them to.
+  Items are always dropped on death, and the name of the world is fixed: neither can be changed in the game. Only the official
+  blocks of the game: kubes made with the kube editor never go to the server.
 - **Lonely worlds**: up to three solo worlds per account, in adventure or creative mode. The browser runs them; the server only
   keeps their files on the account, with the settings.
 - **Kube editor**: its kubes stay in the browser (download and import of `.kube` files) and only appear in creative lonely worlds.
@@ -32,6 +33,9 @@ The repository is laid out for Katal's automatic deployment of Node applications
 - `build/server.js` and `build/web` are committed: Katal does not compile Haxe. They are made from the same commit
   (`port/tools/package-eternaltwin.ps1`): the server refuses a game of another version.
 - `katal:build` copies `build/web` to `public/`. With `ssr: false`, nginx serves `public/` itself (pages, `galaxy55.js`, `res/`).
+  Its `try_files $uri /index.html` answers `index.html` for any path that is not a file: `index.html` is both pages, the
+  presentation (`/`) and the game (`/play`), and shows the one of its path. `play.html` is a copy of it (old links, plain file
+  servers) that shows the game and puts `/play` in the address bar.
 - The systemd unit runs `node build/server.js` (the `main` of `package.json`) with `PORT`; the server reads the rest from the
   `.env` written by Katal (`SELF_URL`, `ETERNALTWIN_URL`, `ETERNALTWIN_CLIENT_ID`, `ETERNALTWIN_CLIENT_SECRET`, `DATABASE_URL` and
   the channel `environment`).
@@ -113,6 +117,7 @@ They can also be in a `.env` file in the working directory (`KEY=value` lines); 
 | `GALAXY55_WEB_DIR` | | development: folder of the web game served by the server itself (in production nginx serves `public/`) |
 | `GALAXY55_PORT`, `GALAXY55_HOST` | | tests only: also open the TCP port of the PC game (for `remote_test`), on `GALAXY55_HOST` (`0.0.0.0`) |
 | `GALAXY55_REQUIRE_ETWIN` | `1` | tests only: `0` lets TCP players in without an Eternaltwin account |
+| `GALAXY55_ANTICHEAT` | `1` | `0` turns the anti-cheat off (see "Anti-cheat") |
 
 Commands: `node build/server.js --db-sync` (create the missing tables and exit), `--help`.
 
@@ -139,14 +144,68 @@ within 2 seconds.
 
 - Operators: the Eternaltwin accounts listed in `GALAXY55_OPERATORS` (their ids, such as
   `0c2a5b6e-1f3d-4e8a-9b7c-2d4e6f8a0b1c`: the end of the profile address on eternaltwin.org, or `user.id` in
-  `/api/session` of the game while logged in). In the game they are owners: they name managers, kick and ban (Pause >
-  Multiplayer options), nobody can kick, ban or demote them, and they have creative mode and unlimited licenses, also in the
-  Eternaltwin world (they start in survival: the mode is switched in Pause > Multiplayer options). The log marks them:
+  `/api/session` of the game while logged in). In the game they are administrators: they name moderators, kick, ban and unban
+  (Pause > Multiplayer options, each with a confirmation; banned players are listed at the end), nobody can kick, ban or demote
+  them, and they have creative mode and unlimited licenses, also in the Eternaltwin world (they start in survival: the mode is
+  switched in Pause > Multiplayer options). They can give both rights to other players (Rights on a player): unlimited licenses
+  replace any bonus licenses. The log marks them:
   `Alice joins (855a930961f0dfb8, ...) (operator)`. The list is read at start: after a change, restart.
 - The log shows each player's id when they join: `Alice joins (855a930961f0dfb8, ...)`. Put the owner's id in `GALAXY55_OWNER`
-  and restart: the owner names managers, kicks and bans in the game (Pause > Multiplayer options).
+  and restart: the owner names moderators, kicks, bans and unbans in the game (Pause > Multiplayer options), without the
+  operators' rights.
+- Pause > Administration (administrators and moderators):
+  - **Rights**: every player who ever joined, online or not: the 20 last ones, a search by name and filters (staff, banned).
+    Administrators name and remove moderators, give creative mode, unlimited licenses and bonus licenses, also to offline
+    players; moderators kick, ban and unban. Every action asks for a confirmation.
+  - **Statistics**: players (registered, online, per day, averages, peak, play time), exploration (planets and comets per type,
+    anomalies generated and discovered), activity (blocks placed, broken and walked, ship distance, market) and the top players.
+    Counted from the version that added them; planets and play time also include what was there before.
+  - **History**: anomaly discoveries (the first time each player enters each anomaly, seen by the server), newest first: the last
+    100 matching the filters (anomaly, planet type, period, player).
+  - Everything is kept in the `meta` table: nothing to create in PostgreSQL (no `--db-sync`).
 - Without a terminal (as a service), the server reads no commands. With one, the commands of the dedicated server work:
   `help`, `list`, `kick`, `ban`, `unban`, `op`, `deop`, `say`, `save`, `stop`.
+
+## Anti-cheat
+
+The game moves the player and tells the server 20 times a second; inventory, money, contracts and blocks are already the
+server's. The anti-cheat checks what only the game says. Its limits come from the player's body (`port/core/HeroStats.hx`:
+walking, jump, gravity, jetpack, life, oxygen, laser, piloting, the values the game itself uses), by simulating the game's
+physics with every way of using the jetpack, with margins a normal player never reaches (walking, jumping, free fall, the
+jetpack used well, gravity inverters, swimming, piloting, lag, ice: `NetTest --triche` plays them all). An upgrade that changes
+the body only changes `HeroStats.of`: the game and the anti-cheat follow. Creative mode is not checked at all.
+
+- teleporting (on foot an update moves less than a block: the game sends small steps, even after lag) or moving too fast:
+  back to the last good place;
+- flying (rising more than a gravity inverter and a full jetpack allow, or 8 s in the air without falling): back to the ground;
+- walking or falling through solid blocks (in one big step or many small ones; a single block, like a door closing behind,
+  does not count): back outside;
+- appearing on a planet neither in the ship nor where the player was: back to the saved place;
+- surviving a fall that always kills, staying under water with no air, or taking more damage than the player's life (lava,
+  acid, falls, bombs): the player dies. If the game does not apply it, the server does 5 s later (the gear, as for any death)
+  and, until the player is back in the ship, ignores them and lets them touch nothing;
+- breaking blocks faster than the laser (with the mining turbo only near one), or a block the laser cannot reach (behind
+  whole blocks; water, plants and partial blocks such as aluminium let it through): those blocks are not broken (nothing
+  drops);
+- the ship jumping while piloting: it stays where it was;
+- a saved game with an invented place: the server keeps the place it saw.
+
+Time under water and in lava is the game's time, counted with its updates: a game that stops (a tab in the background) does
+not drown. When in doubt, nothing counts: one block not seen counts only if another follows within 10 s, and no path is checked
+for 3 s after a refused block (the game had removed it from its copy).
+
+Nothing is blocked and nobody is kicked: each case is corrected and the player reads "Action not allowed" at the bottom. Until
+the game applies a correction, what it sends does not count (a modified game that ignores it stays where it was for everyone,
+and gets it again). Each case is in Administration > Anti-cheat (moderators and administrators: by player or type, sorted by
+date, player or type; the last 4,750 to 5,000 are kept) and in the log:
+
+```
+anticheat: Alice teleport (100 blocks in 49 ms on <planet>), 3 points
+```
+
+Points fade (1 a minute); at 5 the moderators and administrators online are told. Banning is up to them.
+
+Seeing through walls cannot be stopped: the game generates the whole planet from its seed.
 
 ## Logs
 

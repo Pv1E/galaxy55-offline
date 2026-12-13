@@ -1,0 +1,149 @@
+# Lo que se sale de su sitio en las pantallas del multijugador (UiFit, orden uifit), con port/dev/ui_fit_mp_guest.txt: el
+# anfitrion (administrador) con un invitado de pseudo largo conectado en un planeta. Chat con su historial y la ayuda, lista de
+# jugadores, pausa, Administracion y sus pantallas (Gestion des droits con las seis acciones de la fila del invitado, su ventana
+# de derechos, Cadeau, la confirmacion de Expulser, Statistiques, Historique, Chat y sus reglas, Joueurs connectes), avisos
+# encima de esas pantallas, Acces a la planete, la paleta del administrador en creativo y el mapa.
+# powershell -File port/dev/ui_fit.ps1 -Script "port/dev/ui_fit_mp_host.txt,port/dev/ui_fit_mp_guest.txt"
+waitfor planet
+pseudo Alba
+mp host %PORT%
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 30000
+waitfor mpatP 30000
+waitfor mpsaidpret 30000
+wait 30
+mp say Bienvenue sur le serveur, la partie commence dans une minute !
+tap t
+wait 2
+type /help
+tap enter
+wait 10
+uifit mp_juego
+tap t
+wait 5
+uifit mp_chat_abierto
+tap esc
+wait 5
+press tab
+wait 30
+uifit mp_lista
+release tab
+wait 5
+mp mode 1
+wait 30
+palette
+wait 10
+uifit mp_paleta
+close
+wait 5
+pause
+wait 5
+uifit mp_pausa
+mp adminopen admin
+wait 10
+uifit mp_admin
+mp adminopen adminrights
+wait 60
+print menu
+uifit mp_derechos
+rowfocus 0 kick
+wait 5
+uifit mp_derechos_fila
+rowfocus 1
+wait 5
+uifit mp_derechos_fila_propia
+toast mp.abandon.occupied
+wait 2
+uifit mp_derechos_aviso
+wait 50
+rowact 0 rights
+wait 20
+uifit mp_derechos_ventana
+tap esc
+wait 30
+mp adminopen adminrights
+wait 60
+rowact 0 kick
+wait 10
+uifit mp_expulsar
+tap esc
+wait 10
+rowact 0 gift
+wait 20
+uifit mp_regalo
+mp giftsend
+wait 10
+uifit mp_regalo_confirmar
+tap esc
+wait 10
+tap esc
+wait 10
+mp adminopen adminstats
+wait 60
+uifit mp_estadisticas
+mp fakestats
+wait 10
+uifit mp_estadisticas_llenas
+mp adminopen adminhistory
+wait 60
+uifit mp_historial
+mp adminopen adminchat
+wait 60
+uifit mp_chat_admin
+toast mp.abandon.occupied
+wait 2
+uifit mp_chat_admin_aviso
+wait 50
+button 2
+wait 40
+uifit mp_chat_admin_privado
+button 6
+wait 30
+uifit mp_chat_reglas
+close
+wait 10
+pause
+wait 5
+mp adminopen mpoptions
+wait 30
+uifit mp_opciones
+rowfocus 1
+wait 5
+uifit mp_opciones_fila
+close
+wait 10
+ship
+wait 10
+computer
+wait 5
+uifit mp_ordenador
+mp accessopen
+wait 60
+uifit mp_acceso
+rowfocus 0
+wait 5
+uifit mp_acceso_fila
+close
+wait 10
+explore
+waitfor mapready 3000
+wait 30
+uifit mp_mapa
+exppause
+wait 5
+uifit mp_mapa_pausa
+mp adminopen adminrights
+wait 60
+uifit mp_mapa_derechos
+close
+wait 10
+mp say fin
+wait 120
+mp leave
+waitfor mpend 600
+quit

@@ -287,6 +287,17 @@ class Mothership {
 
 	/** donde aparece el jugador en la nave nodriza: encima del teletransportador de su nave aparcada (null = la plaza) */
 	public static var shipSpawn : { x : Float, y : Float, z : Float };
+	/** la nave aparcada: celda de la nave nodriza = celda local de la nave en vuelo + shipShift (null = sin nave) */
+	static var shipShift : { x : Int, y : Int, z : Int };
+
+	/**
+	 * Celda local de la nave en vuelo (la clave de sus cantinas, GameView.chestKey) de una celda de la nave aparcada; null si la
+	 * celda no es de ella.
+	 */
+	public static function shipLocal( x : Int, y : Int, z : Int ) : { x : Int, y : Int, z : Int } {
+		if( shipShift == null || shipCells == null || !shipCells.exists(cellKey(x, y, z)) ) return null;
+		return { x : x - shipShift.x, y : y - shipShift.y, z : z - shipShift.z };
+	}
 
 	/**
 	 * La nave nodriza con la nave del jugador aparcada en su plaza (añadido del port): la nave (la del hangar, o la de serie)
@@ -295,6 +306,7 @@ class Mothership {
 	public static function withShip( ship : haxe.io.Bytes ) : ShipData.ShipDataInfo {
 		var base = data();
 		shipSpawn = null;
+		shipShift = null;
 		if( base == null || spawnAt == null || ship == null ) return base;
 		var s = try ShipData.load(ship) catch( e : Dynamic ) null;
 		if( s == null ) return base;
@@ -302,6 +314,7 @@ class Mothership {
 		var ox = spawnAt.x - (s.sx >> 1), oy = spawnAt.y - (s.sy >> 1), oz = spawnAt.z;
 		var cells = base.cells.copy();
 		shipCells = new Map();
+		shipShift = { x : ox - dx, y : oy - dy, z : oz - 1 };
 		for( c in s.cells ) shipCells.set(cellKey(ox + c.x - dx, oy + c.y - dy, oz + c.z - 1), true);
 		for( c in s.cells ) cells.push({ x : ox + c.x - dx, y : oy + c.y - dy, z : oz + c.z - 1, id : c.id });
 		if( s.entry != null ) shipSpawn = { x : ox + s.entry.x - dx + 0.5, y : oy + s.entry.y - dy + 0.5, z : oz + s.entry.z - 1 + 1. };

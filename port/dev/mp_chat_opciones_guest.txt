@@ -1,0 +1,60 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_chat_opciones_host.txt (Opciones > Chat de discussion). Ve su muerte,
+# la del anfitrion y la salida y la llegada del anfitrion a su planeta; capturas con cada opcion quitada
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55262
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+wait 200
+tp 70 64 top 3.14 -0.12
+waitfor mpsaidmeurs 9000
+die lava
+wait 30
+mp say fini
+waitfor mpsaiddecolle 9000
+wait 60
+print chat
+explore
+waitfor map 6000
+wait 120
+mp landforeign
+waitfor planet 9000
+wait 200
+tp 70 64 top 3.14 -0.12
+mp say revenue
+# el anfitrion despega y vuelve: su salida y su llegada (las primeras "arrive" y "depart" que ve el invitado)
+waitfor mpsaidretour 30000
+wait 30
+print chatopt
+tap t
+wait 5
+print chat
+shot mp_chatopt_invite_1_tout
+chatopt mydeath 0
+wait 3
+print chat
+shot mp_chatopt_invite_2_sans_ma_mort
+chatopt mydeath 1
+chatopt deaths 0
+wait 3
+print chat
+shot mp_chatopt_invite_3_sans_morts_autres
+chatopt deaths 1
+chatopt planet 0
+wait 3
+print chat
+shot mp_chatopt_invite_4_sans_planete
+chatopt planet 1
+wait 3
+print chat
+shot mp_chatopt_invite_5_tout_revenu
+tap esc
+wait 30
+mp leave
+waitfor mpend 600

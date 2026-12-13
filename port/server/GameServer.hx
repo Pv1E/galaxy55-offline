@@ -48,6 +48,8 @@ class Session {
 	public var stallSince = haxe.Timer.stamp();
 	/** donde esta (clave de planeta, "" en el espacio) */
 	public var where = "";
+	/** lo que juega en su cliente (CWhere): el hangar o la nave nodriza, para la lista de jugadores */
+	public var clientPlace : ClientPlace = WNone;
 	/** su partida en este servidor (null hasta CNewGame si es nuevo) */
 	public var record : SaveData.SaveInfo;
 	/** el planeta donde esta (null en el espacio) */
@@ -56,6 +58,11 @@ class Session {
 	public var pos : NetState;
 	/** derechos en el planeta donde esta (Rights) */
 	public var rights = 0;
+	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
+	    (ServerWorlds.rightsIn) */
+	public var staffJoin : String;
+	/** invisible para los demas (CHide: administrador en creativo, GameServer.setHidden) */
+	public var hidden = false;
 	/** ultima peticion de objetos ya hecha (SInventory.ack) */
 	public var ack = 0;
 	/** cantina que tiene abierta ("x,y,z" del planeta donde esta) */
@@ -64,6 +71,8 @@ class Session {
 	public var ship : ServerShip;
 	public var shipDX = 0;
 	public var shipDY = 0;
+	/** lo que el anti-triche sabe de el (ServerAnticheat), si esta encendido */
+	public var cheat : ServerAnticheat.CheatTrack;
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -126,6 +135,16 @@ class GameServer {
 	public var port(default, null) = 0;
 	public var stopped(default, null) = false;
 	public var worlds(default, null) : ServerWorlds;
+	/** Administracion: estadisticas y descubrimientos de anomalias (ServerStats) */
+	public var stats(default, null) : ServerStats;
+	/** Administracion: los ultimos mensajes del chat, publicos y privados (ServerChatLog) */
+	public var chatLog(default, null) : ServerChatLog;
+	/** anti-triche (ServerAnticheat): lo enciende el servidor de Eternaltwin (NodeServer), o GALAXY55_ANTICHEAT=1 */
+	public var cheat(default, null) : ServerAnticheat;
+	/** Administracion: las ultimas detecciones del anti-triche (ServerCheatLog) */
+	public var cheatLog(default, null) : ServerCheatLog;
+	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
+	public var gifts(default, null) : ServerGifts;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
 	/**
@@ -133,6 +152,13 @@ class GameServer {
 	 * nadie, el anfitrion tampoco (grantsOf). Una partida creativa compartida y el servidor dedicado: los derechos de droits.txt
 	 */
 	public var adventureWorld = false;
+	/**
+	 * el mundo de Eternaltwin (NodeServer): de aventura, pero los derechos dados en el juego por un operador (que los tiene todos)
+	 * valen, como los de droits.txt; nadie mas los tiene, el propietario tampoco (grantsOf)
+	 */
+	public var adventureGrants = false;
+	/** el mundo de Eternaltwin (NodeServer): nombre, contrasena, red local y deposito a la muerte fijos, nadie los cambia en el juego */
+	public var fixedOptions = false;
 	/** kubes del editor que manda a los jugadores (loadKubes) */
 	public var kubes(default, null) : ServerKubes;
 	var dir : String;
@@ -216,7 +242,13 @@ class GameServer {
 		files.names = db.displayOf;
 		keys = files.serverKeys();
 		fingerprint = Handshake.fingerprint(keys.pk);
+		stats = new ServerStats(db);
+		chatLog = new ServerChatLog(db);
 		worlds = new ServerWorlds(this, db);
+		cheat = new ServerAnticheat(this);
+		cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
+		cheatLog = new ServerCheatLog(db);
+		gifts = new ServerGifts(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
 		files.log("server \"" + files.options.name + "\" ready (fingerprint " + fingerprint + ", randomness: " + SecureRandom.source + ")");
@@ -388,6 +420,18 @@ class GameServer {
 			error("the world", e);
 		}
 		try if( files.poll(dt) ) applyFiles() catch( e : Dynamic ) error("the server files", e);
+		try stats.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the statistics", e);
+		}
+		try chatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the chat history", e);
+		}
+		try cheatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the anti-cheat history", e);
+		}
 		// a quien no se ha podido mandar algo durante la vuelta (mensaje demasiado grande): fuera
 		for( s in sessions.copy() ) if( s.failed != null && s.state != SClosed ) sendFailed(s);
 	}
@@ -525,8 +569,20 @@ class GameServer {
 			if( hellos >= HELLOS_PER_PUMP || !helloAllowed(s.ip) ) return false;
 			hellos++;
 			return true;
-		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _, _, _, _), CInvite(_, _, _), CGuest(_, _, _), CTransfer(_, _), CAbandon(_),
-			CSaveShip(_, _, _):
+		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
+			CLeaveAccess(_, _), CSaveShip(_, _, _):
+			return s.heavyRate.take();
+		// ir al planeta de otro jugador (moderadores): como aterrizar
+		case CStaffJoin(_):
+			return s.heavyRate.take();
+		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
+		case CWhere(_):
+			return s.heavyRate.take();
+		// invisible o visible otra vez: tambien (whereChanged)
+		case CHide(_):
+			return s.heavyRate.take();
+		// regalos: cada uno escribe en la base en el momento (ServerGifts.write)
+		case CGiftSend(_, _, _), CGiftClaim(_):
 			return s.heavyRate.take();
 		default:
 			return true;
@@ -558,7 +614,7 @@ class GameServer {
 				return;
 			}
 			s.pendingRecord = null;
-		case CLand(_, _), CTakeoff, CNewGame(_):
+		case CLand(_, _), CTakeoff, CNewGame(_), CStaffJoin(_):
 			// lo mandado antes va antes: la partida que esperaba (si no, la vieja pisaria donde esta ahora)
 			applyRecord(s);
 			if( s.state == SClosed ) return;
@@ -673,6 +729,9 @@ class GameServer {
 		if( listener != null ) try listener.close() catch( e : Dynamic ) {}
 		closeLan();
 		try worlds.close() catch( e : Dynamic ) files.log("server error [saving at stop]: " + e);
+		try stats.flush() catch( e : Dynamic ) files.log("server error [saving the statistics]: " + e);
+		try chatLog.flush() catch( e : Dynamic ) files.log("server error [saving the chat history]: " + e);
+		try cheatLog.flush() catch( e : Dynamic ) files.log("server error [saving the anti-cheat history]: " + e);
 		try db.close() catch( e : Dynamic ) files.log("server error [closing the database]: " + e);
 		stopped = true;
 		files.log("server stopped");
@@ -685,7 +744,9 @@ class GameServer {
 		case [SHello, CHello(proto, version, content, eph)]:
 			if( proto != Msg.PROTOCOL || version != GameVersion.VERSION || content != GameVersion.contentHash() ) {
 				s.send(SRefuse(RVersion, GameVersion.VERSION));
-				files.log("connection " + s.id + " refused: version " + version + " (protocol " + proto + ", content " + content + ")");
+				// lo que manda un cliente antes de entrar, sin saltos de linea (no puede escribir lineas falsas en serveur.log)
+				files.log("connection " + s.id + " refused: version " + SafeText.clean(version, 32) + " (protocol " + proto + ", content "
+					+ SafeText.clean(content, 64) + ")");
 				close(s);
 				return;
 			}
@@ -704,12 +765,29 @@ class GameServer {
 			talk(s, chan, to, msg);
 		case [SPlay, CAdmin(op, target, arg)]:
 			admin(s, op, target, arg);
+		case [SPlay, CAdminUid(op, uid, arg)]:
+			adminUid(s, op, uid, arg);
+		case [SPlay, CAdminQuery(q, arg)]:
+			adminQuery(s, q, arg);
 		case [SPlay, CSetMode(creative)]:
 			if( !s.has(GCreative) ) return;
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
 			files.log(s.display + " switches to " + (creative ? "creative" : "survival"));
+			// invisible solo en creativo
+			if( !creative && s.hidden ) setHidden(s, false);
+		case [SPlay, CHide(on)]:
+			if( on && s.role != Owner ) s.send(SNotice("mp.admin.adminonly", []));
+			setHidden(s, on);
+		case [SPlay, CWhere(w)]:
+			if( w == s.clientPlace ) return;
+			s.clientPlace = w;
+			whereChanged(s);
+		case [SPlay, CGiftSend(uid, gift, inv)]:
+			gifts.send(s, uid, gift, inv);
+		case [SPlay, CGiftClaim(id)]:
+			gifts.claim(s, id);
 		case [_, CBye]:
 			leave(s, "left");
 		default:
@@ -789,14 +867,28 @@ class GameServer {
 		var row = db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
 		s.send(SWelcome(s.id, s.display, s.role, s.creative, Sys.time(), needGame));
+		// las reglas del chat antes que nada que las mire (las entradas de los demas)
+		s.send(SChatRules(chatLog.netRules()));
 		// los kubes del servidor antes que la partida: el mundo y la paleta los necesitan
 		kubes.send(s);
 		s.send(SPlayers([for( o in sessions ) if( o.state == SPlay ) netPlayer(o, s)]));
 		for( o in sessions ) if( o != s && o.state == SPlay ) o.send(SUserJoin(netPlayer(s, o)));
 		files.log(s.display + " joins (" + uid + ", connection " + s.id + ", " + s.channel.transport.peerName() + ")" + (first ? " for the first time" : "") + (isOperator(s) ? " (operator)" : ""));
 		files.chat("--- " + s.display + " (" + uid + ") joins");
+		stats.login(uid, playersOnline(), isOperator(s));
 		if( !needGame ) worlds.onLogin(s);
 		if( s.isManager() ) s.send(serverInfo());
+		// lo ultimo del mundo y sus privados, tambien tras volver a arrancar el servidor (ServerChatLog)
+		var replay = chatLog.replay(s.uid);
+		if( replay.length > 0 ) s.send(SChatReplay(replay));
+		// los regalos que le esperan (su juego avisa si hay alguno)
+		gifts.sendList(s);
+	}
+
+	/** s llega al planeta gkey: los ultimos mensajes del chat de ese planeta (ServerWorlds.enterRow) */
+	public function planetReplay( s : Session, gkey : String ) {
+		var l = chatLog.replay(s.uid, gkey);
+		if( l.length > 0 ) s.send(SChatReplay(l));
 	}
 
 	/**
@@ -812,15 +904,35 @@ class GameServer {
 	static function seesRights( viewer : Session, p : Session ) : Bool return viewer == p || viewer.isManager();
 
 	/**
-	 * Lo que ve viewer de donde esta p (lista de jugadores): "" en el espacio o en la nodriza (el cliente pone "Espacio"), "?" en un
-	 * planeta al que viewer no puede ir (o una cometa), y si puede, "pseudo del propietario|planeta". Nunca la clave interna del
-	 * planeta: lleva el uid del propietario, que no se ensena a nadie.
+	 * Donde esta p en la lista de jugadores de viewer (PlayerList.placeName), lo mismo para todos: "" en el espacio, "H" en el
+	 * hangar y "M" en la nave nodriza (lo dice su cliente, CWhere) y en un planeta o una cometa su bioma: el tipo, nunca de quien
+	 * es ni cual. Solo si el planeta es de la galaxia de viewer se anade "|planeta" (GalaxyApp.playersOn: quien esta en sus
+	 * planetas, al liberar una licencia); tambien desde el hangar, que sigue en el planeta.
 	 */
 	function placeFor( p : Session, viewer : Session ) : String {
+		// invisible: para los demas, en el espacio
+		if( p.hidden && viewer != p ) return "";
 		var inst = p.instance;
-		if( inst == null ) return "";
-		if( p != viewer && worlds.rightsFor(viewer.uid, inst.row) & REnter == 0 ) return "?";
-		return db.displayOf(inst.row.owner) + "|" + inst.row.pid;
+		var code = p.clientPlace != WNone ? ClientPlace.code(p.clientPlace) : inst == null ? "" : inst.row.biome;
+		if( inst != null && inst.row.galaxy == viewer.uid ) code += "|" + inst.row.pid;
+		return code;
+	}
+
+	/**
+	 * Invisible (CHide, administradores en creativo): a los demas no les llega nada de el en el planeta (ni su estado: cono, nombre,
+	 * laser, jetpack, bocadillo; ni SGone) y lo ven en el espacio en la lista de jugadores (placeFor); el lo recibe todo y lo que
+	 * hace en el mundo vale igual. Se quita al dejar el creativo o de ser administrador. Contesta siempre SHidden
+	 */
+	public function setHidden( s : Session, on : Bool ) {
+		if( on && !(s.role == Owner && s.creative) ) on = false;
+		if( on != s.hidden ) {
+			s.hidden = on;
+			// los del planeta dejan de verlo ya: sin SGone su cono se quedaba donde estaba
+			if( on && s.instance != null ) for( o in s.instance.players ) if( o != s ) o.send(SGone(s.id));
+			whereChanged(s);
+			files.log(s.display + (on ? " goes invisible" : " is visible again"));
+		}
+		s.send(SHidden(on));
 	}
 
 	/** p ha cambiado de sitio: todos (el tambien) lo ven en su lista (SUserJoin de alguien que ya estaba solo lo actualiza) */
@@ -855,10 +967,13 @@ class GameServer {
 	/** los operadores, todos; los demas, grantsOf */
 	function grantsFor( s : Session ) : Int return isOperator(s) ? Grant.ALL : grantsOf(s.uid);
 
-	/** derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida, ninguno */
+	/**
+	 * derechos (Grant) del jugador uid: el propietario todos, los demas los de droits.txt; en una partida de aventura compartida,
+	 * ninguno; en el mundo de Eternaltwin (adventureGrants), solo los de droits.txt
+	 */
 	public function grantsOf( uid : String ) : Int {
-		if( adventureWorld ) return 0;
-		if( uid == files.ownerUid ) return Grant.ALL;
+		if( adventureWorld && !adventureGrants ) return 0;
+		if( uid == files.ownerUid && !adventureWorld ) return Grant.ALL;
 		var g = files.grants.get(uid);
 		return g == null ? 0 : g;
 	}
@@ -900,9 +1015,11 @@ class GameServer {
 		switch( (chan : ChatChan) ) {
 		case CWorld:
 			files.chat("[world] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg);
 			for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPlanet:
 			files.chat("[planete " + (s.where == "" ? "espace" : s.where) + "] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, s.instance == null ? "" : s.instance.row.biome, s.where, msg);
 			for( o in sessions ) if( o.state == SPlay && o.where == s.where ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPrivate:
 			var t = byId(to);
@@ -911,6 +1028,7 @@ class GameServer {
 				return;
 			}
 			files.chat("[private " + s.display + " (" + s.uid + ") -> " + t.display + " (" + t.uid + ")] " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg, t.display, t.uid, t.role);
 			t.send(STalk(s.id, s.display, chan, msg));
 			if( t != s ) s.send(STalk(s.id, s.display, chan, msg));
 		default:
@@ -950,10 +1068,12 @@ class GameServer {
 		for( o in sessions ) if( o.state == SPlay && seesRights(o, t) ) o.send(SUserJoin(netPlayer(t, o)));
 	}
 
-	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor */
+	/** SServerInfo: lo que ven los gestionnaires de las opciones del servidor, y los prohibidos (para readmitirlos) */
 	public function serverInfo() : ServerMsg {
 		var o = files.options;
-		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword());
+		var banned = [for( u in files.banned.keys() ) { uid : u, name : SafeText.cut(files.nameOf(u), Msg.NAME_MAX + 8) }];
+		banned.sort(function(a, b) return Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
+		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword(), banned);
 	}
 
 	function byId( id : Int ) : Session {
@@ -966,49 +1086,21 @@ class GameServer {
 			s.send(SNotice("mp.admin.denied", []));
 			return;
 		}
-		var t = byId(target);
 		switch( (op : AdminOp) ) {
-		case APromote, ADemote, AKick, ABan:
-			if( t == null ) return;
-			if( t.role == Owner ) {
-				s.send(SNotice("mp.admin.owner", []));
-				return;
-			}
-			switch( (op : AdminOp) ) {
-			case APromote:
-				files.setManager(t.uid, true);
-				files.log(s.display + " makes " + t.display + " a manager");
-			case ADemote:
-				files.setManager(t.uid, false);
-				files.log(s.display + " demotes " + t.display);
-			case AKick:
-				files.log(s.display + " kicks " + t.display);
-				drop(t, RKicked, s.display);
-			case ABan:
-				files.setBanned(t.uid, true);
-				files.log(s.display + " bans " + t.display);
-				drop(t, RBanned, s.display);
-			default:
-			}
-			applyFiles();
-		case ACreative, ALicenses:
-			if( t == null ) return;
-			if( t.role == Owner ) {
-				s.send(SNotice("mp.admin.owner", []));
-				return;
-			}
-			var g : Grant = (op : AdminOp) == ACreative ? GCreative : GLicenses;
-			// solo quien ya lo tiene lo da o lo quita (en una partida de aventura compartida, nadie)
-			if( !s.has(g) ) {
-				s.send(SNotice("mp.admin.nogrant", []));
-				return;
-			}
-			var on = arg == "1";
-			files.setGrant(t.uid, g, on);
-			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + t.display);
-			applyFiles();
-		case ALicenseBonus:
-			licenseBonus(s, t, arg);
+		case APromote, ADemote, AKick, ABan, ACreative, ALicenses, ALicenseBonus:
+			// los de un jugador: por su uid, como desde la Administracion
+			var t = byId(target);
+			if( t != null ) adminUid(s, op, t.uid, arg);
+			return;
+		case AUnban:
+			adminUid(s, op, arg, "");
+			return;
+		case AChatRule:
+			chatRule(s, arg);
+			return;
+		case APassword, AServerName, ALanVisible, ADeathDrop if( fixedOptions ):
+			// el mundo de Eternaltwin: su nombre y sus opciones no se cambian desde el juego (NodeServer)
+			return;
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -1037,6 +1129,205 @@ class GameServer {
 		s.send(SNotice("mp.admin.done", []));
 	}
 
+	/**
+	 * Administracion > Chat: un administrador cambia una regla del chat (ChatRules, arg "clave=valor"); vale al momento para todos
+	 * (SChatRules) y se guarda (ServerChatLog.setRule). Tambien en el mundo de Eternaltwin
+	 */
+	function chatRule( s : Session, arg : String ) {
+		if( s.role != Owner ) {
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		}
+		var i = arg.indexOf("=");
+		var k = i > 0 ? arg.substr(0, i) : "", v = i > 0 ? Std.parseInt(arg.substr(i + 1)) : null;
+		if( v == null || !chatLog.setRule(k, v) ) return;
+		files.log(s.display + " sets the chat rule " + k + " to " + v);
+		var rules = SChatRules(chatLog.netRules());
+		for( o in sessions ) if( o.state == SPlay ) o.send(rules);
+	}
+
+	/**
+	 * Administracion: op (una AdminOp de jugador) sobre el jugador uid, conectado o no. Los administradores (Owner: el propietario y
+	 * los operadores) lo hacen todo; los moderadores (Manager) solo expulsan, prohiben y readmiten. A un administrador no lo toca
+	 * nadie (el operador desconectado se sabe porque entro como tal: ServerStats.wasOperator), ni uno mismo se toca
+	 */
+	function adminUid( s : Session, op : Int, uid : String, arg : String ) {
+		if( !s.isManager() ) {
+			s.send(SNotice("mp.admin.denied", []));
+			return;
+		}
+		if( uid == s.uid ) {
+			if( (op : AdminOp) == ALicenseBonus ) s.send(SNotice("mp.bonus.self", []));
+			return;
+		}
+		if( db.displayOf(uid) == null ) return;
+		var t = Lambda.find(sessions, o -> o.uid == uid && o.state == SPlay);
+		var name = t != null ? t.display : files.nameOf(uid);
+		switch( (op : AdminOp) ) {
+		case APromote, ADemote, ACreative, ALicenses, ALicenseBonus if( s.role != Owner ):
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		default:
+		}
+		var isAdmin = uid == files.ownerUid || (t != null ? t.role == Owner : stats.wasOperator(uid));
+		if( isAdmin && (op : AdminOp) != AUnban ) {
+			s.send(SNotice("mp.admin.owner", []));
+			return;
+		}
+		switch( (op : AdminOp) ) {
+		case APromote:
+			files.setManager(uid, true);
+			files.log(s.display + " makes " + name + " a manager");
+		case ADemote:
+			files.setManager(uid, false);
+			files.log(s.display + " demotes " + name);
+		case AKick:
+			if( t == null ) return;
+			files.log(s.display + " kicks " + name);
+			drop(t, RKicked, s.display);
+		case ABan:
+			files.setBanned(uid, true);
+			files.log(s.display + " bans " + name);
+			if( t != null ) drop(t, RBanned, s.display);
+		case AUnban:
+			if( !files.banned.exists(uid) ) return;
+			files.setBanned(uid, false);
+			files.log(s.display + " unbans " + name + " (" + uid + ")");
+		case ACreative, ALicenses:
+			var g : Grant = (op : AdminOp) == ACreative ? GCreative : GLicenses;
+			// solo quien ya lo tiene lo da o lo quita (en una partida de aventura compartida, nadie)
+			if( !s.has(g) ) {
+				s.send(SNotice("mp.admin.nogrant", []));
+				return;
+			}
+			var on = arg == "1";
+			files.setGrant(uid, g, on);
+			files.log(s.display + (on ? " gives " : " takes ") + (g == GCreative ? "creative mode" : "unlimited licenses") + (on ? " to " : " from ") + name);
+		case ALicenseBonus:
+			if( t != null ) licenseBonus(s, t, arg) else offlineBonus(s, uid, name, arg);
+		default:
+			return;
+		}
+		applyFiles();
+		for( o in sessions ) if( o.state == SPlay && o.isManager() ) o.send(serverInfo());
+		s.send(SNotice("mp.admin.done", []));
+	}
+
+	/** licencias de mas de un jugador desconectado: en su partida guardada (como licenseBonus) */
+	function offlineBonus( s : Session, uid : String, name : String, arg : String ) {
+		var n = Std.parseInt(arg);
+		if( n == null ) return;
+		n = Licenses.clampBonus(n);
+		var p = db.getPlayer(uid);
+		var info : SaveData.SaveInfo = null;
+		if( p != null && p.record != "" ) try info = SaveData.parse(haxe.Json.parse(p.record), uid) catch( e : Dynamic ) info = null;
+		if( info == null || info.uni == null ) {
+			s.send(SNotice("mp.bonus.nogame", [name]));
+			return;
+		}
+		var before = Licenses.bonus(info.uni);
+		if( n == before ) return;
+		info.uni.licenseBonus = n == 0 ? null : n;
+		db.begin();
+		db.setRecord(uid, haxe.Json.stringify(info));
+		db.commit();
+		files.log(s.display + " sets the license bonus of " + name + " to " + n + " (was " + before + ", offline)");
+	}
+
+	/** Administracion: jugadores de Gestion de derechos sin busqueda (los ultimos que han entrado) */
+	static inline var ADMIN_RECENT = 20;
+
+	/** Administracion: una lista pedida (CAdminQuery). arg: "clave=valor" separados por |, los valores escapados (AdminArgs) */
+	function adminQuery( s : Session, q : Int, arg : String ) {
+		if( !s.isManager() ) {
+			s.send(SNotice("mp.admin.denied", []));
+			return;
+		}
+		var f = AdminArgs.parse(arg);
+		inline function get( k : String ) return f.exists(k) ? f.get(k) : "";
+		switch( (q : AdminQuery) ) {
+		case QPlayers:
+			s.send(adminPlayers(get("f"), StringTools.trim(get("s"))));
+		case QStats:
+			// el tiempo de juego: el de los conectados en memoria, el de los demas en su partida guardada
+			var play = new Map<String, Float>();
+			var online = new Map<String, Session>();
+			for( o in sessions ) if( o.state == SPlay && o.record != null ) online.set(o.uid, o);
+			var re = ~/"playSeconds":\s*([0-9.eE+-]+)/;
+			for( p in db.playerInfos() ) {
+				var o = online.get(p.uid);
+				if( o != null ) play.set(p.uid, o.record.playSeconds);
+				else {
+					var row = db.getPlayer(p.uid);
+					if( row != null && re.match(row.record) ) {
+						var v = Std.parseFloat(re.matched(1));
+						if( !Math.isNaN(v) ) play.set(p.uid, v);
+					}
+				}
+			}
+			s.send(SAdminStats(stats.report(playersOnline(), play)));
+		case QHistory:
+			var d = Std.parseInt(get("d"));
+			var h = stats.history(get("a"), get("b"), d == null ? 0 : d, get("p"));
+			s.send(SAdminHistory(h.total, h.list));
+		case QChat:
+			// los privados, solo los administradores
+			var isPrivate = get("c") == "v";
+			if( isPrivate && s.role != Owner ) {
+				s.send(SNotice("mp.admin.adminonly", []));
+				return;
+			}
+			var h = chatLog.query(isPrivate, get("p"), get("s"), get("o") == "p");
+			s.send(SAdminChat(h.total, h.list));
+		case QCheats:
+			var c = get("c");
+			var h = cheatLog.query(get("p"), CheatChecks.ALL.indexOf(c) >= 0 ? c : "", get("o"));
+			s.send(SAdminCheats(h.total, h.list));
+		}
+	}
+
+	/**
+	 * Administracion, Gestion de derechos: los jugadores que han entrado alguna vez, del ultimo que entro (los conectados primero);
+	 * filter "t" = equipo (administradores y moderadores), "b" = prohibidos. Con search, los que lo tienen en el nombre (los que
+	 * empiezan por el antes)
+	 */
+	function adminPlayers( filter : String, search : String ) : ServerMsg {
+		var who = ServerStats.fold(search);
+		var online = new Map<String, Session>();
+		for( o in sessions ) if( o.state == SPlay ) online.set(o.uid, o);
+		var rows = [];
+		for( p in db.playerInfos() ) {
+			var name = p.display == null ? "?" : p.display;
+			var o = online.get(p.uid);
+			var role : Int = o != null ? (o.role : Int) : p.uid == files.ownerUid || stats.wasOperator(p.uid) ? (Owner : Int)
+				: files.managers.exists(p.uid) ? (Manager : Int) : (Player : Int);
+			var banned = files.banned.exists(p.uid);
+			if( (filter == "t" && role == (Player : Int)) || (filter == "b" && !banned) ) continue;
+			var fn = ServerStats.fold(name);
+			if( who != "" && fn.indexOf(who) < 0 ) continue;
+			rows.push({ uid : p.uid, name : name, last : p.last, o : o, role : role, banned : banned, first : who != "" && StringTools.startsWith(fn, who) });
+		}
+		rows.sort(function(a, b) {
+			if( a.first != b.first ) return a.first ? -1 : 1;
+			if( (a.o != null) != (b.o != null) ) return a.o != null ? -1 : 1;
+			return a.last < b.last ? 1 : a.last > b.last ? -1 : 0;
+		});
+		var max = who == "" && filter != "t" && filter != "b" ? ADMIN_RECENT : Msg.ADMIN_PLAYERS;
+		var reBonus = ~/"licenseBonus":\s*([0-9]+)/;
+		var list = [for( r in rows.slice(0, max) ) {
+			var bonus = 0;
+			if( r.o != null ) bonus = r.o.record == null ? 0 : Licenses.bonus(r.o.record.uni);
+			else {
+				var row = db.getPlayer(r.uid);
+				if( row != null && reBonus.match(row.record) ) bonus = Licenses.clampBonus(Std.parseInt(reBonus.matched(1)));
+			}
+			var grants = r.o != null ? r.o.grants : r.role == (Owner : Int) && stats.wasOperator(r.uid) ? Grant.ALL : grantsOf(r.uid);
+			({ uid : r.uid, name : SafeText.cut(r.name, Msg.NAME_MAX + 8), role : r.role, grants : grants, bonus : bonus, banned : r.banned,
+				online : r.o != null, last : r.last } : NetAdminPlayer);
+		}];
+		return SAdminPlayers(rows.length, list);
+	}
+
 	/** gestionnaires.txt, bannis.txt o droits.txt han cambiado: papeles y derechos al dia (sin el creativo, a supervivencia) y fuera los prohibidos */
 	function applyFiles() {
 		for( o in sessions ) {
@@ -1056,10 +1347,14 @@ class GameServer {
 					saveMode(o);
 					o.send(SMode(false));
 				}
+				// invisible: solo un administrador en creativo
+				if( o.hidden && !(o.role == Owner && o.creative) ) setHidden(o, false);
 				// su papel lo ven todos; sus derechos, solo el y los gestionnaires (netPlayer)
 				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
 				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas
 				if( wasManager != o.isManager() ) o.send(SPlayers([for( x in sessions ) if( x.state == SPlay ) netPlayer(x, o)]));
+				// en un planeta al que fue con Rejoindre: sus derechos alli con el papel nuevo
+				if( roleChanged ) worlds.roleChanged(o);
 			}
 		}
 	}

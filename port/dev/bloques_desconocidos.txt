@@ -1,6 +1,7 @@
 # Partidas con bloques que esta version no conoce (UnknownBlocks: las guardo una version con mas bloques). Al leerlas pasan a
 # bloques de remplazo (SaveNames: con el aspecto de BKubeMystery) que se vuelven a escribir con su nombre: no se pierden aunque se
-# juegue y se guarde. Al jugarla desde la lista se avisa: No vuelve a la lista sin tocar nada; Si la carga.
+# juegue y se guarde. Al jugarla desde la lista se avisa, con la version que la guardo (savedWith: 0.8.1 la de antes, la de ahora la
+# fabricada; sin ella, "seguramente una version mas reciente"): No vuelve a la lista sin tocar nada; Si la carga.
 # Dos partidas: una de antes (.json) con los bloques 400 y 401 en el inventario (port/headless/fixtures/legacy_desconocidos.json,
 # se migra al jugarla) y la que hace unknownsave con BDesconocido1..3 en cada sitio que guarda bloques. Mira los desconocidos_*.png
 wait 3

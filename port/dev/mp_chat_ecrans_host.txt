@@ -1,0 +1,46 @@
+# multijugador (anadido del port), con port/dev/mp_chat_ecrans_guest.txt: el chat y el nombre del invitado se ven jugando, pero
+# no detras de la pausa, las opciones ni la pantalla de inventario (GalaxyApp.menuOpen); al volver al juego, otra vez.
+# multirun.ps1 -ScriptList "port/dev/mp_chat_ecrans_host.txt,port/dev/mp_chat_ecrans_guest.txt"
+setlang fr
+waitfor planet
+mp host 55296
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+mp access 0 1
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2 0
+waitfor mpremotes1 9000
+wait 200
+tp 64 64 top 0 -0.1
+lookremote
+mp say Bonjour a tous
+wait 60
+print overlay
+shot mp_ecrans_1_jeu
+pause
+wait 20
+print overlay
+shot mp_ecrans_2_pause
+screen options
+wait 20
+print overlay
+shot mp_ecrans_3_options
+close
+wait 20
+print overlay
+invscreen open
+wait 20
+print overlay
+shot mp_ecrans_4_inventaire
+invscreen close
+wait 20
+print overlay
+shot mp_ecrans_5_retour
+wait 60
+mp leave
+waitfor mpend 600

@@ -260,9 +260,10 @@ class Drops {
 			// el contenedor del servidor: lo que lleva no se sabe aqui (lo dice el servidor al pedirlo)
 			if( dd < 1.5 && d.active && d.refused == null && (net && d.container ? true : d.loot != null ? DeathDrops.canGet(g.inv, d.loot) : g.inv.canAddBlock(d.block)) ) {
 				var s = 0.2 * dt / (dd * dd + 1e-6);
-				// el contenedor del equipo no pasa de largo al jugador (con un tmod alto salia despedido): si se queda con algo que
-				// no cabe, se queda a sus pies
-				if( d.loot != null && s > 1 ) s = 1;
+				// cambio del port: nada pasa de largo al jugador. Cerca de el s se dispara y en la imagen de la recogida el suelto
+				// salia por el otro lado: no se veia si se recogia entero, pero lo que no cabe (el contenedor del equipo, una pila de
+				// cargas por encima del maximo, bloques con el inventario casi lleno) acababa de 1 a 10 bloques. Se queda a sus pies
+				if( s > 1 ) s = 1;
 				d.x += dx * s;
 				d.y += dy * s;
 				d.z += dz * s;

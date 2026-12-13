@@ -526,6 +526,7 @@ class Generator {
 		var ids = [for( id in 0...blocks.length ) if( blocks[id].covered != null || blocks[id].propagate != null ) id];
 		ids.sort(function(a, b) return Reflect.compare(Type.enumConstructor(blocks[a].k), Type.enumConstructor(blocks[b].k)));
 		if( version >= 3 ) ids = chainOrder(ids);
+		initColumnMasks(ids);
 		for( id in ids ) {
 			var b = blocks[id];
 			if( b.covered != null ) addCover(id, alloc(b.covered.k));
@@ -534,6 +535,7 @@ class Generator {
 				addPropagate(id, tid, b.hasFlag(BFFallCopy) ? id : tid);
 			}
 		}
+		colMask = null;
 	}
 
 	/**
@@ -565,24 +567,61 @@ class Generator {
 		return out;
 	}
 
+	/**
+	 * Anadido del port: por columna, cuales de los bloques de coverAll tiene (un bit cada uno, colBit). addCover y addPropagate
+	 * solo recorren las columnas con el suyo: una columna sin el no cambia (lo que escriben en otras columnas es otro bloque), y
+	 * cada vez que escriben uno de esos bloques en una columna le ponen su bit. Mismo mundo; antes cada bloque recorria todo el
+	 * planeta, y la lava y las cascadas (10 de unas 12 pasadas) solo estan en unos cientos de columnas
+	 */
+	var colMask : haxe.ds.Vector<Int>;
+	var colBit : haxe.ds.Vector<Int>;
+
+	function initColumnMasks( ids : Array<Int> ) {
+		colBit = new haxe.ds.Vector<Int>(256);
+		for( i in 0...256 ) colBit[i] = -1;
+		// mas de 30 bloques: todos los bits en todas las columnas (todas se recorren, como antes)
+		var all = ids.length > 30;
+		for( k in 0...ids.length ) colBit[ids[k]] = all ? 0 : k;
+		colMask = new haxe.ds.Vector<Int>(size * size);
+		perlin.select();
+		var addr = 0;
+		gcFree(true);
+		for( c in 0...size * size ) {
+			var m = 0;
+			for( z in 0...HEIGHT ) {
+				var k = colBit[fget(addr++)];
+				if( k >= 0 ) m |= 1 << k;
+			}
+			colMask[c] = all ? 1 : m;
+		}
+		gcFree(false);
+	}
+
+	/** id se ha escrito en la columna c (initColumnMasks) */
+	inline function markColumn( c : Int, id : Int ) {
+		var k = colBit[id];
+		if( k >= 0 ) colMask[c] |= 1 << k;
+	}
+
 	function addCover( bid : Int, bid2 : Int ) {
 		perlin.select();
 		var transp = btrans;
-		var addr = 0;
+		var bit = 1 << colBit[bid];
 		gcFree(true);
-		for( y in 0...size )
-			for( x in 0...size ) {
-				addr += HEIGHT - 1;
-				var over = EMPTY;
-				for( z in 1...HEIGHT ) {
-					var b = fget(addr);
-					if( b == bid && (over == EMPTY || transp[over])  )
-						fset(addr, bid2);
-					over = b;
-					addr--;
+		for( c in 0...size * size ) {
+			if( colMask[c] & bit == 0 ) continue;
+			var addr = (c << HBITS) + HEIGHT - 1;
+			var over = EMPTY;
+			for( z in 1...HEIGHT ) {
+				var b = fget(addr);
+				if( b == bid && (over == EMPTY || transp[over])  ) {
+					fset(addr, bid2);
+					markColumn(c, bid2);
 				}
-				addr += HEIGHT;
+				over = b;
+				addr--;
 			}
+		}
 		gcFree(false);
 	}
 	
@@ -603,32 +642,44 @@ class Generator {
 		var brk = new haxe.ds.Vector<Bool>(256);
 		for( t in 0...256 ) brk[t] = t == EMPTY || (version >= 2 && t < blocks.length && flowBreaks(blocks[bid], blocks[t]));
 		perlin.select();
-		var addr = 0;
+		var bit = 1 << colBit[bid];
 		gcFree(true);
-		for( y in 0...size )
-			for( x in 0...size ) {
-				addr += HEIGHT;
-				for( z in 0...HEIGHT ) {
-					var b = fget(--addr);
-					if( b == bid ) {
-						if( z < HEIGHT - 1 && (brk[fget(addr - 1)] || fget(addr-1) == fallId) )
-							fset(addr - 1, fallId);
-						else if( bid2 != bid ) {
-							if( brk[fget(addr + HEIGHT * minusOne(x))] )
-								fset(addr + HEIGHT * minusOne(x), bid2);
-							if( brk[fget(addr + HEIGHT * plusOne(x))] )
-								fset(addr + HEIGHT * plusOne(x), bid2);
-							if( brk[fget(addr + HEIGHT * minusOne(x))] )
-								fset(addr + HEIGHT * minusOne(x), bid2);
-							if( brk[fget(addr + HEIGHT * size * plusOne(y))] )
-								fset(addr + HEIGHT * size * plusOne(y), bid2);
-							if( brk[fget(addr + HEIGHT * size * minusOne(y))] )
-								fset(addr + HEIGHT * size * minusOne(y), bid2);
+		// solo las columnas con bid (initColumnMasks), en el mismo orden
+		for( c in 0...size * size ) {
+			if( colMask[c] & bit == 0 ) continue;
+			var x = c % size, y = Std.int(c / size);
+			var addr = (c << HBITS) + HEIGHT;
+			for( z in 0...HEIGHT ) {
+				var b = fget(--addr);
+				if( b == bid ) {
+					if( z < HEIGHT - 1 && (brk[fget(addr - 1)] || fget(addr-1) == fallId) ) {
+						fset(addr - 1, fallId);
+						markColumn(c, fallId);
+					} else if( bid2 != bid ) {
+						if( brk[fget(addr + HEIGHT * minusOne(x))] ) {
+							fset(addr + HEIGHT * minusOne(x), bid2);
+							markColumn(c + minusOne(x), bid2);
+						}
+						if( brk[fget(addr + HEIGHT * plusOne(x))] ) {
+							fset(addr + HEIGHT * plusOne(x), bid2);
+							markColumn(c + plusOne(x), bid2);
+						}
+						if( brk[fget(addr + HEIGHT * minusOne(x))] ) {
+							fset(addr + HEIGHT * minusOne(x), bid2);
+							markColumn(c + minusOne(x), bid2);
+						}
+						if( brk[fget(addr + HEIGHT * size * plusOne(y))] ) {
+							fset(addr + HEIGHT * size * plusOne(y), bid2);
+							markColumn(c + size * plusOne(y), bid2);
+						}
+						if( brk[fget(addr + HEIGHT * size * minusOne(y))] ) {
+							fset(addr + HEIGHT * size * minusOne(y), bid2);
+							markColumn(c + size * minusOne(y), bid2);
 						}
 					}
 				}
-				addr += HEIGHT;
 			}
+		}
 		gcFree(false);
 	}
 	
@@ -953,11 +1004,13 @@ class Generator {
 				var min = hstart + 1;
 				var addr = (p << HBITS) + min;
 				// cada pasada se para en la primera celda vacia de la columna, como el original: las 100 pasadas de Marte solo
-				// agrandan por debajo lo que dejo la primera, y quedan los pilares y las grietas estrechas bajo las arenas movedizas
+				// agrandan por debajo lo que dejo la primera, y quedan los pilares y las grietas estrechas bajo las arenas movedizas.
+				// El ruido 3D por columnas (FPerlin.columnAt, anadido del port): lo mismo que perlin3D(x, y, z), mas deprisa
+				perlin.startColumn(x * curScale, y * curScale);
 				for( z in min...h ) {
 					if( fget(addr) == EMPTY )
 						break;
-					if( perlin3D(x, y, z) < heights[z] )
+					if( perlin.columnAt(z * curScale) < heights[z] )
 						fset(addr, block);
 					addr++;
 				}
@@ -971,10 +1024,15 @@ class Generator {
 	 * removeBlobRec con stepRetry, que llegaban a lo mismo salvo en el borde del mapa)
 	 */
 	function removeBlobs() {
+		// anadido del port: por columna, de donde a donde hay celdas marcadas (lo, hi); despues de este bucle no hay TMP (ni CAVE,
+		// que es el mismo bit) en ningun otro sitio, y las dos pasadas por todas las celdas solo miran ahi, en el mismo orden
+		var lo = new haxe.ds.Vector<Int>(size * size), hi = new haxe.ds.Vector<Int>(size * size);
 		gcFree(true);
 		for( y in 0...size )
 			for( x in 0...size ) {
-				var addr = (x + y * size) << HBITS;
+				var c = x + y * size;
+				var addr = c << HBITS;
+				lo[c] = hi[c] = 0;
 				for( z in 0...HEIGHT ) {
 					var b = fget(addr++);
 					if( b == CAVE )
@@ -986,8 +1044,11 @@ class Generator {
 						var b = fget(addr);
 						if( b == CAVE )
 							fset(addr, EMPTY);
-						else if( b != EMPTY )
+						else if( b != EMPTY ) {
 							fset(addr, b | TMP);
+							if( lo[c] == hi[c] ) lo[c] = i;
+							hi[c] = i + 1;
+						}
 						addr++;
 					}
 					break;
@@ -996,12 +1057,14 @@ class Generator {
 		gcFree(false);
 		// lo marcado que toca algo apoyado (lleno y sin TMP), y desde ahi todo lo marcado que se toca
 		var queue = new Array<Int>();
-		var total = size * size * HEIGHT;
-		for( addr in 0...total )
-			if( fget(addr) & TMP != 0 && supported(addr) ) {
-				fset(addr, fget(addr) & TMASK);
-				queue.push(addr);
-			}
+		for( c in 0...size * size ) {
+			var base = c << HBITS;
+			for( addr in base + lo[c]...base + hi[c] )
+				if( fget(addr) & TMP != 0 && supported(addr) ) {
+					fset(addr, fget(addr) & TMASK);
+					queue.push(addr);
+				}
+		}
 		while( queue.length > 0 ) {
 			var addr = queue.pop();
 			var c = addr >> HBITS, z = addr & (HEIGHT - 1);
@@ -1020,9 +1083,12 @@ class Generator {
 			if( z < HEIGHT - 1 ) visit(addr + 1);
 		}
 		gcFree(true);
-		for( addr in 0...total )
-			if( fget(addr) & TMP != 0 )
-				fset(addr, EMPTY);
+		for( c in 0...size * size ) {
+			var base = c << HBITS;
+			for( addr in base + lo[c]...base + hi[c] )
+				if( fget(addr) & TMP != 0 )
+					fset(addr, EMPTY);
+		}
 		gcFree(false);
 	}
 
