@@ -3,7 +3,7 @@
 setlang fr
 waitfor planet
 wait 400
-mp join 55262
+mp join 55274
 waitfor map 9000
 waitfor mapready 9000
 waitfor system 9000
