@@ -20,7 +20,7 @@
 	})();
 </script>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/site/site.css?v=3c4ecb3f1cf2">
+<link rel="stylesheet" href="/site/site.css?v=b51d1b5d7405">
 </head>
 <body>
 <div id="siteHeader"><div class="banner">
@@ -134,6 +134,7 @@
 					<div><span class="key">F2</span> : <span data-t="c.shot"></span> · <span class="key">F5</span> : <span data-t="c.save"></span></div>
 					<div><span class="key" data-t="k.esc"></span> : <span data-t="c.pause"></span></div>
 					<div style="margin-top: 8px"><i data-t="c.change"></i></div>
+					<div><i data-t="c.touch"></i></div>
 				</div>
 			</div>
 			<div class="sbox">
@@ -152,18 +153,40 @@
 
 <div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
 
-<script src="/site/site.js?v=72f84dc2252b"></script>
+<script src="/site/site.js?v=9a38e6c3ec3e"></script>
 <script>
 if( document.documentElement.className == "on-play" ) (function() {
-	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock)
-	document.getElementById("fullscreen").onclick = function() {
-		var el = document.getElementById("game");
-		try {
-			if( document.fullscreenElement ) document.exitFullscreen().catch(function() {});
-			else if( el.requestFullscreen ) el.requestFullscreen().then(function() {
+	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock). Sin la API
+	// (iPhone) o si el navegador la niega, el marco ocupa toda la ventana (html.g55-full): se juega igual, nada se bloquea. En una
+	// pantalla tactil el movil se pone a lo ancho si el navegador lo deja. El juego lo usa tambien (WebPage.toggleFullscreen)
+	var root = document.documentElement, frame = document.getElementById("game");
+	function nativeFull() { return document.fullscreenElement || document.webkitFullscreenElement; }
+	var full = window.galaxy55Fullscreen = {
+		on: function() { return !!nativeFull() || root.classList.contains("g55-full"); },
+		toggle: function() {
+			if( full.on() ) {
+				root.classList.remove("g55-full");
+				var exit = document.exitFullscreen || document.webkitExitFullscreen;
+				try { if( nativeFull() && exit ) { var q = exit.call(document); if( q && q.catch ) q.catch(function() {}); } } catch( e ) {}
+				return;
+			}
+			var touch = matchMedia("(any-pointer: coarse)").matches;
+			function fallback() { if( !nativeFull() ) { root.classList.add("g55-full"); window.scrollTo(0, 0); } }
+			function done() {
 				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock().catch(function() {});
-			}).catch(function() {});
-		} catch( e ) {}
+				if( touch && screen.orientation && screen.orientation.lock ) screen.orientation.lock("landscape").catch(function() {});
+			}
+			var req = frame.requestFullscreen || frame.webkitRequestFullscreen;
+			if( !req ) return fallback();
+			try {
+				var p = req.call(frame, { navigationUI: "hide" });
+				if( p && p.then ) p.then(done, fallback);
+				else setTimeout(function() { if( nativeFull() ) done(); else fallback(); }, 300);
+			} catch( e ) { fallback(); }
+		}
+	};
+	document.getElementById("fullscreen").onclick = function() {
+		full.toggle();
 		document.getElementById("webgl").focus();
 	};
 	// con el juego enfocado: las teclas del juego no hacen lo del navegador (bajar la pagina, guardarla, buscar...)
@@ -179,7 +202,7 @@ if( document.documentElement.className == "on-play" ) (function() {
 	});
 	// el juego, solo en /play
 	var s = document.createElement("script");
-	s.src = "/galaxy55.js?v=10e1b02e4c2a";
+	s.src = "/galaxy55.js?v=99db06e5e3fe";
 	document.body.appendChild(s);
 })();
 </script>

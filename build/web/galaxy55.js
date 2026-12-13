@@ -8,6 +8,123 @@ function $extend(from, fields) {
 	if( fields.toString !== Object.prototype.toString ) proto.toString = fields.toString;
 	return proto;
 }
+var Accents = function() { };
+$hxClasses["Accents"] = Accents;
+Accents.__name__ = "Accents";
+Accents.init = function() {
+	if(Accents.joined != null) {
+		return;
+	}
+	Accents.joined = new haxe_ds_IntMap();
+	Accents.bases = new haxe_ds_IntMap();
+	var _g = 0;
+	var _g1 = Accents.TABLE;
+	while(_g < _g1.length) {
+		var t = _g1[_g];
+		++_g;
+		var i = 0;
+		while(i < t.pairs.length) {
+			var b = t.pairs.charCodeAt(i);
+			var c = t.pairs.charCodeAt(i + 1);
+			Accents.joined.h[b * 128 + (t.mark - 768)] = c;
+			Accents.bases.h[c] = b;
+			i += 2;
+		}
+	}
+	var i = 0;
+	while(i < "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".length) {
+		var this1 = Accents.bases;
+		var key = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".charCodeAt(i);
+		var value = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".charCodeAt(i + 1);
+		this1.h[key] = value;
+		i += 2;
+	}
+};
+Accents.key = function(c,mark) {
+	return c * 128 + (mark - 768);
+};
+Accents.isMark = function(c) {
+	if(c >= 768) {
+		return c <= 879;
+	} else {
+		return false;
+	}
+};
+Accents.join = function(c,mark) {
+	if(!(mark >= 768 && mark <= 879)) {
+		return -1;
+	}
+	Accents.init();
+	var j = Accents.joined.h[c * 128 + (mark - 768)];
+	if(j == null) {
+		return -1;
+	} else {
+		return j;
+	}
+};
+Accents.base = function(c) {
+	Accents.init();
+	var b = Accents.bases.h[c];
+	if(b == null) {
+		return -1;
+	} else {
+		return b;
+	}
+};
+Accents.letters = function() {
+	Accents.init();
+	return Accents.bases.keys();
+};
+Accents.compose = function(s) {
+	if(s == null) {
+		return null;
+	}
+	var len = s.length;
+	var i = 0;
+	while(true) {
+		var tmp;
+		if(i < len) {
+			var c = s.charCodeAt(i);
+			tmp = !(c >= 768 && c <= 879);
+		} else {
+			tmp = false;
+		}
+		if(!tmp) {
+			break;
+		}
+		++i;
+	}
+	if(i == len) {
+		return s;
+	}
+	Accents.init();
+	var out_b = "";
+	var pend = -1;
+	i = 0;
+	while(i < len) {
+		var c = s.charCodeAt(i++);
+		if(pend >= 0) {
+			if(c >= 768 && c <= 879) {
+				var j = Accents.joined.h[pend * 128 + (c - 768)];
+				if(j != null) {
+					pend = j;
+					continue;
+				}
+			}
+			out_b += String.fromCodePoint(pend);
+			pend = -1;
+		}
+		if(c >= 65 && c < 55296) {
+			pend = c;
+		} else {
+			out_b += HxOverrides.substr(s,i - 1,1);
+		}
+	}
+	if(pend >= 0) {
+		out_b += String.fromCodePoint(pend);
+	}
+	return out_b;
+};
 var Atlas = function() { };
 $hxClasses["Atlas"] = Atlas;
 Atlas.__name__ = "Atlas";
@@ -3891,8 +4008,9 @@ var ChatBox = function(parent,mp) {
 	_this.posChanged = true;
 	_this.y = 608;
 	this.input.inputWidth = 437;
+	Theme.joinMarks(this.input);
 	this.input.onChange = function() {
-		var t = SafeText.cut(_gthis.input.text,255);
+		var t = SafeText.cut(Accents.compose(_gthis.input.text),255);
 		if(t != _gthis.input.text) {
 			_gthis.input.set_text(t);
 		}
@@ -3967,17 +4085,27 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		}
 	}
 	,addTalk: function(c) {
-		var time = ChatBox.span(8819635,ChatBox.clock(c.at)) + " ";
+		var time = ChatBox.span(10727371,ChatBox.clock(c.at)) + " ";
 		if(c.chan == 3 && c.msg == "welcome") {
 			var p = Lang.t("mp.welcome").split("%n%");
-			this.addLine(time + ChatBox.span(8819635,p[0]) + ChatBox.span(this.playerColor(c.from),c.name) + ChatBox.span(8819635,p.length > 1 ? p[1] : ""),3,c.at);
+			this.addLine(time + ChatBox.span(12832230,p[0]) + ChatBox.span(this.playerColor(c.from),c.name) + ChatBox.span(12832230,p.length > 1 ? p[1] : ""),3,c.at);
+			return;
+		}
+		var find = c.chan == 3 ? RareFind.parse(c.msg) : null;
+		if(find != null) {
+			var p = Lang.t(RareFind.key(find.id,find.line)).split("%n%");
+			this.addLine(time + ChatBox.span(16760366,p[0]) + ChatBox.span(this.playerColor(c.from),c.name) + ChatBox.span(16760366,p.length > 1 ? p[1] : ""),0,c.at);
 			return;
 		}
 		if(c.chan == 3) {
 			var kind = c.msg == "join" || c.msg == "leave" ? 3 : c.msg == "arrive" || c.msg == "depart" ? 4 : 0;
-			if(kind != 0 && c.name != this.mp.myName) {
-				this.addLine(time + ChatBox.span(8819635,Lang.t("mp." + c.msg).split("%n%").join(c.name)),kind,c.at);
+			if(kind == 0 || c.name == this.mp.myName && c.msg != "join") {
+				return;
 			}
+			var p = Lang.t("mp." + c.msg).split("%n%");
+			var tag = kind == 4 ? ChatBox.span(5032432,"[" + Lang.t("mp.chat.planet") + "] ") : "";
+			var who = ChatBox.span(c.role != null ? ChatBox.roleColor(c.role,c.from == this.mp.myId) : this.playerColor(c.from),c.name);
+			this.addLine(time + tag + ChatBox.span(12832230,p[0]) + who + ChatBox.span(12832230,p.length > 1 ? p[1] : ""),kind,c.at);
 			return;
 		}
 		var col = c.chan == 2 ? 15240432 : c.chan == 1 ? 5032432 : 15265529;
@@ -4020,10 +4148,10 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		this.layout();
 	}
 	,notice: function(text,col,kind) {
-		this.addLine(ChatBox.span(8819635,ChatBox.clock(new Date().getTime())) + " " + ChatBox.span(col,text),kind);
+		this.addLine(ChatBox.span(10727371,ChatBox.clock(new Date().getTime())) + " " + ChatBox.span(col,text),kind);
 	}
 	,info: function(text) {
-		this.addLine(ChatBox.span(8819635,text));
+		this.addLine(ChatBox.span(12832230,text));
 	}
 	,addLine: function(html,kind,at) {
 		if(kind == null) {
@@ -4036,7 +4164,7 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		t.posChanged = true;
 		t.scaleY = 1.6;
 		t.set_maxWidth(475.);
-		t.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.6};
+		t.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9};
 		try {
 			t.set_text(html);
 		} catch( _g ) {
@@ -4106,17 +4234,32 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		this.more = i >= 0;
 		this.bg.clear();
 		if(!this.typing) {
+			this.drawBands();
 			return;
 		}
 		if(this.shown > 0) {
-			Theme.rect(this.bg,14,y - 6,820,600 - y + 8,0,0.4);
+			Theme.rect(this.bg,14,y - 6,820,600 - y + 8,0,0.7);
 		}
-		Theme.rect(this.bg,14,604,820,(Theme.font.lineHeight * 1.6 | 0) + 8,0,0.55);
+		Theme.rect(this.bg,14,604,820,(Theme.font.lineHeight * 1.6 | 0) + 8,0,0.8);
 		if(this.more) {
 			this.arrow(816,y - 2,true);
 		}
 		if(this.scroll > 0) {
 			this.arrow(816,590,false);
+		}
+	}
+	,drawBands: function() {
+		this.bg.clear();
+		var _g = 0;
+		var _g1 = this.lines;
+		while(_g < _g1.length) {
+			var t = _g1[_g++].t;
+			if(!t.visible || t.alpha <= 0) {
+				continue;
+			}
+			this.bg.beginFill(0,0.7 * t.alpha);
+			this.bg.drawRect(14,t.y - 1,t.get_textWidth() * t.scaleX + 12,t.get_textHeight() * t.scaleY + 2);
+			this.bg.endFill();
 		}
 	}
 	,arrow: function(x,y,up) {
@@ -4283,7 +4426,7 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			if(i > 0 && l.charAt(i - 1) == " ") {
 				--i;
 			}
-			this.addLine(i < 0 ? ChatBox.span(8819635,"  " + l) : ChatBox.span(15265529,"  " + HxOverrides.substr(l,0,i)) + ChatBox.span(8819635,HxOverrides.substr(l,i,null)));
+			this.addLine(i < 0 ? ChatBox.span(12832230,"  " + l) : ChatBox.span(15265529,"  " + HxOverrides.substr(l,0,i)) + ChatBox.span(12832230,HxOverrides.substr(l,i,null)));
 		}
 	}
 	,whisper: function(name,text) {
@@ -4319,6 +4462,9 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			++_g;
 			l.age += dt;
 			l.t.alpha = this.typing ? 1 : l.age < 12. ? 1 : Math.max(0,(14. - l.age) / 2);
+		}
+		if(!this.typing) {
+			this.drawBands();
 		}
 		this.hint.set_visible(this.typing && this.input.text == "");
 		if(this.typing && !this.input.hasFocus()) {
@@ -33574,10 +33720,18 @@ var Dev = function(path) {
 	this.waiting = 0;
 	this.pc = 0;
 	this.tapKey = -1;
+	this.webClock = 0.;
+	this.wheelLog = [];
 	this.kubeInvite = false;
 	this.inMenu = false;
 	this.inPause = false;
+	var _gthis = this;
 	UiFit.track();
+	hxd_Window.getInstance().addEventTarget(function(e) {
+		if(e.kind == hxd_EventKind.EWheel) {
+			_gthis.wheelLog.push(e.wheelDelta);
+		}
+	});
 	var _this = sys_io_File.getContent(path).split("\n");
 	var f = StringTools.trim;
 	var result = new Array(_this.length);
@@ -34205,6 +34359,8 @@ Dev.keyCode = function(n) {
 		return 116;
 	case "left":
 		return 37;
+	case "mousemiddle":
+		return 2;
 	case "mouseright":
 		return 1;
 	case "numpad+":
@@ -34230,6 +34386,13 @@ Dev.keyCode = function(n) {
 	}
 };
 Dev.keyEvent = function(down,code) {
+	if(code == 2) {
+		var win = hxd_Window.getInstance();
+		var e = new hxd_Event(down ? hxd_EventKind.EPush : hxd_EventKind.ERelease,win.get_mouseX(),win.get_mouseY());
+		e.button = code;
+		win.event(e);
+		return;
+	}
 	var e = new hxd_Event(down ? hxd_EventKind.EKeyDown : hxd_EventKind.EKeyUp);
 	e.keyCode = code;
 	hxd_Window.getInstance().event(e);
@@ -34282,7 +34445,9 @@ Dev.reached = function(app,g,what) {
 		}
 		break;
 	case "mp":
-		if(app.mp != null) {
+		if(StringTools.startsWith(what,"wheels")) {
+			return app.dev.wheelLog.length >= Std.parseInt(HxOverrides.substr(what,6,null));
+		} else if(app.mp != null) {
 			var _this = app.mp;
 			if(_this.client != null) {
 				return _this.client.state == _$NetClient_ClientState.CPlaying;
@@ -34294,14 +34459,18 @@ Dev.reached = function(app,g,what) {
 		}
 		break;
 	case "mpend":
-		if(app.mp != null) {
+		if(StringTools.startsWith(what,"wheels")) {
+			return app.dev.wheelLog.length >= Std.parseInt(HxOverrides.substr(what,6,null));
+		} else if(app.mp != null) {
 			return app.mp.ended != null;
 		} else {
 			return true;
 		}
 		break;
 	case "mpforeign":
-		if(app.mp != null) {
+		if(StringTools.startsWith(what,"wheels")) {
+			return app.dev.wheelLog.length >= Std.parseInt(HxOverrides.substr(what,6,null));
+		} else if(app.mp != null) {
 			return app.mp.foreign.length > 0;
 		} else {
 			return false;
@@ -34347,7 +34516,9 @@ Dev.reached = function(app,g,what) {
 		}
 		break;
 	default:
-		if(StringTools.startsWith(what,"mpremotes")) {
+		if(StringTools.startsWith(what,"wheels")) {
+			return app.dev.wheelLog.length >= Std.parseInt(HxOverrides.substr(what,6,null));
+		} else if(StringTools.startsWith(what,"mpremotes")) {
 			if(g != null && g.net != null) {
 				return g.net.remotes.count() >= Std.parseInt(HxOverrides.substr(what,9,null));
 			} else {
@@ -34836,6 +35007,31 @@ Dev.prototype = {
 		app.capture(Dev.shotPath(this.loadShot),false);
 		this.loadShot = null;
 	}
+	,bootFrame: function(app) {
+		if(this.pc >= this.lines.length || !StringTools.startsWith(this.lines[this.pc],"boot ")) {
+			return;
+		}
+		var _this = this.lines[this.pc++].split(" ");
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < _this.length) {
+			var v = _this[_g1];
+			++_g1;
+			if(v != "") {
+				_g.push(v);
+			}
+		}
+		switch(_g[1]) {
+		case "print":
+			Sys.println("arranque: '" + (app.barText != null ? app.barText.text : "") + "' idioma " + Lang.code() + " ajustes " + Settings.lang + (Settings.firstRun ? " (primera vez)" : ""));
+			break;
+		case "shot":
+			app.capture(Dev.shotPath(_g[2]),false);
+			break;
+		default:
+			Sys.println("orden desconocida: " + _g.join(" "));
+		}
+	}
 	,tick: function(app,g) {
 		if(this.fadeLog != null && g != null) {
 			this.logFade(app,g);
@@ -34942,6 +35138,9 @@ Dev.prototype = {
 					break;
 				case "bench":
 					Dev.bench(w[0],Std.parseInt(a[1]),Std.parseInt(a[2]),Std.parseInt(a[3]),Std.parseInt(a[4]),a.length < 6 ? Block.get(BlockKind.BRock) : a[5] == "none" ? null : Dev.bk(a[5]));
+					break;
+				case "boot":
+					Sys.println(l + ": el arranque ya habia terminado");
 					break;
 				case "breakl":case "breakp":case "setp":
 					var l2 = a[0] == "breakl";
@@ -36294,6 +36493,10 @@ Dev.prototype = {
 				case "slots":
 					this.slots(app,a);
 					break;
+				case "snowtime":
+					var tmp4 = a[1] == "off" ? null : Dev.f(a[1]);
+					app.snow.devTime = tmp4;
+					break;
 				case "storage":
 					this.storage(app,a);
 					break;
@@ -36527,6 +36730,40 @@ Dev.prototype = {
 				case "waves":
 					Settings.waterWaves = a[1] == "1";
 					break;
+				case "webwheel":
+					var mode = a[1];
+					var shift = StringTools.startsWith(mode,"shift-");
+					if(shift) {
+						mode = HxOverrides.substr(mode,6,null);
+					}
+					if(mode != "mac" && mode != "win" && mode != "lines" && mode != "px") {
+						throw haxe_Exception.thrown("webwheel: modo " + a[1]);
+					}
+					this.webClock += 1000;
+					var steps = [];
+					var p = this.mousePos == null ? [0.,0.] : this.mousePos;
+					var _g105 = 0;
+					var _g106 = a.slice(2);
+					while(_g105 < _g106.length) {
+						var d8 = Dev.f(_g106[_g105++]);
+						this.webClock += 16;
+						var wd = mode == "mac" ? Math.floor(-3 * d8 + 0.5) | 0 : mode == "win" ? Math.floor(-1.2 * d8 + 0.5) | 0 : 0;
+						var n5 = shift ? WheelSteps.browser.step(d8,0,true,mode == "lines" ? 1 : 0,wd,0,this.webClock) : WheelSteps.browser.step(0,d8,false,mode == "lines" ? 1 : 0,0,wd,this.webClock);
+						steps.push(n5);
+						WheelSteps.dispatch(n5,p[0],p[1]);
+					}
+					var tmp5 = "webwheel " + a[1] + ": " + steps.length + " eventos, ";
+					var _g107 = [];
+					var _g108 = 0;
+					while(_g108 < steps.length) {
+						var v4 = steps[_g108];
+						++_g108;
+						if(v4 != 0) {
+							_g107.push(v4);
+						}
+					}
+					Sys.println(tmp5 + _g107.length + " pasos (antes " + (shift ? 0 : steps.length) + ")  " + steps.join(" "));
+					break;
 				case "wheel":
 					var e6 = this.mousePos == null ? new hxd_Event(hxd_EventKind.EWheel) : new hxd_Event(hxd_EventKind.EWheel,this.mousePos[0],this.mousePos[1]);
 					e6.wheelDelta = Dev.f(a[1]);
@@ -36548,17 +36785,17 @@ Dev.prototype = {
 					break;
 				case "wlvl":
 					var h_h = Object.create(null);
-					var _g105 = Std.parseInt(a[1]);
-					var _g106 = Std.parseInt(a[3]) + 1;
-					while(_g105 < _g106) {
-						var x17 = _g105++;
-						var _g107 = Std.parseInt(a[2]);
-						var _g108 = Std.parseInt(a[4]) + 1;
-						while(_g107 < _g108) {
-							var y14 = _g107++;
-							var _g109 = 1;
-							while(_g109 < 128) {
-								var z11 = _g109++;
+					var _g109 = Std.parseInt(a[1]);
+					var _g110 = Std.parseInt(a[3]) + 1;
+					while(_g109 < _g110) {
+						var x17 = _g109++;
+						var _g111 = Std.parseInt(a[2]);
+						var _g112 = Std.parseInt(a[4]) + 1;
+						while(_g111 < _g112) {
+							var y14 = _g111++;
+							var _g113 = 1;
+							while(_g113 < 128) {
+								var z11 = _g113++;
 								var b12 = w[0].block(x17,y14,z11);
 								if(b12 == null || b12.type != BlockType.BTWater) {
 									continue;
@@ -36569,27 +36806,27 @@ Dev.prototype = {
 							}
 						}
 					}
-					var _g110 = [];
+					var _g114 = [];
 					var k_keys = Object.keys(h_h);
 					var k_length = k_keys.length;
 					var k_current = 0;
-					while(k_current < k_length) _g110.push(k_keys[k_current++]);
-					_g110.sort(Reflect.compare);
-					var _g111 = [];
-					var _g112 = 0;
-					while(_g112 < _g110.length) {
-						var k8 = _g110[_g112];
-						++_g112;
-						_g111.push(k8 + "=" + h_h[k8]);
+					while(k_current < k_length) _g114.push(k_keys[k_current++]);
+					_g114.sort(Reflect.compare);
+					var _g115 = [];
+					var _g116 = 0;
+					while(_g116 < _g114.length) {
+						var k8 = _g114[_g116];
+						++_g116;
+						_g115.push(k8 + "=" + h_h[k8]);
 					}
-					Sys.println("wlvl " + _g111.join(" "));
+					Sys.println("wlvl " + _g115.join(" "));
 					break;
 				default:
 					Sys.println("orden desconocida: " + l);
 				}
-			} catch( _g113 ) {
-				haxe_NativeStackTrace.lastError = _g113;
-				Sys.println("ERROR en '" + l + "': " + Std.string(haxe_Exception.caught(_g113).unwrap()));
+			} catch( _g117 ) {
+				haxe_NativeStackTrace.lastError = _g117;
+				Sys.println("ERROR en '" + l + "': " + Std.string(haxe_Exception.caught(_g117).unwrap()));
 			}
 			return false;
 		}
@@ -36732,6 +36969,9 @@ Dev.prototype = {
 		case "adminopen":
 			app.openAdmin(a[2]);
 			break;
+		case "creative":
+			app.mp.client.send(ClientMsg.CCreative(0,Std.parseInt(a[2]),Dev.bk(a[3]).index,Std.parseInt(a[4])));
+			break;
 		case "fakestats":
 			var l = [];
 			l.push({ k : "players.total", v : 1234567});
@@ -36840,6 +37080,23 @@ Dev.prototype = {
 			break;
 		case "say":
 			app.mp.say(Dev.unescape(rest));
+			break;
+		case "serverinv":
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if(s == null) {
+				Sys.println("mp serverinv: no hospeda o no hay jugador " + a[2]);
+			} else {
+				var tmp = "servidor, jugador " + a[2] + ": " + (s.creative ? "creativo" : "supervivencia") + " inv: ";
+				var _g = [];
+				var _g1 = 0;
+				var _g2 = s.record.inv.t;
+				while(_g1 < _g2.length) {
+					var x = _g2[_g1];
+					++_g1;
+					_g.push(x == null ? "-" : Std.string(Block.all[x.k].k) + "x" + x.n);
+				}
+				Sys.println(tmp + _g.join(" "));
+			}
 			break;
 		case "servervisit":
 			app.mp.client.send(ClientMsg.CAccess(Std.parseInt(a[2]),a[3] == "1"));
@@ -37654,7 +37911,7 @@ Dev.prototype = {
 				++_g1;
 				_g.push(s.k + ":" + s.p + "/" + s.b + (s.r == null ? "" : "/azar" + s.r));
 			}
-			var tmp = tmp1 + _g.join(",") + " anomalias=" + k.anomalies.join(",");
+			var tmp = tmp1 + _g.join(",") + " anomalias=" + k.anomalies.join(",") + " cerca=" + k.near.join(",");
 			var tmp1;
 			if(g == null) {
 				tmp1 = "";
@@ -38235,6 +38492,10 @@ Dev.prototype = {
 				++_g;
 				Sys.println("ware " + Std.string(m.block.k) + " " + m.base + (m.onSale ? "" : " solo-compra"));
 			}
+			break;
+		case "wheels":
+			Sys.println("ruedas: " + this.wheelLog.length + " eventos: " + this.wheelLog.join(" "));
+			this.wheelLog = [];
 			break;
 		case "wheelwrap":
 			var path = Settings.dir() + "/settings.json";
@@ -39751,6 +40012,8 @@ EscorpUpgrades.shown = function(info,u,ctx) {
 		return false;
 	}
 	switch(u.id) {
+	case "anomaly_detector":
+		return !ctx.creative;
 	case "buoy":case "keep_comet":case "keep_main":
 		if(DeathDrops.enabled(info)) {
 			return !ctx.creative;
@@ -45656,7 +45919,7 @@ Fx.prototype = {
 		this.time += tmod;
 		var sel = g.select;
 		var laser = g.laserActive;
-		var hand = g.synthAimed ? null : g.inv.getCurrentBlock();
+		var hand = g.synthAimed ? null : g.handBlock();
 		if(sel == null || hand != null && !laser && false) {
 			this.box.flags &= -3;
 			this.overlay_hide();
@@ -47755,33 +48018,6 @@ GalaxyApp.copyChests = function(l) {
 		return _g;
 	}
 };
-GalaxyApp.chestsSig = function(l) {
-	if(l == null) {
-		return "";
-	}
-	var _g = [];
-	var _g1 = 0;
-	while(_g1 < l.length) {
-		var c = l[_g1];
-		++_g1;
-		if(Lambda.exists(c.t,function(s) {
-			return s != null;
-		})) {
-			var tmp = c.key + "=";
-			var _g2 = [];
-			var _g3 = 0;
-			var _g4 = c.t;
-			while(_g3 < _g4.length) {
-				var s = _g4[_g3];
-				++_g3;
-				_g2.push(s == null ? "-" : s.k + "x" + s.n);
-			}
-			_g.push(tmp + _g2.join(","));
-		}
-	}
-	_g.sort(Reflect.compare);
-	return _g.join(";");
-};
 GalaxyApp.joinable = function(place) {
 	var i = place.indexOf("|");
 	var at = i < 0 ? place : HxOverrides.substr(place,0,i);
@@ -47878,7 +48114,7 @@ GalaxyApp.main = function() {
 GalaxyApp.__super__ = hxd_App;
 GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	get_snowZone: function() {
-		if(this.snow.get_visible()) {
+		if(this.snow.visible) {
 			return this.snow.area;
 		} else {
 			return null;
@@ -47942,6 +48178,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		Settings.keysSave = function() {
 			return Keys.save();
 		};
+		Settings.firstLang = $bind(this,this.firstLang);
 		SaveData.serverEncode = EditorKubes.encodeForServer;
 		Settings.load();
 		try {
@@ -47977,7 +48214,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 		};
 		win.onMouseModeChange = function(from,to) {
-			if(to != hxd_impl_MouseMode.Absolute || !_gthis.captured || _gthis.state != State.Playing) {
+			if(to != hxd_impl_MouseMode.Absolute || !_gthis.captured || _gthis.state != State.Playing || TouchPad.active) {
 				return null;
 			}
 			if(_gthis.game != null && _gthis.game.piloting) {
@@ -48002,13 +48239,14 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				_gthis.lockedAt = HxOverrides.now() / 1000;
 			}
 		});
+		this.initTouch();
 		this.s2d.set_scaleMode(h2d_ScaleMode.LetterBox(1280,720));
 		this.engine.backgroundColor = -16447731;
 		this.atlas = Atlas.build(Res.bytes("texture.png"));
 		this.liquidVeil = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
 		this.liquidVeil.set_visible(false);
 		this.dim = new h2d_Bitmap(h2d_Tile.fromColor(0,1280,720,0.0),this.s2d);
-		this.snow = new Snow(this.s2d);
+		this.snow = new Snow();
 		this.fadeRect = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
 		this.fadeRect.alpha = 0;
 		this.fadeRect.set_visible(false);
@@ -48127,6 +48365,19 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(GalaxyApp.frameTime) {
 			Sys.println("init: " + ((HxOverrides.now() / 1000 - tInit) * 1000 | 0) + " ms");
 		}
+	}
+	,firstLang: function() {
+		var _g = 0;
+		var _g1 = Sys.args();
+		while(_g < _g1.length) {
+			var a = _g1[_g];
+			++_g;
+			if(StringTools.startsWith(a,"--lang=")) {
+				return HxOverrides.substr(a,7,null);
+			}
+			StringTools.startsWith(a,"--syslang=");
+		}
+		return WebMain.lang;
 	}
 	,clearUi: function() {
 		this.ui.removeChildren();
@@ -52112,7 +52363,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		while(_g1 < _g.length) {
 			var u = [_g[_g1]];
 			++_g1;
-			var b = new InfoButton(s,this.upgradeLabel(gi,u[0]),920,42);
+			var b = new InfoButton(s,this.upgradeLabel(gi,u[0]),920,38);
 			b.setValue(this.upgradeValue(gi,u[0]));
 			var toggle = [u[0].kind == 2 && EscorpUpgrades.has(gi,u[0].id)];
 			b.set_enabled(toggle[0] ? gi != null && gi.tuto == null : EscorpUpgrades.canBuy(gi,inv,u[0],ctx));
@@ -52141,9 +52392,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				ic.y = (b.h - 32) * 0.5 | 0;
 			}
 			var why = EscorpUpgrades.blocked(gi,u[0]);
-			var d = Theme.text(s,Lang.t(why != null ? why : "upgrade." + u[0].id + ".desc"),1.25,why != null ? 16751135 : 8819635,202.,y + 44);
+			var d = Theme.text(s,Lang.t(why != null ? why : "upgrade." + u[0].id + ".desc"),1.25,why != null ? 16751135 : 8819635,202.,y + 40);
 			d.set_maxWidth(898 / d.scaleX);
-			y += 44 + d.get_textHeight() * d.scaleY + 8;
+			y += 40 + d.get_textHeight() * d.scaleY + 4;
 		}
 		var back = new Button(s,Lang.t("back"),460,48);
 		s.add(back,410.,y + 6);
@@ -52574,6 +52825,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.closeContracts();
 		this.closeDatabase();
 		this.closeChest();
+		this.motherChests = null;
 		this.game.dispose();
 		if(this.invBar != null) {
 			var _this = this.invBar;
@@ -52593,6 +52845,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		var cur = this.game.toInfo();
 		this.hangarReturn = cur;
+		if(cur.chests == null) {
+			cur.chests = [];
+		}
 		var h = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
 		h.market = Market.copy(cur.market);
@@ -52604,6 +52859,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(this.game == null || this.game.hangar != null) {
 			return;
 		}
+		this.hangarSynth = this.game.ship == null ? null : ShipChests.inCraftZones(this.game.ship.world,this.game.ship.crafts);
 		var cur = this.game.toInfo();
 		this.hangarReturn = cur;
 		var h = Reflect.copy(cur);
@@ -52617,10 +52873,6 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var _gthis = this;
 		var b64 = haxe_crypto_Base64.encode(this.game.hangarShip());
 		if(b64 == this.hangarOrig) {
-			if(GalaxyApp.chestsSig(this.game.info.chests) != GalaxyApp.chestsSig(this.hangarReturn.chests)) {
-				this.hangarReturn.inv = Inv.copy(this.game.inv.inv);
-				this.hangarReturn.chests = GalaxyApp.copyChests(this.game.info.chests);
-			}
 			this.backFromHangar();
 			return;
 		}
@@ -52637,7 +52889,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			this.hangarReturn.shipData = b64;
 			this.hangarReturn.inv = Inv.copy(this.game.inv.inv);
-			this.hangarReturn.chests = GalaxyApp.copyChests(this.game.info.chests);
+			var after = ShipChests.containers(ShipData.load(this.game.hangarShip()));
+			ShipChests.prune(this.hangarReturn.chests,function(k) {
+				return Object.prototype.hasOwnProperty.call(after.h,k);
+			});
 			this.hangarReturn.shipEdits = [];
 			this.hangarReturn.px = this.hangarReturn.py = this.hangarReturn.pz = -1;
 			Tutorial.repaired(this.hangarReturn);
@@ -53525,15 +53780,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			};
 			net.onCloseChest = $bind(this,this.closeChest);
 			net.onOpenChest = function(box) {
-				_gthis.openChest(box);
-				if(_gthis.chest != null) {
-					_gthis.chest.grid.onChange = function() {
-						if(_gthis.game != null) {
-							_gthis.game.inv.display();
-						}
-						net.sentChestMove();
-					};
-				}
+				_gthis.openNetChest(box,net.chests);
 			};
 			var held = this.mpHeld;
 			this.mpHeld = [];
@@ -53548,7 +53795,56 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			tmp = false;
 		}
 		if(tmp && this.loadInfo.mothership == true) {
+			var link = this.motherChests = new NetChest(this.mp);
+			link.onToast = function(t) {
+				_gthis.showToast(t);
+			};
+			link.onClose = $bind(this,this.closeChest);
+			link.onOpen = function(box) {
+				_gthis.openNetChest(box,link);
+			};
+			this.game.onShipChest = function(x,y,z) {
+				link.request(x,y,z + 130);
+			};
+		}
+		var tmp;
+		if(this.mp != null) {
+			var _this = this.mp;
+			tmp = _this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying;
+		} else {
+			tmp = false;
+		}
+		if(tmp && this.loadInfo.mothership == true) {
 			this.game.noThrow = true;
+		}
+		var tmp;
+		if(this.mp != null) {
+			var _this = this.mp;
+			tmp = _this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying;
+		} else {
+			tmp = false;
+		}
+		if(tmp && (this.loadInfo.hangar == true || this.loadInfo.mothership == true)) {
+			this.game.serverMode = true;
+			this.game.netSwitch = (this.mp.grants & 1) != 0;
+			this.game.netSetMode(this.mp.creative);
+			this.game.onCreativeSlot = function(slot,b,n) {
+				var tmp;
+				if(_gthis.mp != null) {
+					var _this = _gthis.mp;
+					tmp = !(_this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying);
+				} else {
+					tmp = true;
+				}
+				if(tmp) {
+					return;
+				}
+				_gthis.mp.client.send(ClientMsg.CCreative(0,slot,b.index,n));
+				var back = _gthis.game != null && _gthis.game.hangar != null && _gthis.hangarReturn != null ? _gthis.hangarReturn.inv : null;
+				if(back != null && slot >= 1 && slot <= back.t.length) {
+					back.t[slot - 1] = { k : b.index, n : n};
+				}
+			};
 		}
 		if(World.LOAD_TIME) {
 			var t = HxOverrides.now() / 1000;
@@ -53639,6 +53935,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(this.game.hangar != null) {
 			this.game.onHangarExit = $bind(this,this.exitHangar);
 			this.game.hangarRule = Tutorial.hangarRule(this.game.info);
+			this.game.setHangarSynth(this.hangarSynth);
 			this.hangarOrig = haxe_crypto_Base64.encode(this.game.hangarShip());
 		}
 		this.ui.removeChildren();
@@ -53744,6 +54041,11 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(GalaxyApp.TEST_RUN) {
 			return;
 		}
+		if(TouchPad.active) {
+			this.lockAfterEsc = -1;
+			hxd_Window.getInstance().set_mouseMode(hxd_impl_MouseMode.Absolute);
+			return;
+		}
 		this.lockAfterEsc = on && hxd_Key.isDown(27) ? 0 : -1;
 		if(this.lockAfterEsc >= 0) {
 			return;
@@ -53832,7 +54134,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 	}
 	,switchMode: function() {
-		if(this.game != null && this.game.net != null) {
+		if(this.game != null && (this.game.net != null || this.game.serverMode)) {
 			if(this.game.canSwitchMode()) {
 				this.mp.client.send(ClientMsg.CSetMode(!this.game.creative));
 			}
@@ -53908,12 +54210,29 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.game.actionKeys = false;
 		this.captureMouse(false);
 	}
+	,openNetChest: function(box,link) {
+		var _gthis = this;
+		this.openChest(box);
+		if(this.chest == null) {
+			link.close();
+			return;
+		}
+		this.chest.grid.onChange = function() {
+			if(_gthis.game == null) {
+				return;
+			}
+			_gthis.game.inv.display();
+			link.moved(_gthis.game.inv.inv);
+		};
+	}
 	,closeChest: function() {
 		if(this.chest == null) {
 			return;
 		}
 		if(this.game != null && this.game.net != null) {
 			this.game.net.sentChestClose();
+		} else if(this.motherChests != null) {
+			this.motherChests.close();
 		}
 		var _this = this.chest;
 		if(_this != null && _this.parent != null) {
@@ -54304,7 +54623,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,onMpMessage: function(m) {
 		switch(m._hx_index) {
 		case 5:
-			if(this.game != null && this.game.net != null && m.p.id == this.mp.myId) {
+			if(this.game != null && (this.game.net != null || this.game.serverMode) && m.p.id == this.mp.myId) {
 				this.game.netSwitch = (this.mp.grants & 1) != 0;
 			} else if(this.game != null && this.game.net != null) {
 				this.game.net.onMessage(m);
@@ -54314,7 +54633,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			break;
 		case 9:
 			var _g = m.creative;
-			if(this.game != null && this.game.net != null && this.game.creative != _g) {
+			if(this.game != null && (this.game.net != null || this.game.serverMode) && this.game.creative != _g) {
 				this.game.netSetMode(_g);
 				this.closePalette();
 				this.closeInventory();
@@ -54483,6 +54802,15 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.mpHeld.push(m);
 			}
 			break;
+		case 27:
+			if(this.motherChests != null && this.game != null && this.game.net == null) {
+				this.motherChests.received(m.x,m.y,m.z,m.ver,m.t,m.busy);
+			} else if(this.game != null && this.game.net != null) {
+				this.game.net.onMessage(m);
+			} else if(GalaxyApp.planetMsg(m) && this.mpHeld.length < 200000) {
+				this.mpHeld.push(m);
+			}
+			break;
 		case 30:
 			var _g = m.key;
 			var _g1 = m.json;
@@ -54555,6 +54883,32 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			return;
 		}
 		switch(key) {
+		case "chests":
+			if(!((v) instanceof Array)) {
+				return;
+			}
+			var l = [];
+			var _g = 0;
+			var _g1 = v;
+			while(_g < _g1.length) {
+				var c = _g1[_g];
+				++_g;
+				if(c == null || typeof(c.key) != "string" || !StringTools.startsWith(c.key,"s:") || !((c.t) instanceof Array)) {
+					continue;
+				}
+				var t = c.t;
+				var c1 = c.key;
+				var _g2 = [];
+				var _g3 = 0;
+				while(_g3 < t.length) {
+					var x = t[_g3];
+					++_g3;
+					_g2.push(x == null ? null : NetSanitize.netSlot({ k : x.k | 0, n : x.n | 0}));
+				}
+				l.push({ key : c1, t : _g2});
+			}
+			info.chests = ShipChests.replace(info.chests,l);
+			break;
 		case "contracts":
 			var c = SaveData.parseContracts(v);
 			if(c != null || v == null) {
@@ -54722,7 +55076,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var h = this.engine.height;
 		var tex = new h3d_mat_Texture(w,h,[h3d_mat_TextureFlags.Target]);
 		tex.depthBuffer = new h3d_mat_Texture(w,h,[h3d_mat_TextureFlags.Target],hxd_PixelFormat.Depth24Stencil8);
-		var scene = [this.liquidVeil,this.snow.batch,this.fadeRect,this.hurtRect];
+		var scene = [this.liquidVeil,this.fadeRect,this.hurtRect];
 		var _g = [];
 		var a = this.s2d.children;
 		var _g_i = 0;
@@ -55387,6 +55741,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		this.anchorToWindow();
 		if(this.state == State.Boot) {
+			if(this.dev != null) {
+				this.dev.bootFrame(this);
+			}
 			this.bgUpdate(dt);
 			this.setProgress(this.bgBuilding != null ? this.bgBuilding.progress : this.bgWorlds.length > 0 ? 1.0 : 0.0);
 			if(this.bgWorlds.length > 0) {
@@ -55394,8 +55751,6 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.ui.removeChildren();
 				this.bar = null;
 				if(Settings.firstRun && WebMain.lang != null && Lang.CODES.indexOf(WebMain.lang) >= 0) {
-					Settings.lang = WebMain.lang;
-					Lang.setCode(Settings.lang);
 					Settings.firstRun = false;
 					Settings.save();
 				}
@@ -55659,7 +56014,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		this.updateTutorial(dt);
 		var tn = "";
-		if(Settings.targetName && this.state == State.Playing && this.game != null && this.game.select != null && this.game.inv.getCurrentBlock() == null) {
+		if(Settings.targetName && this.state == State.Playing && this.game != null && this.game.select != null && this.game.handBlock() == null) {
 			var n = this.game.select.b.getName();
 			if(n != null && n != "-" && n.charAt(0) != "#") {
 				tn = n;
@@ -55686,7 +56041,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var tmp = snowWorld == null || winter ? null : this.snowArea(snowWorld);
 		this.snow.area = tmp;
 		this.snow.set_visible((winter || this.snow.area != null) && this.dim.alpha < 0.5);
-		if(this.snow.get_visible() && (this.state == State.Playing || this.state == State.Paused) && this.game != null && this.game.pz >= 129) {
+		if(this.snow.visible && (this.state == State.Playing || this.state == State.Paused) && this.game != null && this.game.pz >= 129) {
 			this.snow.set_visible(false);
 		}
 		var lf = (this.state == State.Playing || this.state == State.Paused) && this.game != null ? this.game.liquidFade : null;
@@ -55701,13 +56056,11 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			this.liquidVeil.alpha = lf.a;
 			this.snow.set_visible(false);
 		}
-		if(this.snow.get_visible()) {
+		if(this.snow.visible) {
 			var ww = this.engine.width;
 			var wh = this.engine.height;
 			var scale = Math.min(ww / 1280,wh / 720);
-			var visW = ww / scale;
-			var visH = wh / scale;
-			this.snow.update(dt,this.s3d.camera,snowWorld,(1280 - visW) * 0.5,(720 - visH) * 0.5,visW,visH);
+			this.snow.update(dt,this.s3d.camera,snowWorld,ww / scale,wh / scale);
 		}
 		var c = this.game != null && this.game.hangar == null ? this.game.info.comet : null;
 		this.cometHud.set_visible(this.hud.visible && c != null && (this.state == State.Playing || this.state == State.Paused));
@@ -55733,7 +56086,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			_this.posChanged = true;
 			_this.y = (this.modeHud.visible ? 76 : 50) + this.hudShake;
 		}
-		var noLock = this.captured && this.state == State.Playing && this.game != null && this.lockAfterEsc < 0 && window.document.pointerLockElement == null;
+		var noLock = this.captured && this.state == State.Playing && this.game != null && this.lockAfterEsc < 0 && window.document.pointerLockElement == null && !TouchPad.active;
 		this.lockMissing = noLock ? this.lockMissing + dt : 0;
 		this.lockHint.set_visible(this.lockMissing > 0.4);
 		if(this.lockHint.visible) {
@@ -55749,7 +56102,112 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(this.game != null && (this.state == State.Playing || this.state == State.Paused) && Keys.pressed("screenshot") && !this.choosingKey()) {
 			this.takeScreen();
 		}
+		TouchPad.update(this.touchMode(),this.game != null && this.game.net != null);
 		this.testShot();
+	}
+	,initTouch: function() {
+		var _gthis = this;
+		TouchPad.init();
+		TouchPad.onLook = function(dx,dy) {
+			if(_gthis.game != null && _gthis.captured && _gthis.state == State.Playing) {
+				_gthis.game.look(dx,dy);
+			}
+		};
+		TouchPad.onTap = function(x,y) {
+			if(_gthis.game == null || !_gthis.captured || _gthis.state != State.Playing || _gthis.invBar == null) {
+				return;
+			}
+			var x1 = x;
+			var y1 = y;
+			if(y == null) {
+				y1 = 0.;
+			}
+			if(x == null) {
+				x1 = 0.;
+			}
+			var p = new h2d_col_PointImpl(x1,y1);
+			_gthis.s2d._cameras[0].screenToCamera(p);
+			var i = _gthis.invBar.slotAt(p.x,p.y);
+			if(i >= 0) {
+				_gthis.game.inv.select(i);
+			}
+		};
+		TouchPad.onActive = function() {
+			if(_gthis.captured) {
+				_gthis.captureMouse(true);
+			}
+		};
+		TouchPad.focusedText = function() {
+			var f = _gthis.s2d.getFocus();
+			var t;
+			if(f == null) {
+				t = null;
+			} else {
+				var value = f.parent;
+				t = ((value) instanceof h2d_TextInput) ? value : null;
+			}
+			if(t == null || !t.canEdit) {
+				return null;
+			} else {
+				return t.text;
+			}
+		};
+		TouchPad.caretToEnd = function() {
+			var f = _gthis.s2d.getFocus();
+			var t;
+			if(f == null) {
+				t = null;
+			} else {
+				var value = f.parent;
+				t = ((value) instanceof h2d_TextInput) ? value : null;
+			}
+			if(t == null || t.cursorIndex == t.text.length) {
+				return;
+			}
+			t.cursorIndex = t.text.length;
+			t.selectionRange = null;
+		};
+		TouchPad.textAt = function(x,y) {
+			var x1 = x;
+			var y1 = y;
+			if(y == null) {
+				y1 = 0.;
+			}
+			if(x == null) {
+				x1 = 0.;
+			}
+			var p = new h2d_col_PointImpl(x1,y1);
+			_gthis.s2d._cameras[0].screenToCamera(p);
+			var i = _gthis.s2d.getInteractive(p.x,p.y);
+			var t;
+			if(i == null) {
+				t = null;
+			} else {
+				var value = i.parent;
+				t = ((value) instanceof h2d_TextInput) ? value : null;
+			}
+			if(t == null || !t.canEdit || !t.visible) {
+				return null;
+			} else {
+				return t.text;
+			}
+		};
+	}
+	,touchMode: function() {
+		if(this.state == State.Boot || this.state == State.Loading) {
+			return 0;
+		}
+		if(this.state == State.Menu) {
+			return 1;
+		}
+		if(this.captured && this.state == State.Playing && this.game != null) {
+			if(this.game.piloting) {
+				return 4;
+			} else {
+				return 3;
+			}
+		}
+		return 2;
 	}
 	,choosingKey: function() {
 		var value = this.current;
@@ -57222,7 +57680,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 24 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
+				if(_g != 25 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.1"));
 					this.files.log("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")");
 					this.close(s);
@@ -57301,6 +57759,9 @@ GameServer.prototype = {
 				}
 				s.clientPlace = _g;
 				this.whereChanged(s);
+				if(_g == 1 && s.record != null) {
+					s.send(ServerMsg.SPatch("chests",ShipChests.toJson(s.record.chests)));
+				}
 				break;
 			case 43:
 				var _g = m.on;
@@ -58279,6 +58740,19 @@ GameServer.prototype = {
 			}
 		}
 	}
+	,rareFind: function(s,id) {
+		var msg = RareFind.talk(id,Std.random(4));
+		this.files.chat("--- " + s.display + " (" + s.uid + ") discovers " + id);
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay) {
+				o.send(ServerMsg.STalk(s.id,s.display,3,msg));
+			}
+		}
+	}
 	,consoleSay: function(text) {
 		text = this.clean(text);
 		if(text == "") {
@@ -58389,6 +58863,7 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 	this.touchedBuf = [];
 	this.anomalyCheck = 0.;
 	this.cometBeamWait = 0.;
+	this.serverMode = false;
 	this.netSwitch = false;
 	this.fallBob = 0.;
 	this.footCD = 0.;
@@ -58434,6 +58909,7 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 	this.gravity = 0.;
 	this.enteringShip = -1.;
 	this.laserPartsTime = 0.;
+	this.digSlot = -1;
 	this.armed = false;
 	this.actionWait = false;
 	this.synthAimed = false;
@@ -58806,6 +59282,22 @@ GameView.prototype = {
 	,hangarCheck: function() {
 		this.hangarValid = this.hangar.check();
 		this.hangarMsg = this.hangarValid ? Lang.t("hangar.ship_valid").split("%speed%").join("" + this.hangar.speed) : Lang.t("hangar." + this.hangar.error);
+		if(this.hangarValid && this.hangarSynth != null) {
+			var k_keys = Object.keys(this.hangarSynth.h);
+			var k_length = k_keys.length;
+			var k_current = 0;
+			while(k_current < k_length) if(!ShipChests.isEmpty(ShipChests.find(this.info.chests,k_keys[k_current++]))) {
+				this.hangarValid = false;
+				this.hangarMsg = Lang.t("hangar.chest_synth");
+				break;
+			}
+		}
+	}
+	,setHangarSynth: function(m) {
+		this.hangarSynth = m;
+		if(this.hangar != null) {
+			this.hangarCheck();
+		}
 	}
 	,hangarUpdate: function(tmod) {
 		this.hangarTime += tmod;
@@ -59276,7 +59768,7 @@ GameView.prototype = {
 		return false;
 	}
 	,canSwitchMode: function() {
-		if(this.net != null) {
+		if(this.net != null || this.serverMode) {
 			return this.netSwitch;
 		} else {
 			return this.info.creative == true;
@@ -59387,16 +59879,17 @@ GameView.prototype = {
 			return;
 		}
 		this.anomalyCheck = 0.5;
+		var l = this.world.anomalies();
 		var _g = 0;
-		var _g1 = this.world.anomalies();
-		while(_g < _g1.length) {
-			var a = _g1[_g];
-			++_g;
+		var _g1 = l.length;
+		while(_g < _g1) {
+			var i = _g++;
+			var a = l[i];
 			var b = a.box;
 			var dx = this.wrapDist(this.px - a.x);
 			var dy = this.wrapDist(this.py - a.y);
 			if(dx >= b[0] - 12 && dx <= b[3] + 1 + 12 && dy >= b[1] - 12 && dy <= b[4] + 1 + 12 && this.pz >= b[2] - 12 && this.pz <= b[5] + 1 + 12) {
-				Kubindex.encounter(this.info,a.n);
+				Kubindex.approach(this.info,i,a.n);
 			}
 		}
 	}
@@ -60231,10 +60724,8 @@ GameView.prototype = {
 				}
 				break;
 			default:
-				if((b.props & 64) != 0 && this.net != null) {
-					this.net.sentChestOpen(x,y,z);
-				} else if((b.props & 64) != 0 && this.onChest != null) {
-					this.onChest(this.chestBox(x,y,z,b));
+				if((b.props & 64) != 0) {
+					this.openContainer(x,y,z,b);
 				}
 			}
 		} else if(b.toggle != null && this.net != null && z < 130) {
@@ -60464,6 +60955,13 @@ GameView.prototype = {
 			return false;
 		}
 	}
+	,handBlock: function() {
+		if(this.inv.blockIndex == this.digSlot) {
+			return null;
+		} else {
+			return this.inv.getCurrentBlock();
+		}
+	}
 	,updateAction: function(tmod,controls,pad) {
 		var held = false;
 		var forceEmpty = false;
@@ -60544,7 +61042,10 @@ GameView.prototype = {
 			this.debugClick++;
 			held = this.debugClick > 8 && this.debugClick < 20;
 		}
-		var hand = forceEmpty ? null : this.inv.getCurrentBlock();
+		if(!held) {
+			this.digSlot = -1;
+		}
+		var hand = forceEmpty ? null : this.handBlock();
 		if(!held) {
 			this.armed = true;
 			this.actionWait = false;
@@ -60558,6 +61059,9 @@ GameView.prototype = {
 			this.onTalk();
 		}
 		this.laserActive = controls && held && this.armed && !this.actionWait;
+		if(this.laserActive && hand == null && !forceEmpty) {
+			this.digSlot = this.inv.blockIndex;
+		}
 		if(this.actionPause > 0) {
 			this.actionPause -= tmod;
 		}
@@ -60704,6 +61208,13 @@ GameView.prototype = {
 					this.hangarRefused = why;
 					this.hangarRefusedTime = 90;
 				}
+			}
+		}
+		if(this.canBreak && this.hangar != null && (b.props & 64) != 0 && !ShipChests.isEmpty(ShipChests.find(this.info.chests,this.chestKey(s.x,s.y,s.z)))) {
+			this.canBreak = false;
+			if(s.power >= 0.15) {
+				this.hangarRefused = Lang.t("hangar.chest_full");
+				this.hangarRefusedTime = 90;
 			}
 		}
 		this.actionPause = 1;
@@ -60941,6 +61452,36 @@ GameView.prototype = {
 		var s1 = this.world.size;
 		return "p" + (this.info.uni != null ? this.info.uni.planetId : 0) + ":" + (x < 0 ? x + s : x >= s ? x - s : x) + "," + (y < 0 ? y + s1 : y >= s1 ? y - s1 : y) + "," + z;
 	}
+	,openContainer: function(x,y,z,b) {
+		if(this.net != null) {
+			this.net.sentChestOpen(x,y,z);
+			return;
+		}
+		if(this.hangar != null) {
+			if(this.hangarRefusedTime <= 0) {
+				this.hangarRefused = Lang.t("hangar.chest_closed");
+				this.hangarRefusedTime = 120;
+			}
+			return;
+		}
+		if(this.onShipChest != null) {
+			var l;
+			if(this.info.mothership == true) {
+				var s = this.world.size;
+				var s1 = this.world.size;
+				l = Mothership.shipLocal(x < 0 ? x + s : x >= s ? x - s : x,y < 0 ? y + s1 : y >= s1 ? y - s1 : y,z);
+			} else {
+				l = null;
+			}
+			if(l != null) {
+				this.onShipChest(l.x,l.y,l.z);
+			}
+			return;
+		}
+		if(this.onChest != null) {
+			this.onChest(this.chestBox(x,y,z,b));
+		}
+	}
 	,chestBox: function(x,y,z,b) {
 		if(this.info.chests == null) {
 			this.info.chests = [];
@@ -61107,6 +61648,8 @@ GameView.prototype = {
 		this.inv.inv.t[idx] = { k : b.index, n : b.getMax(this.inv.inv.maxWeight)};
 		if(this.net != null) {
 			this.net.sentCreative(idx + 1,b,b.getMax(this.inv.inv.maxWeight));
+		} else if(this.serverMode && this.onCreativeSlot != null) {
+			this.onCreativeSlot(idx + 1,b,b.getMax(this.inv.inv.maxWeight));
 		}
 		this.inv.display();
 	}
@@ -61232,7 +61775,7 @@ GameView.prototype = {
 		var _g1 = this.robots;
 		while(_g < _g1.length) _g1[_g++].update(0.016666666666666666,this.px,this.py,this.pz);
 		this.world.updateWrap(this.px,this.py);
-		this.hand.update(this.inv.getCurrentBlock(),c,this.bobX,this.bobY);
+		this.hand.update(this.handBlock(),c,this.bobX,this.bobY);
 	}
 	,pilotCamera: function() {
 		var c = this.s3d.camera;
@@ -61461,6 +62004,32 @@ GiftScreen.prototype = $extend(Screen.prototype,{
 	}
 	,__class__: GiftScreen
 });
+var HandDepth = function() {
+	hxsl_Shader.call(this);
+};
+$hxClasses["HandDepth"] = HandDepth;
+HandDepth.__name__ = "HandDepth";
+HandDepth.__super__ = hxsl_Shader;
+HandDepth.prototype = $extend(hxsl_Shader.prototype,{
+	updateConstants: function(globals) {
+		this.constBits = 0;
+		this.updateConstantsFinal(globals);
+	}
+	,getParamValue: function(index) {
+		return null;
+	}
+	,getParamFloatValue: function(index) {
+		return 0.;
+	}
+	,setParamIndexValue: function(index,val) {
+	}
+	,setParamIndexFloatValue: function(index,val) {
+	}
+	,writeParam: function(index,type,out,pos) {
+		hxsl_Shader.prototype.writeParam.call(this,index,type,out,pos);
+	}
+	,__class__: HandDepth
+});
 var Hand = function(world,atlas) {
 	this.world = world;
 	this.atlas = atlas;
@@ -61474,7 +62043,8 @@ var Hand = function(world,atlas) {
 	this.mat.set_blendMode(h2d_BlendMode.None);
 	this.mat.passes.set_enableLights(false);
 	this.mat.passes.set_culling(h3d_mat_Face.None);
-	this.mat.passes.depth(true,h3d_mat_Compare.Always);
+	this.mat.passes.depth(true,h3d_mat_Compare.Less);
+	this.mat.passes.addShader(new HandDepth());
 	this.mat.passes.setPassName("additive");
 	this.mat.passes.addShader(new h3d_shader_VertexColor());
 	var _this = this.mat.textureShader;
@@ -61500,7 +62070,7 @@ Hand.prototype = {
 			var clear = b != null && IconMesh.seeThrough(b);
 			var shown = b == null ? null : Painting.inHand(b);
 			var boxed = shown != null && shown.inBox != null;
-			var poly = shown == null ? null : IconMesh.polygon(shown,true,1.0,clear || boxed);
+			var poly = shown == null ? null : IconMesh.polygon(shown,true,1.0,clear);
 			if(poly != null) {
 				this.mesh = new h3d_scene_Mesh(poly,this.mat,this.turn);
 				var c = Painting.center(shown);
@@ -62849,10 +63419,23 @@ IconMesh.quad = function(m,p,tile,shade,face) {
 		m.uvs.push(new h3d_prim_UV((tx + us[2] * 0.999) / 64,(ty + vs[2] * 0.999) / 64));
 		m.uvs.push(new h3d_prim_UV((tx + us[3] * 0.999) / 64,(ty + vs[3] * 0.999) / 64));
 	} else {
-		m.uvs.push(new h3d_prim_UV(u0,v1));
-		m.uvs.push(new h3d_prim_UV(u1,v1));
-		m.uvs.push(new h3d_prim_UV(u1,v0));
-		m.uvs.push(new h3d_prim_UV(u0,v0));
+		var nz = (p[3] - p[0]) * (p[7] - p[1]) - (p[4] - p[1]) * (p[6] - p[0]);
+		if(nz > 1e-6) {
+			m.uvs.push(new h3d_prim_UV(u0,v1));
+			m.uvs.push(new h3d_prim_UV(u0,v0));
+			m.uvs.push(new h3d_prim_UV(u1,v0));
+			m.uvs.push(new h3d_prim_UV(u1,v1));
+		} else if(nz < -1e-6) {
+			m.uvs.push(new h3d_prim_UV(u1,v1));
+			m.uvs.push(new h3d_prim_UV(u1,v0));
+			m.uvs.push(new h3d_prim_UV(u0,v0));
+			m.uvs.push(new h3d_prim_UV(u0,v1));
+		} else {
+			m.uvs.push(new h3d_prim_UV(u1,v1));
+			m.uvs.push(new h3d_prim_UV(u0,v1));
+			m.uvs.push(new h3d_prim_UV(u0,v0));
+			m.uvs.push(new h3d_prim_UV(u1,v0));
+		}
 	}
 	var x = shade;
 	var y = shade;
@@ -64827,6 +65410,25 @@ InvBar.prototype = $extend(h2d_Object.prototype,{
 		}
 		return _g;
 	}
+	,slotAt: function(x,y) {
+		if(!this.visible) {
+			return -1;
+		}
+		var ly = y - this.y;
+		if(ly < 0 || ly > 60) {
+			return -1;
+		}
+		var _g = 0;
+		var _g1 = this.slotObjs.length;
+		while(_g < _g1) {
+			var i = _g++;
+			var sx = this.x + this.slotObjs[i].x;
+			if(x >= sx - 2. && x < sx + 40 + 2.) {
+				return i;
+			}
+		}
+		return -1;
+	}
 	,refresh: function() {
 		this.removeChildren();
 		this.slotObjs = [];
@@ -65937,6 +66539,9 @@ Keys.down = function(id,menuKeys) {
 	if(menuKeys == null) {
 		menuKeys = true;
 	}
+	if(Object.prototype.hasOwnProperty.call(Keys.touch.h,id)) {
+		return true;
+	}
 	var _g = 0;
 	var _g1 = Keys.cur.h[id];
 	while(_g < _g1.length) {
@@ -65952,6 +66557,9 @@ Keys.pressed = function(id,menuKeys) {
 	if(menuKeys == null) {
 		menuKeys = true;
 	}
+	if(Keys.touch.h[id] == hxd_Timer.frameCount + 2 - 1) {
+		return true;
+	}
 	var _g = 0;
 	var _g1 = Keys.cur.h[id];
 	while(_g < _g1.length) {
@@ -65962,6 +66570,22 @@ Keys.pressed = function(id,menuKeys) {
 		}
 	}
 	return false;
+};
+Keys.touchPress = function(id) {
+	if(!Object.prototype.hasOwnProperty.call(Keys.touch.h,id)) {
+		Keys.touch.h[id] = hxd_Timer.frameCount + 2;
+	}
+};
+Keys.touchRelease = function(id) {
+	var f = Keys.touch.h[id];
+	if(f != null && f >= hxd_Timer.frameCount + 2) {
+		return false;
+	}
+	var _this = Keys.touch;
+	if(Object.prototype.hasOwnProperty.call(_this.h,id)) {
+		delete(_this.h[id]);
+	}
+	return true;
 };
 Keys.modsDown = function(k) {
 	if(((k & 65536) == 0 || hxd_Key.isDown(16)) && ((k & 131072) == 0 || hxd_Key.isDown(17))) {
@@ -68546,7 +69170,7 @@ KubNotify.prototype = $extend(h2d_Object.prototype,{
 			Theme.rect(g,298,2,2,h - 4,n.frame);
 		}
 		Theme.rect(g,0,0,3,h,n.bar == null ? 16751135 : n.bar);
-		this.list.unshift({ o : o, t : 0., block : n.block, time : n.time == null ? 3.5 : n.time, h : h, key : n.key});
+		this.list.unshift({ o : o, t : 0., block : n.block, time : n.time == null ? 3.5 : n.time, h : h, key : n.key, dev : n.title + " > " + n.name});
 		while(this.list.length > 4) {
 			var _this = this.list.pop().o;
 			if(_this != null && _this.parent != null) {
@@ -68597,11 +69221,7 @@ KubNotify.prototype = $extend(h2d_Object.prototype,{
 		var _g = [];
 		var _g1 = 0;
 		var _g2 = this.list;
-		while(_g1 < _g2.length) {
-			var n = _g2[_g1];
-			++_g1;
-			_g.push((js_Boot.__cast(n.o.getChildAt(n.o.children.length - 1) , h2d_Text)).text);
-		}
+		while(_g1 < _g2.length) _g.push(_g2[_g1++].dev);
 		return _g.join(" | ") + (this.waiting.length > 0 ? " (esperan " + this.waiting.length + ")" : "");
 	}
 	,__class__: KubNotify
@@ -69091,6 +69711,7 @@ var KubeBlockPage = function(parent,ed,atlas) {
 		t[0].posChanged = true;
 		t[0].y = y + 1;
 		t[0].inputWidth = 272;
+		Theme.joinMarks(t[0]);
 		t[0].onFocus = (function() {
 			return function(_) {
 				_gthis.focused++;
@@ -69671,6 +70292,24 @@ KubeBlockPage.prototype = $extend(h2d_Object.prototype,{
 var KubeCore = function() { };
 $hxClasses["KubeCore"] = KubeCore;
 KubeCore.__name__ = "KubeCore";
+KubeCore.oldMirrored = function(format,shapeId,f) {
+	if(format != 1) {
+		return false;
+	}
+	switch(shapeId) {
+	case "cube":
+		return f == 0;
+	case "cube6":
+		if(!(f == 3 || f == 4 || f == 5)) {
+			return f == 6;
+		} else {
+			return true;
+		}
+		break;
+	default:
+		return false;
+	}
+};
 KubeCore.shapeIndex = function(id) {
 	var _g = 0;
 	var _g1 = KubeCore.SHAPES.length;
@@ -70180,6 +70819,10 @@ KubeCore.fromKubeFile = function(bytes,id) {
 			}
 		}
 		var l = j.light;
+		var version = Std.parseInt("" + Std.string(j.format));
+		if(version == null) {
+			version = 0;
+		}
 		var faces = new haxe_io_Bytes(new ArrayBuffer(KubeCore.FACES.length * 4096));
 		var _g = [];
 		var _g1 = 0;
@@ -70199,6 +70842,7 @@ KubeCore.fromKubeFile = function(bytes,id) {
 			var d = new format_png_Reader(new haxe_io_BytesInput(png)).read();
 			var h = format_png_Tools.getHeader(d);
 			var px = format_png_Tools.extract32(d);
+			var flip = KubeCore.oldMirrored(version,KubeCore.SHAPES[shape].id,f);
 			var _g3 = 0;
 			var _g4 = Math.min(32,h.height) | 0;
 			while(_g3 < _g4) {
@@ -70207,7 +70851,7 @@ KubeCore.fromKubeFile = function(bytes,id) {
 				var _g6 = Math.min(32,h.width) | 0;
 				while(_g5 < _g6) {
 					var x = _g5++;
-					faces.setInt32(f * 4096 + (y * 32 + x) * 4,px.getInt32((y * h.width + x) * 4));
+					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,px.getInt32((y * h.width + x) * 4));
 				}
 			}
 			_g[f] = true;
@@ -70590,6 +71234,10 @@ KubeData.load = function(path) {
 		k.names = KubeCore.namesFromJson(j.names,32);
 		k.recipe = KubeCore.recipeFromJson(j.recipe);
 		k.craftable = j.craftable == true && k.recipe != null;
+		var version = Std.parseInt("" + Std.string(j.format));
+		if(version == null) {
+			version = 0;
+		}
 		var _g = 0;
 		var _g1 = KubeData.FACES.length;
 		while(_g < _g1) {
@@ -70609,6 +71257,9 @@ KubeData.load = function(path) {
 					var x = _g4++;
 					k.faces[f][y * 32 + x] = p.getPixel(x,y);
 				}
+			}
+			if(KubeCore.oldMirrored(version,k.shape.id,f)) {
+				k.mirrorFace(f);
 			}
 		}
 		k.fillMissingFaces();
@@ -70836,7 +71487,7 @@ KubeData.prototype = {
 		var _g1 = 0;
 		var _g2 = this.shape.faces;
 		while(_g1 < _g2.length) _g.push(KubeData.FACES[_g2[_g1++]]);
-		var o2 = { format : 1, name : o, shape : o1, faces : _g, light : this.light, noCollide : this.noCollide};
+		var o2 = { format : 2, name : o, shape : o1, faces : _g, light : this.light, noCollide : this.noCollide};
 		if(this.shape.id == "cube") {
 			o2.render = ["opaque","cutout","blend"][this.render];
 		}
@@ -71777,6 +72428,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		_this.posChanged = true;
 		_this.y = 70;
 		this.nameInput.inputWidth = 162;
+		Theme.joinMarks(this.nameInput);
 		this.nameInput.onFocus = function(_) {
 			_gthis.typing = true;
 		};
@@ -74641,7 +75293,7 @@ var Kubindex = function() { };
 $hxClasses["Kubindex"] = Kubindex;
 Kubindex.__name__ = "Kubindex";
 Kubindex.empty = function() {
-	return { seen : [], got : [], stats : [], planets : [], comets : [], crafts : [], anomalies : [], fresh : []};
+	return { seen : [], got : [], stats : [], planets : [], comets : [], crafts : [], anomalies : [], near : [], fresh : []};
 };
 Kubindex.ensure = function(info) {
 	if(info.kub == null) {
@@ -74740,6 +75392,27 @@ Kubindex.anomalyKnown = function(info,id) {
 		return true;
 	}
 	return false;
+};
+Kubindex.approach = function(info,i,id) {
+	if(info.creative == true) {
+		return;
+	}
+	var k = Kubindex.ensure(info);
+	var known = k.anomalies.indexOf(id) >= 0;
+	Kubindex.encounter(info,id);
+	var key = Kubindex.nearKey(info,i);
+	if(k.near.indexOf(key) >= 0) {
+		return;
+	}
+	k.near.push(key);
+	if(known && EscorpUpgrades.isOn(info,"anomaly_detector") && Kubindex.onNews != null) {
+		var tmp = KubText.get("kub.nearanomaly");
+		var tmp1 = KubData.get().anomalyName(id);
+		Kubindex.onNews({ title : tmp, name : tmp1, colors : [16751135]});
+	}
+};
+Kubindex.nearKey = function(info,i) {
+	return (info.uni != null ? info.uni.planetId : 0) + "/" + info.seed + ":" + i;
 };
 Kubindex.encounter = function(info,id) {
 	if(info.creative == true) {
@@ -78803,6 +79476,7 @@ var MultiSession = function() {
 	this.giftNews = [];
 	this.gifts = [];
 	this.foreign = [];
+	this.joinSaid = false;
 	this.hidden = false;
 	this.whereSent = 0;
 	this.kubes = [];
@@ -78985,6 +79659,10 @@ MultiSession.prototype = {
 						this.grants = p.grants;
 					}
 				}
+				if(!this.joinSaid && this.server == null && ChatRules.get(this.chatRules,"joins") != 0) {
+					this.addChat(this.myId,this.myName,3,"join",this.role);
+				}
+				this.joinSaid = true;
 				break;
 			case 5:
 				var _g1 = _g.p;
@@ -78995,7 +79673,7 @@ MultiSession.prototype = {
 					this.grants = _g1.grants;
 				}
 				if(!known && ChatRules.get(this.chatRules,"joins") != 0) {
-					this.addChat(-1,_g1.name,3,"join");
+					this.addChat(_g1.id,_g1.name,3,"join",_g1.role);
 				}
 				break;
 			case 6:
@@ -79003,7 +79681,7 @@ MultiSession.prototype = {
 				var p = this.players.h[_g1];
 				this.players.remove(_g1);
 				if(p != null && ChatRules.get(this.chatRules,"joins") != 0) {
-					this.addChat(-1,p.name,3,"leave");
+					this.addChat(p.id,p.name,3,"leave",p.role);
 				}
 				break;
 			case 7:
@@ -79093,8 +79771,8 @@ MultiSession.prototype = {
 		this.ended = key;
 		this.endReason = r;
 	}
-	,addChat: function(from,name,chan,msg) {
-		this.chat.push({ from : from, name : name, chan : chan, msg : msg, at : new Date().getTime()});
+	,addChat: function(from,name,chan,msg,role) {
+		this.chat.push({ from : from, name : name, chan : chan, msg : msg, at : new Date().getTime(), role : role});
 		this.trimChat();
 	}
 	,replay: function(l) {
@@ -82968,6 +83646,68 @@ NamesGen.__name__ = "NamesGen";
 var Names = function() { };
 $hxClasses["Names"] = Names;
 Names.__name__ = "Names";
+var NetChest = function(mp) {
+	this.mp = mp;
+};
+$hxClasses["NetChest"] = NetChest;
+NetChest.__name__ = "NetChest";
+NetChest.prototype = {
+	isOpen: function() {
+		return this.chest != null;
+	}
+	,request: function(x,y,z) {
+		this.mp.client.send(ClientMsg.CChestOpen(x,y,z));
+	}
+	,moved: function(inv) {
+		if(this.chest == null) {
+			return;
+		}
+		this.mp.client.send(ClientMsg.CChestMove(this.chest.x,this.chest.y,this.chest.z,this.chest.ver,ServerItems.netInv({ maxWeight : 0, t : this.chest.box, charges : []}).t,ServerItems.netInv(inv)));
+	}
+	,close: function() {
+		if(this.chest == null) {
+			return;
+		}
+		this.chest = null;
+		this.mp.client.send(ClientMsg.CChestClose);
+	}
+	,received: function(x,y,z,ver,t,busy) {
+		if(busy != "") {
+			if(this.onToast != null) {
+				this.onToast(Lang.t("mp.chest.busy").split("%n%").join(busy));
+			}
+			return;
+		}
+		var same = this.chest != null && this.chest.x == x && this.chest.y == y && this.chest.z == z;
+		if(ver < 0) {
+			if(same) {
+				this.chest = null;
+				if(this.onClose != null) {
+					this.onClose();
+				}
+			}
+			return;
+		}
+		if(same) {
+			this.chest.ver = ver;
+			var _g = 0;
+			var _g1 = this.chest.box.length;
+			while(_g < _g1) {
+				var i = _g++;
+				this.chest.box[i] = i < t.length ? NetSanitize.netSlot(t[i]) : null;
+			}
+		} else {
+			var _g = [];
+			var _g1 = 0;
+			while(_g1 < t.length) _g.push(NetSanitize.netSlot(t[_g1++]));
+			this.chest = { x : x, y : y, z : z, ver : ver, box : _g};
+			if(this.onOpen != null) {
+				this.onOpen(_g);
+			}
+		}
+	}
+	,__class__: NetChest
+};
 var NetEvent = $hxEnums["NetEvent"] = { __ename__:"NetEvent",__constructs__:null
 	,EServer: ($_=function(name,fingerprint,password) { return {_hx_index:0,name:name,fingerprint:fingerprint,password:password,__enum__:"NetEvent",toString:$estr}; },$_._hx_name="EServer",$_.__params__ = ["name","fingerprint","password"],$_)
 	,EKeyChanged: ($_=function(expected,got) { return {_hx_index:1,expected:expected,got:got,__enum__:"NetEvent",toString:$estr}; },$_._hx_name="EKeyChanged",$_.__params__ = ["expected","got"],$_)
@@ -83017,7 +83757,7 @@ NetClient.prototype = {
 	,start: function(t) {
 		this.channel = new Channel(t);
 		this.eph = Handshake.ephemeral();
-		this.channel.send(Msg.encodeClient(ClientMsg.CHello(24,"1.1",GameVersion.contentHash(),this.eph.pk)));
+		this.channel.send(Msg.encodeClient(ClientMsg.CHello(25,"1.1",GameVersion.contentHash(),this.eph.pk)));
 		this.channel.flush();
 		this.state = _$NetClient_ClientState.CHelloSent;
 	}
@@ -83206,6 +83946,7 @@ var NetGame = function(mp,g,root3d,s2d) {
 	this.pending = new haxe_ds_IntMap();
 	this.seq = 0;
 	this.applying = false;
+	var _gthis = this;
 	this.mp = mp;
 	this.g = g;
 	this.remotes = new RemotePlayers(g,root3d,s2d);
@@ -83215,6 +83956,22 @@ var NetGame = function(mp,g,root3d,s2d) {
 			return null;
 		} else {
 			return p.name;
+		}
+	};
+	this.chests = new NetChest(mp);
+	this.chests.onOpen = function(box) {
+		if(_gthis.onOpenChest != null) {
+			_gthis.onOpenChest(box);
+		}
+	};
+	this.chests.onClose = function() {
+		if(_gthis.onCloseChest != null) {
+			_gthis.onCloseChest();
+		}
+	};
+	this.chests.onToast = function(t) {
+		if(_gthis.onToast != null) {
+			_gthis.onToast(t);
 		}
 	};
 };
@@ -83382,20 +84139,13 @@ NetGame.prototype = {
 			x = c.x;
 			y = c.y;
 		}
-		this.mp.client.send(ClientMsg.CChestOpen(x,y,z));
+		this.chests.request(x,y,z);
 	}
 	,sentChestMove: function() {
-		if(this.chest == null) {
-			return;
-		}
-		this.mp.client.send(ClientMsg.CChestMove(this.chest.x,this.chest.y,this.chest.z,this.chest.ver,ServerItems.netInv({ maxWeight : 0, t : this.chest.box, charges : []}).t,ServerItems.netInv(this.g.inv.inv)));
+		this.chests.moved(this.g.inv.inv);
 	}
 	,sentChestClose: function() {
-		if(this.chest == null) {
-			return;
-		}
-		this.chest = null;
-		this.mp.client.send(ClientMsg.CChestClose);
+		this.chests.close();
 	}
 	,onMessage: function(m) {
 		switch(m._hx_index) {
@@ -83482,44 +84232,7 @@ NetGame.prototype = {
 			}
 			break;
 		case 27:
-			var _g = m.x;
-			var _g1 = m.y;
-			var _g2 = m.z;
-			var _g3 = m.ver;
-			var _g4 = m.t;
-			var _g5 = m.busy;
-			if(_g5 != "") {
-				if(this.onToast != null) {
-					this.onToast(Lang.t("mp.chest.busy").split("%n%").join(_g5));
-				}
-				return;
-			}
-			if(_g3 < 0) {
-				if(this.chest != null && this.chest.x == _g && this.chest.y == _g1 && this.chest.z == _g2) {
-					this.chest = null;
-					if(this.onCloseChest != null) {
-						this.onCloseChest();
-					}
-				}
-				return;
-			}
-			if(this.chest != null && this.chest.x == _g && this.chest.y == _g1 && this.chest.z == _g2) {
-				this.chest.ver = _g3;
-				var _g5 = 0;
-				var _g6 = this.chest.box.length;
-				while(_g5 < _g6) {
-					var i = _g5++;
-					this.chest.box[i] = i < _g4.length ? NetSanitize.netSlot(_g4[i]) : null;
-				}
-			} else {
-				var _g5 = [];
-				var _g6 = 0;
-				while(_g6 < _g4.length) _g5.push(NetSanitize.netSlot(_g4[_g6++]));
-				this.chest = { x : _g, y : _g1, z : _g2, ver : _g3, box : _g5};
-				if(this.onOpenChest != null) {
-					this.onOpenChest(_g5);
-				}
-			}
+			this.chests.received(m.x,m.y,m.z,m.ver,m.t,m.busy);
 			break;
 		case 28:
 			this.g.netHit(m.dmg);
@@ -84476,6 +85189,7 @@ Palette.prototype = $extend(h2d_Object.prototype,{
 		_this.posChanged = true;
 		_this.y = ty;
 		this.search.inputWidth = (w - 34 - 38) / 2.0 | 0;
+		Theme.joinMarks(this.search);
 		this.search.onFocus = function(_) {
 			_gthis.focus = -1;
 			_gthis.drawFocus();
@@ -87004,6 +87718,43 @@ var _$C = $hxEnums["_C"] = { __ename__:"_C",__constructs__:null
 };
 _$C.__constructs__ = [_$C.SOk,_$C.SMult,_$C.SRedir,_$C.SUploadPlanet,_$C.SChunk,_$C.SReduceWater,_$C.SLoadModule,_$C.SExitModule,_$C.SSetInventory,_$C.SSetPos,_$C.SAddLoot,_$C.SResult,_$C.SGotoShip,_$C.SMessage,_$C.SToraResult,_$C.SChanges,_$C.SUserJoin,_$C.SUserLeave,_$C.SConnect,_$C.STalk,_$C.SDeleteLoot,_$C.SSetResult];
 _$C.__empty_constructs__ = [_$C.SOk,_$C.SReduceWater,_$C.SExitModule,_$C.SGotoShip];
+var RareFind = function() { };
+$hxClasses["RareFind"] = RareFind;
+RareFind.__name__ = "RareFind";
+RareFind.isRare = function(id) {
+	return RareFind.IDS.indexOf(id) >= 0;
+};
+RareFind.key = function(id,i) {
+	return "find." + id + "." + (i + 1);
+};
+RareFind.talk = function(id,i) {
+	return "find:" + id + ":" + i;
+};
+RareFind.parse = function(msg) {
+	if(msg == null || !StringTools.startsWith(msg,"find:")) {
+		return null;
+	}
+	var p = HxOverrides.substr(msg,"find:".length,null).split(":");
+	var line = p.length == 2 ? Std.parseInt(p[1]) : null;
+	if(RareFind.IDS.indexOf(p[0]) < 0 || line == null || line < 0 || line >= 4) {
+		return null;
+	}
+	return { id : p[0], line : line};
+};
+RareFind.allKeys = function() {
+	var _g = [];
+	var _g1 = 0;
+	var _g2 = RareFind.IDS;
+	while(_g1 < _g2.length) {
+		var id = _g2[_g1];
+		++_g1;
+		_g.push(RareFind.key(id,0));
+		_g.push(RareFind.key(id,1));
+		_g.push(RareFind.key(id,2));
+		_g.push(RareFind.key(id,3));
+	}
+	return _g;
+};
 var _$RemotePlayers_Remote = function() {
 	this.fog = 1.;
 	this.fresh = true;
@@ -88065,6 +88816,7 @@ SafeText.clean = function(s,max,skip) {
 	if(s == null) {
 		return "";
 	}
+	s = Accents.compose(s);
 	var out_b = "";
 	var i = 0;
 	var len = s.length;
@@ -88134,6 +88886,7 @@ SafeText.shown = function(s,has,repl) {
 	if(s == null) {
 		return "";
 	}
+	s = Accents.compose(s);
 	var out_b = "";
 	var i = 0;
 	var len = s.length;
@@ -88167,7 +88920,8 @@ SafeText.shown = function(s,has,repl) {
 		}
 		flag = c >= 127462 && c <= 127487;
 		if(!has(c)) {
-			out_b += String.fromCodePoint(repl);
+			var c1 = SafeText.like(c,has,repl);
+			out_b += String.fromCodePoint(c1);
 		} else if(units == 2) {
 			out_b += HxOverrides.substr(s,at,2);
 		} else {
@@ -88175,6 +88929,15 @@ SafeText.shown = function(s,has,repl) {
 		}
 	}
 	return out_b;
+};
+SafeText.like = function(c,has,repl) {
+	var b = Accents.base(c);
+	while(b >= 0 && !has(b)) b = Accents.base(b);
+	if(b >= 0) {
+		return b;
+	} else {
+		return repl;
+	}
 };
 SafeText.scan = function(s,max,repl) {
 	var len = s.length;
@@ -90002,6 +90765,8 @@ SaveData.readKub = function(o) {
 	}
 	var a = o.anomalies;
 	k.anomalies = a == null ? [] : SaveData.strs(a);
+	var a = o.near;
+	k.near = a == null ? [] : SaveData.strs(a);
 	return k;
 };
 SaveData.readTuto = function(o) {
@@ -94755,6 +95520,88 @@ ServerGifts.prototype = {
 		this.server.files.log(s.display + " sends a gift to " + name + " (" + uid + "): " + ServerGifts.describe(g.items));
 		this.sendList(to);
 	}
+	,recoverShipChests: function(s) {
+		var info = s.record;
+		if(info == null || info.chests == null || s.uid == null) {
+			return;
+		}
+		var plan;
+		try {
+			plan = ShipData.load(ShipData.current(info));
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			plan = null;
+		}
+		if(plan == null) {
+			return;
+		}
+		var inPlan = ShipChests.containers(plan);
+		if(ShipChests.lost(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(inPlan.h,k);
+		}).length == 0) {
+			return;
+		}
+		var w = this.server.worlds.shipOf(s).world;
+		var aboard = function(k) {
+			if(!Object.prototype.hasOwnProperty.call(inPlan.h,k)) {
+				return ShipChests.inWorld(w,k);
+			} else {
+				return true;
+			}
+		};
+		ShipChests.prune(info.chests,aboard);
+		var lost = ShipChests.lost(info.chests,aboard);
+		if(lost.length == 0) {
+			return;
+		}
+		var box = this.load(s.uid);
+		var moved = [];
+		var _g = 0;
+		while(_g < lost.length) {
+			var c = lost[_g];
+			++_g;
+			var _g1 = [];
+			var _g2 = 0;
+			var _g3 = c.t;
+			while(_g2 < _g3.length) {
+				var x = _g3[_g2];
+				++_g2;
+				if(x != null && x.n > 0 && x.k > 0 && x.k < Block.all.length) {
+					_g1.push({ k : x.k, n : x.n});
+				}
+			}
+			if(box.l.length + (Math.ceil(_g1.length / 4) | 0) > 20) {
+				break;
+			}
+			var i = 0;
+			while(i < _g1.length) {
+				var _g4 = [];
+				_g4.push(i < _g1.length ? _g1[i] : null);
+				_g4.push(i + 1 < _g1.length ? _g1[i + 1] : null);
+				_g4.push(i + 2 < _g1.length ? _g1[i + 2] : null);
+				_g4.push(i + 3 < _g1.length ? _g1[i + 3] : null);
+				box.l.push({ id : box.next++, from : "escorp", name : "ESCorp", t : Sys.time(), items : _g4});
+				i += 4;
+			}
+			moved.push(c);
+		}
+		if(moved.length == 0) {
+			return;
+		}
+		var _g = 0;
+		while(_g < moved.length) HxOverrides.remove(info.chests,moved[_g++]);
+		if(!this.write(s,s.uid,box)) {
+			var _g = 0;
+			while(_g < moved.length) info.chests.push(moved[_g++]);
+			return;
+		}
+		var _g = 0;
+		while(_g < moved.length) {
+			var c = moved[_g];
+			++_g;
+			this.server.files.log(s.display + " gets back as a gift the ship canteen " + c.key + " left without its block: " + ServerGifts.describe(c.t));
+		}
+	}
 	,claim: function(s,id) {
 		var info = s.record;
 		if(info == null || info.inv == null) {
@@ -96386,10 +97233,28 @@ ServerShip.saveShip = function(s,worlds,seq,ship,ni) {
 			}
 		}
 	}
+	var after = why == null ? ShipChests.containers(ShipData.load(ship)) : null;
+	if(why == null) {
+		var w = worlds.shipOf(s).world;
+		var _g = 0;
+		var _g1 = ShipChests.lost(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(after.h,k);
+		});
+		while(_g < _g1.length) {
+			var c = _g1[_g];
+			++_g;
+			if(ShipChests.inWorld(w,c.key)) {
+				why = "a canteen with something inside is gone (" + c.key + ")";
+			}
+		}
+	}
 	s.ack = seq;
 	if(why == null) {
 		info.shipData = haxe_crypto_Base64.encode(ship);
 		info.shipEdits = [];
+		ShipChests.prune(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(after.h,k);
+		});
 		var _g = 0;
 		var _g1 = cur.t.length;
 		while(_g < _g1) {
@@ -96746,6 +97611,7 @@ var ServerStats = function(db) {
 	this.flushIn = 60.;
 	this.dirty = new haxe_ds_StringMap();
 	this.operators = new haxe_ds_StringMap();
+	this.found = new haxe_ds_StringMap();
 	this.seen = new haxe_ds_StringMap();
 	this.finds = new haxe_ds_StringMap();
 	this.db = db;
@@ -96789,6 +97655,7 @@ var ServerStats = function(db) {
 			var f1 = _g2[_g4];
 			++_g4;
 			this.seen.h[p.uid + "|" + f1.gkey + "|" + f1.i] = true;
+			this.found.h[f1.gkey + "|" + f1.i] = true;
 		}
 	}
 };
@@ -96909,7 +97776,9 @@ ServerStats.prototype = {
 			var dy = ServerStats.wrap(y - a.y,size);
 			if(dx >= b[0] - 12 && dx <= b[3] + 1 + 12 && dy >= b[1] - 12 && dy <= b[4] + 1 + 12 && z >= b[2] - 12 && z <= b[5] + 1 + 12) {
 				this.seen.h[key] = true;
-				var f = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome};
+				var first = !Object.prototype.hasOwnProperty.call(this.found.h,gkey + "|" + i);
+				this.found.h[gkey + "|" + i] = true;
+				var f = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome, first : first};
 				var l = this.finds.h[uid];
 				if(l == null) {
 					l = [];
@@ -97308,6 +98177,7 @@ ServerWorlds.prototype = {
 			}
 			this.settleEdits(s);
 		}
+		this.server.gifts.recoverShipChests(s);
 		this.syncDropOption(s);
 		this.sendRecord(s);
 		this.items.sendInv(s);
@@ -98973,8 +99843,12 @@ ServerWorlds.prototype = {
 			return;
 		}
 		var f = this.server.stats.check(s.uid,inst.key,inst.row.biome,size,inst.world.anomalies(),p.x,p.y,p.z);
-		if(f != null) {
-			this.server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if(f == null) {
+			return;
+		}
+		this.server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if(f.first && RareFind.IDS.indexOf(f.a) >= 0) {
+			this.server.rareFind(s,f.a);
 		}
 	}
 	,unload: function(inst) {
@@ -99137,6 +100011,11 @@ Settings.load = function() {
 	var path = Settings.dir() + "/settings.json";
 	if(!sys_FileSystem.exists(path)) {
 		Settings.firstRun = true;
+		var l = Settings.firstLang != null ? Settings.firstLang() : null;
+		if(l != null && Lang.CODES.indexOf(l) >= 0) {
+			Settings.lang = l;
+			Lang.setCode(Settings.lang);
+		}
 		return;
 	}
 	try {
@@ -100308,6 +101187,191 @@ Ship.prototype = {
 		return frames;
 	}
 	,__class__: Ship
+};
+var ShipChests = function() { };
+$hxClasses["ShipChests"] = ShipChests;
+ShipChests.__name__ = "ShipChests";
+ShipChests.key = function(x,y,z) {
+	return "s:" + x + "," + y + "," + z;
+};
+ShipChests.isShip = function(k) {
+	return StringTools.startsWith(k,"s:");
+};
+ShipChests.cell = function(k) {
+	if(!StringTools.startsWith(k,"s:")) {
+		return null;
+	}
+	var p = HxOverrides.substr(k,"s:".length,null).split(",");
+	if(p.length != 3) {
+		return null;
+	}
+	var x = Std.parseInt(p[0]);
+	var y = Std.parseInt(p[1]);
+	var z = Std.parseInt(p[2]);
+	if(x == null || y == null || z == null) {
+		return null;
+	} else {
+		return { x : x, y : y, z : z};
+	}
+};
+ShipChests.isEmpty = function(t) {
+	if(t != null) {
+		var _g = 0;
+		while(_g < t.length) {
+			var s = t[_g];
+			++_g;
+			if(s != null && s.n > 0) {
+				return false;
+			}
+		}
+	}
+	return true;
+};
+ShipChests.find = function(chests,k) {
+	if(chests != null) {
+		var _g = 0;
+		while(_g < chests.length) {
+			var c = chests[_g];
+			++_g;
+			if(c.key == k) {
+				return c.t;
+			}
+		}
+	}
+	return null;
+};
+ShipChests.containers = function(plan) {
+	var out = new haxe_ds_StringMap();
+	var _g = 0;
+	var _g1 = plan.cells;
+	while(_g < _g1.length) {
+		var c = _g1[_g];
+		++_g;
+		var b = c.id < Block.all.length ? Block.all[c.id] : null;
+		if(b != null && (b.props & 64) != 0) {
+			out.h["s:" + c.x + "," + c.y + "," + c.z] = true;
+		}
+	}
+	return out;
+};
+ShipChests.inWorld = function(w,k) {
+	var c = ShipChests.cell(k);
+	var b = c == null ? null : w.block(c.x,c.y,c.z);
+	if(b != null) {
+		return (b.props & 64) != 0;
+	} else {
+		return false;
+	}
+};
+ShipChests.inCraftZones = function(w,crafts) {
+	var out = new haxe_ds_StringMap();
+	var _g = 0;
+	while(_g < crafts.length) {
+		var c = crafts[_g];
+		++_g;
+		var _g1 = 0;
+		var _g2 = c.w;
+		while(_g1 < _g2) {
+			var dx = _g1++;
+			var _g3 = 0;
+			var _g4 = c.h;
+			while(_g3 < _g4) {
+				var dy = _g3++;
+				var _g5 = 0;
+				var _g6 = c.heights[dx][dy];
+				while(_g5 < _g6) {
+					var dz = _g5++;
+					var b = w.block(c.x + dx,c.y + dy,c.z + dz);
+					if(b != null && (b.props & 64) != 0) {
+						out.h["s:" + (c.x + dx) + "," + (c.y + dy) + "," + (c.z + dz)] = true;
+					}
+				}
+			}
+		}
+	}
+	return out;
+};
+ShipChests.lost = function(chests,has) {
+	if(chests == null) {
+		return [];
+	}
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < chests.length) {
+		var c = chests[_g1];
+		++_g1;
+		if(StringTools.startsWith(c.key,"s:") && !has(c.key) && !ShipChests.isEmpty(c.t)) {
+			_g.push(c);
+		}
+	}
+	return _g;
+};
+ShipChests.prune = function(chests,has) {
+	if(chests == null) {
+		return;
+	}
+	var _g = 0;
+	var _g1 = chests.slice();
+	while(_g < _g1.length) {
+		var c = _g1[_g];
+		++_g;
+		if(StringTools.startsWith(c.key,"s:") && !has(c.key) && ShipChests.isEmpty(c.t)) {
+			HxOverrides.remove(chests,c);
+		}
+	}
+};
+ShipChests.toJson = function(chests) {
+	var l;
+	if(chests == null) {
+		l = [];
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < chests.length) {
+			var c = chests[_g1];
+			++_g1;
+			if(StringTools.startsWith(c.key,"s:")) {
+				var c1 = c.key;
+				var _g2 = [];
+				var _g3 = 0;
+				var _g4 = c.t;
+				while(_g3 < _g4.length) {
+					var s = _g4[_g3];
+					++_g3;
+					_g2.push(s == null ? null : { k : s.k, n : s.n});
+				}
+				_g.push({ key : c1, t : _g2});
+			}
+		}
+		l = _g;
+	}
+	return JSON.stringify(l);
+};
+ShipChests.replace = function(chests,l) {
+	var out;
+	if(chests == null) {
+		out = [];
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < chests.length) {
+			var c = chests[_g1];
+			++_g1;
+			if(!StringTools.startsWith(c.key,"s:")) {
+				_g.push(c);
+			}
+		}
+		out = _g;
+	}
+	var _g = 0;
+	while(_g < l.length) {
+		var c = l[_g];
+		++_g;
+		if(StringTools.startsWith(c.key,"s:")) {
+			out.push(c);
+		}
+	}
+	return out;
 };
 var CraftArea = function(x,y,z) {
 	this.engine = new CraftEngine();
@@ -103313,7 +104377,74 @@ Snd.keepAwake = function() {
 		haxe_NativeStackTrace.lastError = _g;
 	}
 };
-var Snow = function(parent) {
+var _$Snow_SnowPrim = function(maxQuads) {
+	this.maxQuads = 0;
+	this.bounds = new h3d_col_Bounds();
+	this.dirty = false;
+	this.quads = 0;
+	this.data = hxd__$FloatBuffer_Float32Expand._new(0);
+	h3d_prim_Primitive.call(this);
+	this.maxQuads = maxQuads;
+	var this1 = this.data;
+	var _g = this1.pos;
+	var _g1 = maxQuads * 4 * 10;
+	while(_g < _g1) {
+		++_g;
+		if(this1.pos == this1.array.length) {
+			var newSize = this1.array.length << 1;
+			if(newSize < 128) {
+				newSize = 128;
+			}
+			var newArray = new Float32Array(newSize);
+			newArray.set(this1.array);
+			this1.array = newArray;
+		}
+		this1.array[this1.pos++] = 0.;
+	}
+};
+$hxClasses["_Snow.SnowPrim"] = _$Snow_SnowPrim;
+_$Snow_SnowPrim.__name__ = "_Snow.SnowPrim";
+_$Snow_SnowPrim.__super__ = h3d_prim_Primitive;
+_$Snow_SnowPrim.prototype = $extend(h3d_prim_Primitive.prototype,{
+	alloc: function(engine) {
+		this.dispose();
+		if(_$Snow_SnowPrim.format == null) {
+			_$Snow_SnowPrim.format = hxd_BufferFormat.get_POS3D().append("normal",3).append("color",4);
+		}
+		this.buffer = new h3d_Buffer(this.maxQuads * 4,_$Snow_SnowPrim.format,[h3d_BufferFlag.Dynamic]);
+		this.dirty = true;
+	}
+	,render: function(engine) {
+		if(this.quads == 0) {
+			return;
+		}
+		if(this.buffer == null || this.buffer.vbuf == null) {
+			this.alloc(engine);
+		}
+		if(this.dirty) {
+			this.buffer.uploadFloats(this.data,0,this.quads * 4);
+			this.dirty = false;
+		}
+		var b = this.buffer;
+		var max = this.quads * 2;
+		if(max == null) {
+			max = -1;
+		}
+		engine.renderBuffer(b,engine.mem.getQuadIndexes(b.vertices),2,0,max);
+	}
+	,triCount: function() {
+		return this.quads * 2;
+	}
+	,vertexCount: function() {
+		return this.quads * 4;
+	}
+	,getBounds: function() {
+		return this.bounds;
+	}
+	,__class__: _$Snow_SnowPrim
+});
+var Snow = function() {
+	this.visible = false;
 	this.roofAge = 0.;
 	this.roof = new haxe_ds_IntMap();
 	this.pt = new h3d_VectorImpl(0.,0.,0.);
@@ -103325,29 +104456,24 @@ var Snow = function(parent) {
 	this.bz = [];
 	this.by = [];
 	this.bx = [];
-	this.els = [];
-	this.batch = new h2d_SpriteBatch(h2d_Tile.fromColor(16777215,1,1),parent);
-	this.batch.hasRotationScale = true;
-	this.batch.set_visible(false);
 	var _g = 0;
 	while(_g < 1100) {
 		++_g;
-		this.bx.push(Math.random() * 44.);
-		this.by.push(Math.random() * 44.);
+		this.bx.push(Math.random());
+		this.by.push(Math.random());
 		this.bz.push(Math.random() * 26.);
 		var s = 0.05 + Math.random() * Math.random() * 0.12;
 		this.sz.push(s);
 		this.vs.push(1.6 + (s - 0.05) / 0.12 + Math.random() * 0.8);
 		this.sp.push(Math.random() * 6.28);
 		this.sf.push(0.5 + Math.random() * 0.9);
-		var e = new h2d_BatchElement(this.batch.tile);
-		e.visible = false;
-		this.batch.add(e);
-		this.els.push(e);
 	}
 };
 $hxClasses["Snow"] = Snow;
 Snow.__name__ = "Snow";
+Snow.gridSize = function(size) {
+	return size / Math.max(1,Math.floor(size / 44. + 0.5) | 0);
+};
 Snow.wrap = function(u,c,l) {
 	var d = (u - c) % l;
 	if(d < -l * 0.5) {
@@ -103372,17 +104498,37 @@ Snow.stops = function(world,x,y,z) {
 	}
 };
 Snow.prototype = {
-	get_visible: function() {
-		return this.batch.visible;
+	set_visible: function(v) {
+		if(!v && this.mesh != null) {
+			this.mesh.flags &= -3;
+		}
+		return this.visible = v;
 	}
-	,set_visible: function(v) {
-		return this.batch.set_visible(v);
+	,makeMesh: function() {
+		this.prim = new _$Snow_SnowPrim(1100);
+		var mat = h3d_mat_Material.create();
+		mat.set_castShadows(false);
+		mat.set_receiveShadows(false);
+		mat.passes.set_enableLights(false);
+		mat.passes.set_culling(h3d_mat_Face.None);
+		mat.passes.addShader(new h3d_shader_VertexColorAlpha());
+		mat.set_blendMode(h2d_BlendMode.Alpha);
+		mat.passes.set_depthWrite(false);
+		mat.passes.setPassName("alpha");
+		this.mesh = new h3d_scene_Mesh(this.prim,mat);
 	}
-	,update: function(dt,cam,world,offX,offY,visW,visH) {
-		if(!this.batch.visible) {
+	,update: function(dt,cam,world,visW,visH) {
+		if(!this.visible) {
 			return;
 		}
-		this.t += dt;
+		if(this.mesh == null) {
+			this.makeMesh();
+		}
+		if(this.mesh.parent != world.root) {
+			world.root.addChild(this.mesh);
+		}
+		this.mesh.flags |= 2;
+		this.t = this.devTime != null ? this.devTime : this.t + dt;
 		this.roofAge += dt;
 		if(this.roofAge > 0.5) {
 			this.roofAge = 0;
@@ -103396,64 +104542,87 @@ Snow.prototype = {
 		var fy = cam.target.y - cy;
 		var fz = cam.target.z - cz;
 		var fl = Math.sqrt(fx * fx + fy * fy + fz * fz);
+		this.prim.quads = 0;
 		if(fl < 1e-6) {
 			return;
 		}
 		fx /= fl;
 		fy /= fl;
 		fz /= fl;
+		var rx = fy;
+		var ry = -fx;
+		var rl = Math.sqrt(rx * rx + ry * ry);
+		if(rl < 1e-6) {
+			rx = 1;
+			ry = 0;
+		} else {
+			rx /= rl;
+			ry /= rl;
+		}
+		var ux = ry * fz;
+		var uy = -rx * fz;
+		var uz = rx * fy - ry * fx;
 		var focal = visH * 0.5 / Math.tan(cam.fovY * Math.PI / 360);
+		var curve = world.sky.fog.curve__;
+		var d = this.prim.data;
+		var o = 0;
+		var n = 0;
+		var bounds = this.prim.bounds;
+		bounds.xMin = 1e20;
+		bounds.xMax = -1e20;
+		bounds.yMin = 1e20;
+		bounds.yMax = -1e20;
+		bounds.zMin = 1e20;
+		bounds.zMax = -1e20;
 		var ax = this.area != null ? this.area.x : cx;
 		var ay = this.area != null ? this.area.y : cy;
 		var az = this.area != null ? this.area.z : cz;
+		var size = world.size;
+		var lx = size / Math.max(1,Math.floor(size / 44. + 0.5) | 0);
 		var _g = 0;
 		while(_g < 1100) {
 			var i = _g++;
-			var e = this.els[i];
-			var d = (this.bx[i] + Math.sin(this.t * this.sf[i] + this.sp[i]) * 0.4 - ax) % 44.;
-			if(d < -22.) {
-				d += 44.;
-			} else if(d > 22.) {
-				d -= 44.;
+			var d1 = (this.bx[i] * lx + Math.sin(this.t * this.sf[i] + this.sp[i]) * 0.4 - ax) % lx;
+			if(d1 < -lx * 0.5) {
+				d1 += lx;
+			} else if(d1 > lx * 0.5) {
+				d1 -= lx;
 			}
-			var wx = ax + d;
-			var d1 = (this.by[i] + Math.cos(this.t * this.sf[i] * 0.8 + this.sp[i]) * 0.4 - ay) % 44.;
-			if(d1 < -22.) {
-				d1 += 44.;
-			} else if(d1 > 22.) {
-				d1 -= 44.;
+			var wx = ax + d1;
+			var d2 = (this.by[i] * lx + Math.cos(this.t * this.sf[i] * 0.8 + this.sp[i]) * 0.4 - ay) % lx;
+			if(d2 < -lx * 0.5) {
+				d2 += lx;
+			} else if(d2 > lx * 0.5) {
+				d2 -= lx;
 			}
-			var wy = ay + d1;
-			var d2 = (this.bz[i] - this.t * this.vs[i] - az) % 26.;
-			if(d2 < -13.) {
-				d2 += 26.;
-			} else if(d2 > 13.) {
-				d2 -= 26.;
+			var wy = ay + d2;
+			var d3 = (this.bz[i] - this.t * this.vs[i] - az) % 26.;
+			if(d3 < -13.) {
+				d3 += 26.;
+			} else if(d3 > 13.) {
+				d3 -= 26.;
 			}
-			var wz = az + d2;
+			var wz = az + d3;
 			var dx = wx - cx;
 			var dy = wy - cy;
-			var dz = wz - cz;
-			var depth = dx * fx + dy * fy + dz * fz;
-			if(depth < 0.4) {
-				e.visible = false;
-				continue;
-			}
 			var fade;
 			if(this.area != null) {
 				var hx = wx - ax;
 				var hy = wy - ay;
 				fade = Math.min(1,Math.min((this.area.r - Math.sqrt(hx * hx + hy * hy)) / 3.,(13. - Math.abs(wz - az)) / 6.));
 			} else {
-				fade = Math.min(1,Math.min((22. - Math.abs(dx)) / 6.,Math.min((22. - Math.abs(dy)) / 6.,(13. - Math.abs(dz)) / 6.)));
+				fade = Math.min(1,Math.min((lx * 0.5 - Math.abs(dx)) / 6.,Math.min((lx * 0.5 - Math.abs(dy)) / 6.,(13. - Math.abs(wz - cz)) / 6.)));
 			}
 			if(fade <= 0) {
-				e.visible = false;
 				continue;
 			}
-			cam.project(wx,wy,wz,visW,visH,false,this.pt);
+			var vz = wz - (dx * dx + dy * dy) * curve;
+			var depth = dx * fx + dy * fy + (vz - cz) * fz;
+			if(depth < 0.4) {
+				continue;
+			}
+			cam.project(wx,wy,vz,visW,visH,false,this.pt);
 			if(this.pt.x < -10 || this.pt.x > visW + 10 || this.pt.y < -10 || this.pt.y > visH + 10) {
-				e.visible = false;
 				continue;
 			}
 			var fx0 = Math.floor(wx) | 0;
@@ -103473,41 +104642,92 @@ Snow.prototype = {
 				this.roof.h[key] = top;
 			}
 			if(wz < top + 1) {
-				e.visible = false;
 				continue;
 			}
-			var hidden = Snow.stops(world,wx,wy,wz);
-			if(!hidden) {
-				var k = 0.12;
-				while(k < 1) {
-					if(Snow.stops(world,cx + dx * k,cy + dy * k,cz + dz * k)) {
-						hidden = true;
-						break;
-					}
-					k += 0.14;
-				}
-			}
-			if(hidden) {
-				e.visible = false;
+			if(Snow.stops(world,wx,wy,wz)) {
 				continue;
 			}
-			var px = Math.max(1.6,Math.min(10,this.sz[i] * 2 * focal / depth));
-			e.visible = true;
-			e.scaleX = px;
-			e.scaleY = px;
-			e.x = offX + this.pt.x - px * 0.5;
-			e.y = offY + this.pt.y - px * 0.5;
-			e.a = 0.92 * fade;
+			var h = Math.max(1.6,Math.min(10,this.sz[i] * 2 * focal / depth)) * 0.5 * depth / focal;
+			var a = 0.92 * fade;
+			var _g1 = 0;
+			while(_g1 < 4) {
+				var k = _g1++;
+				var sx = (k & 1) == 0 ? -h : h;
+				var sy = (k & 2) == 0 ? -h : h;
+				d.array[o] = wx + rx * sx + ux * sy;
+				d.array[o + 1] = wy + ry * sx + uy * sy;
+				d.array[o + 2] = vz + uz * sy;
+				d.array[o + 3] = -fx;
+				d.array[o + 4] = -fy;
+				d.array[o + 5] = -fz;
+				d.array[o + 6] = 1;
+				d.array[o + 7] = 1;
+				d.array[o + 8] = 1;
+				d.array[o + 9] = a;
+				o += 10;
+			}
+			var x = wx - h;
+			var y = wy - h;
+			var z = vz - h;
+			if(x < bounds.xMin) {
+				bounds.xMin = x;
+			}
+			if(x > bounds.xMax) {
+				bounds.xMax = x;
+			}
+			if(y < bounds.yMin) {
+				bounds.yMin = y;
+			}
+			if(y > bounds.yMax) {
+				bounds.yMax = y;
+			}
+			if(z < bounds.zMin) {
+				bounds.zMin = z;
+			}
+			if(z > bounds.zMax) {
+				bounds.zMax = z;
+			}
+			var x1 = wx + h;
+			var y1 = wy + h;
+			var z1 = vz + h;
+			if(x1 < bounds.xMin) {
+				bounds.xMin = x1;
+			}
+			if(x1 > bounds.xMax) {
+				bounds.xMax = x1;
+			}
+			if(y1 < bounds.yMin) {
+				bounds.yMin = y1;
+			}
+			if(y1 > bounds.yMax) {
+				bounds.yMax = y1;
+			}
+			if(z1 < bounds.zMin) {
+				bounds.zMin = z1;
+			}
+			if(z1 > bounds.zMax) {
+				bounds.zMax = z1;
+			}
+			++n;
+		}
+		this.prim.quads = n;
+		this.prim.dirty = true;
+		if(n == 0) {
+			this.mesh.flags &= -3;
 		}
 	}
 	,dispose: function() {
-		var _this = this.batch;
-		if(_this != null && _this.parent != null) {
-			_this.parent.removeChild(_this);
+		if(this.mesh != null) {
+			var _this = this.mesh;
+			if(_this != null && _this.parent != null) {
+				_this.parent.removeChild(_this);
+			}
+			this.mesh = null;
+			this.prim = null;
 		}
 	}
 	,__class__: Snow
-	,__properties__: {set_visible:"set_visible",get_visible:"get_visible"}
+	,__properties__: {set_visible:"set_visible"}
 };
 var Space = function(info) {
 	this.onRefuse = function(_) {
@@ -104771,6 +105991,581 @@ _$Sys_WebConsoleOutput.prototype = $extend(haxe_io_Output.prototype,{
 	}
 	,__class__: _$Sys_WebConsoleOutput
 });
+var TouchPad = function() { };
+$hxClasses["TouchPad"] = TouchPad;
+TouchPad.__name__ = "TouchPad";
+TouchPad.init = function() {
+	TouchPad.game = window.document.getElementById("game");
+	TouchPad.canvas = window.document.getElementById("webgl");
+	if(TouchPad.game == null || TouchPad.canvas == null) {
+		return;
+	}
+	TouchPad.active = window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
+	if(window.matchMedia("(any-pointer: coarse)").matches) {
+		var win = hxd_Window.getInstance();
+		win.maxPixelRatio = Math.min(window.devicePixelRatio,1.5);
+		win.checkResize();
+	}
+	window.addEventListener("pointerdown",function(e) {
+		var touch = e.pointerType == "touch" || e.pointerType == "pen";
+		if(e.pointerType == "" || touch == TouchPad.active) {
+			return;
+		}
+		TouchPad.active = touch;
+		if(!TouchPad.active) {
+			TouchPad.releaseAll();
+		}
+		TouchPad.lastKey = "";
+		if(TouchPad.onActive != null) {
+			TouchPad.onActive();
+		}
+	},true);
+	TouchPad.build();
+	TouchPad.game.addEventListener("touchstart",TouchPad.followFinger,{ capture : true, passive : true});
+	TouchPad.game.addEventListener("touchmove",TouchPad.followFinger,{ capture : true, passive : true});
+	TouchPad.game.addEventListener("touchend",function(e) {
+		if(!TouchPad.active || e.target != TouchPad.canvas || TouchPad.textAt == null || e.changedTouches.length == 0) {
+			return;
+		}
+		var t = e.changedTouches.item(0);
+		var s = TouchPad.winX(t.clientX);
+		var s1 = TouchPad.winY(t.clientY);
+		var s2 = TouchPad.textAt(s,s1);
+		if(s2 != null) {
+			TouchPad.openKeyboard(s2);
+		}
+	},{ capture : true, passive : true});
+};
+TouchPad.update = function(m,isOnline) {
+	if(TouchPad.pending.length > 0) {
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = TouchPad.pending;
+		while(_g1 < _g2.length) {
+			var p = _g2[_g1];
+			++_g1;
+			if(!p()) {
+				_g.push(p);
+			}
+		}
+		TouchPad.pending = _g;
+	}
+	if(TouchPad.root == null) {
+		return;
+	}
+	var text = TouchPad.focusedText != null ? TouchPad.focusedText() : null;
+	if(text == null && TouchPad.keyboardOpen()) {
+		TouchPad.field.blur();
+	}
+	if(text != null && TouchPad.keyboardOpen() && TouchPad.caretToEnd != null) {
+		TouchPad.caretToEnd();
+	}
+	if(!TouchPad.active) {
+		m = 0;
+	}
+	var u = Math.max(2.4,Math.min(TouchPad.game.clientWidth,TouchPad.game.clientHeight) / 100);
+	var f = WebPage.isFullscreen();
+	var p = window.innerHeight > window.innerWidth * 1.1;
+	var key = m + "," + (isOnline == null ? "null" : "" + isOnline) + "," + Std.string(text != null) + "," + Std.string(TouchPad.keyboardOpen()) + "," + (f == null ? "null" : "" + f) + "," + (p == null ? "null" : "" + p) + "," + u;
+	if(key == TouchPad.lastKey) {
+		return;
+	}
+	TouchPad.lastKey = key;
+	if(m != TouchPad.mode) {
+		TouchPad.releaseAll();
+		TouchPad.mode = m;
+	}
+	TouchPad.online = isOnline;
+	TouchPad.hasText = text != null;
+	TouchPad.portrait = p;
+	if(f != TouchPad.full) {
+		TouchPad.full = f;
+		TouchPad.fullBtn.innerHTML = TouchPad.full ? TouchPad.ICON_UNFULL : TouchPad.ICON_FULL;
+	}
+	if(u != TouchPad.unit) {
+		TouchPad.unit = u;
+		TouchPad.root.style.setProperty("--u",u + "px");
+	}
+	TouchPad.root.style.display = TouchPad.mode == 0 ? "none" : "block";
+	var moving = TouchPad.mode == 3 || TouchPad.mode == 4;
+	TouchPad.lookZone.style.display = moving ? "block" : "none";
+	TouchPad.stickZone.style.display = moving ? "block" : "none";
+	var _g = 0;
+	var _g1 = TouchPad.shown;
+	while(_g < _g1.length) {
+		var b = _g1[_g];
+		++_g;
+		var tmp = b.show() ? "" : "none";
+		b.el.style.display = tmp;
+	}
+	TouchPad.hint.textContent = Lang.t("web.touch.rotate");
+	TouchPad.hint.style.display = TouchPad.portrait && TouchPad.mode != 0 ? "block" : "none";
+};
+TouchPad.build = function() {
+	TouchPad.root = window.document.createElement("div");
+	TouchPad.root.id = "touch";
+	TouchPad.root.style.display = "none";
+	TouchPad.root.innerHTML = "<div class=\"tp-look\"></div>" + "<div class=\"tp-stick\"><div class=\"tp-base\"><div class=\"tp-knob\"></div></div></div>" + "<div class=\"tp-row tp-left\"></div><div class=\"tp-row tp-right\"></div>" + "<div class=\"tp-hint\"></div>" + "<input class=\"tp-field\" type=\"text\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" enterkeyhint=\"done\">";
+	TouchPad.game.appendChild(TouchPad.root);
+	TouchPad.lookZone = TouchPad.root.querySelector(".tp-look");
+	TouchPad.stickZone = TouchPad.root.querySelector(".tp-stick");
+	TouchPad.stickBase = TouchPad.root.querySelector(".tp-base");
+	TouchPad.stickKnob = TouchPad.root.querySelector(".tp-knob");
+	TouchPad.hint = TouchPad.root.querySelector(".tp-hint");
+	TouchPad.field = TouchPad.root.querySelector(".tp-field");
+	var left = TouchPad.root.querySelector(".tp-left");
+	var right = TouchPad.root.querySelector(".tp-right");
+	TouchPad.root.addEventListener("contextmenu",function(e) {
+		e.preventDefault();
+	});
+	var playing = function() {
+		return TouchPad.mode == 3;
+	};
+	var moving = function() {
+		if(TouchPad.mode != 3) {
+			return TouchPad.mode == 4;
+		} else {
+			return true;
+		}
+	};
+	var menu = function() {
+		return TouchPad.mode == 2;
+	};
+	TouchPad.hold(TouchPad.button(TouchPad.root,"tp-big tp-act",TouchPad.ICON_ACTION,playing),function() {
+		Keys.touchPress("action");
+	},function() {
+		TouchPad.releaseAction("action");
+	},TouchPad.lookMove);
+	TouchPad.hold(TouchPad.button(TouchPad.root,"tp-big tp-jump",TouchPad.ICON_JUMP,playing),function() {
+		Keys.touchPress("jump");
+	},function() {
+		TouchPad.releaseAction("jump");
+	});
+	TouchPad.hold(TouchPad.button(TouchPad.root,"tp-big tp-jump",TouchPad.ICON_LEAVE,function() {
+		return TouchPad.mode == 4;
+	}),function() {
+		Keys.touchPress("leave");
+	},function() {
+		TouchPad.releaseAction("leave");
+	});
+	TouchPad.hold(TouchPad.button(TouchPad.root,"tp-small tp-drop",TouchPad.ICON_DROP,playing),function() {
+		Keys.touchPress("drop");
+	},function() {
+		TouchPad.releaseAction("drop");
+	});
+	TouchPad.hold(TouchPad.button(right,"tp-small",TouchPad.ICON_INV,playing),function() {
+		Keys.touchPress("palette");
+	},function() {
+		TouchPad.releaseAction("palette");
+	});
+	TouchPad.chatBtn = TouchPad.button(right,"tp-small",TouchPad.ICON_CHAT,function() {
+		if(TouchPad.mode == 3) {
+			return TouchPad.online;
+		} else {
+			return false;
+		}
+	});
+	TouchPad.chatBtn.addEventListener("pointerdown",function(e) {
+		e.preventDefault();
+	});
+	TouchPad.chatBtn.addEventListener("click",function(_) {
+		TouchPad.keyTap(84);
+		TouchPad.openKeyboard("");
+	});
+	TouchPad.hold(TouchPad.button(right,"tp-small",TouchPad.ICON_PAUSE,moving),function() {
+		TouchPad.keyDown(27);
+	},function() {
+		TouchPad.keyUp(27);
+	});
+	TouchPad.fullBtn = TouchPad.button(right,"tp-small",TouchPad.ICON_FULL,function() {
+		if(!(TouchPad.mode != 3 && TouchPad.mode != 4)) {
+			return !TouchPad.full;
+		} else {
+			return true;
+		}
+	});
+	TouchPad.fullBtn.addEventListener("click",function(_) {
+		WebPage.toggleFullscreen();
+	});
+	TouchPad.hold(TouchPad.button(left,"tp-small",TouchPad.ICON_BACK,menu),function() {
+		if(TouchPad.keyboardOpen()) {
+			TouchPad.field.blur();
+		}
+		TouchPad.keyDown(27);
+	},function() {
+		TouchPad.keyUp(27);
+	});
+	TouchPad.kbdBtn = TouchPad.button(left,"tp-small",TouchPad.ICON_KBD,function() {
+		if(TouchPad.hasText) {
+			return !TouchPad.keyboardOpen();
+		} else {
+			return false;
+		}
+	});
+	TouchPad.kbdBtn.addEventListener("click",function(_) {
+		var s = TouchPad.focusedText != null ? TouchPad.focusedText() : null;
+		if(s != null) {
+			TouchPad.openKeyboard(s);
+		}
+	});
+	TouchPad.initStick();
+	TouchPad.initLook();
+	TouchPad.initField();
+};
+TouchPad.button = function(parent,cls,icon,show) {
+	var b = window.document.createElement("button");
+	b.type = "button";
+	b.className = "tp-btn " + cls;
+	b.tabIndex = -1;
+	b.innerHTML = icon;
+	parent.appendChild(b);
+	TouchPad.shown.push({ el : b, show : show});
+	return b;
+};
+TouchPad.hold = function(el,down,up,move) {
+	var id = -1;
+	var lx = 0.;
+	var ly = 0.;
+	var end = function() {
+		if(id < 0) {
+			return;
+		}
+		id = -1;
+		el.classList.remove("held");
+		up();
+	};
+	el.addEventListener("pointerdown",function(e) {
+		e.preventDefault();
+		if(id >= 0) {
+			return;
+		}
+		id = e.pointerId;
+		lx = e.clientX;
+		ly = e.clientY;
+		try {
+			el.setPointerCapture(id);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+		el.classList.add("held");
+		down();
+	});
+	el.addEventListener("pointerup",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	el.addEventListener("pointercancel",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	el.addEventListener("lostpointercapture",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	if(move != null) {
+		el.addEventListener("pointermove",function(e) {
+			if(e.pointerId != id) {
+				return;
+			}
+			move(e.clientX - lx,e.clientY - ly);
+			lx = e.clientX;
+			ly = e.clientY;
+		});
+	}
+	TouchPad.cancels.push(end);
+};
+TouchPad.releaseAll = function() {
+	var _g = 0;
+	var _g1 = TouchPad.cancels;
+	while(_g < _g1.length) _g1[_g++]();
+};
+TouchPad.initStick = function() {
+	var id = -1;
+	var ox = 0.;
+	var oy = 0.;
+	var place = function(x,y,kx,ky) {
+		TouchPad.stickBase.style.left = x + "px";
+		TouchPad.stickBase.style.top = y + "px";
+		TouchPad.stickKnob.style.transform = "translate(" + kx + "px," + ky + "px)";
+	};
+	var rest = function() {
+		TouchPad.stickBase.removeAttribute("style");
+		TouchPad.stickKnob.removeAttribute("style");
+		TouchPad.stickBase.classList.remove("held");
+		TouchPad.setDir("forward",false);
+		TouchPad.setDir("back",false);
+		TouchPad.setDir("left",false);
+		TouchPad.setDir("right",false);
+	};
+	var end = function() {
+		if(id < 0) {
+			return;
+		}
+		id = -1;
+		rest();
+	};
+	TouchPad.stickZone.addEventListener("pointerdown",function(e) {
+		e.preventDefault();
+		if(id >= 0) {
+			return;
+		}
+		id = e.pointerId;
+		try {
+			TouchPad.stickZone.setPointerCapture(id);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+		var r = TouchPad.stickZone.getBoundingClientRect();
+		var rad = 11. * TouchPad.unit;
+		ox = Math.max(r.left + rad,Math.min(r.right - rad,e.clientX));
+		oy = Math.max(r.top + rad,Math.min(r.bottom - rad,e.clientY));
+		TouchPad.stickBase.classList.add("held");
+		place(ox - r.left,oy - r.top,0,0);
+		TouchPad.stickMove(e.clientX - ox,e.clientY - oy,r.left,r.top,ox,oy,place);
+	});
+	TouchPad.stickZone.addEventListener("pointermove",function(e) {
+		if(e.pointerId != id) {
+			return;
+		}
+		var r = TouchPad.stickZone.getBoundingClientRect();
+		TouchPad.stickMove(e.clientX - ox,e.clientY - oy,r.left,r.top,ox,oy,place);
+	});
+	TouchPad.stickZone.addEventListener("pointerup",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	TouchPad.stickZone.addEventListener("pointercancel",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	TouchPad.stickZone.addEventListener("lostpointercapture",function(e) {
+		if(e.pointerId == id) {
+			end();
+		}
+	});
+	TouchPad.cancels.push(end);
+};
+TouchPad.stickMove = function(dx,dy,left,top,ox,oy,place) {
+	var rad = 11. * TouchPad.unit;
+	var len = Math.sqrt(dx * dx + dy * dy);
+	var kx = dx;
+	var ky = dy;
+	if(len > rad) {
+		kx = dx * rad / len;
+		ky = dy * rad / len;
+	}
+	place(ox - left,oy - top,kx,ky);
+	var on = len > rad * 0.25;
+	var nx = on ? dx / len : 0.;
+	var ny = on ? dy / len : 0.;
+	TouchPad.setDir("forward",on && ny < -0.38);
+	TouchPad.setDir("back",on && ny > 0.38);
+	TouchPad.setDir("left",on && nx < -0.38);
+	TouchPad.setDir("right",on && nx > 0.38);
+};
+TouchPad.setDir = function(id,on) {
+	if(TouchPad.dirs.h[id] == on) {
+		return;
+	}
+	TouchPad.dirs.h[id] = on;
+	if(on) {
+		Keys.touchPress(id);
+	} else {
+		TouchPad.releaseAction(id);
+	}
+};
+TouchPad.initLook = function() {
+	var id = -1;
+	var lx = 0.;
+	var ly = 0.;
+	var sx = 0.;
+	var sy = 0.;
+	var t0 = 0.;
+	var moved = false;
+	TouchPad.lookZone.addEventListener("pointerdown",function(e) {
+		e.preventDefault();
+		if(id >= 0) {
+			return;
+		}
+		id = e.pointerId;
+		try {
+			TouchPad.lookZone.setPointerCapture(id);
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
+		sx = e.clientX;
+		lx = sx;
+		sy = e.clientY;
+		ly = sy;
+		t0 = HxOverrides.now() / 1000;
+		moved = false;
+	});
+	TouchPad.lookZone.addEventListener("pointermove",function(e) {
+		if(e.pointerId != id) {
+			return;
+		}
+		TouchPad.lookMove(e.clientX - lx,e.clientY - ly);
+		lx = e.clientX;
+		ly = e.clientY;
+		if(Math.abs(lx - sx) + Math.abs(ly - sy) > 12.) {
+			moved = true;
+		}
+	});
+	TouchPad.lookZone.addEventListener("pointerup",function(e) {
+		if(e.pointerId != id) {
+			return;
+		}
+		id = -1;
+		if(!moved && HxOverrides.now() / 1000 - t0 < 0.3 && TouchPad.onTap != null) {
+			var tmp = TouchPad.winX(e.clientX);
+			var tmp1 = TouchPad.winY(e.clientY);
+			TouchPad.onTap(tmp,tmp1);
+		}
+	});
+	TouchPad.lookZone.addEventListener("pointercancel",function(e) {
+		if(e.pointerId == id) {
+			id = -1;
+		}
+	});
+	TouchPad.lookZone.addEventListener("lostpointercapture",function(e) {
+		if(e.pointerId == id) {
+			id = -1;
+		}
+	});
+	TouchPad.cancels.push(function() {
+		id = -1;
+	});
+};
+TouchPad.lookMove = function(dx,dy) {
+	if(TouchPad.onLook == null || dx == 0 && dy == 0) {
+		return;
+	}
+	var k = 1300. / Math.max(200,TouchPad.game.clientWidth);
+	TouchPad.onLook(dx * k,dy * k);
+};
+TouchPad.releaseAction = function(id) {
+	if(!Keys.touchRelease(id)) {
+		TouchPad.pending.push(function() {
+			return Keys.touchRelease(id);
+		});
+	}
+};
+TouchPad.keyDown = function(code) {
+	TouchPad.keyFrames.h[code] = hxd_Timer.frameCount + 2;
+	var e = new hxd_Event(hxd_EventKind.EKeyDown);
+	e.keyCode = code;
+	hxd_Window.getInstance().event(e);
+};
+TouchPad.keyUp = function(code) {
+	var up = function() {
+		var f = TouchPad.keyFrames.h[code];
+		if(f != null && f >= hxd_Timer.frameCount + 2) {
+			return false;
+		}
+		TouchPad.keyFrames.remove(code);
+		var e = new hxd_Event(hxd_EventKind.EKeyUp);
+		e.keyCode = code;
+		hxd_Window.getInstance().event(e);
+		return true;
+	};
+	if(!up()) {
+		TouchPad.pending.push(up);
+	}
+};
+TouchPad.keyTap = function(code) {
+	TouchPad.keyDown(code);
+	TouchPad.keyUp(code);
+};
+TouchPad.initField = function() {
+	TouchPad.field.addEventListener("input",function(_) {
+		TouchPad.sync();
+	});
+	TouchPad.field.addEventListener("keydown",function(e) {
+		if(e.key == "Enter") {
+			e.preventDefault();
+			TouchPad.sync();
+			TouchPad.keyTap(13);
+			TouchPad.field.value = "";
+			TouchPad.mirror = [];
+		} else if(e.key == "Escape") {
+			e.preventDefault();
+			TouchPad.field.blur();
+			TouchPad.keyTap(27);
+		}
+	});
+};
+TouchPad.keyboardOpen = function() {
+	if(TouchPad.field != null) {
+		return window.document.activeElement == TouchPad.field;
+	} else {
+		return false;
+	}
+};
+TouchPad.openKeyboard = function(text) {
+	TouchPad.field.value = text;
+	TouchPad.mirror = TouchPad.codePoints(text);
+	TouchPad.field.focus({ preventScroll : true});
+	try {
+		TouchPad.field.setSelectionRange(text.length,text.length);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+	}
+	TouchPad.lastKey = "";
+};
+TouchPad.sync = function() {
+	var now = TouchPad.codePoints(TouchPad.field.value);
+	var same = 0;
+	while(same < now.length && same < TouchPad.mirror.length && now[same] == TouchPad.mirror[same]) ++same;
+	var win = hxd_Window.getInstance();
+	var _g = same;
+	var _g1 = TouchPad.mirror.length;
+	while(_g < _g1) {
+		++_g;
+		var e = new hxd_Event(hxd_EventKind.EKeyDown);
+		e.keyCode = 8;
+		win.event(e);
+	}
+	if(TouchPad.mirror.length > same) {
+		TouchPad.keyUp(8);
+	}
+	var _g = same;
+	var _g1 = now.length;
+	while(_g < _g1) {
+		var e = new hxd_Event(hxd_EventKind.ETextInput);
+		e.charCode = now[_g++];
+		win.event(e);
+	}
+	TouchPad.mirror = now;
+};
+TouchPad.codePoints = function(s) {
+	return Array.from(s, function(c) { return c.codePointAt(0); });
+};
+TouchPad.winX = function(x) {
+	return (x - TouchPad.canvas.getBoundingClientRect().left) * TouchPad.ratio();
+};
+TouchPad.winY = function(y) {
+	return (y - TouchPad.canvas.getBoundingClientRect().top) * TouchPad.ratio();
+};
+TouchPad.ratio = function() {
+	return hxd_Window.getInstance().getPixelRatio();
+};
+TouchPad.followFinger = function(e) {
+	if(e.target != TouchPad.canvas || e.changedTouches.length == 0) {
+		return;
+	}
+	var t = e.changedTouches.item(0);
+	var win = hxd_Window.getInstance();
+	win.curMouseX = t.clientX;
+	win.curMouseY = t.clientY;
+	var ev = new hxd_Event(hxd_EventKind.EMove,TouchPad.winX(t.clientX),TouchPad.winY(t.clientY));
+	ev.touchId = t.identifier;
+	win.event(ev);
+};
 var Transport = function() { };
 $hxClasses["Transport"] = Transport;
 Transport.__name__ = "Transport";
@@ -106107,8 +107902,52 @@ Theme.__name__ = "Theme";
 Theme.init = function() {
 	Theme.font = hxd_res_DefaultFont.get();
 	Theme.font.tile.innerTex.set_filter(h3d_mat_Filter.Nearest);
+	Theme.similarLetters();
+};
+Theme.similarLetters = function() {
+	var glyphs = Theme.font.glyphs;
+	var c = Accents.letters();
+	while(c.hasNext()) {
+		var c1 = c.next();
+		if(glyphs.h[c1] != null) {
+			continue;
+		}
+		var b = Accents.base(c1);
+		while(b >= 0 && glyphs.h[b] == null) b = Accents.base(b);
+		if(b >= 0) {
+			glyphs.h[c1] = glyphs.h[b];
+		}
+	}
+};
+Theme.joinMarks = function(t) {
+	var before = $bind(t,t.onTextInput);
+	t.onTextInput = function(e) {
+		before(e);
+		var tmp;
+		if(!e.cancel) {
+			var c = e.charCode;
+			tmp = !(c >= 768 && c <= 879);
+		} else {
+			tmp = true;
+		}
+		if(tmp || t.cursorIndex <= 0 || t.selectionRange != null || !t.canEdit) {
+			return;
+		}
+		var at = t.cursorIndex - 1;
+		var j = Accents.join(t.text.charCodeAt(at),e.charCode);
+		if(j < 0) {
+			return;
+		}
+		e.cancel = true;
+		t.set_text(HxOverrides.substr(t.text,0,at) + String.fromCodePoint(j) + HxOverrides.substr(t.text,at + 1,null));
+		t.cursorIndex = at + 1;
+		t.onChange();
+	};
 };
 Theme.shown = function(s) {
+	if(s != null && (s.indexOf("œ") >= 0 || s.indexOf("Œ") >= 0)) {
+		s = s.split("œ").join("oe").split("Œ").join("OE");
+	}
 	return SafeText.shown(s,Theme.hasGlyph,65533);
 };
 Theme.hasGlyph = function(c) {
@@ -106660,6 +108499,7 @@ var TextField = function(parent,title,text,w,h,inputW) {
 	_this.y = (h - Theme.font.lineHeight * 2.2) * 0.5;
 	this.input.inputWidth = inputW / 2.2 | 0;
 	this.input.set_backgroundColor(855638016);
+	Theme.joinMarks(this.input);
 	this.input.onFocus = function(_) {
 		_gthis.typing = true;
 		_gthis.set_focused(true);
@@ -106683,7 +108523,7 @@ var TextField = function(parent,title,text,w,h,inputW) {
 				_gthis.input.set_text(s);
 			}
 		}
-		var t = SafeText.cut(_gthis.input.text,_gthis.maxLen);
+		var t = SafeText.cut(Accents.compose(_gthis.input.text),_gthis.maxLen);
 		if(t != _gthis.input.text) {
 			_gthis.input.set_text(t);
 		}
@@ -108083,9 +109923,16 @@ WebMain.main = function() {
 		WebMain.status("");
 		Sys.println("web: recursos y datos en " + ((HxOverrides.now() / 1000 - t0) * 1000 | 0) + " ms");
 		GalaxyApp.main();
+		WebTextInput.install();
 		window.addEventListener("scroll",function() {
 			hxd_Window.getInstance().checkResize();
 		},{ passive : true});
+		window.addEventListener("wheel",WebMain.wheel,{ capture : true, passive : false});
+		hxd_Window.getInstance().canvas.addEventListener("mousedown",function(e) {
+			if(e.button == 1) {
+				e.preventDefault();
+			}
+		});
 		if(WebMain.localhost()) {
 			$global.galaxy55Frames = function(n) {
 				var f = hxd_System.getCurrentLoop();
@@ -108103,6 +109950,24 @@ WebMain.main = function() {
 		WebMain.status(WebMain.t("error") + Std.string(e));
 		$global.console.error(e);
 	});
+};
+WebMain.wheel = function(e) {
+	var win = hxd_Window.getInstance();
+	if(win == null) {
+		return;
+	}
+	var el = win.element;
+	if(el != window && e.target != el) {
+		return;
+	}
+	e.preventDefault();
+	e.stopImmediatePropagation();
+	var mode = e.deltaMode;
+	var legacy = e;
+	var wdx = legacy.wheelDeltaX;
+	var wdy = legacy.wheelDeltaY;
+	var steps = WheelSteps.browser.step(e.deltaX,e.deltaY,e.shiftKey,mode,wdx == null ? 0 : wdx,wdy == null ? 0 : wdy,e.timeStamp);
+	WheelSteps.dispatch(steps,win.get_mouseX(),win.get_mouseY());
 };
 WebMain.t = function(key) {
 	if(WebMain.site != null) {
@@ -108365,6 +110230,11 @@ WebPage.pickFile = function(accept,maxBytes,done,tooBig) {
 	input.click();
 };
 WebPage.toggleFullscreen = function() {
+	var page = $global.galaxy55Fullscreen;
+	if(page != null) {
+		page.toggle();
+		return;
+	}
 	var d = window.document;
 	if(d.fullscreenElement != null) {
 		d.exitFullscreen();
@@ -108398,7 +110268,208 @@ WebPage.reloadOnce = function(why) {
 	return true;
 };
 WebPage.isFullscreen = function() {
-	return window.document.fullscreenElement != null;
+	var page = $global.galaxy55Fullscreen;
+	if(page != null) {
+		return page.on() == true;
+	} else {
+		return window.document.fullscreenElement != null;
+	}
+};
+var WebTextInput = function() { };
+$hxClasses["WebTextInput"] = WebTextInput;
+WebTextInput.__name__ = "WebTextInput";
+WebTextInput.install = function() {
+	var doc = window.document;
+	WebTextInput.canvas = doc.getElementById("webgl");
+	if(WebTextInput.canvas == null) {
+		return;
+	}
+	WebTextInput.area = doc.createElement("textarea");
+	WebTextInput.area.setAttribute("autocomplete","off");
+	WebTextInput.area.setAttribute("autocorrect","off");
+	WebTextInput.area.setAttribute("autocapitalize","off");
+	WebTextInput.area.setAttribute("spellcheck","false");
+	WebTextInput.area.setAttribute("aria-hidden","true");
+	WebTextInput.area.tabIndex = -1;
+	WebTextInput.area.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;outline:none;opacity:0;" + "resize:none;overflow:hidden;color:transparent;background:transparent;caret-color:transparent;pointer-events:none;z-index:0";
+	doc.body.appendChild(WebTextInput.area);
+	WebTextInput.area.addEventListener("keydown",function(e) {
+		WebTextInput.key(e,true);
+	});
+	WebTextInput.area.addEventListener("keyup",function(e) {
+		WebTextInput.key(e,false);
+	});
+	WebTextInput.area.addEventListener("compositionstart",function(_) {
+		WebTextInput.composing = true;
+	});
+	WebTextInput.area.addEventListener("compositionend",function(_) {
+		WebTextInput.composing = false;
+		WebTextInput.flush();
+	});
+	WebTextInput.area.addEventListener("input",function(_) {
+		if(!WebTextInput.composing) {
+			WebTextInput.flush();
+		}
+	});
+	WebTextInput.canvas.addEventListener("focus",function(_) {
+		if(WebTextInput.target != null) {
+			WebTextInput.area.focus({ preventScroll : true});
+		}
+	});
+	h2d_TextInput.showSoftwareKeyboard = function(t) {
+		WebTextInput.target = t;
+		WebTextInput.composing = false;
+		WebTextInput.area.value = "";
+		WebTextInput.place(t);
+		WebTextInput.area.focus({ preventScroll : true});
+	};
+	h2d_TextInput.hideSoftwareKeyboard = function(t) {
+		if(t != WebTextInput.target) {
+			return;
+		}
+		WebTextInput.target = null;
+		WebTextInput.composing = false;
+		WebTextInput.area.value = "";
+		if(doc.activeElement == WebTextInput.area) {
+			WebTextInput.canvas.focus({ preventScroll : true});
+		}
+	};
+	hxd_System.getClipboardText = function() {
+		return null;
+	};
+};
+WebTextInput.key = function(e,down) {
+	if(e.isComposing || e.keyCode == 229 || WebTextInput.composing) {
+		return;
+	}
+	if(WebTextInput.target != null && WebTextInput.target.getScene() == null) {
+		h2d_TextInput.hideSoftwareKeyboard(WebTextInput.target);
+	}
+	var w = hxd_Window.getInstance();
+	if(down) {
+		if(e.key == "Enter" || (e.ctrlKey || e.metaKey) && !e.altKey && ["a","s","d","f","g","p","r","z","y"].indexOf(e.key.toLowerCase()) >= 0 || ["F1","F2","F3","F5","F6","F7"].indexOf(e.key) >= 0) {
+			e.preventDefault();
+		}
+		w.onKeyDown(e);
+	} else {
+		w.onKeyUp(e);
+	}
+};
+WebTextInput.flush = function() {
+	var v = WebTextInput.area.value.normalize("NFC");
+	if(v == "") {
+		return;
+	}
+	WebTextInput.area.value = "";
+	if(WebTextInput.target == null) {
+		return;
+	}
+	var w = hxd_Window.getInstance();
+	var i = 0;
+	while(i < v.length) {
+		var c = v.charCodeAt(i++);
+		if(c >= 55296 && c <= 56319 && i < v.length) {
+			var d = v.charCodeAt(i);
+			if(d >= 56320 && d <= 57343) {
+				c = (c - 55296 << 10 | d - 56320) + 65536;
+				++i;
+			}
+		}
+		if(c == 13 || c == 10) {
+			continue;
+		}
+		var e = new hxd_Event(hxd_EventKind.ETextInput,w.get_mouseX(),w.get_mouseY());
+		e.charCode = c;
+		w.event(e);
+	}
+};
+WebTextInput.place = function(t) {
+	var s = t.getScene();
+	if(s == null) {
+		return;
+	}
+	var y = t.get_textHeight();
+	if(y == null) {
+		y = 0.;
+	}
+	var p = t.localToGlobal(new h2d_col_PointImpl(0,y));
+	s._cameras[0].sceneToCamera(p);
+	s._cameras[0].cameraToScreen(p);
+	var r = WebTextInput.canvas.getBoundingClientRect();
+	var w = hxd_Window.getInstance();
+	if(w.get_width() <= 0 || w.get_height() <= 0) {
+		return;
+	}
+	var tmp = r.left + p.x * r.width / w.get_width() | 0;
+	WebTextInput.area.style.left = tmp + "px";
+	var tmp = r.top + p.y * r.height / w.get_height() | 0;
+	WebTextInput.area.style.top = tmp + "px";
+};
+var WheelSteps = function() {
+	this.rest = 0.;
+	this.notched = false;
+	this.last = -1e9;
+};
+$hxClasses["WheelSteps"] = WheelSteps;
+WheelSteps.__name__ = "WheelSteps";
+WheelSteps.multiple = function(v,unit) {
+	var a = Math.abs(v);
+	if(a == 0 || isNaN(a)) {
+		return false;
+	}
+	var k = Math.floor(a / unit + 0.5) | 0;
+	if(k >= 1) {
+		return Math.abs(a - k * unit) < 1e-6 * k;
+	} else {
+		return false;
+	}
+};
+WheelSteps.dispatch = function(steps,x,y) {
+	if(steps == 0) {
+		return false;
+	}
+	var e = new hxd_Event(hxd_EventKind.EWheel,x,y);
+	e.wheelDelta = steps;
+	hxd_Window.getInstance().event(e);
+	return true;
+};
+WheelSteps.prototype = {
+	step: function(dx,dy,shift,mode,wdx,wdy,ms) {
+		if(dy == 0 && shift) {
+			dy = dx;
+			wdy = wdx;
+		}
+		if(dy == 0 || isNaN(dy)) {
+			return 0;
+		}
+		if(ms - this.last > 300.) {
+			this.notched = false;
+			this.rest = 0;
+		}
+		this.last = ms;
+		if(mode != 0 || WheelSteps.multiple(dy,4.000244140625)) {
+			this.notched = true;
+		}
+		if(this.notched || WheelSteps.multiple(wdy,120)) {
+			this.rest = 0;
+			if(dy > 0) {
+				return 1;
+			} else {
+				return -1;
+			}
+		}
+		if(this.rest * dy < 0) {
+			this.rest = 0;
+		}
+		this.rest += dy;
+		if(Math.abs(this.rest) < 50.) {
+			return 0;
+		}
+		var n = this.rest > 0 ? 1 : -1;
+		this.rest = (this.rest - n * 50.) % 50.;
+		return n;
+	}
+	,__class__: WheelSteps
 };
 var WaterWave = function() {
 	this.amp__ = 0;
@@ -115419,11 +117490,6 @@ World.prototype = $extend(WorldData.prototype,{
 			--z;
 		}
 	}
-	,addQuad: function(c,m,p,tile,shade) {
-		var tmp = c.shv[1] = c.shv[2] = c.shv[3] = shade;
-		c.shv[0] = tmp;
-		this.addQuad4(c,m,p,tile);
-	}
 	,addQuadL: function(c,m,p,tile,shade,neg,ox,oy,oz,cx,cy,cz,uniform,lp) {
 		if(uniform == null) {
 			uniform = false;
@@ -115509,7 +117575,7 @@ World.prototype = $extend(WorldData.prototype,{
 				}
 			}
 		}
-		this.addQuad4(c,m,p,tile);
+		this.addQuad4(c,m,p,tile,oz > 0 ? 0 : oz < 0 ? 1 : 2);
 	}
 	,cornerLight: function(x,y,z) {
 		var l = this.lightAt(x,y,z);
@@ -115522,7 +117588,7 @@ World.prototype = $extend(WorldData.prototype,{
 		}
 		return Math.max(Math.max(this.lightAt(x + 1,y,z),this.lightAt(x - 1,y,z)),Math.max(Math.max(this.lightAt(x,y + 1,z),this.lightAt(x,y - 1,z)),Math.max(this.lightAt(x,y,z + 1),this.lightAt(x,y,z - 1)))) | 0;
 	}
-	,addQuad4: function(c,m,p,tile) {
+	,addQuad4: function(c,m,p,tile,face) {
 		if(tile < 0 || tile >= 4095) {
 			return;
 		}
@@ -116159,7 +118225,7 @@ World.prototype = $extend(WorldData.prototype,{
 			}
 			m.verts++;
 			c.redFace = -1;
-		} else {
+		} else if(face == 0) {
 			var x = p[0];
 			var y = p[1];
 			var z = p[2];
@@ -116385,7 +118451,7 @@ World.prototype = $extend(WorldData.prototype,{
 				newArray.set(this1.array);
 				this1.array = newArray;
 			}
-			this1.array[this1.pos++] = u1;
+			this1.array[this1.pos++] = u0;
 			var this1 = m.data;
 			if(this1.pos == this1.array.length) {
 				var newSize = this1.array.length << 1;
@@ -116396,7 +118462,7 @@ World.prototype = $extend(WorldData.prototype,{
 				newArray.set(this1.array);
 				this1.array = newArray;
 			}
-			this1.array[this1.pos++] = v1;
+			this1.array[this1.pos++] = v0;
 			var this1 = m.data;
 			if(this1.pos == this1.array.length) {
 				var newSize = this1.array.length << 1;
@@ -116675,7 +118741,1169 @@ World.prototype = $extend(WorldData.prototype,{
 				newArray.set(this1.array);
 				this1.array = newArray;
 			}
+			this1.array[this1.pos++] = u1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+		} else if(face == 1) {
+			var x = p[0];
+			var y = p[1];
+			var z = p[2];
+			var c1 = c.shv[0];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[3];
+			var y = p[4];
+			var z = p[5];
+			var c1 = c.shv[1];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[6];
+			var y = p[7];
+			var z = p[8];
+			var c1 = c.shv[2];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
 			this1.array[this1.pos++] = u0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[9];
+			var y = p[10];
+			var z = p[11];
+			var c1 = c.shv[3];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+		} else {
+			var x = p[0];
+			var y = p[1];
+			var z = p[2];
+			var c1 = c.shv[0];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[3];
+			var y = p[4];
+			var z = p[5];
+			var c1 = c.shv[1];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[6];
+			var y = p[7];
+			var z = p[8];
+			var c1 = c.shv[2];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = v0;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = c1;
+			var _this = m.bounds;
+			if(x < _this.xMin) {
+				_this.xMin = x;
+			}
+			if(x > _this.xMax) {
+				_this.xMax = x;
+			}
+			if(y < _this.yMin) {
+				_this.yMin = y;
+			}
+			if(y > _this.yMax) {
+				_this.yMax = y;
+			}
+			if(z < _this.zMin) {
+				_this.zMin = z;
+			}
+			if(z > _this.zMax) {
+				_this.zMax = z;
+			}
+			m.verts++;
+			var x = p[9];
+			var y = p[10];
+			var z = p[11];
+			var c1 = c.shv[3];
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = x;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = y;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = z;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = 0.;
+			var this1 = m.data;
+			if(this1.pos == this1.array.length) {
+				var newSize = this1.array.length << 1;
+				if(newSize < 128) {
+					newSize = 128;
+				}
+				var newArray = new Float32Array(newSize);
+				newArray.set(this1.array);
+				this1.array = newArray;
+			}
+			this1.array[this1.pos++] = u1;
 			var this1 = m.data;
 			if(this1.pos == this1.array.length) {
 				var newSize = this1.array.length << 1;
@@ -135404,351 +138632,6 @@ h2d_Scene.prototype = $extend(h2d_Layers.prototype,{
 	}
 	,__class__: h2d_Scene
 	,__properties__: $extend(h2d_Layers.prototype.__properties__,{set_renderer:"set_renderer",get_renderer:"get_renderer",set_defaultSmooth:"set_defaultSmooth",get_defaultSmooth:"get_defaultSmooth",set_interactiveCamera:"set_interactiveCamera",get_camera:"get_camera",get_cameras:"get_cameras",set_scaleMode:"set_scaleMode",set_zoom:"set_zoom",get_zoom:"get_zoom",get_mouseY:"get_mouseY",get_mouseX:"get_mouseX"})
-});
-var h2d__$SpriteBatch_ElementsIterator = function(e) {
-	this.e = e;
-};
-$hxClasses["h2d._SpriteBatch.ElementsIterator"] = h2d__$SpriteBatch_ElementsIterator;
-h2d__$SpriteBatch_ElementsIterator.__name__ = "h2d._SpriteBatch.ElementsIterator";
-h2d__$SpriteBatch_ElementsIterator.prototype = {
-	hasNext: function() {
-		return this.e != null;
-	}
-	,next: function() {
-		var n = this.e;
-		this.e = this.e.next;
-		return n;
-	}
-	,__class__: h2d__$SpriteBatch_ElementsIterator
-};
-var h2d_BatchElement = function(t) {
-	this.visible = true;
-	this.a = 1;
-	this.b = 1;
-	this.g = 1;
-	this.r = 1;
-	this.rotation = 0;
-	this.scaleY = 1;
-	this.scaleX = 1;
-	this.y = 0;
-	this.x = 0;
-	this.t = t;
-};
-$hxClasses["h2d.BatchElement"] = h2d_BatchElement;
-h2d_BatchElement.__name__ = "h2d.BatchElement";
-h2d_BatchElement.prototype = {
-	set_scale: function(v) {
-		return this.scaleX = this.scaleY = v;
-	}
-	,get_alpha: function() {
-		return this.a;
-	}
-	,set_alpha: function(v) {
-		return this.a = v;
-	}
-	,update: function(et) {
-		return true;
-	}
-	,remove: function() {
-		if(this.batch != null) {
-			this.batch.delete(this);
-		}
-	}
-	,__class__: h2d_BatchElement
-	,__properties__: {set_alpha:"set_alpha",get_alpha:"get_alpha",set_scale:"set_scale"}
-};
-var h2d_BasicElement = function(t) {
-	this.gravity = 0.;
-	this.friction = 1.;
-	this.vy = 0.;
-	this.vx = 0.;
-	h2d_BatchElement.call(this,t);
-};
-$hxClasses["h2d.BasicElement"] = h2d_BasicElement;
-h2d_BasicElement.__name__ = "h2d.BasicElement";
-h2d_BasicElement.__super__ = h2d_BatchElement;
-h2d_BasicElement.prototype = $extend(h2d_BatchElement.prototype,{
-	update: function(dt) {
-		this.vy += this.gravity * dt;
-		this.x += this.vx * dt;
-		this.y += this.vy * dt;
-		if(this.friction != 1) {
-			var p = Math.pow(this.friction,dt * 60);
-			this.vx *= p;
-			this.vy *= p;
-		}
-		return true;
-	}
-	,__class__: h2d_BasicElement
-});
-var h2d_SpriteBatch = function(t,parent) {
-	this.hasUpdate = false;
-	this.hasRotationScale = false;
-	h2d_Drawable.call(this,parent);
-	this.tile = t;
-	this.state = new h2d_impl_BatchDrawState();
-};
-$hxClasses["h2d.SpriteBatch"] = h2d_SpriteBatch;
-h2d_SpriteBatch.__name__ = "h2d.SpriteBatch";
-h2d_SpriteBatch.__super__ = h2d_Drawable;
-h2d_SpriteBatch.prototype = $extend(h2d_Drawable.prototype,{
-	add: function(e,before) {
-		if(before == null) {
-			before = false;
-		}
-		e.batch = this;
-		if(this.first == null) {
-			this.first = this.last = e;
-			e.prev = e.next = null;
-		} else if(before) {
-			e.prev = null;
-			e.next = this.first;
-			this.first.prev = e;
-			this.first = e;
-		} else {
-			this.last.next = e;
-			e.prev = this.last;
-			e.next = null;
-			this.last = e;
-		}
-		return e;
-	}
-	,clear: function() {
-		this.first = this.last = null;
-		this.flush();
-	}
-	,alloc: function(t) {
-		return this.add(new h2d_BatchElement(t));
-	}
-	,'delete': function(e) {
-		if(e.prev == null) {
-			if(this.first == e) {
-				this.first = e.next;
-			}
-		} else {
-			e.prev.next = e.next;
-		}
-		if(e.next == null) {
-			if(this.last == e) {
-				this.last = e.prev;
-			}
-		} else {
-			e.next.prev = e.prev;
-		}
-		e.batch = null;
-	}
-	,sync: function(ctx) {
-		h2d_Drawable.prototype.sync.call(this,ctx);
-		if(this.hasUpdate) {
-			var e = this.first;
-			while(e != null) {
-				if(!e.update(ctx.elapsedTime)) {
-					e.remove();
-				}
-				e = e.next;
-			}
-		}
-		this.flush();
-	}
-	,getBoundsRec: function(relativeTo,out,forSize) {
-		h2d_Drawable.prototype.getBoundsRec.call(this,relativeTo,out,forSize);
-		var e = this.first;
-		while(e != null) {
-			var t = e.t;
-			if(this.hasRotationScale) {
-				var ca = Math.cos(e.rotation);
-				var sa = Math.sin(e.rotation);
-				var hx = t.width;
-				var hy = t.height;
-				var px = t.dx * e.scaleX;
-				var py = t.dy * e.scaleY;
-				var x = px * ca - py * sa + e.x;
-				var y = py * ca + px * sa + e.y;
-				this.addBounds(relativeTo,out,x,y,1e-10,1e-10);
-				var px1 = (t.dx + hx) * e.scaleX;
-				var py1 = t.dy * e.scaleY;
-				x = px1 * ca - py1 * sa + e.x;
-				y = py1 * ca + px1 * sa + e.y;
-				this.addBounds(relativeTo,out,x,y,1e-10,1e-10);
-				var px2 = t.dx * e.scaleX;
-				var py2 = (t.dy + hy) * e.scaleY;
-				x = px2 * ca - py2 * sa + e.x;
-				y = py2 * ca + px2 * sa + e.y;
-				this.addBounds(relativeTo,out,x,y,1e-10,1e-10);
-				var px3 = (t.dx + hx) * e.scaleX;
-				var py3 = (t.dy + hy) * e.scaleY;
-				x = px3 * ca - py3 * sa + e.x;
-				y = py3 * ca + px3 * sa + e.y;
-				this.addBounds(relativeTo,out,x,y,1e-10,1e-10);
-			} else {
-				this.addBounds(relativeTo,out,e.x + t.dx,e.y + t.dy,t.width,t.height);
-			}
-			e = e.next;
-		}
-	}
-	,flush: function() {
-		if(this.first == null) {
-			return;
-		}
-		if(this.tmpBuf == null) {
-			this.tmpBuf = hxd__$FloatBuffer_Float32Expand._new(0);
-		}
-		var pos = 0;
-		var e = this.first;
-		var tmp = this.tmpBuf;
-		var bufferVertices = 0;
-		this.state.clear();
-		while(e != null) {
-			if(!e.visible) {
-				e = e.next;
-				continue;
-			}
-			var t = e.t;
-			if(t != null) {
-				this.state.setTexture(t.innerTex);
-			}
-			var _this = this.state;
-			_this.tail.count += 4;
-			_this.totalCount += 4;
-			var _g = tmp.pos;
-			var _g1 = pos + 32;
-			while(_g < _g1) {
-				++_g;
-				if(tmp.pos == tmp.array.length) {
-					var newSize = tmp.array.length << 1;
-					if(newSize < 128) {
-						newSize = 128;
-					}
-					var newArray = new Float32Array(newSize);
-					newArray.set(tmp.array);
-					tmp.array = newArray;
-				}
-				tmp.array[tmp.pos++] = 0.;
-			}
-			if(this.hasRotationScale) {
-				var ca = Math.cos(e.rotation);
-				var sa = Math.sin(e.rotation);
-				var hx = t.width;
-				var hy = t.height;
-				var px = t.dx * e.scaleX;
-				var py = t.dy * e.scaleY;
-				tmp.array[pos++] = px * ca - py * sa + e.x;
-				tmp.array[pos++] = py * ca + px * sa + e.y;
-				tmp.array[pos++] = t.u;
-				tmp.array[pos++] = t.v;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				var px1 = (t.dx + hx) * e.scaleX;
-				var py1 = t.dy * e.scaleY;
-				tmp.array[pos++] = px1 * ca - py1 * sa + e.x;
-				tmp.array[pos++] = py1 * ca + px1 * sa + e.y;
-				tmp.array[pos++] = t.u2;
-				tmp.array[pos++] = t.v;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				var px2 = t.dx * e.scaleX;
-				var py2 = (t.dy + hy) * e.scaleY;
-				tmp.array[pos++] = px2 * ca - py2 * sa + e.x;
-				tmp.array[pos++] = py2 * ca + px2 * sa + e.y;
-				tmp.array[pos++] = t.u;
-				tmp.array[pos++] = t.v2;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				var px3 = (t.dx + hx) * e.scaleX;
-				var py3 = (t.dy + hy) * e.scaleY;
-				tmp.array[pos++] = px3 * ca - py3 * sa + e.x;
-				tmp.array[pos++] = py3 * ca + px3 * sa + e.y;
-				tmp.array[pos++] = t.u2;
-				tmp.array[pos++] = t.v2;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-			} else {
-				var sx = e.x + t.dx;
-				var sy = e.y + t.dy;
-				tmp.array[pos++] = sx;
-				tmp.array[pos++] = sy;
-				tmp.array[pos++] = t.u;
-				tmp.array[pos++] = t.v;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				tmp.array[pos++] = sx + t.width + 0.1;
-				tmp.array[pos++] = sy;
-				tmp.array[pos++] = t.u2;
-				tmp.array[pos++] = t.v;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				tmp.array[pos++] = sx;
-				tmp.array[pos++] = sy + t.height + 0.1;
-				tmp.array[pos++] = t.u;
-				tmp.array[pos++] = t.v2;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-				tmp.array[pos++] = sx + t.width + 0.1;
-				tmp.array[pos++] = sy + t.height + 0.1;
-				tmp.array[pos++] = t.u2;
-				tmp.array[pos++] = t.v2;
-				tmp.array[pos++] = e.r;
-				tmp.array[pos++] = e.g;
-				tmp.array[pos++] = e.b;
-				tmp.array[pos++] = e.a;
-			}
-			e = e.next;
-		}
-		bufferVertices = pos >> 3;
-		if(this.buffer != null && this.buffer.vbuf != null) {
-			if(this.buffer.vertices >= bufferVertices) {
-				this.buffer.uploadFloats(this.tmpBuf,0,bufferVertices);
-				return;
-			}
-			this.buffer.dispose();
-			this.buffer = null;
-		}
-		this.empty = bufferVertices == 0;
-		if(bufferVertices > 0) {
-			this.buffer = h3d_Buffer.ofSubFloats(this.tmpBuf,bufferVertices,hxd_BufferFormat.get_XY_UV_RGBA(),[h3d_BufferFlag.Dynamic]);
-		}
-	}
-	,draw: function(ctx) {
-		this.drawWith(ctx,this);
-	}
-	,drawWith: function(ctx,obj) {
-		if(this.first == null || this.buffer == null || this.buffer.vbuf == null || this.empty) {
-			return;
-		}
-		if(!ctx.beginDrawBatchState(obj)) {
-			return;
-		}
-		this.state.drawQuads(ctx,this.buffer);
-	}
-	,isEmpty: function() {
-		return this.first == null;
-	}
-	,getElements: function() {
-		return new h2d__$SpriteBatch_ElementsIterator(this.first);
-	}
-	,onRemove: function() {
-		h2d_Drawable.prototype.onRemove.call(this);
-		if(this.buffer != null) {
-			this.buffer.dispose();
-			this.buffer = null;
-		}
-		this.state.clear();
-	}
-	,__class__: h2d_SpriteBatch
 });
 var h2d_Align = $hxEnums["h2d.Align"] = { __ename__:"h2d.Align",__constructs__:null
 	,Left: {_hx_name:"Left",_hx_index:0,__enum__:"h2d.Align",toString:$estr}
@@ -246103,6 +248986,8 @@ hx__registerFont = function(name,data) {
 if(ArrayBuffer.prototype.slice == null) {
 	ArrayBuffer.prototype.slice = js_lib__$ArrayBuffer_ArrayBufferCompat.sliceImpl;
 }
+Accents.TABLE = [{ mark : 768, pairs : "AÀEÈIÌOÒUÙaàeèiìoòuùÜǛüǜNǸnǹĒḔēḕŌṐōṑWẀwẁÂẦâầĂẰăằÊỀêềÔỒôồƠỜơờƯỪưừYỲyỳ"},{ mark : 769, pairs : "AÁEÉIÍOÓUÚYÝaáeéiíoóuúyýCĆcćLĹlĺNŃnńRŔrŕSŚsśZŹzźÜǗüǘGǴgǵÅǺåǻÆǼæǽØǾøǿÇḈçḉĒḖēḗÏḮïḯKḰkḱMḾmḿÕṌõṍŌṒōṓPṔpṕŨṸũṹWẂwẃÂẤâấĂẮăắÊẾêếÔỐôốƠỚơớƯỨưứ"},{ mark : 770, pairs : "AÂEÊIÎOÔUÛaâeêiîoôuûCĈcĉGĜgĝHĤhĥJĴjĵSŜsŝWŴwŵYŶyŷZẐzẑẠẬạậẸỆẹệỌỘọộ"},{ mark : 771, pairs : "AÃNÑOÕaãnñoõIĨiĩUŨuũVṼvṽÂẪâẫĂẴăẵEẼeẽÊỄêễÔỖôỗƠỠơỡƯỮưữYỸyỹ"},{ mark : 772, pairs : "AĀaāEĒeēIĪiīOŌoōUŪuūÜǕüǖÄǞäǟȦǠȧǡÆǢæǣǪǬǫǭÖȪöȫÕȬõȭȮȰȯȱYȲyȳGḠgḡḶḸḷḹṚṜṛṝ"},{ mark : 774, pairs : "AĂaăEĔeĕGĞgğIĬiĭOŎoŏUŬuŭȨḜȩḝẠẶạặ"},{ mark : 775, pairs : "CĊcċEĖeėGĠgġIİZŻzżAȦaȧOȮoȯBḂbḃDḊdḋFḞfḟHḢhḣMṀmṁNṄnṅPṖpṗRṘrṙSṠsṡŚṤśṥŠṦšṧṢṨṣṩTṪtṫWẆwẇXẊxẋYẎyẏſẛ"},{ mark : 776, pairs : "AÄEËIÏOÖUÜaäeëiïoöuüyÿYŸHḦhḧÕṎõṏŪṺūṻWẄwẅXẌxẍtẗ"},{ mark : 777, pairs : "AẢaảÂẨâẩĂẲăẳEẺeẻÊỂêểIỈiỉOỎoỏÔỔôổƠỞơởUỦuủƯỬưửYỶyỷ"},{ mark : 778, pairs : "AÅaåUŮuůwẘyẙ"},{ mark : 779, pairs : "OŐoőUŰuű"},{ mark : 780, pairs : "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzžAǍaǎIǏiǐOǑoǒUǓuǔÜǙüǚGǦgǧKǨkǩƷǮʒǯjǰHȞhȟ"},{ mark : 783, pairs : "AȀaȁEȄeȅIȈiȉOȌoȍRȐrȑUȔuȕ"},{ mark : 785, pairs : "AȂaȃEȆeȇIȊiȋOȎoȏRȒrȓUȖuȗ"},{ mark : 795, pairs : "OƠoơUƯuư"},{ mark : 803, pairs : "BḄbḅDḌdḍHḤhḥKḲkḳLḶlḷMṂmṃNṆnṇRṚrṛSṢsṣTṬtṭVṾvṿWẈwẉZẒzẓAẠaạEẸeẹIỊiịOỌoọƠỢơợUỤuụƯỰưựYỴyỵ"},{ mark : 804, pairs : "UṲuṳ"},{ mark : 805, pairs : "AḀaḁ"},{ mark : 806, pairs : "SȘsșTȚtț"},{ mark : 807, pairs : "CÇcçGĢgģKĶkķLĻlļNŅnņRŖrŗSŞsşTŢtţEȨeȩDḐdḑHḨhḩ"},{ mark : 808, pairs : "AĄaąEĘeęIĮiįUŲuųOǪoǫ"},{ mark : 813, pairs : "DḒdḓEḘeḙLḼlḽNṊnṋTṰtṱUṶuṷ"},{ mark : 814, pairs : "HḪhḫ"},{ mark : 816, pairs : "EḚeḛIḬiḭUṴuṵ"},{ mark : 817, pairs : "BḆbḇDḎdḏKḴkḵLḺlḻNṈnṉRṞrṟTṮtṯZẔzẕhẖ"}];
+Accents.PLAIN = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj";
 Atlas.LIQUID_ALPHA = 0.55;
 Atlas.patched = false;
 Atlas.mipTime = 0.;
@@ -246653,6 +249538,11 @@ ChatBox.COL_ADMIN = 16751135;
 ChatBox.COL_MODERATOR = 16767050;
 ChatBox.COL_MEMBER = 16777215;
 ChatBox.COL_PRIVATE = 15240432;
+ChatBox.COL_FIND = 16760366;
+ChatBox.COL_SYSTEM = 12832230;
+ChatBox.COL_TIME = 10727371;
+ChatBox.BACK = 0.7;
+ChatBox.BACK_INPUT = 0.8;
 ChatKind.KTalk = 0;
 ChatKind.KMyDeath = 1;
 ChatKind.KDeath = 2;
@@ -246807,10 +249697,11 @@ EscorpUpgrades.COLOR = 8185946;
 EscorpUpgrades.STORAGE_SLOTS = "storage_slots";
 EscorpUpgrades.STORAGE_CHARGES = "storage_charges";
 EscorpUpgrades.LICENSES = "licenses";
+EscorpUpgrades.ANOMALY_DETECTOR = "anomaly_detector";
 EscorpUpgrades.KEEP_COMET = "keep_comet";
 EscorpUpgrades.KEEP_MAIN = "keep_main";
 EscorpUpgrades.BUOY = "buoy";
-EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 30}];
+EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "anomaly_detector", kind : 2, cost : 600},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 30}];
 EscorpUpgrades.COUNTER_BATCH = 20;
 ExpOffline.BIOMES = ["BIAutumn","BIWinterPeaks","BIMars","BIMoon","BIAcidForest"];
 ExpOffline.BWEIGHTS = [100,100,80,80,50];
@@ -246943,6 +249834,8 @@ GameView.BOMB_FLASH_GAP = 1.;
 GameView.BOMB_FLASH_PEAK = 0.95;
 GameView.pickBoxes = new haxe_ds_IntMap();
 GiftScreen.CELL = 60;
+HandDepth.SRC = "HXSMCUhhbmREZXB0aAIBEXByb2plY3RlZFBvc2l0aW9uBQwEAAACBnZlcnRleA4GAAABAAIAAAUBBoEKAgEFDAgAAwEDexSuR+F6hD8DAwA";
+HandDepth._MODULE = "Hand";
 Hand.PAINTING_SCALE = 0.6;
 Hand.PAINTING_RISE = 0.35;
 Hangar.SX = 17;
@@ -247022,6 +249915,7 @@ Keys.SLOT_IDS = (function($this) {
 	$r = _g;
 	return $r;
 }(this));
+Keys.touch = new haxe_ds_StringMap();
 KeyRow.W = 1040;
 KeyRow.H = 38;
 KeyRow.CELL_X = 420;
@@ -247115,6 +250009,7 @@ KubText.T = (function($this) {
 	_g.h["kub.choose"] = ["Elige un kube.","Choose a kube.","Choisissez un kube."];
 	_g.h["kub.seen"] = ["ESCorp · Kube identificado","ESCorp · Kube identified","ESCorp · Kube identifié"];
 	_g.h["kub.newanomaly"] = ["ESCorp · Anomalía identificada","ESCorp · Anomaly identified","ESCorp · Anomalie identifiée"];
+	_g.h["kub.nearanomaly"] = ["ESCorp · Anomalía cercana","ESCorp · Anomaly nearby","ESCorp · Anomalie à proximité"];
 	_g.h["kub.got"] = ["ESCorp · Nuevo kube","ESCorp · New kube","ESCorp · Nouveau kube"];
 	_g.h["kub.newbiome"] = ["ESCorp · Nuevo tipo de planeta","ESCorp · New planet type","ESCorp · Nouveau type de planète"];
 	_g.h["kub.newcomet"] = ["ESCorp · Nuevo tipo de cometa","ESCorp · New comet type","ESCorp · Nouveau type de comète"];
@@ -247164,6 +250059,7 @@ KubeCore.NAME_MAX = 24;
 KubeCore.ID_MAX = 40;
 KubeCore.FACE_BYTES = 4096;
 KubeCore.FACES = ["side","up","down","front","back","left","right","open"];
+KubeCore.FORMAT = 2;
 KubeCore.LANGS = ["es","en","fr"];
 KubeCore.SINGLE = 0;
 KubeCore.LINE = 1;
@@ -247189,7 +250085,7 @@ KubeData.LEFT = 5;
 KubeData.RIGHT = 6;
 KubeData.OPEN = 7;
 KubeData.FACES = KubeCore.FACES;
-KubeData.FORMAT = 1;
+KubeData.FORMAT = 2;
 KubeData.NAME_MAX = 32;
 KubeData.KIND_PREFIX = "BKube";
 KubeData.SHAPES = KubeCore.SHAPES;
@@ -247365,6 +250261,9 @@ Lang.T = (function($this) {
 	_g.h["place.heat_water"] = ["El calor de la Brasa solidificada no deja entrar el agua aquí.","The Solid Ember's heat keeps water out of here.","La chaleur de la Braise solidifiée empêche l'eau d'entrer ici."];
 	_g.h["hangar.no_bomb"] = ["La bomba exótica no está permitida a bordo de la nave.","The Ancient Bomb is not allowed on board the ship.","La bombe antique n'est pas autorisée à bord du vaisseau."];
 	_g.h["hangar.no_editor_kube"] = ["Los kubes del editor de kubes no se ponen en la nave.","Kube editor kubes can't be placed on the ship.","Les kubes de l'Éditeur de Kubes ne se posent pas dans le vaisseau."];
+	_g.h["hangar.chest_closed"] = ["Esta cantina se abre a bordo.","This canteen opens on board.","Ce conteneur s'ouvre à bord."];
+	_g.h["hangar.chest_full"] = ["Vacía esta cantina a bordo para quitarla.","Empty this canteen on board to remove it.","Videz ce conteneur à bord pour le retirer."];
+	_g.h["hangar.chest_synth"] = ["Vacía a bordo la cantina puesta sobre las losas de ensamblaje.","Empty the canteen on the assembly slabs on board first.","Videz à bord le conteneur posé sur les dalles d'assemblage."];
 	_g.h["hangar.exit_ship_no_save"] = ["La nave no es válida: los cambios no se guardarán. ¿Salir?","The ship is not valid: changes will not be saved. Leave?","Le vaisseau n'est pas valide : les modifications ne seront pas sauvegardées. Quitter ?"];
 	_g.h["hangar.help"] = ["HANGAR - rompe y coloca bloques para rehacer tu nave. Sal por las casillas de teletransporte para guardar.","HANGAR - break/place blocks to rebuild your ship. Leave through the teleporter tiles to save.","HANGAR - retirez et posez des kubes pour refaire votre vaisseau. Sortez par les téléporteurs pour sauvegarder."];
 	_g.h["helptext"] = ["Ayuda en pantalla","On-screen help","Aide à l'écran"];
@@ -247531,6 +250430,7 @@ Lang.T = (function($this) {
 	_g.h["web.play"] = ["Jugar","Play","Jouer"];
 	_g.h["web.mp.online"] = ["Mundo de Eternaltwin  ·  %n% conectados","Eternaltwin world  ·  %n% online","Monde Eternaltwin  ·  %n% connectés"];
 	_g.h["web.clicktoplay"] = ["Haz clic para jugar","Click to play","Cliquez pour jouer"];
+	_g.h["web.touch.rotate"] = ["Gira el dispositivo para jugar en horizontal","Turn your device sideways to play","Tournez l'appareil pour jouer à l'horizontale"];
 	_g.h["web.news"] = ["Novedades","What's new","Nouveautés"];
 	_g.h["web.restart"] = ["El servidor se reinicia. Vuelve en un momento.","The server is restarting. Come back in a moment.","Le serveur redémarre. Revenez dans un instant."];
 	_g.h["web.closed"] = ["Conexión perdida: puede que el servidor se esté reiniciando.","Connection lost: the server may be restarting.","Connexion perdue : le serveur redémarre peut-être."];
@@ -247628,6 +250528,8 @@ Lang.T = (function($this) {
 	_g.h["upgrade.storage_charges.desc"] = ["Por nivel, +24 cargas de citronox, +12 de eterium y +2 rosas en el almacén de la nave.","Per level, +24 Citronox, +12 Etherium and +2 pink charges in the ship storage.","Par niveau, +24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage du vaisseau."];
 	_g.h["upgrade.licenses"] = ["Licencia de exploración adicional","Extra exploration license","Licence d'exploration supplémentaire"];
 	_g.h["upgrade.licenses.desc"] = ["Una licencia de exploración más por nivel, hasta 10 además de tu planeta principal.","One more exploration license per level, up to 10 besides your main planet.","Une licence d'exploration de plus par niveau, jusqu'à 10 en plus de votre planète principale."];
+	_g.h["upgrade.anomaly_detector"] = ["Detector de anomalías","Anomaly detector","Détecteur d'anomalies"];
+	_g.h["upgrade.anomaly_detector.desc"] = ["Te avisa la primera vez que pasas cerca de una anomalía ya identificada.","Alerts you the first time you pass near an anomaly you have already identified.","Vous prévient la première fois que vous passez près d'une anomalie déjà identifiée."];
 	_g.h["upgrade.keep_comet"] = ["Salvaguarda del equipo: cometas","Equipment backup: comets","Sauvegarde d'équipement : comètes"];
 	_g.h["upgrade.keep_comet.desc"] = ["En un cometa conservas todo tu inventario al morir o en una vuelta de emergencia. Vale para todos los cometas.","On a comet, you keep your whole inventory when you die or on an emergency return. Works on every comet.","Sur une comète, vous gardez tout votre inventaire à la mort ou lors d'un rapatriement d'urgence. Vaut pour toutes les comètes."];
 	_g.h["upgrade.keep_main"] = ["Salvaguarda del equipo: planeta principal","Equipment backup: main planet","Sauvegarde d'équipement : planète principale"];
@@ -248098,6 +251000,30 @@ Lang.T = (function($this) {
 	_g.h["mp.arrive"] = ["%n% ha llegado al planeta.","%n% arrived on the planet.","%n% arrive sur la planète."];
 	_g.h["mp.depart"] = ["%n% se ha ido del planeta.","%n% left the planet.","%n% quitte la planète."];
 	_g.h["mp.welcome"] = ["¡Damos la bienvenida a %n% a la galaxia!","Welcome to the galaxy, %n%!","Bienvenue à %n% dans la galaxie !"];
+	_g.h["find.capsule.1"] = ["¡%n% ha descubierto una cápsula estrellada!","%n% discovered a crashed capsule!","%n% a découvert une capsule écrasée !"];
+	_g.h["find.capsule.2"] = ["%n% registra una cápsula estrellada. No hay nadie a bordo.","%n% searches a crashed capsule. Nobody on board.","%n% fouille une capsule écrasée. Personne à bord."];
+	_g.h["find.capsule.3"] = ["¡Una cápsula estrellada! %n% la ha encontrado antes que nadie.","A crashed capsule! %n% found it first.","Une capsule écrasée ! %n% l'a trouvée en premier."];
+	_g.h["find.capsule.4"] = ["%n% da con una cápsula estrellada. Del piloto, ni rastro.","%n% stumbles upon a crashed capsule. The pilot is long gone.","%n% tombe sur une capsule écrasée. Le pilote n'est plus là."];
+	_g.h["find.bigmush.1"] = ["¡%n% ha descubierto una seta gigante!","%n% discovered a giant mushroom!","%n% a découvert un champignon géant !"];
+	_g.h["find.bigmush.2"] = ["%n% está al pie de una seta gigante.","%n% stands at the foot of a giant mushroom.","%n% se tient au pied d'un champignon géant."];
+	_g.h["find.bigmush.3"] = ["¡Una seta gigante! %n% la ha encontrado antes que nadie.","A giant mushroom! %n% found it first.","Un champignon géant ! %n% l'a trouvé en premier."];
+	_g.h["find.bigmush.4"] = ["%n% da con una seta gigante. Mejor no probarla.","%n% stumbles upon a giant mushroom. Better not taste it.","%n% tombe sur un champignon géant. Mieux vaut ne pas y goûter."];
+	_g.h["find.bigcrater.1"] = ["¡%n% ha descubierto un gran cráter!","%n% discovered a large crater!","%n% a découvert un grand cratère !"];
+	_g.h["find.bigcrater.2"] = ["%n% se asoma al borde de un gran cráter.","%n% leans over the edge of a large crater.","%n% se penche au bord d'un grand cratère."];
+	_g.h["find.bigcrater.3"] = ["¡Un gran cráter! %n% lo ha encontrado antes que nadie.","A large crater! %n% found it first.","Un grand cratère ! %n% l'a trouvé en premier."];
+	_g.h["find.bigcrater.4"] = ["%n% da con un gran cráter. Aquí cayó algo muy grande.","%n% stumbles upon a large crater. Something big fell here.","%n% tombe sur un grand cratère. Quelque chose de gros est tombé ici."];
+	_g.h["find.pillars.1"] = ["¡%n% ha descubierto unos pilares extraños!","%n% discovered strange pillars!","%n% a découvert des piliers étranges !"];
+	_g.h["find.pillars.2"] = ["%n% da vueltas alrededor de unos pilares extraños.","%n% walks around strange pillars.","%n% fait le tour de piliers étranges."];
+	_g.h["find.pillars.3"] = ["¡Unos pilares extraños! %n% los ha encontrado antes que nadie.","Strange pillars! %n% found them first.","Des piliers étranges ! %n% les a trouvés en premier."];
+	_g.h["find.pillars.4"] = ["%n% da con unos pilares extraños. ¿Quién los puso ahí?","%n% stumbles upon strange pillars. Who put them there?","%n% tombe sur des piliers étranges. Qui les a dressés là ?"];
+	_g.h["find.pyramid.1"] = ["¡%n% ha descubierto una pirámide!","%n% discovered a pyramid!","%n% a découvert une pyramide !"];
+	_g.h["find.pyramid.2"] = ["%n% alza la vista hacia una pirámide.","%n% looks up at a pyramid.","%n% lève les yeux vers une pyramide."];
+	_g.h["find.pyramid.3"] = ["¡Una pirámide! %n% la ha encontrado antes que nadie.","A pyramid! %n% found it first.","Une pyramide ! %n% l'a trouvée en premier."];
+	_g.h["find.pyramid.4"] = ["%n% da con una pirámide. Nadie sabe quién la construyó.","%n% stumbles upon a pyramid. Nobody knows who built it.","%n% tombe sur une pyramide. Personne ne sait qui l'a bâtie."];
+	_g.h["find.robot.1"] = ["¡%n% ha descubierto un robot abandonado!","%n% discovered an abandoned robot!","%n% a découvert un robot abandonné !"];
+	_g.h["find.robot.2"] = ["%n% saluda a un robot abandonado. No contesta.","%n% waves at an abandoned robot. No answer.","%n% salue un robot abandonné. Pas de réponse."];
+	_g.h["find.robot.3"] = ["¡Un robot abandonado! %n% lo ha encontrado antes que nadie.","An abandoned robot! %n% found it first.","Un robot abandonné ! %n% l'a trouvé en premier."];
+	_g.h["find.robot.4"] = ["%n% da con un robot abandonado. Lleva mucho tiempo esperando.","%n% stumbles upon an abandoned robot. It has been waiting a long time.","%n% tombe sur un robot abandonné. Il attend depuis longtemps."];
 	_g.h["kubes"] = ["Editor de kubes","Kube editor","Éditeur de Kubes"];
 	_g.h["kube.title"] = ["EDITOR DE KUBES","KUBE EDITOR","ÉDITEUR DE KUBES"];
 	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Créez plein de kubes !"];
@@ -248542,7 +251468,7 @@ ClientPlace.WNone = 0;
 ClientPlace.WHangar = 1;
 ClientPlace.WMother = 2;
 ClientPlace.MAX = 2;
-Msg.PROTOCOL = 24;
+Msg.PROTOCOL = 25;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -248685,6 +251611,9 @@ PortRules.sideContactIdx = new haxe_ds_IntMap();
 PortRules.TURBO_RADIUS = 15;
 PortRules.DROP_CHANCE = [{ k : BlockKind.BHealBox, chance : 100},{ k : BlockKind.BHealPlant, chance : 10}];
 PortRules.done = false;
+RareFind.IDS = ["capsule","bigmush","bigcrater","pillars","pyramid","robot"];
+RareFind.LINES = 4;
+RareFind.PREFIX = "find:";
 RemotePlayers.BUBBLE_W = 190;
 RemotePlayers.BUBBLE_SCALE = 1.3;
 RemotePlayers.BUBBLE_PAD = 6;
@@ -248857,6 +251786,7 @@ ServerDb.GIFTS_KEY = "gifts:";
 ServerDb.WELCOME_KEY = "welcome:";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
+ServerGifts.ESCORP = "escorp";
 ServerItems.PICK_REACH = 2.5;
 ServerItems.DEATH_DELAY = 100.;
 ServerItems.USE_REACH = 10.;
@@ -248895,6 +251825,7 @@ Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
 Settings.kubeInvited = false;
+ShipChests.PREFIX = "s:";
 ShipStorage.CELL = 60;
 ShipStorage.ROW = 78;
 ShipStorage.GIFT_H = 112;
@@ -248922,6 +251853,7 @@ Snd.cache = new haxe_ds_StringMap();
 Snd.broken = false;
 Snd.played = new haxe_ds_StringMap();
 Snd.awake = false;
+_$Snow_SnowPrim.STRIDE = 10;
 Snow.N = 1100;
 Snow.LX = 44.;
 Snow.LZ = 26.;
@@ -248959,6 +251891,39 @@ StarNames.SALT_EPITHET = 8388608;
 StorageData.CHARGE_KINDS = 4;
 StorageData.SLOTS_PER_LEVEL = 2;
 StorageData.BASE_CHARGES = [24,12,2,-1];
+TouchPad.active = false;
+TouchPad.MAX_PIXEL_RATIO = 1.5;
+TouchPad.LOOK = 1300.;
+TouchPad.STICK_R = 11.;
+TouchPad.DEAD = 0.25;
+TouchPad.DIAG = 0.38;
+TouchPad.TAP_MOVE = 12.;
+TouchPad.TAP_TIME = 0.3;
+TouchPad.shown = [];
+TouchPad.cancels = [];
+TouchPad.pending = [];
+TouchPad.keyFrames = new haxe_ds_IntMap();
+TouchPad.mode = 0;
+TouchPad.online = false;
+TouchPad.hasText = false;
+TouchPad.full = false;
+TouchPad.portrait = false;
+TouchPad.lastKey = "";
+TouchPad.unit = 4.;
+TouchPad.mirror = [];
+TouchPad.dirs = new haxe_ds_StringMap();
+TouchPad.SVG = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\">";
+TouchPad.ICON_ACTION = TouchPad.SVG + "<circle cx=\"12\" cy=\"12\" r=\"6.5\"/><path d=\"M12 2v5M12 17v5M2 12h5M17 12h5\"/></svg>";
+TouchPad.ICON_JUMP = TouchPad.SVG + "<path d=\"M6 13l6-6 6 6M6 19l6-6 6 6\"/></svg>";
+TouchPad.ICON_LEAVE = TouchPad.SVG + "<path d=\"M10 4H5v16h5M14 8l4 4-4 4M18 12H9\"/></svg>";
+TouchPad.ICON_DROP = TouchPad.SVG + "<path d=\"M12 4v10M7 9l5 5 5-5M5 20h14\"/></svg>";
+TouchPad.ICON_INV = TouchPad.SVG + "<path d=\"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z\"/></svg>";
+TouchPad.ICON_CHAT = TouchPad.SVG + "<path d=\"M4 5h16v11H10l-5 4v-4H4z\"/></svg>";
+TouchPad.ICON_PAUSE = TouchPad.SVG + "<path d=\"M9 5v14M15 5v14\"/></svg>";
+TouchPad.ICON_BACK = TouchPad.SVG + "<path d=\"M14 5l-7 7 7 7\"/></svg>";
+TouchPad.ICON_KBD = TouchPad.SVG + "<rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h0M10 10h0M14 10h0M17.5 10h0M7.5 14h9\"/></svg>";
+TouchPad.ICON_FULL = TouchPad.SVG + "<path d=\"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5\"/></svg>";
+TouchPad.ICON_UNFULL = TouchPad.SVG + "<path d=\"M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5\"/></svg>";
 LocalTransport.lag = 0.;
 LocalTransport.jitter = 0.;
 TutoGuide.GREEN = 8453888;
@@ -249069,6 +252034,11 @@ WebFs.onChange = [];
 WebIdbStore.STORE = "files";
 WebMain.hiddenSaved = false;
 WebMain.loginShown = false;
+WebTextInput.composing = false;
+WheelSteps.browser = new WheelSteps();
+WheelSteps.STEP_PX = 50.;
+WheelSteps.GAP_MS = 300.;
+WheelSteps.MAC_NOTCH = 4.000244140625;
 WaterWave.SRC = "HXSMCVdhdGVyV2F2ZQUBE3RyYW5zZm9ybWVkUG9zaXRpb24FCwQAAAIEdGltZQMCAAADBXdpZHRoAwIAAAQDYW1wAwIAAAUGdmVydGV4DgYAAAEABQAABQEGgwoCAQULCAADBgEEBgAGAQkDAg4BBgAGAQoCAQULAAADAgMDAwICAwMDCQMDDgEGAAYBCgIBBQsEAAMCAwMDAgIDAwMDAQMAAAAAAADwPwMDAwIEAwMDAA";
 WaterWave._MODULE = "World";
 WaterDepthBias.SRC = "HXSMDldhdGVyRGVwdGhCaWFzAgERcHJvamVjdGVkUG9zaXRpb24FDAQAAAIGdmVydGV4DgYAAAEAAgAABQEGgAoCAQUMCAADAQPxaOOItfj0PgMDAA";
@@ -249116,6 +252086,9 @@ World.SEA_BUDGET = 0.006;
 World.unbounded = Lambda.exists(Sys.args(),function(a) {
 	return StringTools.startsWith(a,"--fixeddt=");
 });
+World.FACE_UP = 0;
+World.FACE_DOWN = 1;
+World.FACE_SIDE = 2;
 World.LAYER_WATER = -6;
 World.LAYER_WATER_DEPTH = -5;
 World.LAYER_WATER_TOUCH = -4;
