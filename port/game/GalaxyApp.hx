@@ -743,8 +743,8 @@ class GalaxyApp extends hxd.App {
 		WebPage.news(Lang.CODES[Lang.cur], function( l ) if( l != null && l.length > 0 ) webNews(box, l));
 	}
 
-	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (fecha y sus grandes temas) */
-	function webNews( box : h2d.Object, list : Array<{ date : String, lines : Array<String> }> ) {
+	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (version, fecha y sus grandes temas) */
+	function webNews( box : h2d.Object, list : Array<{ date : String, version : Null<String>, lines : Array<String> }> ) {
 		var w = 440, x = W - w - 60, y = 300., pad = 16;
 		// el recuadro acaba encima de la version (abajo a la derecha): lo que no cabe ya no se pone (news.json no tiene limite de
 		// lineas y cada una puede ocupar dos)
@@ -757,7 +757,8 @@ class GalaxyApp extends hxd.App {
 		for( i in 0...Std.int(Math.min(2, list.length)) ) {
 			var e = list[i], d = e.date.split("-");
 			if( y + 24 + 22 > bottom ) break;
-			Theme.text(box, d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date, 1.35, Theme.DIM, x + pad, y);
+			var day = d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date;
+			Theme.text(box, e.version != null ? "v" + e.version + "  ·  " + day : day, 1.35, Theme.DIM, x + pad, y);
 			y += 24;
 			for( line in e.lines ) {
 				var t = Theme.text(box, "·  " + line, 1.4, Theme.TEXT, x + pad, y);
