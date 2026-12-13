@@ -104,6 +104,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la inactividad (ServerIdle, con un reloj falso): hl port/out/net_test.hl --inactividad
+		if( Sys.args().indexOf("--inactividad") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			messages();
+			idleTest("port/out/net_test_inactividad");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la progresion (tienda del robot, tambien en la nave nodriza, y contratos): hl port/out/net_test.hl --eco
 		if( Sys.args().indexOf("--eco") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
@@ -148,6 +156,7 @@ class NetTest {
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
+		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
@@ -4194,6 +4203,197 @@ class NetTest {
 		clients = [];
 	}
 
+	/** el detalle del ultimo SKicked de c (null: ninguno) */
+	static function kickDetail( c : TestClient ) : String {
+		var d : String = null;
+		for( e in c.events ) switch( e ) { case EKicked(_, x): d = x; default: }
+		return d;
+	}
+
+	/** cuantos avisos de inactividad (SNotice "mp.idle.warn") le han llegado a c, y los segundos del ultimo */
+	static function idleWarns( c : TestClient ) : { n : Int, secs : String } {
+		var r = { n : 0, secs : "" };
+		for( m in c.msgs ) switch( m ) {
+			case SNotice("mp.idle.warn", a): r.n++; r.secs = a.length > 0 ? a[0] : "";
+			default:
+		}
+		return r;
+	}
+
+	/**
+	 * Inactividad (ServerIdle) con un reloj falso, sin esperar los minutos: sale tras idleMinutes (15 por defecto) sin hacer nada,
+	 * con un aviso un minuto antes; el ping y los estados repetidos no cuentan, ni subir y bajar en el sitio (flotar); moverse,
+	 * mirar a otro lado, CActive (teclado, raton) y una accion si, y tras el aviso lo anulan. Sale guardado como en cualquier
+	 * salida (inventario, planeta) y puede volver a entrar. La opcion (CAdmin AIdle): un gestionnaire, en el mundo de Eternaltwin
+	 * solo un administrador; 0 = nunca; se guarda en serveur.json. El jugador del anfitrion (en memoria) nunca sale
+	 */
+	static function idleTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		var fake = 1000.;
+		server.idle.clock = () -> fake;
+		// GALAXY55_IDLE_SECONDS (ensayo con dos juegos) no cuenta aqui: la opcion del servidor
+		server.idle.testSeconds = null;
+		server.listen("127.0.0.1", 55131);
+		clients = [];
+		check("inactividad: 15 min por defecto", server.files.options.idleMinutes == 15 && server.idle.limit() == 900, "" + server.idle.limit());
+		var ad = add(new TestClient("Ada", secret(150)));
+		var ia = add(new TestClient("Ida", secret(151)));
+		var ak = add(new TestClient("Aki", secret(152)));
+		for( c in [ad, ia, ak] ) {
+			c.tcp(55131);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var iaUid = sess(ia).uid;
+		check("inactividad: Ida aterriza", lands(ia) == true);
+		check("inactividad: Aki aterriza", lands(ak) == true);
+		var inst = sess(ia).instance, akInst = sess(ak).instance;
+		check("inactividad: los planetas se generan", until(() -> inst.ready() && akInst.ready(), 30));
+		var sp = inst.world.spawnPoint(), asp = akInst.world.spawnPoint();
+		function st( p : { x : Float, y : Float, z : Float }, dx = 0., dz = 0., yaw = 0., pitch = 0. ) : NetState
+			return { id : 0, x : p.x + dx, y : p.y, z : p.z + dz, yaw : yaw, pitch : pitch, flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// en el momento t (s desde el principio): lo que hace cada uno, y el servidor lo lee y mira quien sale
+		var t0 = fake;
+		function at( t : Float, ?act : Void -> Void ) {
+			fake = t0 + t;
+			if( act != null ) act();
+			until(() -> false, 0.08);
+		}
+		ia.client.send(CState(st(sp)));
+		ak.client.send(CState(st(asp)));
+		until(() -> false, 0.1);
+		var invBefore = slotsText(sess(ia).record.inv.t), keyBefore = inst.key;
+		// Ida: solo el ping (cada 2 s, NetClient) y el mismo estado sin parar; Aki mira a otro lado cada 3 min; Ada pulsa una tecla
+		var yaw = 0.;
+		var t = 30.;
+		while( t < 840 ) {
+			var look = Std.int(t) % 180 == 0;
+			at(t, function() {
+				ia.client.send(CState(st(sp)));
+				ia.client.send(CPing(t));
+				if( look ) {
+					yaw += 0.1;
+					ak.client.send(CState(st(asp, 0, 0, yaw)));
+				}
+				ad.client.send(CActive);
+			});
+			t += 30;
+		}
+		check("inactividad: nadie sale antes de tiempo", ia.kicked == null && ak.kicked == null && ad.kicked == null, ia.lastEvent());
+		check("inactividad: sin aviso antes del ultimo minuto", idleWarns(ia).n == 0 && idleWarns(ak).n == 0);
+		at(841);
+		var w = idleWarns(ia);
+		check("inactividad: Ida avisada un minuto antes (el ping y los estados repetidos no cuentan)", w.n == 1 && w.secs == "59", w.n + " " + w.secs);
+		check("inactividad: Aki (mira a otro lado) y Ada (una tecla) sin aviso", idleWarns(ak).n == 0 && idleWarns(ad).n == 0);
+		at(870, function() ad.client.send(CActive));
+		check("inactividad: un solo aviso", idleWarns(ia).n == 1);
+		at(901, function() ad.client.send(CActive));
+		check("inactividad: Ida sale a los 15 min (RIdle, con los segundos)", until(() -> ia.kicked == RIdle) && kickDetail(ia) == "900", ia.lastEvent() + " " + kickDetail(ia));
+		check("inactividad: Ida ya no esta en el servidor", sess(ia) == null && !Lambda.exists(server.playing(), s -> s.uid == iaUid));
+		check("inactividad: Aki y Ada siguen", ak.kicked == null && ad.kicked == null && sess(ak) != null && sess(ad) != null);
+		check("inactividad: los demas ven que se va", until(() -> ad.has(m -> m.match(SUserLeave(_)))));
+		check("inactividad: su partida guardada como al salir (inventario)", slotsText(savedInv(iaUid)) == invBefore, slotsText(savedInv(iaUid)) + " / " + invBefore);
+		// vuelve a entrar: en su planeta, con lo que tenia
+		var ib = add(new TestClient("Ida", secret(151)));
+		ib.tcp(55131);
+		check("inactividad: Ida vuelve a entrar", until(() -> ib.welcome != null) && ib.kicked == null && ib.refused == null, ib.lastEvent());
+		check("inactividad: en su planeta", until(() -> ib.has(m -> switch( m ) { case SPlanetData(k, _, _, _, _, _, _, _, _, _): k == keyBefore; default: false; }), 10));
+		check("inactividad: con su inventario", sess(ib) != null && slotsText(sess(ib).record.inv.t) == invBefore);
+		ib.client.send(CBye);
+		until(() -> sess(ib) == null);
+		// Aki deja de hacer nada (su ultimo giro, en 720): aviso; sube y baja en el sitio (flotar): no cuenta; mira: lo anula
+		var akLast = 720.;
+		t = 900;
+		while( t < akLast + 840 ) {
+			var dz = (Std.int(t / 30) % 2) * 0.4;
+			at(t, function() {
+				ak.client.send(CState(st(asp, 0, dz, yaw)));
+				ad.client.send(CActive);
+			});
+			t += 30;
+		}
+		at(akLast + 841, function() ad.client.send(CActive));
+		check("inactividad: flotar no cuenta, Aki avisado", idleWarns(ak).n == 1 && ak.kicked == null);
+		at(akLast + 860, function() ak.client.send(CState(st(asp, 0, 0, yaw, 0.05))));
+		at(akLast + 905, function() ad.client.send(CActive));
+		check("inactividad: mirar (arriba) tras el aviso lo anula", ak.kicked == null && sess(ak) != null);
+		// moverse cuenta; un salto de sitio (aterrizar, reaparecer) no
+		at(akLast + 1000, function() ak.client.send(CState(st(asp, 2))));
+		at(akLast + 1000 + 600, function() {
+			ak.client.send(CState(st(asp, 40)));
+			ad.client.send(CActive);
+		});
+		at(akLast + 1000 + 841, function() ad.client.send(CActive));
+		check("inactividad: moverse cuenta, un salto de sitio no", idleWarns(ak).n == 2 && ak.kicked == null, "" + idleWarns(ak).n);
+		// una accion cuenta
+		at(akLast + 1000 + 850, function() ak.client.send(CTalk(CWorld, 0, "sigo aqui")));
+		at(akLast + 1000 + 905, function() ad.client.send(CActive));
+		check("inactividad: hablar (una accion) cuenta", ak.kicked == null && sess(ak) != null);
+		// solo CActive (el hangar, el mapa: lo que el servidor no ve)
+		var base = akLast + 1000 + 850;
+		for( k in 1...6 ) at(base + k * 200, function() {
+			ak.client.send(CActive);
+			ad.client.send(CActive);
+		});
+		check("inactividad: el teclado y el raton (CActive) cuentan", ak.kicked == null && idleWarns(ak).n == 2);
+		// la opcion: un jugador no; el propietario si, y vale para todos al momento
+		ak.client.send(CAdmin(AIdle, 0, "5"));
+		check("inactividad: un jugador no cambia la opcion", until(() -> ak.notice("mp.admin.denied")) && server.files.options.idleMinutes == 15);
+		ad.client.send(CAdmin(AIdle, 0, "5"));
+		check("inactividad: el propietario la cambia (5 min)", until(() -> server.files.options.idleMinutes == 5) && server.idle.limit() == 300);
+		check("inactividad: los gestionnaires ven la opcion", until(() -> ad.has(m -> switch( m ) { case SServerInfo(_, _, _, _, i, _): i == 5; default: false; })));
+		check("inactividad: guardada en serveur.json", haxe.Json.parse(sys.io.File.getContent(dir + "/serveur.json")).idleMinutes == 5);
+		for( bad in ["-1", "99999", "abc", ""] ) ad.client.send(CAdmin(AIdle, 0, bad));
+		until(() -> false, 0.3);
+		check("inactividad: valores fuera de limites rechazados", server.files.options.idleMinutes == 5);
+		// al cambiarla, todos empiezan a contar de nuevo: nadie sale sin aviso
+		var tc = fake - t0;
+		at(tc + 241);
+		check("inactividad: con 5 min, aviso a los 4", idleWarns(ak).n == 3 && ak.kicked == null, "" + idleWarns(ak).n);
+		at(tc + 301);
+		check("inactividad: con 5 min, sale a los 5", until(() -> ak.kicked == RIdle) && kickDetail(ak) == "300" && ad.kicked == RIdle, ak.lastEvent() + " " + ad.lastEvent());
+		// 0 = nunca
+		var ac = add(new TestClient("Ada", secret(150)));
+		ac.tcp(55131);
+		until(() -> ac.welcome != null);
+		ac.client.send(CAdmin(AIdle, 0, "0"));
+		check("inactividad: 0 = nunca", until(() -> server.files.options.idleMinutes == 0) && server.idle.limit() == 0);
+		at(fake - t0 + 36000);
+		check("inactividad: con 0, nadie sale en diez horas", ac.kicked == null && sess(ac) != null);
+		ac.client.send(CAdmin(AIdle, 0, "15"));
+		until(() -> server.files.options.idleMinutes == 15);
+		// el jugador del anfitrion (en memoria) nunca sale: pararia su servidor para todos
+		var lo = add(new TestClient("Host", secret(153)));
+		lo.local(server.connectLocal());
+		check("inactividad: el anfitrion entra en memoria", until(() -> lo.welcome != null));
+		// (de 500 en 500 s: Ada, que pulsa una tecla, no pasa del limite entre dos pasos)
+		for( _ in 0...2 ) at(fake - t0 + 500, function() ac.client.send(CActive));
+		check("inactividad: el anfitrion nunca sale", lo.kicked == null && sess(lo) != null && idleWarns(lo).n == 0);
+		// el mundo de Eternaltwin: el tiempo lo cambian los administradores, no los moderadores
+		server.fixedOptions = true;
+		var mo = add(new TestClient("Moe", secret(154)));
+		mo.tcp(55131);
+		until(() -> mo.welcome != null);
+		ac.client.send(CAdmin(APromote, mo.id, ""));
+		until(() -> sess(mo) != null && sess(mo).role == Manager);
+		mo.client.send(CAdmin(AIdle, 0, "30"));
+		check("inactividad (Eternaltwin): un moderador no la cambia", until(() -> mo.notice("mp.admin.adminonly")) && server.files.options.idleMinutes == 15);
+		ac.client.send(CAdmin(AIdle, 0, "30"));
+		check("inactividad (Eternaltwin): un administrador si", until(() -> server.files.options.idleMinutes == 30));
+		// mensajes: CActive sin campos, SServerInfo con un tiempo de mas rechazado
+		var wi = new NetWriter();
+		wi.byte(Type.enumIndex(SServerInfo("", false, false, false, 0, [])));
+		wi.string("s"); wi.bool(false); wi.bool(false); wi.bool(false); wi.uint(Msg.IDLE_MAX + 1); wi.uint(0);
+		check("inactividad: SServerInfo con un tiempo de mas rechazado", rejects(() -> Msg.decodeServer(wi.getBytes())));
+		server.stop();
+		clients = [];
+	}
+
 	/** el ultimo SGifts que le ha llegado a c (null: ninguno) */
 	static function lastGifts( c : TestClient ) : Array<NetGift> {
 		var r : Array<NetGift> = null;
@@ -5351,7 +5551,7 @@ class NetTest {
 		h.client.send(CAdmin(ABan, g.id, ""));
 		check("prohibir: el prohibido sale", until(() -> g.kicked == RBanned), g.lastEvent());
 		check("prohibir: los gestionnaires lo ven en la lista de prohibidos", until(() -> h.has(m -> switch( m ) {
-			case SServerInfo(_, _, _, _, b): Lambda.exists(b, x -> x.uid == gu && x.name != "");
+			case SServerInfo(_, _, _, _, _, b): Lambda.exists(b, x -> x.uid == gu && x.name != "");
 			default: false;
 		})));
 		h.client.send(CAdmin(AUnban, 0, gu));
@@ -6068,7 +6268,7 @@ class NetTest {
 			&& b.kicked == null && !b.closed, b.lastEvent());
 		var sn = rep("S", Msg.SERVER_NAME_MAX - 1) + emoji;
 		a.client.send(CAdmin(AServerName, 0, sn + "T"));
-		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _, _): n == sn; default: false; })),
+		check("textos: nombre del servidor cortado por caracteres", until(() -> a.has(m -> switch( m ) { case SServerInfo(n, _, _, _, _, _): n == sn; default: false; })),
 			server.files.options.name);
 		var e = add(new TestClient("Eli", secret(84)));
 		e.local(server.connectLocal());
@@ -6502,11 +6702,11 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
-			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2")];
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15")];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
-			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
+			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"), SKicked(RIdle, "900"),
 			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),
 			SStates([{ id : 2, x : 1.5, y : 2.5, z : 3.5, yaw : 0.5, pitch : 0, flags : 3, charge : 2, hx : 1, hy : 2, hz : 3 }]), SGone(5), SReduceWater,
@@ -6516,7 +6716,7 @@ class NetTest {
 			SInventory(3, { t : [{ k : 5, n : 2 }, null], charges : [{ c : 0, n : 4 }] }),
 			SAddLoot({ id : 1, x : 1.5, y : 2.5, z : 3.5, vx : 0.25, vy : -0.25, vz : 0, gi : 5, n : 2, delay : 0, container : true }),
 			SDeleteLoot(1), SLootCount(1, 2), SLootRest(1, 1.5, 2.5, 3.5), SChest(1, 2, 3, 4, [null, { k : 5, n : 1 }], "Bob"), SHit(20), SBomb(1.5, 2.5, 3.5),
-			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true, [{ uid : "0123456789abcdef", name : "Pepe" }]), SShipMove(12, 34),
+			SPatch("credits", "120"), SShipCells([{ key : 77, v : 3 }]), SServerInfo("Mi server", true, false, true, 15, [{ uid : "0123456789abcdef", name : "Pepe" }]), SShipMove(12, 34),
 			SKubeDef(3, { id : "acier", name : "Acier", names : ["Acero", "Steel", ""], recipe : { count : 2, layers : [{ shape : 1, size : 2, ref : "BRock" },
 				{ shape : 0, size : 1, ref : "kube:beton" }] }, shape : 2, render : 0, box : [0, 0, 0, 32, 16, 32], light : 6, reach : 2, noCollide : false,
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4),
