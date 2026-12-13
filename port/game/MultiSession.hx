@@ -36,6 +36,8 @@ class MultiSession {
 	public var notices = new Array<{ key : String, args : Array<String> }>();
 	/** kubes del editor del servidor (SKubeDef), por su numero */
 	public var kubes = new Array<KubeCore.NetKube>();
+	/** lo ultimo dicho al servidor con CWhere (GalaxyApp.mpWhere): en una conexion nueva, nada */
+	public var whereSent : ClientPlace = WNone;
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
 	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
 	/** Administracion: la ultima respuesta del servidor de Gestion de derechos, Estadisticas e Historial */

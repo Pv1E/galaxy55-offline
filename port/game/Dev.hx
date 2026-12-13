@@ -63,7 +63,8 @@ import EscorpUpgrades;
  *                           de los sistemas), window (ventana del mapa
  *                           abierta), system (dentro de un sistema), planet (jugando en un planeta), mother (jugando en la nave nodriza), ready (cargado: jugando
  *                           o en el mapa), mapready (mapa hecho y conectado), mponN (multijugador: otro jugador en tu planeta
- *                           N); si no llega, lo dice
+ *                           N), mpatX (multijugador: otro jugador en X de la lista de jugadores: S espacio, H hangar, M nave
+ *                           nodriza, P un planeta); si no llega, lo dice
  *   waitfor ground          esperar a estar de pie en el suelo (el fotograma del aterrizaje tras una caida)
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
@@ -159,6 +160,7 @@ import EscorpUpgrades;
  *                           anterior (vale al abrir el juego la proxima vez); print wheelwrap: la opcion y lo que dice settings.json
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
+ *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
  *   print mouse             donde cree el juego que esta el puntero (pixeles de la ventana, zona 1280x720) y el cursor del sistema
  *   print helmet            casco (filtro de la visera): OK si tiene la escala de la ventana actual y tapa sus cuatro bordes,
  *                           DESAJUSTADO si se quedo con el tamano de una ventana anterior (port/dev/ordinateur_resize.txt)
@@ -860,6 +862,12 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
 			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
 			case w if( StringTools.startsWith(w, "mpon") ): @:privateAccess app.playersOn(Std.parseInt(w.substr(4))).length > 0;
+			// mpatX: otro jugador esta en X en la lista de jugadores (NetPlayer.place sin "|planeta"): S espacio, H hangar, M nave
+			// nodriza, P un planeta o una cometa (su bioma)
+			case w if( StringTools.startsWith(w, "mpat") ): app.mp != null && Lambda.exists(app.mp.players, function( p ) {
+				var at = p.place.split("|")[0], want = w.substr(4);
+				return p.id != app.mp.myId && (want == "S" ? at == "" : want == "P" ? at.length > 1 : at == want);
+			});
 			default: true;
 		}
 	}
@@ -1915,6 +1923,12 @@ class Dev {
 		}
 		if( a[1] == "remotes" ) {
 			Sys.println(g == null || g.net == null ? "remotos: sin partida multijugador" : g.net.devInfo());
+			return;
+		}
+		if( a[1] == "players" ) {
+			// la lista de jugadores (Tab) tal como se ve: donde esta cada uno, y el codigo que manda el servidor
+			Sys.println(app.mp == null ? "jugadores: sin multijugador" : "jugadores: " + [for( p in app.mp.players ) p.name + " = "
+				+ ChatBox.PlayerList.placeName(p.place) + " [" + p.place + "]"].join(", "));
 			return;
 		}
 		if( a[1] == "mp" ) {

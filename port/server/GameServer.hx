@@ -48,6 +48,8 @@ class Session {
 	public var stallSince = haxe.Timer.stamp();
 	/** donde esta (clave de planeta, "" en el espacio) */
 	public var where = "";
+	/** lo que juega en su cliente (CWhere): el hangar o la nave nodriza, para la lista de jugadores */
+	public var clientPlace : ClientPlace = WNone;
 	/** su partida en este servidor (null hasta CNewGame si es nuevo) */
 	public var record : SaveData.SaveInfo;
 	/** el planeta donde esta (null en el espacio) */
@@ -542,6 +544,9 @@ class GameServer {
 		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
 			CLeaveAccess(_, _), CSaveShip(_, _, _):
 			return s.heavyRate.take();
+		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
+		case CWhere(_):
+			return s.heavyRate.take();
 		default:
 			return true;
 		}
@@ -729,6 +734,10 @@ class GameServer {
 			saveMode(s);
 			s.send(SMode(creative));
 			files.log(s.display + " switches to " + (creative ? "creative" : "survival"));
+		case [SPlay, CWhere(w)]:
+			if( w == s.clientPlace ) return;
+			s.clientPlace = w;
+			whereChanged(s);
 		case [_, CBye]:
 			leave(s, "left");
 		default:
@@ -832,15 +841,16 @@ class GameServer {
 	static function seesRights( viewer : Session, p : Session ) : Bool return viewer == p || viewer.isManager();
 
 	/**
-	 * Lo que ve viewer de donde esta p (lista de jugadores): "" en el espacio o en la nodriza (el cliente pone "Espacio"), "?" en un
-	 * planeta al que viewer no puede ir (o una cometa), y si puede, "pseudo del propietario|planeta". Nunca la clave interna del
-	 * planeta: lleva el uid del propietario, que no se ensena a nadie.
+	 * Donde esta p en la lista de jugadores de viewer (PlayerList.placeName), lo mismo para todos: "" en el espacio, "H" en el
+	 * hangar y "M" en la nave nodriza (lo dice su cliente, CWhere) y en un planeta o una cometa su bioma: el tipo, nunca de quien
+	 * es ni cual. Solo si el planeta es de la galaxia de viewer se anade "|planeta" (GalaxyApp.playersOn: quien esta en sus
+	 * planetas, al liberar una licencia); tambien desde el hangar, que sigue en el planeta.
 	 */
 	function placeFor( p : Session, viewer : Session ) : String {
 		var inst = p.instance;
-		if( inst == null ) return "";
-		if( p != viewer && worlds.rightsFor(viewer.uid, inst.row) & REnter == 0 ) return "?";
-		return db.displayOf(inst.row.owner) + "|" + inst.row.pid;
+		var code = p.clientPlace != WNone ? ClientPlace.code(p.clientPlace) : inst == null ? "" : inst.row.biome;
+		if( inst != null && inst.row.galaxy == viewer.uid ) code += "|" + inst.row.pid;
+		return code;
 	}
 
 	/** p ha cambiado de sitio: todos (el tambien) lo ven en su lista (SUserJoin de alguien que ya estaba solo lo actualiza) */

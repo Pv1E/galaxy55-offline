@@ -69,6 +69,7 @@ class NetTest {
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
+		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
@@ -2127,6 +2128,78 @@ class NetTest {
 		clients = [];
 	}
 
+	/**
+	 * Donde estan los demas en la lista de jugadores (NetPlayer.place, GameServer.placeFor): lo mismo para todos, sin "?" ni de
+	 * quien es el planeta. Espacio, hangar y nave nodriza (estos dos los dice el cliente con CWhere) y en un planeta su bioma; solo
+	 * quien tiene el planeta en su galaxia ve cual es ("|planeta", para GalaxyApp.playersOn)
+	 */
+	static function placesTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55086);
+		clients = [];
+		var a = add(new TestClient("Ana", secret(110)));
+		a.tcp(55086);
+		until(() -> a.welcome != null);
+		var b = add(new TestClient("Ben", secret(111)));
+		b.tcp(55086);
+		until(() -> b.welcome != null);
+		for( c in [a, b] ) {
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		check("lugares: en el espacio al empezar", until(() -> seenPlace(a, b.id) == "" && seenPlace(b, a.id) == ""), seenPlace(a, b.id));
+		var pid = TutoSetup.PLANET;
+		check("lugares: Ben aterriza en su planeta", lands(b) == true);
+		var biome = @:privateAccess server.sessionById(b.id).instance.row.biome;
+		check("lugares: Ana ve el tipo del planeta de Ben, no de quien es ni cual", until(() -> seenPlace(a, b.id) == biome), seenPlace(a, b.id));
+		check("lugares: Ben ve en que planeta de su galaxia esta", until(() -> seenPlace(b, b.id) == biome + "|" + pid), seenPlace(b, b.id));
+		b.client.send(CWhere(WHangar));
+		check("lugares: Ben en el hangar (CWhere)", until(() -> seenPlace(a, b.id) == "H" && seenPlace(b, b.id) == "H|" + pid), seenPlace(a, b.id));
+		var joins = joinsOf(a, b.id);
+		b.client.send(CWhere(WHangar));
+		until(() -> false, 0.3);
+		check("lugares: el mismo CWhere otra vez no se manda a todos", joinsOf(a, b.id) == joins);
+		b.client.send(CWhere(WNone));
+		check("lugares: Ben sale del hangar a su planeta", until(() -> seenPlace(a, b.id) == biome), seenPlace(a, b.id));
+		b.client.send(CTakeoff);
+		check("lugares: Ben despega", until(() -> seenPlace(a, b.id) == "" && seenPlace(b, b.id) == ""), seenPlace(a, b.id));
+		b.client.send(CWhere(WMother));
+		check("lugares: Ben en la nave nodriza (CWhere)", until(() -> seenPlace(a, b.id) == "M" && seenPlace(b, b.id) == "M"), seenPlace(a, b.id));
+		b.client.send(CWhere(WNone));
+		check("lugares: Ben sale de la nodriza al espacio", until(() -> seenPlace(a, b.id) == ""), seenPlace(a, b.id));
+		// Ben en el planeta de Ana (sin pasar por los accesos): Ana ve cual de los suyos es, Ben solo el tipo
+		check("lugares: Ana aterriza en su planeta", lands(a) == true);
+		var row = @:privateAccess server.sessionById(a.id).instance.row;
+		@:privateAccess server.worlds.enterRow(server.sessionById(b.id), row);
+		check("lugares: Ana ve a Ben en su planeta (playersOn)", until(() -> seenPlace(a, b.id) == row.biome + "|" + row.pid), seenPlace(a, b.id));
+		check("lugares: Ben no ve cual es el planeta de Ana", until(() -> seenPlace(b, a.id) == row.biome && seenPlace(b, b.id) == row.biome), seenPlace(b, a.id));
+		b.client.send(CWhere(WHangar));
+		check("lugares: desde el hangar sigue en el planeta de Ana", until(() -> seenPlace(a, b.id) == "H|" + row.pid && seenPlace(b, b.id) == "H"), seenPlace(a, b.id));
+		var w = new NetWriter();
+		w.byte(Type.enumIndex(CWhere(WNone)));
+		w.uint(ClientPlace.MAX + 1);
+		check("lugares: CWhere fuera de rango rechazado", rejects(() -> Msg.decodeClient(w.getBytes())));
+		server.stop();
+		clients = [];
+	}
+
+	/** donde esta id en la lista de jugadores de c (lo ultimo que le ha llegado; null si nada) */
+	static function seenPlace( c : TestClient, id : Int ) : String {
+		var at : String = null;
+		for( m in c.msgs ) switch( m ) {
+			case SPlayers(l): for( p in l ) if( p.id == id ) at = p.place;
+			case SUserJoin(p) if( p.id == id ): at = p.place;
+			default:
+		}
+		return at;
+	}
+
+	static function joinsOf( c : TestClient, id : Int ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SUserJoin(p): p.id == id; default: false; });
+	}
+
 	/** derechos (Grant) de c en la ultima lista de jugadores que le ha llegado (-1 sin lista) */
 	/** los derechos de id en la lista de jugadores de c (lo ultimo que le ha llegado; -1 si nada) */
 	/**
@@ -3231,10 +3304,10 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
-			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
+			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
 			SNotice("mp.x", ["a", "b"]), SMode(false), SKicked(RKicked, "Alice"),
 			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),

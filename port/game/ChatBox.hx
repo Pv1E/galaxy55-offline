@@ -351,8 +351,8 @@ class ChatBox extends h2d.Object {
 
 /**
  * Lista de jugadores (anadido del port): con Tab mantenido. Pseudo (el tuyo en verde, los demas del color de su papel, como en
- * el chat: ChatBox.roleColor), papel (propietario, gestionnaire) y donde esta: "Espacio" (en el espacio o la nodriza), "???" (un
- * planeta al que no puedes ir) o el planeta de quien es (NetPlayer.place, del servidor).
+ * el chat: ChatBox.roleColor), papel (administrador, moderador) y donde esta (NetPlayer.place, del servidor): "Espacio",
+ * "Hangar", "Robot comerciante" (la nave nodriza) o el tipo del planeta, nunca de quien es.
  */
 class PlayerList extends h2d.Object {
 
@@ -363,11 +363,21 @@ class PlayerList extends h2d.Object {
 		visible = false;
 	}
 
+	/** lo que se ve de NetPlayer.place (GameServer.placeFor): "" espacio, "H" hangar, "M" nodriza o el bioma del planeta */
 	public static function placeName( place : String ) : String {
-		if( place == "" ) return Lang.t("mp.place.space");
-		var i = place.lastIndexOf("|");
-		if( i < 0 ) return "???";
-		return Lang.t("mp.place.planet").split("%n%").join(place.substr(0, i));
+		var i = place.indexOf("|");
+		var at = i < 0 ? place : place.substr(0, i);
+		return at == "" ? Lang.t("mp.place.space")
+			: at == ClientPlace.code(WHangar) ? Lang.t("mp.place.hangar")
+			: at == ClientPlace.code(WMother) ? Lang.t("mp.place.mother")
+			: ExpData.ExpOffline.biomeName(at);
+	}
+
+	/** el planeta de tu galaxia donde esta (el numero tras "|", que solo llega en los tuyos), o -1 */
+	public static function placePid( place : String ) : Int {
+		var i = place.indexOf("|");
+		var pid = i < 0 ? null : Std.parseInt(place.substr(i + 1));
+		return pid == null ? -1 : pid;
 	}
 
 	public function refresh( players : Iterable<NetPlayer>, myId : Int ) {

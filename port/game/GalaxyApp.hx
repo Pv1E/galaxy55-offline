@@ -980,6 +980,7 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		if( !mp.isPlaying() ) return;
+		mpWhere();
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
@@ -3028,13 +3029,24 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** multijugador: los demas jugadores que estan ahora en el planeta pid de tu galaxia (NetPlayer.place, "propietario|planeta") */
+	/** multijugador: los demas jugadores que estan ahora en el planeta pid de tu galaxia (NetPlayer.place, "...|planeta") */
 	function playersOn( pid : Int ) : Array<String> {
 		if( mp == null || !mp.isPlaying() ) return [];
-		var place = mp.myName + "|" + pid;
-		var out = [for( p in mp.players ) if( p.id != mp.myId && p.place == place ) p.name];
+		var out = [for( p in mp.players ) if( p.id != mp.myId && PlayerList.placePid(p.place) == pid ) p.name];
 		out.sort(Reflect.compare);
 		return out;
+	}
+
+	/**
+	 * Multijugador: el hangar y la nave nodriza se juegan aqui, el servidor no los lleva. Se le dice al entrar y al salir (CWhere)
+	 * para la lista de jugadores de todos. Mirado en cada imagen: vale para todos los caminos (ordenador de a bordo, acoplarse al
+	 * robot, partida guardada dentro, guiones)
+	 */
+	function mpWhere() {
+		var w : ClientPlace = game == null ? WNone : game.info.mothership == true ? WMother : game.info.hangar == true ? WHangar : WNone;
+		if( w == mp.whereSent ) return;
+		mp.whereSent = w;
+		mp.client.send(CWhere(w));
 	}
 
 	/** con otros jugadores en el planeta pid no se libera su licencia (el servidor tampoco lo deja): el aviso dice quienes */

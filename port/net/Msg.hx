@@ -160,6 +160,20 @@ enum abstract AdminQuery(Int) to Int from Int {
     invitado (CInvite) y puede renunciar al acceso (CLeaveAccess), no solo entrar con la visita de todo el servidor */
 typedef NetForeignPlanet = { pid : Int, status : Int, guest : Bool };
 
+/**
+ * Lo que el jugador juega en su cliente y el servidor no lleva (CWhere, anadido del port): el hangar y la nave nodriza. Solo para
+ * la lista de jugadores, donde van como "H" y "M" (code)
+ */
+enum abstract ClientPlace(Int) to Int from Int {
+	var WNone = 0;
+	var WHangar = 1;
+	/** la nave nodriza, la del robot comerciante */
+	var WMother = 2;
+	public static inline var MAX = 2;
+
+	public static function code( w : ClientPlace ) : String return w == WHangar ? "H" : w == WMother ? "M" : "";
+}
+
 /** galaxia de otro jugador con planetas a los que el jugador tiene acceso: lo que hace falta para dibujar su sistema */
 typedef NetForeign = { pub : String, owner : String, seed : Int, startSeed : Int, startBiome : String, startSize : Int, gone : Array<Int>, planets : Array<NetForeignPlanet> };
 
@@ -172,7 +186,10 @@ typedef NetInv = { t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : 
  */
 typedef NetLoot = { id : Int, x : Float, y : Float, z : Float, vx : Float, vy : Float, vz : Float, gi : Int, n : Int, delay : Float, container : Bool };
 
-/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta */
+/**
+ * Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta
+ * (place, GameServer.placeFor: "" espacio, ClientPlace.code, o el bioma del planeta; con "|planeta" en los de tu galaxia)
+ */
 /** bonus: sus licencias de mas (Licenses.bonus) */
 typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, bonus : Int, place : String };
 
@@ -254,6 +271,8 @@ enum ClientMsg {
 	CDied( cause : Int );
 	/** invitado: renuncia al acceso al planeta pid de la galaxia de otro (id publico); si esta en el, vuelve al espacio */
 	CLeaveAccess( galaxy : String, pid : Int );
+	/** entra en el hangar o en la nave nodriza (ClientPlace), o sale (WNone): lo ve la lista de jugadores de todos */
+	CWhere( w : Int );
 }
 
 enum ServerMsg {
@@ -545,6 +564,8 @@ class Msg {
 			w.uint(cause);
 		case CLeaveAccess(galaxy, pid):
 			w.string(galaxy); w.uint(pid);
+		case CWhere(where):
+			w.uint(where);
 		}
 		return w.getBytes();
 	}
@@ -656,6 +677,7 @@ class Msg {
 		case 40:
 			var g = r.string(16); var pid = r.uintIn(0, 1 << 20);
 			CLeaveAccess(g, pid);
+		case 41: CWhere(r.uintIn(0, ClientPlace.MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
