@@ -388,7 +388,7 @@ class Ship {
 		// ShipLogic.checkHero: de pie en la nave se recupera vida; se suma a la de las plantas y cajas de curacion (GameView.updateLife)
 		if( g.pz >= World.SHIP_Z && g.standingBlock != null ) {
 			g.life += tmod * 0.05;
-			if( g.life > 100 ) g.life = 100;
+			if( g.life > g.hero.lifeMax ) g.life = g.hero.lifeMax;
 		}
 	}
 
