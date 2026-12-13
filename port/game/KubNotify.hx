@@ -23,7 +23,8 @@ class KubNotify extends h2d.Object {
 	var atlas : h3d.mat.Texture;
 	/** primera linea de los avisos desde arriba de la ventana */
 	public var top = 12.;
-	var list : Array<{ o : h2d.Object, t : Float, block : Block, time : Float, h : Float, key : String }> = [];
+	/** los avisos en pantalla; dev: "titulo > nombre" (devInfo) */
+	var list : Array<{ o : h2d.Object, t : Float, block : Block, time : Float, h : Float, key : String, dev : String }> = [];
 	/** avisos que esperan a que se vean (later) */
 	var waiting : Array<KubNews> = [];
 
@@ -109,7 +110,7 @@ class KubNotify extends h2d.Object {
 			Theme.rect(g, W - 2, 2, 2, h - 4, n.frame);
 		}
 		Theme.rect(g, 0, 0, 3, h, n.bar == null ? Theme.ACCENT : n.bar);
-		list.unshift({ o : o, t : 0., block : n.block, time : n.time == null ? TIME : n.time, h : h, key : n.key });
+		list.unshift({ o : o, t : 0., block : n.block, time : n.time == null ? TIME : n.time, h : h, key : n.key, dev : n.title + " > " + n.name });
 		while( list.length > MAX ) list.pop().o.remove();
 		update(0);
 	}
@@ -147,5 +148,5 @@ class KubNotify extends h2d.Object {
 
 	/** pruebas (print kub): los avisos en pantalla y los que esperan */
 	public function devInfo() : String
-		return [for( n in list ) cast(n.o.getChildAt(n.o.numChildren - 1), h2d.Text).text].join(" | ") + (waiting.length > 0 ? " (esperan " + waiting.length + ")" : "");
+		return [for( n in list ) n.dev].join(" | ") + (waiting.length > 0 ? " (esperan " + waiting.length + ")" : "");
 }

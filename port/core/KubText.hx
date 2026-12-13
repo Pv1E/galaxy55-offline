@@ -63,6 +63,8 @@ class KubText {
 		// avisos en el juego
 		"kub.seen" => ["ESCorp · Kube identificado", "ESCorp · Kube identified", "ESCorp · Kube identifié"],
 		"kub.newanomaly" => ["ESCorp · Anomalía identificada", "ESCorp · Anomaly identified", "ESCorp · Anomalie identifiée"],
+		// una anomalia de un tipo ya identificado, la primera vez que se pasa cerca (detector de anomalias: Kubindex.approach)
+		"kub.nearanomaly" => ["ESCorp · Anomalía cercana", "ESCorp · Anomaly nearby", "ESCorp · Anomalie à proximité"],
 		"kub.got" => ["ESCorp · Nuevo kube", "ESCorp · New kube", "ESCorp · Nouveau kube"],
 		"kub.newbiome" => ["ESCorp · Nuevo tipo de planeta", "ESCorp · New planet type", "ESCorp · Nouveau type de planète"],
 		"kub.newcomet" => ["ESCorp · Nuevo tipo de cometa", "ESCorp · New comet type", "ESCorp · Nouveau type de comète"],

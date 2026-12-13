@@ -2328,6 +2328,25 @@ class NetTest {
 		for( i in 0...2 ) u.client.send(CEcon(++seq, EUpgrade, EscorpUpgrades.BUOY, UBuy));
 		act(EscorpUpgrades.BUOY, UBuy);
 		check("mejoras: tres bouees seguidas", EscorpUpgrades.buoys(info) == 4 && hex() == 19630, EscorpUpgrades.buoys(info) + " " + hex());
+		// el detector de anomalias (interruptor de 600; Kubindex.approach) y las anomalias cerca de las que se ha pasado (Kubindex
+		// near), que llegan con la partida que manda el juego (CSaveRecord) y se quedan en la del servidor
+		var hexBefore = hex();
+		setHex(600);
+		act(EscorpUpgrades.ANOMALY_DETECTOR, UBuy);
+		check("mejoras: el detector de anomalias cuesta 600 y queda encendido", EscorpUpgrades.isOn(info, EscorpUpgrades.ANOMALY_DETECTOR) && hex() == 0, hex() + "");
+		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(info));
+		Kubindex.ensure(fake).near = ["0/26:8", "3/29:1"];
+		u.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		act(EscorpUpgrades.BUOY, UBuy);
+		check("mejoras: las anomalias vistas llegan con la partida del juego", info.kub != null && info.kub.near.join(",") == "0/26:8,3/29:1",
+			info.kub == null ? "-" : info.kub.near.join(","));
+		var ctx = { creative : true, freeLicenses : false };
+		check("mejoras: el detector no sale en creativo", !EscorpUpgrades.shown(info, EscorpUpgrades.get(EscorpUpgrades.ANOMALY_DETECTOR), ctx));
+		var old : Dynamic = haxe.Json.parse(haxe.Json.stringify(info));
+		Reflect.deleteField(old.kub, "near");
+		var oldInfo = SaveData.parse(old, "x");
+		check("mejoras: una partida de antes, sin anomalias vistas", oldInfo != null && oldInfo.kub.near != null && oldInfo.kub.near.length == 0);
+		setHex(hexBefore);
 		info.upgradeLevels.set(EscorpUpgrades.BUOY, 1);
 		// muertes: rocas en el inventario; cada CDeath termina con su SPatch "escorp"
 		function give() {

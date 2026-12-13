@@ -456,6 +456,7 @@ class SaveData {
 		if( o.comets != null ) k.comets = [for( c in arr(o.comets) ) { sys : int(c.sys), slot : int(c.slot), b : Std.string(c.b) }];
 		if( o.crafts != null ) k.crafts = [for( c in arr(o.crafts) ) { id : int(c.id), n : int(c.n) }];
 		k.anomalies = list(o.anomalies);
+		k.near = list(o.near);
 		return k;
 	}
 

@@ -60,6 +60,9 @@ typedef UpgradeCtx = { creative : Bool, freeLicenses : Bool };
  *     tiene limite): StorageData.chargeMax
  *   - LICENSES (niveles, 500 x nivel, 7): una licencia de exploracion mas por nivel, de 3 a 10 (11 planetas con el principal):
  *     Licenses.max. No sale con licencias sin limite (creativo, gestionnaires)
+ *   - ANOMALY_DETECTOR (interruptor, 600): la primera vez que se pasa cerca de una anomalia cuyo tipo ya esta identificado en la
+ *     Base de datos ESCorp, un aviso arriba a la derecha (Kubindex.approach). No sale en creativo: alli la Base de datos lo sabe
+ *     todo y no apunta nada
  *   - KEEP_COMET (interruptor, 250): al morir o con Mayus+K en una cometa no se pierde el equipo (DeathDrops.fate)
  *   - KEEP_MAIN (interruptor, 500): lo mismo en el planeta principal, pero solo el que lo era al comprarla (keepMainPlanet): al
  *     cambiar de principal (Licenses.setMain) se pierde y hay que volver a comprarla. Sin principal no se puede comprar
@@ -76,6 +79,7 @@ class EscorpUpgrades {
 	public static inline var STORAGE_SLOTS = "storage_slots";
 	public static inline var STORAGE_CHARGES = "storage_charges";
 	public static inline var LICENSES = "licenses";
+	public static inline var ANOMALY_DETECTOR = "anomaly_detector";
 	public static inline var KEEP_COMET = "keep_comet";
 	public static inline var KEEP_MAIN = "keep_main";
 	public static inline var BUOY = "buoy";
@@ -85,6 +89,7 @@ class EscorpUpgrades {
 		{ id : STORAGE_SLOTS, kind : KLevels, cost : 200, rising : true, max : 8 },
 		{ id : STORAGE_CHARGES, kind : KLevels, cost : 300 },
 		{ id : LICENSES, kind : KLevels, cost : 500, rising : true, max : 7 },
+		{ id : ANOMALY_DETECTOR, kind : KSwitch, cost : 600 },
 		{ id : KEEP_COMET, kind : KSwitch, cost : 250 },
 		{ id : KEEP_MAIN, kind : KSwitch, cost : 500 },
 		{ id : BUOY, kind : KCounter, cost : 30 },
@@ -149,13 +154,14 @@ class EscorpUpgrades {
 
 	/**
 	 * se ve en esta partida: las que no pueden servir no salen en la pantalla y el servidor no las vende. Las licencias, no con
-	 * licencias sin limite (partida creativa, derecho del servidor); las de perder el equipo, no sin la opcion de la partida o del
-	 * servidor (DeathDrops.enabled) ni en creativo
+	 * licencias sin limite (partida creativa, derecho del servidor); el detector de anomalias, no en creativo; las de perder el
+	 * equipo, no sin la opcion de la partida o del servidor (DeathDrops.enabled) ni en creativo
 	 */
 	public static function shown( info : SaveInfo, u : EscorpUpgrade, ctx : UpgradeCtx ) : Bool {
 		if( u == null ) return false;
 		return switch( u.id ) {
 		case LICENSES: !Licenses.unlimited(info) && !ctx.freeLicenses;
+		case ANOMALY_DETECTOR: !ctx.creative;
 		case KEEP_COMET, KEEP_MAIN, BUOY: DeathDrops.enabled(info) && !ctx.creative;
 		default: true;
 		}

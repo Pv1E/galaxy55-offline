@@ -3726,9 +3726,9 @@ class GalaxyApp extends hxd.App {
 	 *   - contador: "Nombre: 4" y el precio de uno mas
 	 *   - de una vez: su precio, o "Desbloqueada"
 	 * Comprar pide confirmacion (askUpgrade). Una mejora bloqueada (EscorpUpgrades.blocked) sale desactivada con el motivo en
-	 * lugar de la descripcion. Se compone como las licencias (desde arriba y centrada en alto); con las seis mejoras y una
-	 * descripcion en dos lineas cabe en 1280 x 720 sin pisar la barra del inventario (de ahi la hexalita en la linea de la
-	 * frase de arriba y los botones de 42). Volver o Esc vuelven al submenu Contactar con la ESCorp, con el foco en Mejoras ESCorp
+	 * lugar de la descripcion. Se compone como las licencias (desde arriba y centrada en alto); con las siete mejoras y tres
+	 * descripciones en dos lineas cabe en 1280 x 720 (de ahi la hexalita en la linea de la frase de arriba y los botones de 38).
+	 * Volver o Esc vuelven al submenu Contactar con la ESCorp, con el foco en Mejoras ESCorp
 	 */
 	function buildUpgrades() : Screen {
 		var PW = 1000;
@@ -3761,7 +3761,7 @@ class GalaxyApp extends hxd.App {
 		}
 		upgradeButtons = new Map();
 		for( u in list ) {
-			var b = new InfoButton(s, upgradeLabel(gi, u), PW - 80, 42);
+			var b = new InfoButton(s, upgradeLabel(gi, u), PW - 80, 38);
 			b.setValue(upgradeValue(gi, u));
 			var toggle = u.kind == KSwitch && EscorpUpgrades.has(gi, u.id);
 			b.enabled = toggle ? EscorpUpgrades.open(gi) : EscorpUpgrades.canBuy(gi, inv, u, ctx);
@@ -3777,9 +3777,9 @@ class GalaxyApp extends hxd.App {
 				ic.y = Std.int((b.h - 32) * 0.5);
 			}
 			var why = EscorpUpgrades.blocked(gi, u);
-			var d = Theme.text(s, Lang.t(why != null ? why : "upgrade." + u.id + ".desc"), 1.25, why != null ? Theme.ACCENT : Theme.DIM, px + 22, y + 44);
+			var d = Theme.text(s, Lang.t(why != null ? why : "upgrade." + u.id + ".desc"), 1.25, why != null ? Theme.ACCENT : Theme.DIM, px + 22, y + 40);
 			d.maxWidth = (PW - 80 - 22) / d.scaleX;
-			y += 44 + d.textHeight * d.scaleY + 8;
+			y += 40 + d.textHeight * d.scaleY + 4;
 		}
 		var back = new Button(s, Lang.t("back"), 460, 48);
 		s.add(back, (W - 460) * 0.5, y + 6);
