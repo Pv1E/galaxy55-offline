@@ -14,6 +14,11 @@ typedef ModelData = {
 class Models {
 
 	static inline var TE = 0.999;
+	/**
+	 * hueco entre las caras de la jaula (MCrossBox) y el borde de su celda: con la profundidad de 24 bits y zNear 0.1 (GameView)
+	 * las dos caras ya no se confunden hasta unos 80 bloques, y de cerca no se ve (1/8 de pixel de la casilla)
+	 */
+	static inline var CAGE_INSET = 1 / 256;
 	static inline var STRIDE = 6;
 	static var cache = new Map<Int, ModelData>();
 
@@ -243,35 +248,40 @@ class Models {
 			addVert(1, 0.75, 0, 1, 0);
 			addVert(1, 0.75, 1, 1, 1);
 		case MCrossBox:
-			addVert(0, 0, 0, 0, 0);
-			addVert(0, 0, 1, 0, 1);
-			addVert(0, 1, 0, 1, 0);
-			addVert(0, 1, 1, 1, 1);
+			// Cambio del port: la caja un poco hacia dentro de la celda (CAGE_INSET por cada lado). En el original ningun bloque usaba
+			// este modelo; con la forma "cage" del editor de kubes sus 6 caras quedaban en el mismo plano que las de los bloques de al
+			// lado (suelo, techo, paredes de una puerta, un conteneur pegado, otra jaula) y las dos se pisaban en la profundidad: rayas
+			// y peines sobre el marco y sobre lo de detras, sobre todo de lado y de lejos. La cruz sigue de esquina a esquina
+			var a = CAGE_INSET, b = 1 - CAGE_INSET;
+			addVert(a, a, a, 0, 0);
+			addVert(a, a, b, 0, 1);
+			addVert(a, b, a, 1, 0);
+			addVert(a, b, b, 1, 1);
 
-			addVert(1, 0, 0, 0, 0);
-			addVert(1, 0, 1, 0, 1);
-			addVert(1, 1, 0, 1, 0);
-			addVert(1, 1, 1, 1, 1);
+			addVert(b, a, a, 0, 0);
+			addVert(b, a, b, 0, 1);
+			addVert(b, b, a, 1, 0);
+			addVert(b, b, b, 1, 1);
 
-			addVert(0, 0, 0, 0, 0);
-			addVert(0, 0, 1, 0, 1);
-			addVert(1, 0, 0, 1, 0);
-			addVert(1, 0, 1, 1, 1);
+			addVert(a, a, a, 0, 0);
+			addVert(a, a, b, 0, 1);
+			addVert(b, a, a, 1, 0);
+			addVert(b, a, b, 1, 1);
 
-			addVert(0, 1, 0, 0, 0);
-			addVert(0, 1, 1, 0, 1);
-			addVert(1, 1, 0, 1, 0);
-			addVert(1, 1, 1, 1, 1);
+			addVert(a, b, a, 0, 0);
+			addVert(a, b, b, 0, 1);
+			addVert(b, b, a, 1, 0);
+			addVert(b, b, b, 1, 1);
 
-			addVert(0, 0, 0, 0, 0);
-			addVert(0, 1, 0, 0, 1);
-			addVert(1, 0, 0, 1, 0);
-			addVert(1, 1, 0, 1, 1);
+			addVert(a, a, a, 0, 0);
+			addVert(a, b, a, 0, 1);
+			addVert(b, a, a, 1, 0);
+			addVert(b, b, a, 1, 1);
 
-			addVert(0, 0, 1, 0, 0);
-			addVert(0, 1, 1, 0, 1);
-			addVert(1, 0, 1, 1, 0);
-			addVert(1, 1, 1, 1, 1);
+			addVert(a, a, b, 0, 0);
+			addVert(a, b, b, 0, 1);
+			addVert(b, a, b, 1, 0);
+			addVert(b, b, b, 1, 1);
 
 			// cruz
 			multi = true;

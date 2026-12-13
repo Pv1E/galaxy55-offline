@@ -1,0 +1,72 @@
+# Kube del editor con forma de jaula (cage, MCrossBox): sus 6 caras estaban justo en el borde de la celda, en el mismo plano que
+# las caras de los bloques de al lado (suelo, techo, paredes de una puerta, un conteneur pegado detras) o de otra jaula pegada, y
+# las dos se pisaban (z-fighting): rayas y peines sobre el marco y sobre lo que hay detras, sobre todo de lado y de lejos.
+# Se fabrica en el editor una jaula de marco marron con el interior vacio, y en una partida creativa se pone en una puerta de
+# una pared con un conteneur pegado detras, en el suelo, bajo un techo y junto a otra jaula. 1920x1080 como la captura del
+# jugador. Capturas port/out/jaula_*.png
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/jaula_caras.txt -Timeout 300
+# (antes/despues: -HlFile port/out/base.hl, upstream/main compilado con una copia de port/game.hxml con otro -hl)
+wait 3
+setlang fr
+helptext 0
+edkube clear
+creativegame
+# 1) editor: la jaula, marco marron de 3 pixeles en los lados (side) y una barra en medio de la cruz (up)
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 30
+kube shape cage
+kube face side
+kube paint 0 0 31 31 FF6B4F2F
+kube paint 0 0 31 0 FF9C7C50
+kube paint 3 3 28 28 0
+kube face up
+kube paint 0 0 31 31 0
+kube paint 14 0 17 31 FF5A4128
+kube name Jaula test
+kube save
+wait 5
+# 2) la partida creativa (Esc vuelve al menu; Continuar e Intro: la partida mas reciente)
+tap esc
+waitfor menu
+tap enter
+wait 2
+tap enter
+waitfor planet 6000
+wait 30
+print edkubes
+winsize 1920 1080
+filla 50 54 80 80 57 90 none
+filla 50 54 80 80 56 56 BRock
+# pared con dos puertas de 2 de alto (x 64 y 61), dintel encima; conteneurs pegados detras de cada puerta
+filla 58 67 70 67 57 60 BShipWire
+set 64 67 57 kube:jaula-test
+set 64 67 58 kube:jaula-test
+set 64 68 57 BChest
+set 64 68 58 BChest
+set 61 67 57 kube:jaula-test
+set 61 67 58 kube:jaula-test
+set 61 68 57 BChest
+set 61 68 58 BChest
+# dos jaulas pegadas en el suelo, delante de la pared
+set 67 65 57 kube:jaula-test
+set 68 65 57 kube:jaula-test
+wait 20
+# de frente, de lado y de mas lejos
+tp 64.5 63.5 57.01 1.5708 -0.05
+wait 30
+shot jaula_frente
+tp 65.2 64.0 57.01 1.45 -0.05
+wait 10
+shot jaula_lado
+tp 63.0 61.0 57.01 1.40 -0.05
+wait 10
+shot jaula_lejos
+tp 69.6 63.0 57.01 2.05 -0.3
+wait 10
+shot jaula_pegadas
+quit
