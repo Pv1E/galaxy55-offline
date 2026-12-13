@@ -27,9 +27,11 @@ class CheatTrack {
 	public var freeX = 0.;
 	public var freeY = 0.;
 	public var freeZ = 0.;
-	// en el aire: lo mas alto y las alturas cada medio segundo (hora, z)
+	// en el aire: lo mas alto, el tiempo de juego en el aire (de los estados, como gameTime) y las alturas cada medio segundo de
+	// ese tiempo (tiempo, z)
 	public var air = false;
 	public var peakZ = 0.;
+	public var airTime = 0.;
 	public var airLog : Array<Float> = [];
 	/** lo andado con el cuerpo dentro de bloques solidos */
 	public var embedded = 0.;
@@ -53,11 +55,15 @@ class CheatTrack {
 	public var lastBreak = -100.;
 	/** devuelto a (x, y, z) (SCorrect) y esperando a que el juego lo aplique: desde cuando, y lo que era */
 	public var correcting = false;
-	public var correctAt = 0.;
+	public var correctAt = -100.;
 	public var fixCheck = "";
 	public var fixPoints = 0.;
 	public var fixA = 0.;
 	public var fixB = 0.;
+	/** adonde se le devolvio la ultima vez (correctAt: la ultima vez que se le mando) */
+	public var backX = 0.;
+	public var backY = 0.;
+	public var backZ = 0.;
 	/** ultimo "Accion prohibida" */
 	public var deniedAt = -100.;
 	/** dano que ha tenido que recibir como poco (caidas, lava, acido, bombas) desde la vida llena, y de que (DeathCause) */
@@ -100,6 +106,7 @@ class CheatTrack {
 		underSince = -1;
 		lethalAt = -1;
 		correcting = false;
+		correctAt = -100;
 		hurt = 0;
 		burnRun = burnHits = 0;
 		hurtAt = -1;
@@ -294,7 +301,11 @@ class ServerAnticheat {
 	public static inline var SHIP_SPAN = 64.;
 	/** al volver (reconexion, hangar): cerca de donde estaba */
 	static inline var ARRIVAL = 16.;
-	/** en el aire durante HOVER_TIME s sin bajar al menos CheatLimits.hoverDrop: vuela */
+	/**
+	 * en el aire durante HOVER_TIME s de juego sin bajar al menos CheatLimits.hoverDrop: vuela. Tiempo de juego, de los estados
+	 * (cada uno, como mucho GAP_MAX): no la hora a la que llegan. Con imagenes lentas, la pestana parada o la red que retiene los
+	 * estados y los entrega de golpe, el juego corre menos que el reloj y se cae menos en ese rato
+	 */
 	public static inline var HOVER_TIME = 8.;
 	/** tiempo para que llegue la muerte (CDied) tras lo que mata */
 	public static inline var LETHAL_GRACE = 5.;
@@ -315,10 +326,11 @@ class ServerAnticheat {
 	static inline var BURN_EVERY = 10. / 32;
 	static inline var STATE_EVERY = 0.05;
 	/**
-	 * el tiempo de juego que cuenta un estado: lo que ha pasado desde el anterior, como mucho GAP_MAX (un juego parado, en una
-	 * pestana de fondo, no corre); seguidos, lo mayor de eso y de STATE_EVERY por estado (lo que llega de golpe tras el lag)
+	 * el tiempo de juego que cuenta un estado: lo que ha pasado desde el anterior, como mucho GAP_MAX, lo que el juego avanza como
+	 * mucho en una imagen (GalaxyApp.update y GameView.update: una imagen lenta, la pestana de fondo o la red que retiene los estados
+	 * no hacen correr el juego); seguidos, lo mayor de eso y de STATE_EVERY por estado (lo que llega de golpe tras el lag)
 	 */
-	static inline var GAP_MAX = 0.25;
+	static inline var GAP_MAX = 0.1;
 	/** tras un paso de mas de esto, no se mira si ve el bloque que rompe (no se sabe bien desde donde) */
 	static inline var SIGHT_STEP = 0.8;
 	static inline var MINE_MARGIN = 0.7;
@@ -327,6 +339,13 @@ class ServerAnticheat {
 	/** una correccion que el juego no aplica se vuelve a mandar cada RESEND s; llega al estar a BACK bloques de alli */
 	static inline var RESEND = 1.5;
 	static inline var BACK = 3.;
+	/**
+	 * una correccion puede llegar tarde (lag): un estado de antes de aplicarla, cerca de alli, ya contaba como vuelto, o la que se
+	 * le volvio a mandar llega cuando ya habia vuelto y se habia ido. Hasta LATE s despues de mandarla, saltar alli (a LATE_NEAR
+	 * bloques como mucho: lo que anda o salta en una imagen antes de mandar el estado) no cuenta
+	 */
+	public static inline var LATE = 10.;
+	static inline var LATE_NEAR = 1.2;
 	/** una misma comprobacion cuenta como mucho una vez cada COOLDOWN s (lo que dura no se suma en cada estado) */
 	static inline var COOLDOWN = 3.;
 	/** "Accion prohibida" como mucho cada DENIED s */
@@ -602,6 +621,14 @@ class ServerAnticheat {
 		var d = dist(tr.x, tr.y, p.x, p.y, size);
 		var cap = ship || tr.ship ? lim.ship : lim.walk;
 		tr.budget = Math.min(tr.budget + cap * dt, cap * BURST);
+		if( !ship && d > SLACK && now - tr.correctAt <= LATE && dist(p.x, p.y, tr.backX, tr.backY, size) <= LATE_NEAR
+				&& Math.abs(p.z - tr.backZ) <= LATE_NEAR ) {
+			// la correccion que llega tarde (LATE): el juego salta adonde se le devolvio. Ni teletransporte ni lo andado
+			var owed = tr.budget;
+			place(tr, p.x, p.y, p.z, now, lim);
+			tr.budget = owed;
+			return p;
+		}
 		if( ship != tr.ship ) {
 			// a su nave se vuelve desde donde sea (al morir, con Mayus+K; en el tutorial sin CDeath); de ella se sale por el
 			// teletransportador, justo debajo
@@ -677,6 +704,9 @@ class ServerAnticheat {
 		tr.fixPoints = points;
 		tr.fixA = a;
 		tr.fixB = b;
+		tr.backX = x;
+		tr.backY = y;
+		tr.backZ = z;
 		s.send(SCorrect(KPlace, x, y, z));
 		denied(s);
 		return { id : p.id, x : x, y : y, z : z, yaw : p.yaw, pitch : p.pitch, flags : p.flags, charge : p.charge, hx : p.hx, hy : p.hy, hz : p.hz };
@@ -742,22 +772,24 @@ class ServerAnticheat {
 			if( !tr.air ) {
 				tr.air = true;
 				tr.peakZ = Math.max(tr.z, p.z);
-				tr.airLog = [now, p.z];
-			}
+				tr.airTime = 0;
+				tr.airLog = [0, p.z];
+			} else
+				tr.airTime += gap;
 			if( p.z > tr.peakZ ) tr.peakZ = p.z;
 			// vuela: mas alto de lo que dejan el salto, los inversores y el jetpack lleno, o demasiado tiempo sin caer. Vuelve al suelo
 			if( tr.peakZ - tr.groundZ > lim.rise )
 				return correct(s, tr, p, CheatChecks.FLY, 2, tr.peakZ - tr.groundZ, 0, tr.groundX, tr.groundY, tr.groundZ);
-			var log = tr.airLog;
-			if( now - log[log.length - 2] >= 0.5 ) {
-				log.push(now);
+			var log = tr.airLog, t = tr.airTime;
+			if( t - log[log.length - 2] >= 0.5 ) {
+				log.push(t);
 				log.push(p.z);
 			}
-			// la altura de hace HOVER_TIME s (o mas): la mas reciente de las de antes
+			// la altura de hace HOVER_TIME s de juego (o mas): la mas reciente de las de antes
 			var i = log.length - 2;
 			var old : Null<Float> = null;
 			while( i >= 0 ) {
-				if( now - log[i] >= HOVER_TIME ) {
+				if( t - log[i] >= HOVER_TIME ) {
 					old = log[i + 1];
 					break;
 				}
@@ -846,7 +878,7 @@ class ServerAnticheat {
 	/**
 	 * Rejoindre (ServerWorlds.joinArrived): el servidor lo lleva a (x, y, z) junto al jugador, que se ha ido mientras llegaba
 	 * (SJoinSpot otra vez). No es trampa: hasta que el juego lo aplica lo que manda no cuenta, como tras una correccion pero sin
-	 * contarla ni avisar ("Accion prohibida"); si tarda mas de RESEND, vale donde este
+	 * contarla ni avisar ("Accion prohibida"); si tarda mas de RESEND, vale donde este, y saltar alli despues tampoco cuenta (LATE)
 	 */
 	public function joinMoved( s : Session, x : Float, y : Float, z : Float ) {
 		var tr = track(s);
@@ -860,6 +892,9 @@ class ServerAnticheat {
 		tr.correctAt = now;
 		tr.fixCheck = "";
 		tr.fixPoints = 0;
+		tr.backX = x;
+		tr.backY = y;
+		tr.backZ = z;
 	}
 
 	/** otro planeta (enterRow, leaveInstance): todo de nuevo */
