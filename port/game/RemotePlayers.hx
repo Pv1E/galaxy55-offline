@@ -59,7 +59,8 @@ class RemotePlayers {
 
 	public function new( g : GameView, parent3d : h3d.scene.Object, s2d : h2d.Object ) {
 		this.g = g;
-		this.s2d = s2d;
+		// los nombres, en una capa suya: con una pantalla o un panel encima no se ven (show), si no salian por encima de los menus
+		this.s2d = new h2d.Object(s2d);
 		root = new h3d.scene.Object(parent3d);
 		var pcyl = new h3d.prim.Cylinder(16, 0.4, 1.3);
 		pcyl.addUVs();
@@ -156,7 +157,13 @@ class RemotePlayers {
 	public function dispose() {
 		for( id in [for( k in remotes.keys() ) k] ) remove(id);
 		root.remove();
+		s2d.remove();
 		tex.dispose();
+	}
+
+	/** los nombres se ven (on) o no: GalaxyApp los esconde con una pantalla o un panel encima (menuOpen) */
+	public function show( on : Bool ) {
+		s2d.visible = on;
 	}
 
 	/** la coordenada v (que da la vuelta al planeta) en la copia mas cercana a ref */

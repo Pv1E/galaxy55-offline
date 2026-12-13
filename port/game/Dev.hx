@@ -15,6 +15,7 @@ import EscorpUpgrades;
  *   look yaw pitch          orientar la camara
  *   nudge dx dy [dz]        mover al jugador desde donde esta
  *   lookat x y z            mirar a ese punto (planeta)    lookl x y z   (nave)
+ *   lookremote              multijugador: mirar a la cabeza del primer jugador que se ve en el planeta
  *   ship | planet           ir a la nave / bajar al planeta
  *   pilot | pilotgo dx dy | pilotkeys a l | pilotland | pilotstop   pilotar la nave (anadido del port): empezar, moverla de golpe,
  *                           mantener las teclas, dejarla con suavidad (como E) o ya mismo (print pilot|pilotcam)
@@ -184,6 +185,8 @@ import EscorpUpgrades;
  *   print edkubes|edsave    kubes del editor cargados / los de la partida guardada en disco (celdas, casillas, de remplazo)
  *   print anomalies         anomalias del planeta (World.anomalies): numero, tipo, estructura, origen y caja en coordenadas
  *                           del mundo, y en las que esta el jugador (GameView.anomaliesHere: la tecla F en creativo)
+ *   print overlay           multijugador: si hay una pantalla encima (GalaxyApp.menuOpen) y si se ven el chat y los nombres
+ *                           de los demas (con una pantalla encima, no)
  *   quit
  */
 class Dev {
@@ -978,6 +981,15 @@ class Dev {
 					var dx = f(a[1]) + (l ? sdx : 0) - g.px, dy = f(a[2]) + (l ? sdy : 0) - g.py, dz = f(a[3]) + (l ? sz : 0) - (g.pz + g.viewZ);
 					g.yaw = Math.atan2(dy, dx);
 					g.pitch = Math.atan2(dz, Math.sqrt(dx * dx + dy * dy));
+				case "lookremote":
+					var r = null;
+					if( g.net != null ) for( x in @:privateAccess g.net.remotes.remotes ) if( r == null ) r = x;
+					if( r == null ) Sys.println("lookremote: nadie en el planeta");
+					else {
+						var dx = r.x - g.px, dy = r.y - g.py, dz = r.z + 1.6 - (g.pz + g.viewZ);
+						g.yaw = Math.atan2(dy, dx);
+						g.pitch = Math.atan2(dz, Math.sqrt(dx * dx + dy * dy));
+					}
 				case "ship": g.gotoShip(true);
 				// pilotar la nave (anadido del port): pilot empieza (como el boton del ordenador), pilotgo DX DY la mueve de golpe,
 				// pilotkeys AVANCE LADO mantiene las teclas (-1..1; "pilotkeys 0 0" las suelta), pilotland la deja como E (frena y
@@ -2027,6 +2039,14 @@ class Dev {
 		if( a[1] == "cellhash" && g != null ) {
 			// multijugador: la misma suma que da el servidor (server.hl --gen SEMILLA BIOMA TAMANO) para el terreno generado
 			Sys.println("cellhash " + g.world.seed + " " + g.world.biomeName + " " + (g.world.size >> 7) + ": " + g.world.cellHash());
+			return;
+		}
+		if( a[1] == "overlay" ) {
+			// lo que se ve encima del juego en multijugador: el chat y los nombres de los demas (no con una pantalla encima, menuOpen)
+			var c = @:privateAccess app.chatBox;
+			var names = g == null || g.net == null ? null : @:privateAccess g.net.remotes.s2d;
+			Sys.println("encima: menu=" + (@:privateAccess app.menuOpen() ? 1 : 0) + " chat=" + (c == null ? "-" : c.visible ? "1" : "0")
+				+ " nombres=" + (names == null ? "-" : names.visible ? "1" : "0"));
 			return;
 		}
 		if( a[1] == "screen" ) {

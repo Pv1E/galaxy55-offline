@@ -1096,6 +1096,10 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		chatBox.visible = state != Paused;
+		// una pantalla o un panel encima (menuOpen): ni el chat ni los nombres de los demas se ven detras, en transparencia
+		var menu = menuOpen();
+		if( menu ) chatBox.visible = false;
+		if( game != null && game.net != null ) game.net.remotes.show(!menu);
 		chatBox.update(dt);
 		if( !chatBox.typing && state == Playing && game != null && !paletteOpen && chest == null && (modal == null || modal.parent == null)
 			&& hxd.Key.isPressed(hxd.Key.T) && chatBox.stoppedFrame != hxd.Timer.frameCount ) {
@@ -1105,7 +1109,7 @@ class GalaxyApp extends hxd.App {
 		if( chatWasTyping && !chatBox.typing && state == Playing && game != null && !paletteOpen && chest == null ) captureMouse(true);
 		chatWasTyping = chatBox.typing;
 		// Tab mantenido (un toque sigue siendo el excavador): la lista de jugadores
-		tabHeld = !chatBox.typing && state != Paused && hxd.Key.isDown(hxd.Key.TAB) ? tabHeld + dt : 0;
+		tabHeld = !chatBox.typing && !menu && hxd.Key.isDown(hxd.Key.TAB) ? tabHeld + dt : 0;
 		var show = tabHeld > 0.25;
 		if( show && (!playerList.visible || haxe.Timer.stamp() - listStamp > 1) ) {
 			playerList.refresh(mp.players, mp.myId);
@@ -1113,6 +1117,15 @@ class GalaxyApp extends hxd.App {
 		}
 		playerList.visible = show;
 		if( show ) s2d.addChild(playerList);
+	}
+
+	/**
+	 * hay una pantalla o un panel encima del juego: la pausa y lo que sale de ella (opciones, ordenador de a bordo...), la pausa
+	 * del mapa, el inventario, la paleta, la tienda, los contratos, la Base de datos, el almacen o una ventana de confirmacion.
+	 * La cantina no: el juego sigue alrededor
+	 */
+	function menuOpen() : Bool {
+		return state == Paused || paletteOpen || (current != null && current.visible && current.parent != null) || (modal != null && modal.parent != null);
 	}
 
 	/**
