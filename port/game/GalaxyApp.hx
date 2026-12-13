@@ -5089,6 +5089,23 @@ class GalaxyApp extends hxd.App {
 		}
 		// en la nodriza de una partida multijugador no se tira nada: no hay servidor que lo lleve (se perderia)
 		if( mp != null && mp.isPlaying() && loadInfo.mothership == true ) game.noThrow = true;
+		// multijugador, en el hangar y en la nodriza (sin NetGame): el modo y la bascula son los que da el servidor, como en el planeta,
+		// y lo que pone la paleta o el clic central se le pide (CCreative: solo lo hace en creativo). Antes salian de la partida
+		// (info.creative, la del mundo compartido): un jugador en creativo no copiaba bloques ni tenia la paleta ni la bascula. La nave
+		// del hangar la sigue mirando el servidor al salir (ServerShip.saveShip, con el modo que tiene el)
+		if( mp != null && mp.isPlaying() && (loadInfo.hangar == true || loadInfo.mothership == true) ) {
+			game.serverMode = true;
+			game.netSwitch = mp.has(GCreative);
+			game.netSetMode(mp.creative);
+			game.onCreativeSlot = function( slot, b, n ) {
+				if( mp == null || !mp.isPlaying() ) return;
+				mp.client.send(CCreative(0, slot, b.index, n));
+				// el servidor ya lo tiene: la partida a la que se vuelve del hangar tambien, para salir con la nave sin cambios (exitHangar
+				// vuelve entonces con el inventario de antes)
+				var back = game != null && game.hangar != null && hangarReturn != null ? hangarReturn.inv : null;
+				if( back != null && slot >= 1 && slot <= back.t.length ) back.t[slot - 1] = { k : b.index, n : n };
+			};
+		}
 		if( World.LOAD_TIME ) {
 			var t = haxe.Timer.stamp();
 			Sys.println("carga total: " + Std.int((t - loadStarted) * 1000) + " ms en " + loadFrames + " imagenes hasta jugar (GameView "
@@ -5370,8 +5387,8 @@ class GalaxyApp extends hxd.App {
 	 * de inventario. Cierra lo que estuviera abierto y vuelve al juego.
 	 */
 	public function switchMode() {
-		// multijugador: lo decide el servidor (SMode)
-		if( game != null && game.net != null ) {
+		// multijugador: lo decide el servidor (SMode), tambien en el hangar y la nodriza
+		if( game != null && (game.net != null || game.serverMode) ) {
 			if( game.canSwitchMode() ) mp.client.send(CSetMode(!game.creative));
 			return;
 		}
@@ -5825,13 +5842,13 @@ class GalaxyApp extends hxd.App {
 			if( shop != null && key == "credits" && game != null ) shop.setCredits(game.info.credits);
 			if( contracts != null ) contracts.serverChanged();
 		case SMode(c):
-			if( game != null && game.net != null && game.creative != c ) {
+			if( game != null && (game.net != null || game.serverMode) && game.creative != c ) {
 				game.netSetMode(c);
 				closePalette();
 				closeInventory();
 				showToast(Lang.t(c ? "mode.now.creative" : "mode.now.survival"));
 			}
-		case SUserJoin(p) if( game != null && game.net != null && p.id == mp.myId ):
+		case SUserJoin(p) if( game != null && (game.net != null || game.serverMode) && p.id == mp.myId ):
 			game.netSwitch = mp.has(GCreative);
 		case SGifts(_):
 			// MultiSession ya tiene la lista: el stockage abierto la ensena como queda

@@ -696,8 +696,15 @@ class GameView {
 	/** solo una partida creada en creativo pasa a supervivencia y vuelve; una de aventura nunca */
 	/** multijugador: puede bascular su modo (gestionnaire; el modo lo decide el servidor, SMode) */
 	public var netSwitch = false;
+	/**
+	 * multijugador sin NetGame (el hangar y la nave nodriza se juegan en el cliente): el modo y la bascula son los del servidor,
+	 * como en el planeta (GalaxyApp.startGame), y lo que da la paleta se le pide con onCreativeSlot
+	 */
+	public var serverMode = false;
+	/** serverMode: la paleta o el clic central han puesto un bloque en una casilla (el servidor lo hace solo en creativo, CCreative) */
+	public var onCreativeSlot : Int -> Block -> Int -> Void;
 
-	public function canSwitchMode() : Bool return net != null ? netSwitch : info.creative == true;
+	public function canSwitchMode() : Bool return net != null || serverMode ? netSwitch : info.creative == true;
 
 	/** multijugador: el modo que dice el servidor (SWelcome, SMode), como setSurvival pero sin tocar la partida */
 	public function netSetMode( c : Bool ) {
@@ -2361,8 +2368,9 @@ class GameView {
 			inv.blockIndex = idx + 1;
 		}
 		inv.inv.t[idx] = { k : b.index, n : inv.maxBlock(b) };
-		// multijugador: la paleta la aplica el servidor (que mira que este en creativo)
+		// multijugador: la paleta la aplica el servidor (que mira que este en creativo); en el hangar y la nodriza tambien
 		if( net != null ) net.sentCreative(idx + 1, b, inv.maxBlock(b));
+		else if( serverMode && onCreativeSlot != null ) onCreativeSlot(idx + 1, b, inv.maxBlock(b));
 		inv.display();
 	}
 

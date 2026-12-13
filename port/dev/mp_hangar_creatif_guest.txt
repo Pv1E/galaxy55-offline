@@ -1,0 +1,66 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_hangar_creatif_host.txt, sin derechos (sin creativo). Espera a que el
+# anfitrion vuelva de su hangar y va al suyo: en supervivencia, sin bascula ni paleta, y el clic central no copia nada. Lo que pide
+# a mano, como un cliente trucado, el servidor no lo hace: pasar a creativo (mp mode 1) ni un bloque de la paleta (mp creative). Y
+# una nave hecha con bloques que no tiene (hand: la casilla llena solo en este juego; settop: un casco puesto sin gastarlo) no sale
+# del hangar: el servidor se queda con la nave y el inventario de antes (ServerShip.saveShip)
+waitfor planet
+wait 300
+mp join 55245
+waitfor map 9000
+waitfor mapready 9000
+waitfor mpatH 20000
+waitfor mpatP 20000
+wait 30
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 30
+print mode
+ship
+wait 10
+hangar
+waitfor ready 3000
+wait 30
+print mode
+# 1) supervivencia: la paleta no se abre y el clic central sobre el ordenador del sintetizador no copia nada
+palette
+wait 5
+print mode
+find BCrafterComputer 30
+tp fx+0.5 fy+2.5 fz
+lookat fx+0.5 fy+0.5 fz+0.5
+slot 2
+wait 5
+print inv
+press mousemiddle
+wait 3
+release mousemiddle
+wait 20
+print inv
+tap 4
+wait 3
+print inv
+# 2) a mano: pasar a creativo y pedir 64 cascos en la casilla 1; el servidor no hace nada (el anfitrion mira su inventario)
+wait 200
+mp mode 1
+mp creative 1 BShipHull 64
+wait 60
+print mode
+# 3) una nave con lo que no tiene: 64 cascos en la casilla 3 solo aqui y un casco puesto sin gastarlo; al salir, el servidor la
+#    rechaza y se queda con la de antes y con su inventario
+slot 3
+hand BShipHull
+settop 14 10 BShipHull
+wait 20
+print inv
+print hangar
+hangarexit
+waitfor planet 9000
+wait 5
+print toast
+wait 120
+print inv
+print mode
+waitfor mpend 20000
