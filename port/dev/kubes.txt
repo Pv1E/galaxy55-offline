@@ -32,8 +32,8 @@ kube load BShipLight
 wait 5
 print kube
 shot kubes_neon
-# la cantina en el lienzo y en la vista previa: "ES" al derecho. Pasada a cubo entero sigue igual en los dos (la casilla
-# guardada va dada la vuelta, como la necesita el atlas)
+# la cantina en el lienzo y en la vista previa: "ES" al derecho. Pasada a cubo entero sigue igual en los dos (las caras de
+# un cubo entero se ven al derecho, como las de la caja: World.addQuad4)
 kube load BChest
 wait 5
 print kube
@@ -42,7 +42,7 @@ kube shape cube
 wait 5
 print kube
 shot kubes_cantina_cubo
-# guardada (su side.png va dada la vuelta) y vuelta a cargar: el lienzo ensena otra vez "ES" al derecho
+# guardada (side.png como en el atlas, version 2) y vuelta a cargar: el lienzo ensena otra vez "ES" al derecho
 kube name Cantine cube test
 kube save
 kube load BRock

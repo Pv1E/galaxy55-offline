@@ -101,6 +101,7 @@ class NetTest {
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
+		kubeFormatTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
 		chatSafetyTest(Sys.args().length > 0 ? Sys.args()[0] + "_securite" : "port/out/net_test_securite");
@@ -5246,6 +5247,57 @@ class NetTest {
 		for( i in 0...KubeCore.MAX ) if( KubeCore.blocksFor(i)[0].index != first + i * KubeCore.PER ) contiguous = false;
 		check("kubes: un bloque de remplazo va detras de los " + KubeCore.MAX + " kubes, que siguen seguidos",
 			SaveNames.isUnknown(p) && contiguous && p.index > last[KubeCore.PER - 1].index, "remplazo #" + p.index + ", ultimo kube #" + last[KubeCore.PER - 1].index);
+	}
+
+	/**
+	 * Version de los .kube (KubeCore.FORMAT): en la 1, el editor guardaba dadas la vuelta las caras de los lados de un cubo (cube,
+	 * cube6); al leerlas (KubeCore.fromKubeFile, como el servidor) se les vuelve a dar la vuelta. La 2, un .kube sin "format" (hecho
+	 * a mano), las caras de arriba y abajo y las de un cuadro quedan como estan. Cada cara lleva un pixel marcado en x = 0.
+	 */
+	static function kubeFormatTest() {
+		function kube( shape : String, version : Null<Int>, faces : Array<String> ) : Bytes {
+			var o : Dynamic = { name : "t", shape : shape, faces : faces };
+			if( version != null ) o.format = version;
+			if( shape == "painting" ) o.box = [0, 0, 0, 32, 2, 32];
+			var entries = new List<haxe.zip.Entry>();
+			function add( n : String, data : Bytes ) entries.add({ fileName : n, fileSize : data.length, fileTime : Date.now(), compressed : false,
+				dataSize : data.length, data : data, crc32 : haxe.crypto.Crc32.make(data) });
+			add("kube.json", Bytes.ofString(haxe.Json.stringify(o)));
+			for( f in faces ) {
+				var px = Bytes.alloc(KubeCore.FACE_BYTES);
+				px.fill(0, px.length, 0x80);
+				px.setInt32((5 * KubeCore.SIZE) * 4, 0xFF0000FF);
+				var out = new haxe.io.BytesOutput();
+				new format.png.Writer(out).write(format.png.Tools.build32BGRA(KubeCore.SIZE, KubeCore.SIZE, px));
+				add(f + ".png", out.getBytes());
+			}
+			var zo = new haxe.io.BytesOutput();
+			new haxe.zip.Writer(zo).write(entries);
+			return zo.getBytes();
+		}
+		// en que columna de la fila 5 quedo el pixel marcado de la cara f (-1 = en ninguna de las dos puntas)
+		function marked( k : KubeCore.NetKube, f : Int ) : Int {
+			var row = f * KubeCore.FACE_BYTES + 5 * KubeCore.SIZE * 4, bg = k.faces.getInt32(row + 15 * 4);
+			var l = k.faces.getInt32(row) != bg, r = k.faces.getInt32(row + (KubeCore.SIZE - 1) * 4) != bg;
+			return l && !r ? 0 : r && !l ? KubeCore.SIZE - 1 : -1;
+		}
+		var c1 = KubeCore.fromKubeFile(kube("cube", 1, ["side", "up", "down"]), "c1");
+		var c2 = KubeCore.fromKubeFile(kube("cube", 2, ["side", "up", "down"]), "c2");
+		var c0 = KubeCore.fromKubeFile(kube("cube", null, ["side", "up", "down"]), "c0");
+		var s1 = KubeCore.fromKubeFile(kube("cube6", 1, ["front", "back", "left", "right", "up", "down"]), "s1");
+		var p1 = KubeCore.fromKubeFile(kube("painting", 1, ["side"]), "p1");
+		check("kubes: version 1, el lado de un cubo se lee dado la vuelta; arriba y abajo no", c1 != null && marked(c1, KubeCore.SIDE) == KubeCore.SIZE - 1
+			&& marked(c1, KubeCore.UP) == 0 && marked(c1, KubeCore.DOWN) == 0);
+		check("kubes: version 2 y sin version, las caras como estan", c2 != null && c0 != null && marked(c2, KubeCore.SIDE) == 0 && marked(c0, KubeCore.SIDE) == 0);
+		check("kubes: version 1, los 4 lados de un cube6 dados la vuelta, arriba no", s1 != null && marked(s1, KubeCore.FRONT) == KubeCore.SIZE - 1
+			&& marked(s1, KubeCore.BACK) == KubeCore.SIZE - 1 && marked(s1, KubeCore.LEFT) == KubeCore.SIZE - 1 && marked(s1, KubeCore.RIGHT) == KubeCore.SIZE - 1
+			&& marked(s1, KubeCore.UP) == 0);
+		check("kubes: version 1, un cuadro como esta", p1 != null && marked(p1, KubeCore.SIDE) == 0);
+		var repo = KubeCore.fromKubeFile(sys.io.File.getBytes("port/kubes/acier.kube"), "acier");
+		var j : Dynamic = null;
+		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes("port/kubes/acier.kube"))) )
+			if( e.fileName == "kube.json" ) j = haxe.Json.parse(haxe.zip.Reader.unzip(e).toString());
+		check("kubes: los .kube del repositorio van en la version " + KubeCore.FORMAT, repo != null && j != null && j.format == KubeCore.FORMAT);
 	}
 
 	static function kubeTest( dir : String ) {
