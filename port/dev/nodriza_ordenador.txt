@@ -1,0 +1,15 @@
+# nave nodriza: el ordenador de tu nave aparcada dice Despegar (ya se esta en la nave; se sale al mapa, donde te acoplaste), no
+# "Volver a tu nave". Captura port/out/nodriza_ordenador.png
+wait 3
+setlang fr
+planet
+wait 20
+mothership
+wait 300
+computer
+wait 5
+print menu
+shot nodriza_ordenador
+close
+wait 5
+quit
