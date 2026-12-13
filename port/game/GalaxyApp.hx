@@ -459,14 +459,25 @@ class GalaxyApp extends hxd.App {
 		liquidVeil.visible = false;
 		dim = new h2d.Bitmap(h2d.Tile.fromColor(0x000000, W, H, 0.0), s2d);
 		snow = new Snow(s2d);
-		ui = new h2d.Object(s2d);
-		// brillo del jetpack (hud_jetpack.png del original) y barra de combustible
+		// orden del original (Render.render): el mundo y el bloque en la mano, los fundidos (golpes, teletransporte y liquido, en
+		// Game.getEffects) y el casco con el brillo del jetpack, todo en la escena 3D; encima, la interfaz Flash (la barra de
+		// inventario, las barras, la mira) y sus menus. Antes el casco iba encima de los menus y los fundidos encima del casco.
+		// Fundido blanco del teletransporte (Hero.enteringShip -> fades)
+		fadeRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
+		fadeRect.alpha = 0;
+		fadeRect.visible = false;
+		// golpes, curacion y muerte (Game.fadeFX)
+		hurtRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
+		hurtRect.visible = false;
 		var ht = hxd.res.Any.fromBytes("hud.png", Res.bytes("hud.png")).toTile();
 		helmet = new h2d.Bitmap(ht, s2d);
 		helmet.visible = false;
+		// brillo del jetpack (hud_jetpack.png del original) y barra de combustible
 		var jt = hxd.res.Any.fromBytes("hud_jetpack.png", Res.bytes("hud_jetpack.png")).toTile();
 		jetGlow = new h2d.Bitmap(jt, s2d);
 		jetGlow.visible = false;
+		// los menus: la barra de inventario va justo debajo (startGame)
+		ui = new h2d.Object(s2d);
 		jetBar = new h2d.Graphics(s2d);
 		jetBar.x = Std.int(W * 0.5 - 175);
 		jetBar.y = H - 25;
@@ -485,14 +496,8 @@ class GalaxyApp extends hxd.App {
 		statusIcon.blendMode = Add;
 		statusIcon.filter = new h2d.filter.Glow(0x04E9FB, 0.8, 8, 2, 1, true);
 		statusIcon.visible = false;
-		// mira cian que aparece al excavar (Interface.cross: lineas de 7 px, alfa 0.4)
-		// fundido blanco del teletransporte (Hero.enteringShip -> fades)
-		fadeRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
-		fadeRect.alpha = 0;
-		fadeRect.visible = false;
-		hurtRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
-		hurtRect.visible = false;
 		for( b in [liquidVeil, dim, fadeRect, hurtRect] ) Theme.coverWindow(b);
+		// mira cian que aparece al excavar (Interface.cross: lineas de 7 px, alfa 0.4)
 		cross = new h2d.Graphics(s2d);
 		cross.lineStyle(1, 0x00FFFF, 1);
 		cross.moveTo(0, -7);
@@ -4985,7 +4990,8 @@ class GalaxyApp extends hxd.App {
 		}
 		invBar = new InvBar(s2d, game.inv, atlas, W);
 		// debajo de los menus (ui), como el resto del juego: encima, sus numeros pisaban el titulo de los paneles altos (Ordenador de
-		// a bordo, Liberar una licencia, la Administracion) y el oscurecido de los menus no la tapaba
+		// a bordo, Liberar una licencia, la Administracion) y el oscurecido de los menus no la tapaba. Y encima del casco y del brillo
+		// del jetpack, creados antes que ui: en el original eran de la escena 3D, debajo de la interfaz Flash
 		s2d.addChildAt(invBar, s2d.getChildIndex(ui));
 		// las bouees de sauvetage, si quedan y la partida pierde el equipo (si no, no sirven)
 		invBar.buoys = function() return game != null && DeathDrops.enabled(game.info) ? EscorpUpgrades.buoys(game.info) : 0;
