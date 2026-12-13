@@ -39,7 +39,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Pause | Esc |
 | Quick save | F5 |
 | Screenshot | F2: a PNG without the helmet or the HUD, at the window size, in `%APPDATA%\Galaxy55\screenshots\` |
-| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private); hold Tab for the player list (a tap still selects the digger) |
+| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private, `/r text`: reply, `/clear`: clear the chat, `/help`: chat commands; Up arrow: messages already sent; mouse wheel or Page Up/Down: history); hold Tab for the player list (a tap still selects the digger). What nearby players say also shows in a bubble above their name. Options > Chat hides deaths, players joining and arrivals on the planet. Logging in brings back the last world messages and your private ones; landing on a planet, the last ones of its chat |
 
 There is no run button, as in the original. Gamepad: left stick moves, right stick looks, A jumps and jetpack, B walks slowly,
 RT digs, LT places, RB/LB or d-pad right/left change slot, Y drops, Back helmet, Start pause. Menus: arrows/Enter/Esc, mouse or gamepad.
@@ -68,7 +68,13 @@ and macOS play together.
   give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
   port too). In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
   zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers. Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
-  craft) or visitors (they only visit).
+  craft) or visitors (they only visit). Moderators and administrators can also Join a player who is on a planet (Players
+  online or Rights): their ship lands there (a moderator without access only looks, an administrator can do everything) and
+  taking off goes straight back to their own sector. In creative, an administrator can Go invisible from the palette (I):
+  the others no longer see them at all (no cone, name, laser or jetpack) and the player list shows them in space; they still
+  see everyone, the planet chat and what they build. Leaving creative makes them visible again. In Administration > Chat,
+  moderators and administrators read back the public messages the server keeps (administrators the private ones too), and
+  administrators set the server's chat rules: death notices and the delay between two, players joining, planet arrivals.
 
 ## Build
 

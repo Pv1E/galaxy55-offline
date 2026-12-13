@@ -615,8 +615,10 @@ class NodeHttp {
 			return;
 		}
 		js.node.Fs.stat(file, function( e : Dynamic, st : js.node.fs.Stats ) {
-			if( e == null && st.isDirectory() ) {
-				file = js.node.Path.join(file, "index.html");
+			// una ruta sin extension que no es un fichero (/play): index.html, como el nginx de Katal (try_files $uri /index.html)
+			var page = e != null && haxe.io.Path.extension(path) == "";
+			if( page || (e == null && st.isDirectory()) ) {
+				file = page ? js.node.Path.join(webRoot, "index.html") : js.node.Path.join(file, "index.html");
 				js.node.Fs.stat(file, function( e2 : Dynamic, st2 : js.node.fs.Stats ) sendFile(res, method, file, e2 == null && st2.isFile() ? st2 : null));
 				return;
 			}

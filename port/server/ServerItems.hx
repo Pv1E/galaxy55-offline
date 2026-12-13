@@ -55,6 +55,13 @@ class ServerItems {
 	/** el fundido de la vuelta a la nave (GameView.returnToShip), en las unidades de Drops (1/32 s) */
 	static inline var DEATH_DELAY = 100.;
 	static inline var USE_REACH = 10.;
+	/**
+	 * segundos de un minuto de la regla del chat ChatRules.DEATH_GAP (minutos entre dos muertes contadas de un mismo jugador: died).
+	 * Variable para las pruebas
+	 */
+	public static var GAP_MINUTE = 60.;
+	/** cuando se conto la ultima muerte de cada jugador (uid: volver a entrar no lo cambia), haxe.Timer.stamp */
+	var deathNoticed = new Map<String, Float>();
 
 	public function new( worlds : ServerWorlds, server : GameServer, db : ServerDb ) {
 		this.worlds = worlds;
@@ -420,6 +427,24 @@ class ServerItems {
 		s.send(SPatch("escorp", haxe.Json.stringify(EscorpUpgrades.state(info))));
 	}
 
+	/**
+	 * Anadido del port: s ha muerto de cause (GameView.die). Todos los jugadores (el tambien, para su chat) lo saben con una de
+	 * las frases de los demas, la misma para todos (SNotice "death.<causa>.otherN" con su pseudo). Con las reglas del chat del
+	 * servidor (ChatRules): nada si los avisos de muerte estan quitados, y una muerte por jugador cada DEATH_GAP minutos como mucho:
+	 * las de en medio no se cuentan a nadie (la muerte es la misma). Va tambien al ritmo del chat (chatRate): si se pasa, no se dice
+	 * nada. En creativo no se muere
+	 */
+	function died( s : Session, cause : DeathCause ) {
+		if( s.creative || server.chatLog.rule(ChatRules.DEATHS) == 0 ) return;
+		var now = haxe.Timer.stamp(), last = deathNoticed.get(s.uid);
+		if( last != null && now - last < server.chatLog.rule(ChatRules.DEATH_GAP) * GAP_MINUTE ) return;
+		if( !s.chatRate.take() ) return;
+		deathNoticed.set(s.uid, now);
+		var key = cause.key(true, Std.random(DeathCause.LINES));
+		server.files.log(s.display + " dies (" + cause.name() + ")");
+		for( o in server.playing() ) o.send(SNotice(key, [s.display]));
+	}
+
 	/** todo el equipo de s a un contenedor donde esta (death) */
 	function dropAll( s : Session, inst : PlanetInstance, p : NetState, manual : Bool ) {
 		var info = s.record;
@@ -492,6 +517,13 @@ class ServerItems {
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
 		var l = inst.items.leases.get(k);
+		// la tiene abierta un administrador invisible (GameServer.setHidden): se le cierra y la abre este, que no sabe que esta alli
+		if( l != null && l != s && l.instance == inst && l.hidden && !s.hidden ) {
+			inst.items.leases.remove(k);
+			l.chest = null;
+			l.send(SChest(x, y, z, -1, [], ""));
+			l = null;
+		}
 		if( l != null && l != s && l.instance == inst ) {
 			s.send(SChest(x, y, z, -1, [], l.display));
 			return;
@@ -633,6 +665,8 @@ class ServerItems {
 		case CDeath(manual):
 			death(s, manual);
 			sendInv(s);
+		case CDied(cause):
+			died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
 			creativeSet(s, slot, gi, n);

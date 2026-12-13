@@ -35,11 +35,17 @@ a:hover { color: #ffd76a; }
 #siteHeader { height: 126px; background: url("img/site_banner_bg.png") repeat-x 50% 0; }
 #siteHeader .banner { position: relative; max-width: 1000px; height: 126px; margin: 0 auto; background: url("img/site_banner.png") no-repeat 50% 0; }
 #siteHeader .logo { position: absolute; left: 50%; top: 14px; width: 190px; height: 50px; margin-left: -95px; }
-#siteHeader nav { position: absolute; left: 0; right: 0; top: 70px; text-align: center; white-space: nowrap; }
+/* Jouer au milieu, sous le logo; Presentation a sa gauche, le reste a sa droite */
+#siteHeader nav { position: absolute; left: 0; right: 0; top: 70px; display: grid; grid-template-columns: 1fr auto 1fr; white-space: nowrap; }
+#siteHeader nav .side.left { text-align: right; }
+#siteHeader nav .side.right { text-align: left; }
 #siteHeader nav a { display: inline-block; padding: 0 10px; font: 300 24px/33px var(--cond); color: var(--gold); text-decoration: none;
 	text-shadow: 0 2px 2px #000; }
 #siteHeader nav a + a { border-left: 1px dashed var(--gold-dim); }
-#siteHeader nav a:hover, #siteHeader nav a.current { color: #fff; }
+#siteHeader nav a.mid { border-left: 1px dashed var(--gold-dim); border-right: 1px dashed var(--gold-dim); }
+#siteHeader nav a:hover, #siteHeader nav a.current, html.on-about #siteHeader nav a.about, html.on-play #siteHeader nav a.mid { color: #fff; }
+/* index.html es las dos paginas: Presentation (/) y Jouer (/play), segun la ruta */
+html.on-about #page-play, html.on-play #page-about { display: none; }
 #siteHeader .tools { position: absolute; right: 8px; top: 8px; font-size: 12px; color: var(--cream); text-shadow: 0 1px 2px #000; }
 #siteHeader .tools a { color: var(--cream); text-decoration: none; padding: 0 3px; }
 #siteHeader .tools a.on { color: var(--gold); font-weight: bold; }

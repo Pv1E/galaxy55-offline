@@ -26,6 +26,15 @@ class Settings {
 	public static var waterWaves = true;
 	/** nombre del bloque apuntado, pequeno en una esquina */
 	public static var targetName = true;
+	/**
+	 * Opciones > Chat (anadido del port): las lineas del chat multijugador que se ven, solo para este jugador (ChatBox: se
+	 * esconden, el servidor las manda igual). Su propia muerte, la de los demas, las llegadas y salidas de la partida y las del
+	 * planeta donde esta
+	 */
+	public static var chatMyDeath = true;
+	public static var chatDeaths = true;
+	public static var chatJoins = true;
+	public static var chatPlanet = true;
 	/** sincronizacion vertical (sin ella los FPS solo los limita maxFps) */
 	public static var vsync = true;
 	/** limite de fotogramas por segundo (0 = sin limite) */
@@ -35,12 +44,26 @@ class Settings {
 	public static var pseudo : String = null;
 	/** puerto con el que se hospedo la ultima vez (Crear una partida, Pausa > Opciones del multijugador): el de la proxima */
 	public static var hostPort = 55055;
+	/**
+	 * el ultimo /clear del chat del multijugador (segundos desde 1970, hora del servidor: Clock.now): lo de antes ya no vuelve
+	 * con los mensajes de antes al entrar (MultiSession, SChatReplay)
+	 */
+	public static var chatCleared = 0.;
 	/** primera vez que se abre el juego (no habia settings.json): se pregunta el idioma */
 	public static var firstRun = false;
+	/** la invitacion del Discord del editor de kubes ya se ha visto (GalaxyApp.askKubeInvite): solo sale la primera vez */
+	public static var kubeInvited = false;
 
 	/** teclas cambiadas (Keys, en el juego): las pone GalaxyApp antes de load; el servidor no tiene teclas */
 	public static var keysLoad : Dynamic -> Void;
 	public static var keysSave : Void -> Dynamic;
+
+	/**
+	 * los ajustes tal como estan en settings.json (leidos o escritos por ultima vez), con el formato de save: save no vuelve a
+	 * escribir el archivo si nada ha cambiado. Antes, entrar en Opciones y salir sin tocar nada lo escribia cada vez (en el
+	 * navegador, cada vez subia a la cuenta con el aviso "sauvegarde..."). null: sin archivo o sin leer
+	 */
+	static var stored : String = null;
 
 	public static function dir() : String {
 		var base = Sys.getEnv("GALAXY55_DATA");
@@ -73,12 +96,20 @@ class Settings {
 			if( o.selectBox != null ) selectBox = o.selectBox;
 			if( o.waterWaves != null ) waterWaves = o.waterWaves;
 			if( o.targetName != null ) targetName = o.targetName;
+			if( o.chatMyDeath != null ) chatMyDeath = o.chatMyDeath;
+			if( o.chatDeaths != null ) chatDeaths = o.chatDeaths;
+			if( o.chatJoins != null ) chatJoins = o.chatJoins;
+			if( o.chatPlanet != null ) chatPlanet = o.chatPlanet;
 			if( o.vsync != null ) vsync = o.vsync;
 			if( o.maxFps != null ) maxFps = Std.int(o.maxFps);
 			if( Std.isOfType(o.pseudo, String) && o.pseudo != "" ) pseudo = o.pseudo;
 			if( Std.isOfType(o.hostPort, Int) && o.hostPort > 0 && o.hostPort < 65536 ) hostPort = o.hostPort;
+			if( (Std.isOfType(o.chatCleared, Float) || Std.isOfType(o.chatCleared, Int)) && Math.isFinite(o.chatCleared) ) chatCleared = o.chatCleared;
+			if( o.kubeInvited == true ) kubeInvited = true;
 			// teclas cambiadas en Opciones > Controles (Keys): solo las que no son las de por defecto
 			if( keysLoad != null ) keysLoad(o.keys);
+			// lo que se ha leido, como lo escribiria save (un archivo de una version anterior no se reescribe hasta un cambio)
+			stored = json();
 		} catch( e : Dynamic ) {}
 		Lang.setCode(lang);
 	}
@@ -92,8 +123,18 @@ class Settings {
 		return pseudo;
 	}
 
+	static function json() : String {
+		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, kubeInvited : kubeInvited, chatMyDeath : chatMyDeath, chatDeaths : chatDeaths, chatJoins : chatJoins, chatPlanet : chatPlanet, chatCleared : chatCleared, keys : keysSave != null ? keysSave() : null };
+		return haxe.Json.stringify(o, null, "  ");
+	}
+
+	/** escribe settings.json, solo si algo ha cambiado desde que se leyo o se escribio */
 	public static function save() {
-		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, keys : keysSave != null ? keysSave() : null };
-		try sys.io.File.saveContent(dir() + "/settings.json", haxe.Json.stringify(o, null, "  ")) catch( e : Dynamic ) {}
+		var s = json();
+		if( s == stored ) return;
+		try {
+			sys.io.File.saveContent(dir() + "/settings.json", s);
+			stored = s;
+		} catch( e : Dynamic ) {}
 	}
 }

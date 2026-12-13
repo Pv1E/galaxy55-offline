@@ -1,0 +1,46 @@
+# Opciones > Chat > Mis muertes (anadido del port) tambien en solo: en No, al morir no sale el aviso de abajo (print toast);
+# lo del equipo, si se acaba de caer, si. En Si, la frase de la causa otra vez.
+# devrun.ps1 -Script port/dev/mes_morts_solo.txt -Data <carpeta vacia> -Extra "--lang=fr"
+wait 3
+planet
+wait 30
+filla 40 40 90 90 57 110 none
+filla 40 40 90 90 50 56 BRock
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+wait 20
+chatopt mydeath 0
+print chatopt
+# 1) Mis muertes en No, con el inventario: solo lo del equipo
+die lava
+wait 5
+print toast
+wait 20
+shot mes_morts_solo_1_equipement
+wait 280
+planet
+wait 30
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+# 2) Mis muertes en No y el equipo no se deja al morir: ningun aviso
+deathdrop off
+die lava
+wait 5
+print toast
+wait 20
+shot mes_morts_solo_2_rien
+wait 280
+planet
+wait 30
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+# 3) Mis muertes en Si (el equipo sigue sin dejarse): la frase de la causa
+chatopt mydeath 1
+print chatopt
+die lava
+wait 5
+print toast
+wait 20
+shot mes_morts_solo_3_oui
+wait 100
+quit
