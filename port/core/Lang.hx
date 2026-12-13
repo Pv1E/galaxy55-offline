@@ -221,7 +221,10 @@ class Lang {
 		// partida con bloques que esta version no conoce (UnknownBlocks, GalaxyApp.playSave): %n% = cuantos, %where% = donde
 		// (unknown.world, unknown.ship y unknown.items separados por comas), %path% = la copia
 		"unknown.ask" => ["Esta partida tiene %n% bloques que esta versión no conoce", "This save has %n% blocks this version doesn't know", "Cette partie contient %n% blocs que cette version ne connaît pas"],
-		"unknown.warn" => ["Seguramente la guardó una versión más reciente del juego. Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?", "It was probably saved by a newer version of the game. Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?", "Elle a sans doute été enregistrée par une version plus récente du jeu. Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"],
+		// la version que la guardo (SaveInfo.savedWith, %v%) o, si no se sabe, unknown.newer; luego unknown.warn
+		"unknown.version" => ["La guardó la versión %v% del juego.", "It was saved by version %v% of the game.", "Elle a été enregistrée par la version %v% du jeu."],
+		"unknown.newer" => ["Seguramente la guardó una versión más reciente del juego.", "It was probably saved by a newer version of the game.", "Elle a sans doute été enregistrée par une version plus récente du jeu."],
+		"unknown.warn" => ["Esos bloques se verán como kubes misteriosos y se guardarán tal cual, sin perderse. ¿Cargarla?", "Those blocks will look like mystery kubes and are saved as they are, nothing is lost. Load it?", "Ces blocs apparaîtront comme des kubes mystère et seront gardés tels quels, rien n'est perdu. La charger ?"],
 		"unknown.world" => ["%n% en el terreno", "%n% in the terrain", "%n% dans le terrain"],
 		"unknown.ship" => ["%n% en la nave", "%n% in the ship", "%n% dans le vaisseau"],
 		"unknown.items" => ["%n% en el inventario y las cantinas", "%n% in the inventory and canteens", "%n% dans l'inventaire et les conteneurs"],

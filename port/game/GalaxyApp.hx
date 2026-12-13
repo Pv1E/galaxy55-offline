@@ -2624,14 +2624,22 @@ class GalaxyApp extends hxd.App {
 		#if web
 		js.Browser.window.open(url, "_blank", "noopener");
 		#else
-		// como Abrir la carpeta del editor de kubes (KubeEditor.openFolder): sin consola ni esperar a que se cierre
+		systemOpen(url);
+		#end
+	}
+
+	/**
+	 * Abre una direccion, un archivo o una carpeta con el programa del sistema, sin consola ni esperar a que se cierre: explorer en
+	 * Windows, open en macOS, xdg-open en Linux (openLink, Abrir la carpeta del editor de kubes). Antes la carpeta no tenia el de
+	 * macOS (xdg-open no existe alli: no se abria nada)
+	 */
+	public static function systemOpen( target : String ) {
 		var cmd = switch( Sys.systemName() ) {
 			case "Windows": "explorer";
 			case "Mac": "open";
 			default: "xdg-open";
 		};
-		try new sys.io.Process(cmd, [url]) catch( e : Dynamic ) {}
-		#end
+		try new sys.io.Process(cmd, [target]) catch( e : Dynamic ) {}
 	}
 
 	function randomSeed() : Int return 1 + Std.random(999999);
@@ -2877,7 +2885,11 @@ class GalaxyApp extends hxd.App {
 		function unknown() {
 			var r = UnknownBlocks.count(info);
 			if( UnknownBlocks.total(r) == 0 ) play();
-			else askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), Lang.t("unknown.warn"), Theme.DANGER, play);
+			else {
+				// la version que la guardo, si se sabe (las partidas de antes de savedWith no la tienen)
+				var by = info.savedWith != null ? Lang.t("unknown.version").split("%v%").join(info.savedWith) : Lang.t("unknown.newer");
+				askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), by + " " + Lang.t("unknown.warn"), Theme.DANGER, play);
+			}
 		}
 		generatorWarnings(parent, info, unknown);
 	}
@@ -4048,15 +4060,36 @@ class GalaxyApp extends hxd.App {
 		hangarReturn = cur;
 		var h : SaveInfo = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
+		// las cantinas de la nave se abren en el hangar (GameView.chestKey): van con el inventario, y como el se quedan en la partida
+		// solo al salir con la nave guardada o con algo cambiado en ellas (exitHangar). Compartidas, lo dejado en una cantina antes de
+		// salir sin guardar seguia en ella y volvia tambien al inventario
+		h.chests = copyChests(cur.chests);
 		h.hangar = true;
 		leaveGame();
 		startGame(h);
+	}
+
+	static function copyChests( l : Array<{ key : String, t : Protocol.BlockInventory }> ) {
+		return l == null ? null : [for( c in l ) { key : c.key, t : [for( s in c.t ) s == null ? null : { k : s.k, n : s.n }] }];
+	}
+
+	/** lo que hay en las cantinas (las vacias no cuentan: abrir una la crea), para ver si cambio algo en el hangar */
+	static function chestsSig( l : Array<{ key : String, t : Protocol.BlockInventory }> ) : String {
+		if( l == null ) return "";
+		var out = [for( c in l ) if( Lambda.exists(c.t, s -> s != null) ) c.key + "=" + [for( s in c.t ) s == null ? "-" : s.k + "x" + s.n].join(",")];
+		out.sort(Reflect.compare);
+		return out.join(";");
 	}
 
 	/** EditShip.returnToShip: con cambios validos se guarda la nave (y el inventario); si no son validos, se pregunta */
 	function exitHangar() {
 		var b64 = haxe.crypto.Base64.encode(game.hangarShip());
 		if( b64 == hangarOrig ) {
+			// la nave no ha cambiado: el inventario de antes, salvo si se dejo o se saco algo de una cantina (con el de ahora)
+			if( chestsSig(game.info.chests) != chestsSig(hangarReturn.chests) ) {
+				hangarReturn.inv = Inv.copy(game.inv.inv);
+				hangarReturn.chests = copyChests(game.info.chests);
+			}
 			backFromHangar();
 			return;
 		}
@@ -4065,6 +4098,7 @@ class GalaxyApp extends hxd.App {
 			if( mp != null && mp.isPlaying() ) mp.client.send(CSaveShip(0, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
 			hangarReturn.shipData = b64;
 			hangarReturn.inv = Inv.copy(game.inv.inv);
+			hangarReturn.chests = copyChests(game.info.chests);
 			hangarReturn.shipEdits = [];
 			hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
 			Tutorial.repaired(hangarReturn);
@@ -4097,6 +4131,9 @@ class GalaxyApp extends hxd.App {
 			m.remove();
 			backFromHangar();
 		};
+		// el modal se actualiza desde update(): antes no estaba ni en modal ni en current y la ventana no hacia caso al teclado ni
+		// al mando (Esc no la cerraba, las flechas no movian el foco)
+		modal = m;
 	}
 
 	/** vuelta de la nave nodriza: lo comprado y vendido al robot (inventario, creditos, mercado) se lleva a la partida */
@@ -5907,6 +5944,25 @@ class GalaxyApp extends hxd.App {
 		oxyBar.y = offY + visH - 35 / scale + hudShake;
 	}
 
+	/** parte las lineas del texto de arriba a la izquierda entre dos grupos de teclas (separados por tres espacios) para que no
+	    pasen de maxW (medidas sin hud.maxWidth); lo que aun no cabe lo parte hud.maxWidth */
+	function fitHud( text : String, maxW : Float ) : String {
+		var out = [];
+		for( line in text.split("\n") ) {
+			var cur = "";
+			for( g in line.split("   ") ) {
+				var next = cur == "" ? g : cur + "   " + g;
+				if( cur != "" && hud.calcTextWidth(next) * hud.scaleX > maxW ) {
+					out.push(cur);
+					cur = g;
+				} else
+					cur = next;
+			}
+			out.push(cur);
+		}
+		return out.join("\n");
+	}
+
 	/** Barra de combustible y brillo del jetpack, como Interface.updateJetpack y el HUD del original. */
 	function updateJetHud( p : GameView ) {
 		var ratio = 1 - p.jetpack;
@@ -5924,7 +5980,9 @@ class GalaxyApp extends hxd.App {
 			jetBar.endFill();
 		}
 		drawBar(oxyBar, p.oxygen / p.hero.oxygenMax, 10, 0x4AA5FF);
-		drawBar(lifeBar, p.life / p.hero.lifeMax, 5, 0xA3F50A);
+		// en creativo la vida no cuenta (ni dano ni curacion): sin barra, aunque la partida venga herida (vuelta de supervivencia, o
+		// una de aventura cargada con --creative)
+		drawBar(lifeBar, p.creative ? 1 : p.life / p.hero.lifeMax, 5, 0xA3F50A);
 		// el brillo solo se ve con el casco puesto (Hero.hx: if game.hudOn)
 		jetGlow.visible = p.thrusting && helmetOn;
 		if( jetGlow.visible ) jetGlow.alpha = 0.3 + Math.random() * 0.7;
@@ -6427,7 +6485,12 @@ class GalaxyApp extends hxd.App {
 				if( here != null && here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
 				// con la cantina abierta, la ayuda de las teclas del juego no (casi todas estan desactivadas; la ventana tiene la suya)
 				if( Settings.showHelp && chest == null ) lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
-				hud.text = lines.join("\n");
+				// cambio del port: la ayuda no llega a los avisos de arriba a la derecha (KubNotify); antes, sin ancho maximo, su linea
+				// larga pasaba por debajo de ellos
+				var maxW = kubNotify.leftX() - 16 - hud.x;
+				hud.maxWidth = null;
+				hud.text = fitHud(lines.join("\n"), maxW);
+				hud.maxWidth = maxW / hud.scaleX;
 				msgText.visible = game.message != null;
 				if( game.message != null ) {
 					msgText.text = game.message;
@@ -6795,6 +6858,11 @@ class GalaxyApp extends hxd.App {
 		c.up.set(0, 0, 1);
 		w.sky.follow(x, y, bgCamZ);
 		w.updateWrap(x, y);
+		// olas del agua, como en GameView.update (antes solo alli: en el planeta del menu se quedaban quietas)
+		if( w.wave != null ) {
+			w.wave.time += dt * 0.5;
+			w.wave.amp = Settings.waterWaves ? World.WAVE_AMP : 0;
+		}
 	}
 
 	// ---------------------------------------------------------------- pruebas automaticas

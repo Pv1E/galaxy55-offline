@@ -1,0 +1,135 @@
+# mapa de estrellas abierto y cerrado 20 veces (despegar y volver a aterrizar): las texturas en la tarjeta grafica no deben
+# crecer. Antes Explorer.dispose solo liberaba las capas de las vistas: tiles.png, las imagenes de los planetas y de la nave,
+# los degradados del fondo y lo demas se quedaban en cada apertura
+wait 3
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+print gpu
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+print gpu
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+print gpu
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+explore
+waitfor mapready
+wait 30
+landhome
+waitfor planet
+wait 30
+print gpu
+quit

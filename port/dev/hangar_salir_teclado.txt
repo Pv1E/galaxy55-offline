@@ -1,0 +1,39 @@
+# ventana "salir sin guardar" del hangar (nave no valida): responde al teclado como las demas ventanas (GalaxyApp.exitHangar la
+# deja en modal). Antes no estaba ni en modal ni en current: Esc, las flechas e Intro no hacian nada
+wait 3
+ship
+wait 10
+hangar
+wait 60
+# la nave deja de ser valida: sin el ordenador del sintetizador
+find BCrafterComputer 30
+set fx fy fz none
+wait 30
+print hangar
+hangarexit
+wait 5
+print menu
+shot hangar_salir_ventana
+# flechas (como en las demas ventanas, arriba y abajo): el foco pasa de No a Si y vuelve
+tap down
+wait 2
+print menu
+tap up
+wait 2
+print menu
+# Esc: como No, se sigue en el hangar (jugando)
+tap esc
+wait 5
+print menu
+print hangar
+# otra vez, y Si con las flechas e Intro: fuera del hangar sin guardar
+hangarexit
+wait 5
+tap down
+wait 2
+tap enter
+waitfor planet
+wait 10
+print menu
+print hangar
+quit

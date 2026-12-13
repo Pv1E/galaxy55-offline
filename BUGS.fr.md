@@ -11,7 +11,6 @@ Les bugs corrigés sont déplacés à la fin. Les détails techniques sont dans 
 |---|---|---|
 | 4 | Éclairage | **À vérifier en jouant :** les blocs partiels (plaques, fer, coffres…) prennent maintenant la lumière de chaque coin dans les cellules voisines, comme l'original (`Builder.addCustomQuad`) ; avant, toute la face avait une seule lumière. Les modèles utilisaient déjà la lumière de l'original. |
 | 8 | Hiver | Les **feuilles d'épicéa** donnent du matériau ; dans l'original, peut-être pas. |
-| 10 | Rendu | Les **cristaux** tombés (charges) paraissent trop larges. |
 | 14 | Eau | **(À corriger ?)** Quand on ouvre une grotte à côté de la mer, l'eau entre et la remplit d'un coup à la même hauteur que la mer, sans baisser en avançant. Désormais, comme dans l'original (`net/Local.hx` et `SReduceWater`), l'eau qui entre est comptée et, chaque fois qu'elle atteint le volume d'une couche de la mer (des centaines ou des milliers de blocs, selon la planète), la couche du dessus disparaît sur toute la planète : la mer baisse d'un bloc. Une petite grotte n'y arrive pas et se remplit toujours d'un coup jusqu'au niveau de la mer, comme dans l'original. |
 
 ## Corrigés
@@ -30,6 +29,7 @@ Les bugs corrigés sont déplacés à la fin. Les détails techniques sont dans 
   était calculé avec les modifications du joueur : creuser ou construire là où il atterrit mettait le vaisseau ailleurs et le
   joueur, enregistré dedans, tombait au sol. Depuis la v0.5, il est calculé sur le terrain d'origine (vérifié avec
   `port/dev/nave_sitio.txt`). Une partie de la v0.4 où le vaisseau avait déjà bougé le voit revenir une fois à sa place habituelle en passant à la v0.5.
+- v0.5 (#10) : les cristaux tombés (charges) ne paraissent plus trop larges : tout bloc tombé est dessiné à 0,3 de sa taille, comme l'original (les modèles et les sprites étaient à 0,6).
 - v0.4 : le menu utilise une seule petite planète de fond (avant, trois grandes qui changeaient toutes les 22 s) : plus de saccades pendant leur génération ; il reste un arrêt d'environ 0,4 s au début, quand la planète est dessinée pour la première fois (#13). La cascade ne gèle pas à côté de la glace, seulement avec le congélateur, comme l'original (#12, vérifié).
 - v0.4 (signalés par **Sekhmet**, merci !) : l'eau s'écoule (`WorldProcess.hx`, le `Process.hx` d'origine) ; on peut poser des blocs sous l'eau ; il ne neige plus sous un toit ni dans les grottes ; la glace ne laisse plus de bloc en la cassant (comme l'original) ; raccourcis clavier (Tab creuse et 1–0 sont les 10 cases ; la dernière n'avait pas de touche).
 - v0.4 : le bloc tenu en main ne tremble plus en marchant ; la surbrillance de la palette du mode créatif ne reste plus collée.

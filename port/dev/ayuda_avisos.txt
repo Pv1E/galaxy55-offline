@@ -1,0 +1,34 @@
+# ayuda en pantalla (opcion activada) y avisos de la Base de datos ESCorp arriba a la derecha (KubNotify): no se pisan. Antes la
+# ayuda (en 14,74, sin ancho maximo) pasaba por debajo de los avisos. En los tres idiomas
+wait 3
+planet
+wait 30
+helptext 1
+kub forget
+setlang es
+wait 5
+kub see BMinIron
+kub see BCamera
+kub got BFrozenRock
+wait 20
+print hud
+shot ayuda_avisos_es
+setlang en
+wait 5
+kub forget
+kub see BMinIron
+kub see BCamera
+kub got BFrozenRock
+wait 20
+print hud
+shot ayuda_avisos_en
+setlang fr
+wait 5
+kub forget
+kub see BMinIron
+kub see BCamera
+kub got BFrozenRock
+wait 20
+print hud
+shot ayuda_avisos_fr
+quit
