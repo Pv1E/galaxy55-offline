@@ -507,6 +507,10 @@ class PgStore implements ServerStore {
 
 	public function playerUids() : Array<String> return playerOrder.copy();
 
+	public function playerInfos() : Array<{ uid : String, display : String, last : Float }> {
+		return [for( u in playerOrder ) { var r = players.get(u).row; { uid : r.uid, display : r.display, last : r.last }; }];
+	}
+
 	// ---------------------------------------------------------------- planetas
 
 	static function copyPlanet( p : PlanetRow ) : PlanetRow {

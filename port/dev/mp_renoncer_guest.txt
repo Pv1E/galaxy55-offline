@@ -1,0 +1,47 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_renoncer_host.txt. En el mapa, la ventana del planeta del anfitrion
+# (sistema 1000, planeta 10000) tiene Renoncer, con confirmacion (aqui Non); aterriza y, desde el ordenador de a bordo, Renoncer
+# a cette planete: vuelve al espacio con el aviso y el sistema del anfitrion ya no esta en su mapa
+setlang fr
+waitfor planet
+wait 300
+mp join 55211
+waitfor map 9000
+waitfor mpforeign 60000
+waitfor mapready 9000
+waitfor system
+expgo 0 0
+waitfor sector
+expsys 1000
+waitfor system 3000
+expplanet 10000
+waitfor window 3000
+expinfo
+shot mp_renoncer_fenetre
+expbutton 1
+wait 10
+print menu
+shot mp_renoncer_carte_question
+button 0
+wait 10
+expinfo
+mp landforeign
+waitfor planet 9000
+wait 400
+computer
+wait 3
+print menu
+shot mp_renoncer_ordinateur
+button 6
+wait 3
+print menu
+shot mp_renoncer_question
+button 1
+waitfor map 9000
+print toast
+waitfor mapready 9000
+wait 60
+print toast
+print mp
+expinfo
+shot mp_renoncer_fait
+waitfor mpend 30000

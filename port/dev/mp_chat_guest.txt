@@ -1,5 +1,6 @@
 # multijugador (anadido del port): el invitado de port/dev/mp_chat_host.txt
 waitfor planet
+pseudo Brune
 wait 300
 mp join 55198
 waitfor map 9000
@@ -8,12 +9,54 @@ wait 60
 mp landforeign
 waitfor planet 9000
 waitfor mpremotes1 6000
-wait 150
-mp say Respuesta del invitado
+# el terreno cargado antes de ir (si no, "top" cae dentro de la roca)
+wait 400
+tp 70 64 top 3.14 -0.12
 wait 60
+print remotes
+mp say prete
+# el anfitrion habla: su bocadillo encima de su nombre
+waitfor mpsaidgrotte 3000
+wait 10
+shot mp_chat_bocadillo_inv
+# su privado: se contesta con /r
+waitfor mpsaidentre 3000
+wait 10
+tap t
+wait 5
+shot mp_chat_vacio
+type /r merci !
+tap enter
+wait 40
 shot mp_chat_invitado
+mp say Ligne 1
+wait 40
+mp say Ligne 2
+wait 40
+mp say Ligne 3
+wait 40
+mp say Ligne 4
+wait 40
+mp say Ligne 5
+wait 40
+mp say Ligne 6
+wait 40
+mp say Ligne 7
+wait 40
+mp say Ligne 8
+wait 40
+mp say Ligne 9
+wait 40
+mp say Ligne 10
+wait 40
+mp say Ligne 11
+wait 40
+mp say Ligne 12
+wait 20
 press tab
 wait 30
 shot mp_chat_lista_inv
 release tab
-waitfor mpend 6000
+wait 150
+mp leave
+waitfor mpend 600

@@ -111,8 +111,8 @@ class ServerKubes {
 	public function blockOf( id : String, variant : Int ) : Block {
 		for( i in 0...list.length )
 			if( list[i] != null && list[i].id == id ) {
-				// variantes de su forma (EditorKubes.Slot.variants): la puerta y el tableau 4, el plano 2, lo demas 1
-				var s = KubeCore.SHAPES[list[i].shape].id, n = s == "door" || s == "painting" ? 4 : s == "plane" ? 2 : 1;
+				// variantes de su forma (EditorKubes.Slot.variants): la puerta, el tableau y la escalera 4, el plano 2, lo demas 1
+				var s = KubeCore.SHAPES[list[i].shape].id, n = s == "door" || s == "painting" || s == "stairs" ? 4 : s == "plane" ? 2 : 1;
 				return KubeCore.blocksFor(i)[variant >= 0 && variant < n ? variant : 0];
 			}
 		return null;
