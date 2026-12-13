@@ -2551,11 +2551,12 @@ class GalaxyApp extends hxd.App {
 	/** invitacion del Discord de Galaxy55 (askKubeInvite) */
 	static inline var DISCORD = "https://discord.gg/7GG3NT3bQz";
 
-	/** Menu principal > Editor de kubes: el editor y, encima, la invitacion a mandar los kubes al Discord. Los guiones de prueba
-	    (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la orden kubeinvite */
+	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord
+	    (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
+	    orden kubeinvite */
 	function openKubes() {
 		show("kubes");
-		if( dev == null || dev.kubeInvite ) askKubeInvite(current);
+		if( (dev == null || dev.kubeInvite) && !Settings.kubeInvited ) askKubeInvite(current);
 	}
 
 	/**
@@ -2566,6 +2567,9 @@ class GalaxyApp extends hxd.App {
 	 */
 	function askKubeInvite( parent : Screen ) {
 		if( modal != null && modal.parent != null ) return;
+		// una sola vez: al volver a entrar en el editor ya no sale
+		Settings.kubeInvited = true;
+		Settings.save();
 		// detras se ve el editor: su lienzo y su vista previa, que update no pinta mientras la ventana esta abierta
 		var k = Std.downcast(parent, KubeEditor);
 		if( k != null ) k.refreshView();
