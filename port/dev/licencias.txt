@@ -1,5 +1,5 @@
 # licencias de la ESCorp y planeta principal (anadido del port). Aventura sin tutorial, semilla 4242 (sistema 0: planetas 0 y 1;
-# sistema 1: 10, 11 y 12). El primer planeta escaneado pasa a ser el principal y solo en el se pilota (en los demas el ordenador
+# sistema 1: 10, 11 y 12). El primer planeta escaneado pasa a ser el principal y solo en el se pilota (en los demas el submenu Nave
 # no tiene "Pilotar la nave"; al volver de hacer principal el planeta en el que estas, si); 4 licencias como mucho
 # ("Sin licencia" y aviso al escanear la quinta); solo se abandona un planeta con licencia (con confirmacion), y eso la
 # libera; sin aviso al escanear el primero ni al cambiar de principal; con todos sus planetas
@@ -26,7 +26,7 @@ ship
 wait 10
 pilot
 pilotstop
-# el 11: licencia, pero no se pilota (con la orden no, y el ordenador no tiene "Pilotar la nave")
+# el 11: licencia, pero no se pilota (con la orden no, y Nave no tiene "Pilotar la nave")
 explore
 waitfor map 6000
 waitfor system
@@ -41,6 +41,9 @@ ship
 wait 10
 pilot
 computer
+wait 3
+print menu
+shipmenu button
 wait 3
 print menu
 shot licencias_sin_pilotar
@@ -150,8 +153,11 @@ print toast
 print licenses
 print menu
 shot licencias_principal_aqui
-# de vuelta al ordenador (el menu se guarda): ya tiene "Pilotar la nave"
-button 0
+# de vuelta al ordenador con Volver (despues de Liberar una licencia): su submenu Nave ya tiene "Pilotar la nave"
+button 1
+wait 3
+print menu
+shipmenu button
 wait 3
 print menu
 shot licencias_pilotar_aqui
@@ -174,6 +180,11 @@ pilot
 computer
 wait 3
 print menu
+shipmenu button
+wait 3
+print menu
+tap esc
+wait 3
 licenses open
 wait 3
 print menu
@@ -197,8 +208,11 @@ button 1
 wait 5
 print licenses
 print menu
-# el 10 vuelve a ser el principal: de vuelta al ordenador, otra vez "Pilotar la nave"
-button 0
+# el 10 vuelve a ser el principal: de vuelta al ordenador (Volver), otra vez "Pilotar la nave" en Nave
+button 1
+wait 3
+print menu
+shipmenu button
 wait 3
 print menu
 close

@@ -38,6 +38,9 @@ class Lang {
 		"computer.edit" => ["Modificar la nave", "Modify the ship", "Modifier le vaisseau"],
 		// anadido del port: pilotar la nave sobre el planeta
 		"computer.pilot" => ["Pilotar la nave", "Pilot the ship", "Piloter le vaisseau"],
+		// anadido del port: submenu del ordenador con Pilotar la nave y Modificar la nave (GalaxyApp.buildShip)
+		"computer.ship" => ["Nave", "Ship", "Vaisseau"],
+		"ship.title" => ["NAVE", "SHIP", "VAISSEAU"],
 		"computer.trade" => ["Comerciar", "Trade", "Commercer"],
 		// anadido del port: hablar con el robot comerciante de la nave nodriza (GalaxyApp.openRobotTalk)
 		"robot.opt.trade" => ["Quiero comerciar.", "I want to trade.", "Je veux commercer."],

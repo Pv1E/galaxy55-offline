@@ -75,9 +75,9 @@ class TutoText {
 			"Activate the on-board computer (in green), open \"Contact ESCorp\", then \"ESCorp contracts\": these are ESCorp missions that trade your blocks for credits, and they pay much more than selling them to the merchant robot. The special contract never expires and gives you an %chest%.",
 			"Activez l'ordinateur de bord (en vert), ouvrez \"Contacter l'ESCorp\" puis \"Contrats ESCorp\" : ce sont des missions de l'ESCorp qui échangent vos blocs contre des crédits, bien plus rentables que de les vendre au robot marchand. Le contrat spécial n'expire pas et vous donne un %chest%."],
 		"computer" => [
-			"Activa el ordenador de a bordo (en verde) y elige \"Modificar la nave\".",
-			"Activate the on-board computer (in green) and choose \"Modify the ship\".",
-			"Activez l'ordinateur de bord (en vert) et choisissez \"Modifier le vaisseau\"."],
+			"Activa el ordenador de a bordo (en verde), abre \"Nave\" y luego \"Modificar la nave\".",
+			"Activate the on-board computer (in green), open \"Ship\", then \"Modify the ship\".",
+			"Activez l'ordinateur de bord (en vert), ouvrez \"Vaisseau\" puis \"Modifier le vaisseau\"."],
 		"hangar" => [
 			"Apunta a la puerta de la nave y %click% una vez para abrirla. Luego tapa los agujeros del techo (en verde) con tu %hull%: la nave tiene que ser estanca.",
 			"Aim at the ship's door and %click% once to open it. Then fill the holes in the roof (in green) with your %hull%: the ship must be airtight.",

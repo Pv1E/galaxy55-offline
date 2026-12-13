@@ -1,4 +1,4 @@
-# pilotar la nave (anadido del port): con el tutorial en curso el ordenador no ofrece pilotar; al pasarlo, si; en frances el
+# pilotar la nave (anadido del port): con el tutorial en curso el submenu Nave no ofrece pilotar; al pasarlo, si; en frances el
 # boton cabe
 wait 3
 tuto new 4242
@@ -13,6 +13,9 @@ wait 10
 activatel 64 63 3
 wait 5
 print menu
+shipmenu button
+wait 3
+print menu
 close
 wait 5
 pilot
@@ -24,6 +27,9 @@ close
 wait 5
 activatel 64 63 3
 wait 5
+print menu
+shipmenu button
+wait 3
 print menu
 shot pilotar_menu_fr
 close
