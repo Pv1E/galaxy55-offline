@@ -73,7 +73,9 @@ de Windows, Linux y macOS juegan juntos.
   `kubes.json`, `serveur.log` y `chat.log`. `gestionnaires.txt` y `droits.txt` se pueden editar a mano: se vuelven a leer solos.
 - En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran
   gestores, expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el
-  equipo al suelo (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran,
+  equipo al suelo (el anfitrión, también el puerto) y el tiempo de inactividad: un jugador que no hace nada durante ese tiempo
+  (15 min por defecto, `idleMinutes` en `serveur.json`, 0 = nunca) se desconecta, con un aviso un minuto antes; el anfitrión,
+  nunca. En Derechos dan también a otro jugador las licencias extra que quieran,
   y se las pueden quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo
   los ven él y los gestores. Ordenador de a bordo > Acceso al planeta lista tus invitados y los jugadores conectados: un clic
   da o quita el acceso a tu planeta, y cederlo está en la fila; los invitados construyen, rompen y fabrican como el

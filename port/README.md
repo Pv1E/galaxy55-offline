@@ -72,8 +72,9 @@ and macOS play together.
   creative mode and unlimited licenses), `monde.sqlite` (the worlds and the players' games), `kubes.json`, `serveur.log` and
   `chat.log`. `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read again by themselves.
 - In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
-  give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
-  port too). In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
+  give rights (only those they hold) and change the name, the password, the local network, the death drop (the host, the
+  port too) and the idle timeout: a player who does nothing for that long (15 min by default, `idleMinutes` in `serveur.json`,
+  0 = never) is disconnected, with a warning one minute before; never the host. In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
   zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers.
   On-board computer > Planet access lists your guests and the connected players: one click gives or takes back access to your
   planet, and handing it over is on the row; guests build, break and craft like the owner. A guest can give up a planet from

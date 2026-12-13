@@ -1229,15 +1229,15 @@ class GalaxyApp extends hxd.App {
 		return state == Paused || paletteOpen || (current != null && current.visible && current.parent != null) || (modal != null && modal.parent != null);
 	}
 
+	/** Opciones multijugador: los minutos sin hacer nada antes de salir del servidor que se pueden elegir (0: nunca; ServerIdle) */
+	static var IDLE_CHOICES = [0, 5, 10, 15, 20, 30, 60];
+
 	/**
 	 * Pausa > Opciones multijugador (anadido del port): los jugadores conectados (papel, derechos y sitio) para todos; para los
 	 * gestionnaires, en cada uno nombrar o destituir, sus derechos (los que el gestionnaire tiene), expulsar y prohibir (nunca al
 	 * propietario), y las opciones del servidor (nombre, contrasena, red local, equipo al suelo); con el derecho al creativo,
 	 * bascular su propio modo. Todo pasa por el servidor (CAdmin, CSetMode).
 	 */
-	/** Opciones multijugador: los minutos sin hacer nada antes de salir del servidor que se pueden elegir (0: nunca; ServerIdle) */
-	static var IDLE_CHOICES = [0, 5, 10, 15, 20, 30, 60];
-
 	function buildMpOptions() : Screen {
 		var s = new ServerListScreen(ui);
 		hud.visible = false;
@@ -5498,11 +5498,11 @@ class GalaxyApp extends hxd.App {
 		hxd.Window.getInstance().mouseMode = on ? Relative(onMouse, true) : Absolute;
 	}
 
-	/** rueda del raton: cambia de casilla (en el original, bajar la rueda pasa a la siguiente; con la opcion Rueda del raton en
-	    bucle da la vuelta en los extremos); con la paleta abierta, de pagina; en la lista de partidas la desplaza */
 	/** las teclas pulsadas (onWindowEvent): una mantenida, que el sistema repite, no cuenta como otra entrada del jugador */
 	var keysHeld = new Map<Int, Bool>();
 
+	/** rueda del raton: cambia de casilla (en el original, bajar la rueda pasa a la siguiente; con la opcion Rueda del raton en
+	    bucle da la vuelta en los extremos); con la paleta abierta, de pagina; en la lista de partidas la desplaza */
 	function onWindowEvent( e : hxd.Event ) {
 		// el jugador hace algo con el teclado o el raton: su servidor lo sabe (MultiSession.noteInput, ServerIdle: los inactivos salen)
 		switch( e.kind ) {
