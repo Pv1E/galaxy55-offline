@@ -1,0 +1,46 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_commandes_host.txt (Élodie, miembro). Aterriza en su planeta, baja de
+# su nave y se aleja: /join, /seed y /help no son para ella (una linea; /help sin ellas). El administrador llega a su lado con /join;
+# ella se aleja otra vez (dice "loin") y el administrador vuelve a su lado sin cargar el planeta: en su chat, una sola llegada
+setlang fr
+pseudo Élodie
+waitfor planet
+wait 300
+mp join 55251
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+planet
+wait 20
+look 0.7 0
+walk 1
+wait 90
+walk 0
+wait 30
+mp chat /join Ada
+mp chat /seed
+mp chat /help
+wait 20
+print chat
+mp say pret
+waitfor mpremotes1 30000
+wait 120
+print join
+shot mp_commandes_invitee
+look 2.5 0
+walk 1
+wait 150
+walk 0
+wait 30
+print join
+mp say loin
+wait 200
+print join
+print chat
+shot mp_commandes_invitee_fin
+wait 300
+waitfor mpend 9000

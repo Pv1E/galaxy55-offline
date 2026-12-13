@@ -755,6 +755,24 @@ class Lang {
 		"mp.chat.help.wheel" => ["Rueda o RePág: mensajes anteriores", "Mouse wheel or Page Up: older messages", "Molette ou Page préc. : messages plus anciens"],
 		"mp.chat.help.clear" => ["/clear: vaciar el chat", "/clear: clear the chat", "/clear : vider le chat"],
 		"mp.chat.help.help" => ["/help: esta lista", "/help: this list", "/help : cette liste"],
+		// ordenes del chat de los administradores (ChatBox): /help solo se las lista a ellos
+		"mp.chat.help.join" => ["/join pseudo: ir junto a ese jugador", "/join nickname: go to that player", "/join pseudo : rejoindre ce joueur"],
+		"mp.chat.help.seed" => ["/seed: seed y generador de este planeta", "/seed: this planet's seed and generator", "/seed : seed et générateur de cette planète"],
+		"cmd.adminonly" => ["Solo para administradores.", "Administrators only.", "Réservé aux administrateurs."],
+		// /join: lo que contesta el servidor (SNotice "cmd.join.*", ServerWorlds.joinByName); %n% = el pseudo, o los pseudos
+		"cmd.join.many" => ["Varios jugadores se llaman así: %n%.", "Several players have that name: %n%.", "Plusieurs joueurs portent ce nom : %n%."],
+		"cmd.join.offline" => ["Nadie conectado se llama %n%.", "Nobody online is called %n%.", "Aucun joueur connecté ne s'appelle %n%."],
+		"cmd.join.self" => ["Ese eres tú.", "That's you.", "C'est vous."],
+		"cmd.join.notnow" => ["Desde aquí no.", "Not from here.", "Pas d'ici."],
+		"cmd.join.noplanet" => ["%n% no está en ningún planeta.", "%n% is not on a planet.", "%n% n'est sur aucune planète."],
+		"cmd.join.nospot" => ["No hay sitio junto a %n%.", "No room next to %n%.", "Pas de place à côté de %n%."],
+		// /seed (GalaxyApp.seedCommand): %k% clave del planeta en el servidor, %b% su tipo, %s% semilla, %t% tamano, %v% version del
+		// generador, %e% eventos del calendario; %c% las opciones de la partida de prueba
+		"cmd.seed.noplanet" => ["Solo en un planeta.", "Only on a planet.", "Seulement sur une planète."],
+		"cmd.seed.info" => ["Planeta %k%: %b%, seed %s%, tamaño %t%, generador v%v%, eventos: %e%", "Planet %k%: %b%, seed %s%, size %t%, generator v%v%, events: %e%", "Planète %k% : %b%, seed %s%, taille %t%, générateur v%v%, événements : %e%"],
+		"cmd.seed.none" => ["ninguno", "none", "aucun"],
+		"cmd.seed.copied" => ["Para una prueba (copiado): %c%", "For a test (copied): %c%", "Pour un test (copié) : %c%"],
+		"cmd.seed.test" => ["Para una prueba: %c%", "For a test: %c%", "Pour un test : %c%"],
 		"mp.chat.unknown" => ["Comando desconocido. /help para ver la lista.", "Unknown command. /help for the list.", "Commande inconnue. /help pour la liste."],
 		"mp.chat.to" => ["a %n%", "to %n%", "à %n%"],
 		"mp.chat.noreply" => ["Nadie te ha escrito en privado.", "Nobody has messaged you privately.", "Personne ne vous a écrit en privé."],

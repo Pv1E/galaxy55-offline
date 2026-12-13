@@ -255,6 +255,8 @@ class GalaxyApp extends hxd.App {
 	var pendingLand : SaveInfo;
 	/** Rejoindre: el sitio a pie junto al jugador (SJoinSpot), que llega antes del terreno (SPlanetData) */
 	var joinSpot : { x : Float, y : Float, z : Float, yaw : Float };
+	/** multijugador: la clave en el servidor del planeta donde se juega (SPlanetData: galaxia:planeta), para /seed */
+	var mpPlanetKey = "";
 	var pad : hxd.Pad;
 
 	var ui : h2d.Object;
@@ -352,6 +354,13 @@ class GalaxyApp extends hxd.App {
 	var shotBiome : String = null;
 	/** --size=N (anadido del port): tamano en trozos de la partida de prueba (1, 2 o 3) */
 	var shotSize = 1;
+	/**
+	 * --genversion=N y --events=E1,E2 (o none) (anadido del port): la version del generador y los eventos del calendario de la
+	 * partida de prueba (por defecto la version de ahora y los eventos de hoy); con --seed, --bgbiome y --size, un planeta del
+	 * servidor tal como lo da /seed
+	 */
+	var shotGenVersion : Null<Int>;
+	var shotEvents : Array<String>;
 	var shotCont = false;
 	var shotN = 20;
 	var shotSlot = 2;
@@ -404,6 +413,8 @@ class GalaxyApp extends hxd.App {
 			else if( StringTools.startsWith(a, "--at=") ) shotAt = a.substr(5).split(",").map(Std.parseFloat);
 			else if( StringTools.startsWith(a, "--bgbiome=") ) shotBiome = a.substr(10);
 			else if( StringTools.startsWith(a, "--size=") ) shotSize = Std.parseInt(a.substr(7));
+			else if( StringTools.startsWith(a, "--genversion=") ) shotGenVersion = Std.parseInt(a.substr(13));
+			else if( StringTools.startsWith(a, "--events=") ) shotEvents = a.substr(9) == "none" ? [] : CalendarEvents.decode(a.substr(9));
 			else if( StringTools.startsWith(a, "--lang=") ) Lang.setCode(a.substr(7));
 		}
 		Theme.init();
@@ -1058,6 +1069,11 @@ class GalaxyApp extends hxd.App {
 				if( chatBox != null ) chatBox.notice(text, Theme.DANGER, n.args.length > 0 && n.args[0] == mp.myName ? KMyDeath : KDeath);
 				continue;
 			}
+			// lo que contesta el servidor a una orden del chat (/join): en el chat, donde se ha escrito
+			if( StringTools.startsWith(n.key, "cmd.") && chatBox != null ) {
+				chatBox.local(text);
+				continue;
+			}
 			// "Accion prohibida" (el anti-triche del servidor ha corregido algo): un momento
 			showToast(text, n.key == "ac.denied" ? 2.5 : 5);
 		}
@@ -1137,6 +1153,8 @@ class GalaxyApp extends hxd.App {
 		}
 		if( chatBox == null ) {
 			chatBox = new ChatBox(s2d, mp);
+			chatBox.onJoin = joinCommand;
+			chatBox.onSeed = seedCommand;
 			playerList = new PlayerList(s2d);
 		}
 		if( state != Playing && state != Exploring && state != Paused ) {
@@ -4677,12 +4695,11 @@ class GalaxyApp extends hxd.App {
 	 */
 	function staffJoin( id : Int, place : String ) {
 		if( mp == null || !mp.isPlaying() || !mp.isManager() ) return;
-		var onMap = game == null && explorer != null && explorer.ready && spaceInfo != null && @:privateAccess !(explorer.locked || explorer.serverLock);
-		var onPlanet = game != null && game.net != null && game.hangar == null && game.info.mothership != true;
-		if( pendingLand != null || !(onMap || onPlanet) || Tutorial.active(curInfo()) ) {
+		if( !canStaffJoin() ) {
 			showToast(Lang.t("mp.goto.notnow"));
 			return;
 		}
+		var onMap = game == null;
 		var info : SaveInfo;
 		if( onMap ) {
 			storeMapPos();
@@ -4722,6 +4739,52 @@ class GalaxyApp extends hxd.App {
 		// como al aterrizar: nada del sitio de antes en el planeta nuevo
 		mpHeld = [];
 		mp.client.send(CStaffJoin(id));
+	}
+
+	/** Rejoindre se puede desde aqui: el mapa (listo, sin bloquear) o un planeta (no el hangar ni la nodriza), fuera del tutorial */
+	function canStaffJoin() : Bool {
+		var onMap = game == null && explorer != null && explorer.ready && spaceInfo != null && @:privateAccess !(explorer.locked || explorer.serverLock);
+		var onPlanet = game != null && game.net != null && game.hangar == null && game.info.mothership != true;
+		return pendingLand == null && (onMap || onPlanet) && !Tutorial.active(curInfo());
+	}
+
+	/**
+	 * /join pseudo en el chat (administradores, anadido del port): el servidor busca al jugador (CJoinByName) y contesta: junto a el
+	 * si esta en el mismo planeta (SJoinSpot), Rejoindre si esta en otro (SJoinGo), o una linea en el chat (SNotice "cmd.*").
+	 * Pilotando no (el sitio a pie no se aplica: GameView.netJoinSpot), ni desde donde no se puede ir (canStaffJoin)
+	 */
+	function joinCommand( name : String ) {
+		if( mp == null || !mp.isPlaying() ) return;
+		if( !canStaffJoin() || (game != null && game.piloting) ) {
+			if( chatBox != null ) chatBox.local(Lang.t("cmd.join.notnow"));
+			return;
+		}
+		mp.client.send(CJoinByName(name));
+	}
+
+	/**
+	 * /seed en el chat (administradores, anadido del port): en el planeta donde se esta, lo que hace falta para generar otra vez su
+	 * terreno en una prueba, solo en tu chat: su clave en el servidor, su bioma, su semilla, su tamano, la version del generador y
+	 * los eventos del calendario de su primera generacion (los de SPlanetData), y las opciones de la partida de prueba que lo generan
+	 * igual (--seed, --bgbiome, --size, --genversion, --events: devrun.ps1 -Extra), copiadas al portapapeles. Sin los cambios de los
+	 * jugadores (estan en la base del servidor, con esa clave). En el espacio, el hangar o la nodriza, una linea que lo dice
+	 */
+	function seedCommand() {
+		if( chatBox == null ) return;
+		var g = game;
+		if( state != Playing || g == null || g.hangar != null || g.info.mothership == true ) {
+			chatBox.local(Lang.t("cmd.seed.noplanet"));
+			return;
+		}
+		var i = g.info, gv = SaveData.genVersion(i.genVersion);
+		var ev = i.events == null || i.events.length == 0 ? null : CalendarEvents.encode(i.events);
+		var info = Lang.t("cmd.seed.info").split("%k%").join(mpPlanetKey).split("%b%").join(ExpData.ExpOffline.biomeName(i.biome))
+			.split("%s%").join("" + i.seed).split("%t%").join("" + i.sizeChunks).split("%v%").join("" + gv)
+			.split("%e%").join(ev == null ? Lang.t("cmd.seed.none") : ev);
+		var args = "--seed=" + i.seed + " --bgbiome=" + i.biome + " --size=" + i.sizeChunks + " --genversion=" + gv + " --events=" + (ev == null ? "none" : ev);
+		var copied = try hxd.System.setClipboardText(args) catch( e : Dynamic ) false;
+		chatBox.local(info);
+		chatBox.local(Lang.t(copied ? "cmd.seed.copied" : "cmd.seed.test").split("%c%").join(args), Theme.TEXT);
 	}
 
 	/**
@@ -5864,7 +5927,7 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			startGame(info);
-		case SPlanetData(_, seed, biome, size, gv, events, shipAt, edits, _, rights):
+		case SPlanetData(key, seed, biome, size, gv, events, shipAt, edits, _, rights):
 			mpRights = rights;
 			var old = pendingLand;
 			if( old == null ) return;
@@ -5874,6 +5937,7 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			pendingLand = null;
+			mpPlanetKey = key;
 			old.seed = seed;
 			old.biome = biome;
 			old.sizeChunks = size;
@@ -5921,6 +5985,10 @@ class GalaxyApp extends hxd.App {
 			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
 			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
 			if( explorer != null && game == null && spaceInfo != null && foreignKey() != mapForeign ) foreignStale = true;
+		case SJoinGo(target):
+			// /join: el jugador esta en otro planeta; alli con Rejoindre, como desde la Administracion
+			var p = mp == null ? null : mp.players.get(target);
+			if( p != null ) staffJoin(target, p.place);
 		case SJoinSpot(x, y, z, yaw):
 			// Rejoindre: el sitio junto al jugador llega antes del terreno (SPlanetData lo usa); ya en el planeta, el jugador se ha ido
 			// mientras cargaba y el servidor lo lleva junto a el
@@ -7378,7 +7446,11 @@ class GalaxyApp extends hxd.App {
 					Sys.exit(1);
 				}
 				// la partida de prueba nueva es de aventura pero con el inventario inicial del original: los guiones usan sus casillas
-				if( shotLoad == null && !shotCont ) info.inv = Inv.defaults();
+				if( shotLoad == null && !shotCont ) {
+					info.inv = Inv.defaults();
+					if( shotGenVersion != null ) info.genVersion = shotGenVersion;
+					if( shotEvents != null ) info.events = shotEvents;
+				}
 				startGame(info);
 				return;
 			}

@@ -10,6 +10,11 @@ import DeathCause;
 typedef JoinSpotSeen = { x : Float, y : Float, z : Float, yaw : Float };
 /** Rejoindre (NetTest.staffJoins): si ha llegado (SPlanetData) o no (SPlanetLost) y lo que ha llegado; early: el sitio antes que el terreno */
 typedef StaffJoinResult = { ok : Null<Bool>, rights : Int, reason : String, spot : JoinSpotSeen, early : Bool };
+/**
+ * /join (NetTest.joinCmd): la linea que contesta el servidor (notice, "cmd.*", con sus valores args), o SJoinGo (go: a quien) o el
+ * sitio a pie (spot, SJoinSpot); planet: tambien le ha llegado un terreno (SPlanetData)
+ */
+typedef JoinCmdResult = { notice : String, args : Array<String>, go : Int, spot : JoinSpotSeen, planet : Bool };
 
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
@@ -90,6 +95,15 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo /join del chat de los administradores: hl port/out/net_test.hl --commandes
+		if( Sys.args().indexOf("--commandes") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			messages();
+			joinCommandTest("port/out/net_test_commandes");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la progresion (tienda del robot, tambien en la nave nodriza, y contratos): hl port/out/net_test.hl --eco
 		if( Sys.args().indexOf("--eco") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
@@ -132,6 +146,7 @@ class NetTest {
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
+		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
@@ -3906,6 +3921,151 @@ class NetTest {
 		clients = [];
 	}
 
+	/**
+	 * c escribe /join name en el chat (CJoinByName): lo primero que contesta el servidor (una linea "cmd.*", SJoinGo o SJoinSpot) y,
+	 * un momento despues, si tambien le ha llegado un terreno (no debe: /join no carga nada, va con Rejoindre)
+	 */
+	static function joinCmd( c : TestClient, name : String ) : JoinCmdResult {
+		var from = c.msgs.length;
+		c.client.send(CJoinByName(name));
+		var r : JoinCmdResult = { notice : null, args : null, go : -1, spot : null, planet : false };
+		function scan() {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SNotice(k, a) if( StringTools.startsWith(k, "cmd.") && r.notice == null ): r.notice = k; r.args = a;
+				case SJoinGo(t): r.go = t;
+				case SJoinSpot(x, y, z, yaw): r.spot = { x : x, y : y, z : z, yaw : yaw };
+				case SPlanetData(_, _, _, _, _, _, _, _, _, _): r.planet = true;
+				default:
+			}
+		}
+		until(() -> { scan(); r.notice != null || r.go >= 0 || r.spot != null; });
+		until(() -> false, 0.2);
+		scan();
+		return r;
+	}
+
+	/**
+	 * /join pseudo del chat (CJoinByName, ServerWorlds.joinByName): solo un administrador; a un moderador o un jugador el servidor
+	 * contesta "cmd.adminonly" (el moderador sigue con Rejoindre). El pseudo sin mayusculas ni acentos; varios asi, la lista, salvo si
+	 * uno lo lleva tal cual. Nadie conectado, uno mismo, el otro en el espacio, la nodriza o invisible (en ningun planeta) o el que lo
+	 * pide en el hangar: una linea. En otro planeta, SJoinGo y despues Rejoindre (CStaffJoin) como siempre; en el mismo, a pie junto a
+	 * el sin terreno (SJoinSpot) y sin que el anti-triche cuente nada; con el otro en su hangar, junto a su nave
+	 */
+	static function joinCommandTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55121);
+		clients = [];
+		var ad = add(new TestClient("Ada", secret(160)));
+		var mo = add(new TestClient("Moe", secret(161)));
+		var pl = add(new TestClient("Pia", secret(162)));
+		var jo = add(new TestClient("Jon", secret(163)));
+		var z1 = add(new TestClient("Zoé", secret(164)));
+		var z2 = add(new TestClient("zoe", secret(165)));
+		var le = add(new TestClient("Léa", secret(166)));
+		for( c in [ad, mo, pl, jo, z1, z2, le] ) {
+			c.tcp(55121);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		ad.client.send(CAdmin(APromote, mo.id, ""));
+		check("/join: Ada administradora, Moe moderador", until(() -> sess(mo).role == Manager) && sess(ad).role == Owner && sess(jo).role == Player);
+		check("/join: los pseudos Zoé y zoe, los dos", sess(z1).display == "Zoé" && sess(z2).display == "zoe", sess(z1).display + " / " + sess(z2).display);
+		// Ada en aventura: el anti-triche la mira
+		if( sess(ad).creative ) {
+			ad.client.send(CSetMode(false));
+			until(() -> !sess(ad).creative);
+		}
+		check("/join: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("/join: su planeta se genera", until(() -> pinst.ready(), 30));
+
+		// derechos
+		var r = joinCmd(mo, "Pia");
+		check("/join: un moderador no puede (linea)", r.notice == "cmd.adminonly" && r.go < 0 && r.spot == null && sess(mo).instance == null, Std.string(r));
+		r = joinCmd(jo, "Pia");
+		check("/join: un jugador no puede (linea)", r.notice == "cmd.adminonly" && r.go < 0 && r.spot == null, Std.string(r));
+		// los que no se pueden: una linea y nada mas
+		r = joinCmd(ad, "Nadie");
+		check("/join: nadie conectado con ese pseudo", r.notice == "cmd.join.offline" && r.args[0] == "Nadie" && r.go < 0, Std.string(r));
+		r = joinCmd(ad, "ada");
+		check("/join: a uno mismo, no", r.notice == "cmd.join.self", Std.string(r));
+		r = joinCmd(ad, "ZOE");
+		check("/join: varios con ese pseudo sin mayusculas ni acentos: la lista", r.notice == "cmd.join.many" && r.args[0].indexOf("Zoé") >= 0
+			&& r.args[0].indexOf("zoe") >= 0, Std.string(r));
+		r = joinCmd(ad, "Zoé");
+		check("/join: el que lo lleva tal cual (en el espacio: en ningun planeta)", r.notice == "cmd.join.noplanet" && r.args[0] == "Zoé", Std.string(r));
+		for( n in ["LEA", "LÉA", "lea"] ) {
+			r = joinCmd(ad, n);
+			check("/join: sin mayusculas ni acentos (" + n + ": Léa)", r.notice == "cmd.join.noplanet" && r.args[0] == "Léa", Std.string(r));
+		}
+		le.client.send(CWhere(WMother));
+		until(() -> sess(le).clientPlace == WMother);
+		r = joinCmd(ad, "léa");
+		check("/join: en la nave nodriza, en ningun planeta", r.notice == "cmd.join.noplanet", Std.string(r));
+		sess(pl).hidden = true;
+		r = joinCmd(ad, "pia");
+		check("/join: invisible, como en el espacio (en ningun planeta)", r.notice == "cmd.join.noplanet" && r.go < 0, Std.string(r));
+		sess(pl).hidden = false;
+		ad.client.send(CWhere(WHangar));
+		until(() -> sess(ad).clientPlace == WHangar);
+		r = joinCmd(ad, "pia");
+		check("/join: desde el hangar, no", r.notice == "cmd.join.notnow", Std.string(r));
+		ad.client.send(CWhere(WNone));
+		until(() -> sess(ad).clientPlace == WNone);
+
+		// Pia en otro planeta (Ada en el espacio): SJoinGo, sin terreno; el juego va entonces con Rejoindre
+		var w = pinst.world, size = w.size;
+		var ps = sess(pl), as = sess(ad);
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function piaAt( x : Float, y : Float, z : Float ) {
+			var on = server.cheat.enabled;
+			server.cheat.enabled = false;
+			pl.client.send(CState(st(x, y, z)));
+			until(() -> ps.pos != null && Math.abs(ps.pos.x - x) < 0.01 && Math.abs(ps.pos.y - y) < 0.01 && Math.abs(ps.pos.z - z) < 0.01);
+			server.cheat.enabled = on;
+		}
+		var sp = w.spawnPoint();
+		var da = dryGround(w, Std.int(sp.x), Std.int(sp.y));
+		var db = da == null ? null : dryGround(w, da.x + 2, da.y + 14);
+		check("/join: suelo seco en A y B, lejos", da != null && db != null && planeDist(size, da.x, da.y, db.x, db.y) > 8);
+		piaAt(da.x + 0.5, da.y + 0.5, da.z);
+		r = joinCmd(ad, "pia");
+		check("/join: en otro planeta, SJoinGo (sin terreno)", r.go == pl.id && r.notice == null && r.spot == null && !r.planet && as.instance == null, Std.string(r));
+		var j = staffJoins(ad, r.go);
+		check("/join: luego Rejoindre, junto a Pia", j.ok == true && as.instance == pinst && goodSpot(w, j.spot, da.x + 0.5, da.y + 0.5, da.z), Std.string(j));
+		if( j.spot != null ) ad.client.send(CState(st(j.spot.x, j.spot.y, j.spot.z)));
+		until(() -> as.pos != null && j.spot != null && planeDist(size, as.pos.x, as.pos.y, j.spot.x, j.spot.y) < 0.01);
+
+		// en el mismo planeta: Pia se va a B; /join, a pie junto a ella sin cargar nada, y el anti-triche no cuenta el salto
+		server.cheat.enabled = true;
+		server.cheat.counts = new Map();
+		piaAt(db.x + 0.5, db.y + 0.5, db.z);
+		var lost = noticeLost(ad);
+		r = joinCmd(ad, "Pia");
+		check("/join: en el mismo planeta, a pie junto a Pia (B), sin terreno", r.spot != null && !r.planet && r.go < 0 && r.notice == null
+			&& as.instance == pinst && noticeLost(ad) == lost && goodSpot(w, r.spot, db.x + 0.5, db.y + 0.5, db.z), Std.string(r));
+		var s2 = r.spot;
+		if( s2 != null ) ad.client.send(CState(st(s2.x, s2.y, s2.z)));
+		check("/join: el anti-triche la deja alli y no cuenta nada", s2 != null
+			&& until(() -> as.pos != null && planeDist(size, as.pos.x, as.pos.y, s2.x, s2.y) < 0.01)
+			&& Lambda.count([for( v in server.cheat.counts ) v], v -> v > 0) == 0 && !ad.has(m -> m.match(SCorrect(_, _, _, _))) && !ad.notice("ac.denied"),
+			[for( k => v in server.cheat.counts ) k + " " + v].join(", ") + " " + Std.string(as.pos));
+		server.cheat.enabled = false;
+		// Pia en su hangar (su nave sigue en el planeta): junto a su nave
+		pl.client.send(CWhere(WHangar));
+		until(() -> ps.clientPlace == WHangar);
+		r = joinCmd(ad, "Pia");
+		check("/join: Pia en su hangar, junto a su nave (mismo planeta)", r.spot != null && !r.planet && r.notice == null && as.instance == pinst, Std.string(r));
+		server.stop();
+		clients = [];
+	}
+
 	/** los SStates que le han llegado a c con el estado del jugador id */
 	static function statesOf( c : TestClient, id : Int ) : Int {
 		return Lambda.count(c.msgs, m -> switch( m ) { case SStates(l): Lambda.exists(l, st -> st.id == id); default: false; });
@@ -6342,7 +6502,7 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
-			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12)];
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2")];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -6369,7 +6529,7 @@ class NetTest {
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
 			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
 			SCorrect(0, 12.5, 300.25, 57.5), SCorrect(3, 2, 0, 0), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
-				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25)];
+				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25), SJoinGo(9)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];

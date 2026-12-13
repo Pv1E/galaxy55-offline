@@ -81,6 +81,9 @@ and macOS play together.
   Rights > Gift): a notice shows at the top right and the gift is collected in on-board computer > Storage. Moderators and
   administrators can also Join a player who is on a planet (Players online or Rights): their ship lands there (a moderator
   without access only looks, an administrator can do everything) and taking off goes straight back to their own sector. In
+  the chat, an administrator can also type `/join nickname` to go to that player (without reloading the planet if they are
+  already on it), and `/seed` for the seed, size and generator version of the planet they are on, with the options of a test
+  game that recreates it (copied to the clipboard). In
   creative, an administrator can Go invisible from the palette (I): the others no longer see them at all (no cone, name,
   laser or jetpack) and the player list shows them in space; they still see everyone, the planet chat and what they build.
   Leaving creative makes them visible again. In Administration > Chat, moderators and administrators read back the public
