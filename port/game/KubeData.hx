@@ -495,7 +495,7 @@ class KubeData {
 	 */
 	static function line( id : String, type : BlockType, tex : String, up : String, down : String, flags : Array<String>, name : String, price = "100" ) : String {
 		return '\t\t{ id : $id, type : $type, texture : $tex, texUp : $up, texDown : $down, shadeX : null, shadeY : null, shadeUp : null, '
-			+ 'shadeDown : null, power : null, weight : null, flags : [${flags.join(",")}], matter : null, name : $name, basePrice : $price },';
+			+ 'shadeDown : null, power : null, weight : null, flags : [${flags.join(",")}], matter : null, name : $name, basePrice : $price, family : FKube },';
 	}
 
 	public function dataGen() : String {

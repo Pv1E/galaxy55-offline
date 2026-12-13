@@ -121,7 +121,7 @@ class ServerItems {
 	 * carga (PRequireCharge) sin ella no se rompe. En creativo, sin cargas
 	 */
 	public function mineCharge( s : Session, b : Block ) : Bool {
-		var m = b.matter;
+		var m = b; // la dureza y la carga salen de la familia del propio bloque (Block.resolveMining), no de su matter
 		var req = b.requiredPower != null ? b.requiredPower : m.requiredPower;
 		if( req == null ) req = 1;
 		if( req <= 0 ) return false;

@@ -1791,7 +1791,7 @@ class NetTest {
 		setCell(col.x + 11, col.y, top, turbo);
 		var minedOk = 0;
 		for( _ in 0...40 ) {
-			now += 1 / base.minePower(3, 1, 1.2) / 32 + 0.01;
+			now += 1 / base.minePower(3, 1, rockB.requiredPower) / 32 + 0.01;
 			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
 		}
 		check("anticheat: el laser con el turbo minero cerca, 40 bloques: todos", minedOk == 40 && total() == 0, minedOk + " " + countsText());
@@ -1799,7 +1799,7 @@ class NetTest {
 		now += 6;
 		minedOk = 0;
 		for( _ in 0...20 ) {
-			now += 1 / base.minePower(1, 1, 1.2) / 32 + 0.01;
+			now += 1 / base.minePower(1, 1, rockB.requiredPower) / 32 + 0.01;
 			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
 		}
 		check("anticheat: el laser sin turbo, a su ritmo, 20 bloques: todos", minedOk == 20 && total() == 0, minedOk + " " + countsText());

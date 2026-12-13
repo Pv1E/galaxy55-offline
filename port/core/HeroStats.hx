@@ -112,6 +112,14 @@ class HeroStats {
 	 * de un turbo minero, charge el multiplicador de la carga usada (quickBreaks) y 4 en una zona de sintetizador
 	 */
 	public function minePower( miningPower : Float, charge : Float, req : Float ) : Float {
-		return laser * miningPower * charge / (req * 40);
+		return laser * miningPower * charge / (req * MINE_TICKS);
 	}
+
+	/**
+	 * La unica conversion dureza <-> segundos: un bloque de dureza req (el power de DataGen.FAMILIES) se rompe en
+	 * req x MINE_TICKS / FPS = 1.25 x req segundos sin bonus (turbo minero: / 3, sintetizador y hangar: / 4)
+	 */
+	public static inline var MINE_TICKS = 40;
+	public static inline function mineSeconds( req : Float ) : Float return req * MINE_TICKS / FPS;
+	public static inline function minePowerOfSeconds( seconds : Float ) : Float return seconds * FPS / MINE_TICKS;
 }

@@ -89,6 +89,7 @@ class SaveNames {
 		b.size = src.size;
 		b.weight = src.weight;
 		b.matter = b;
+		Block.setFamily(b, FStandard);
 		@:privateAccess b.name = name;
 		Block.all.push(b);
 		placeholders.set(name, b);
