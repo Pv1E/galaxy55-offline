@@ -1,0 +1,26 @@
+# copos detras del Sapin de Noel (Snow.update; el caso del reporte): nieva sobre el sapin (Structures: snow) y el jugador lo
+# mira desde dos sitios de sapin_noel.txt. Un techo de roca por encima del encuadre, de lo alto del sapin hasta detras del
+# jugador, quita la nieve de su lado del tronco: los copos que se ven sobre el sapin son los de detras. Antes salian muchos a traves de las
+# hojas y del tronco; despues ninguno, y se siguen viendo alrededor del sapin, sobre el cielo negro.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/nieve_sapin.txt -Extra "--date=2026-12-15 --seed=1234 --size=1 --bgbiome=BIMoon"
+wait 60
+creative
+helptext 0
+tap h
+find anomaly christmastree
+print found
+print gen
+# techo en L sobre todo lo que queda del lado del jugador (x >= fx+2 o y >= fy+2)
+filla fx+2 fy-16 fx+26 fy+28 fz+24 fz+24 BRock
+filla fx-16 fy+2 fx+1 fy+28 fz+24 fz+24 BRock
+tp fx+12 fy+13 fz+6
+wait 40
+lookat fx+1 fy+1 fz+9
+wait 40
+shot nieve_sapin_cote
+tp fx-6 fy+9 fz+1
+wait 40
+lookat fx+1 fy+1 fz+6
+wait 40
+shot nieve_sapin_pres
+quit
