@@ -67,6 +67,8 @@ class WebMain {
 			// el juego esta dentro de la pagina: al bajarla, Heaps tiene que saber donde queda el canvas (si no, los clics caen
 			// donde estaba antes)
 			js.Browser.window.addEventListener("scroll", function() @:privateAccess hxd.Window.getInstance().checkResize(), { passive : true });
+			// la rueda pasa por WheelSteps antes que por Heaps (captura en window: llega antes que al canvas)
+			js.Browser.window.addEventListener("wheel", wheel, { capture : true, passive : false });
 			// pruebas en localhost: galaxy55Frames(n) hace n vueltas del juego ya (una pagina oculta casi no recibe imagenes)
 			if( localhost() ) js.Lib.global.galaxy55Frames = function( n : Int ) {
 				var f = hxd.System.getCurrentLoop();
@@ -76,6 +78,26 @@ class WebMain {
 			status(t("error") + Std.string(e));
 			js.Browser.console.error(e);
 		});
+	}
+
+	/**
+	 * rueda del raton sobre el juego: Heaps daba un paso por evento (deltaY / 120) y un trackpad o un Magic Mouse mandan decenas por
+	 * gesto. WheelSteps los pasa a pasos y Heaps ya no lo ve (hacia lo mismo: preventDefault y el evento EWheel). Fuera del canvas la
+	 * pagina se desplaza como siempre
+	 */
+	static function wheel( e : js.html.WheelEvent ) {
+		var win = hxd.Window.getInstance();
+		if( win == null ) return;
+		var el : Dynamic = @:privateAccess win.element;
+		if( el != js.Browser.window && e.target != el ) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		// deltaMode antes que deltaY: Firefox pasa las lineas a pixeles si se lee deltaY primero
+		var mode = e.deltaMode;
+		var legacy : Dynamic = e;
+		var wdx : Null<Float> = legacy.wheelDeltaX, wdy : Null<Float> = legacy.wheelDeltaY;
+		var steps = WheelSteps.browser.step(e.deltaX, e.deltaY, e.shiftKey, mode, wdx == null ? 0 : wdx, wdy == null ? 0 : wdy, e.timeStamp);
+		WheelSteps.dispatch(steps, win.mouseX, win.mouseY);
 	}
 
 	/** un texto de la pagina en su idioma (site.js); la clave si no hay site.js */

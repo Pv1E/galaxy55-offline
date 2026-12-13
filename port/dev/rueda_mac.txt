@@ -1,0 +1,75 @@
+# Rueda de un Mac en el navegador (WheelSteps). Un trackpad o un Magic Mouse mandan decenas de eventos wheel por gesto, y despues
+# los de la inercia; antes cada uno daba un paso (Heaps: deltaY / 120, el juego solo mira el signo) y la barra de inventario daba
+# vueltas sin control, la lista del Kubindex se iba al final. webwheel pasa cada evento por WheelSteps como la pagina (WebMain.wheel)
+# y dice los pasos que da y los que daba antes. La rueda de verdad del PC (SDL) la prueba port/dev/rueda_sdl.ps1.
+# Esperado (barra en bucle: 10 bloques + excavador = 11 casillas; bajar = casilla siguiente):
+#   1. trackpad lento, 20 eventos de 3 px: 1 paso (antes 20)
+#   2. trackpad rapido con inercia (20 eventos, 417 px): 7 pasos (antes 20)
+#   3. trackpad hacia arriba (7 eventos, 64 px): 1 paso hacia arriba (antes 7)
+#   4. rueda de muescas en un Mac (4.000244140625 px por muesca): 1 paso por muesca, tambien aceleradas (como antes)
+#   5. rueda en Windows (Chrome: 100 px, wheelDeltaY 120) y en Firefox (lineas): 1 paso por muesca (como antes)
+#   6. Firefox con trackpad (pixeles sin wheelDeltaY, 6 eventos de 10 px): 1 paso (antes 6)
+#   7. Mayus + rueda en un Mac (macOS la manda en horizontal): 1 paso (antes 0)
+#   8. un gesto que cambia de sentido empieza de cero: 40 px abajo y 60 px arriba = 1 paso arriba
+#   9. Kubindex: trackpad de 150 px = 3 pasos de 60 px (antes 30, hasta el final de la lista)
+wait 3
+planet
+wait 30
+wheelwrap 1
+slot 3
+wait 2
+print inv
+# 1
+webwheel mac 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3
+wait 2
+print inv
+# 2
+webwheel mac 2 5 10 20 35 50 60 50 40 30 22 16 12 8 6 4 3 2 1 1
+wait 2
+print inv
+# 3
+webwheel mac -4 -8 -12 -16 -12 -8 -4
+wait 2
+print inv
+# 4: tres muescas sueltas y un giro rapido (macOS acelera: 2 muescas, 12.5 px...)
+webwheel mac 4.000244140625
+webwheel mac 4.000244140625
+webwheel mac -4.000244140625
+webwheel mac 4.000244140625 8.00048828125 12.5 24 40 16.2
+wait 2
+print inv
+# 5
+webwheel win 100 100 100
+webwheel win -100
+webwheel lines 3 3 3
+webwheel lines -3
+wait 2
+print inv
+# 6
+webwheel px 10 10 10 10 10 10
+wait 2
+print inv
+# 7
+webwheel shift-mac 4.000244140625
+webwheel shift-mac 4.000244140625
+wait 2
+print inv
+# 8
+webwheel mac 10 10 10 10 -15 -15 -15 -15
+wait 2
+print inv
+# las ruedas que ha recibido la ventana: un evento por paso, ninguno de 0
+print wheels
+# 9: Kubindex, la rueda desplaza la cuadricula que esta bajo el raton
+kub all
+kub
+wait 10
+mouse 450 350
+wait 2
+print kub
+webwheel mac 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5
+wait 2
+print kub
+shot rueda_mac_kubindex
+kub close
+wait 5
