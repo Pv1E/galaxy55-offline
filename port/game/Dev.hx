@@ -54,6 +54,7 @@ import EscorpUpgrades;
  *   button N                activar el control N de la ventana de confirmacion o del menu abierto (print menu)
  *   comet force N|time S|speed|stats   cometas (anadido del port): el sistema N con cometa en cualquier franja; quedan S
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
+ *   toast TEXTO             el aviso de abajo con TEXTO, como showToast (print toast: donde ha ido y si tapa algo)
  *   rowact N ACCION         en una pantalla de filas (Multijugador, accesos, Liberar una licencia), la accion ACCION de la fila N
  *                           (release, access, remove...), como al pulsarla (print menu)
  *   rowfocus N [ACCION]     la fila N con el foco (se ven sus acciones) y ACCION marcada, sin pulsarla (para las capturas)
@@ -1245,6 +1246,8 @@ class Dev {
 				case "expsys": app.explorer.devClickSystem(Std.parseInt(a[1]));
 				case "expplanet": app.explorer.devClickPlanet(Std.parseInt(a[1]));
 				case "expbutton": app.explorer.devPressButton(a.length > 1 ? Std.parseInt(a[1]) : 0);
+				case "toast":
+					@:privateAccess app.showToast(a.slice(1).join(" "), 6);
 				case "rowact":
 					// rowact N ACCION: la accion ACCION de la fila N de la pantalla abierta (ServerListScreen), como al pulsarla
 					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
@@ -2115,8 +2118,11 @@ class Dev {
 			return;
 		}
 		if( a[1] == "toast" ) {
+			// el aviso, su linea de arriba y cuantos botones o controles tapa (GalaxyApp.placeToast: 0)
 			var t = @:privateAccess app.toast;
-			Sys.println("aviso: " + (t.visible ? t.text : "-"));
+			var h = t.textHeight * t.scaleY, tw = t.textWidth * t.scaleX;
+			var over = !t.visible ? 0 : Lambda.count(@:privateAccess app.toastObstacles(640 - tw * 0.5, 640 + tw * 0.5), b -> t.y < b.yMax && t.y + h > b.yMin);
+			Sys.println("aviso: " + (t.visible ? t.text + " y=" + Math.round(t.y) + " tapa " + over : "-"));
 			return;
 		}
 		if( a[1] == "chat" ) {

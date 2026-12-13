@@ -313,6 +313,9 @@ class GalaxyApp extends hxd.App {
 	var helmetT = 0.;
 	var helmetFrom = 0.;
 	var helmetOnDone : Void -> Void;
+	/** donde va la ultima linea del aviso si alli no tapa nada (showToast), y cuanto falta para volver a mirarlo (placeToast) */
+	var toastBase = 640.;
+	var toastCheck = 0.;
 	var toast : h2d.Text;
 	var toastTime = 0.;
 	/** la imagen (hxd.Timer.frameCount) del ultimo showToast: el aviso de una muerte junta el del equipo, del mismo momento */
@@ -5815,13 +5818,76 @@ class GalaxyApp extends hxd.App {
 		toast.textAlign = Center;
 		toast.text = msg;
 		toast.x = 60;
-		toast.y = (state == Exploring ? 548 : state == Menu ? 470 : 640) - (toast.textHeight - toast.font.lineHeight) * toast.scaleY;
+		toastBase = state == Exploring ? 548 : state == Menu ? 470 : 640;
 		toast.visible = true;
 		toast.alpha = 1;
 		toastTime = time;
 		toastFrame = hxd.Timer.frameCount;
 		// en los menus, delante de la pantalla abierta (si no, el panel de Multijugador lo tapa)
 		if( state == Menu && toast.parent != null ) toast.parent.addChild(toast);
+		placeToast();
+	}
+
+	/** espacio libre entre el aviso y lo que no debe tapar */
+	static inline var TOAST_GAP = 6;
+
+	/**
+	 * El aviso de abajo no tapa ningun boton ni control de lo que este abierto (menu, ventana de confirmacion, panel, tienda,
+	 * stockage, ventana del planeta del mapa...): se queda en toastBase si alli no hay nada y, si no, sube al sitio libre mas
+	 * cercano, justo encima de un control (nunca mas abajo: alli lo tapaba el borde del casco). Antes se quedaba siempre abajo y en
+	 * los menus de la pausa caia encima de Retour. Sin sitio libre, donde siempre. Se mira al mostrarlo y cada poco mientras se ve
+	 * (la pantalla de debajo puede cambiar)
+	 */
+	function placeToast() {
+		toastCheck = 0.2;
+		// delante de lo que este abierto, tambien de lo que se abra mientras se ve (la pausa, el stockage, la tienda)
+		var p = toast.parent;
+		if( p != null && p.getChildIndex(toast) != p.numChildren - 1 ) p.addChild(toast);
+		var sy = toast.scaleY, h = toast.textHeight * sy, tw = toast.textWidth * toast.scaleX;
+		// los largos pasan a otra linea, hacia arriba: la ultima queda en toastBase
+		var want = toastBase - (toast.textHeight - toast.font.lineHeight) * sy;
+		var x0 = W * 0.5 - tw * 0.5 - 10, x1 = W * 0.5 + tw * 0.5 + 10;
+		var obs = toastObstacles(x0, x1);
+		var top = Theme.visibleArea().y + 4;
+		function free( y : Float ) : Bool {
+			if( y < top || y > want ) return false;
+			for( b in obs ) if( y < b.yMax + TOAST_GAP && y + h > b.yMin - TOAST_GAP ) return false;
+			return true;
+		}
+		var best = want;
+		if( !free(want) ) {
+			var dist = Math.POSITIVE_INFINITY;
+			for( b in obs )
+				for( y in [b.yMax + TOAST_GAP, b.yMin - TOAST_GAP - h] )
+					if( Math.abs(y - want) < dist && free(y) ) {
+						dist = Math.abs(y - want);
+						best = y;
+					}
+		}
+		toast.y = Math.round(best);
+	}
+
+	/**
+	 * lo que el aviso no debe tapar entre x0 y x1: lo que se pulsa (h2d.Interactive: botones, filas, campos, pestanas...) y las
+	 * casillas (SlotGrid), lo que se ve de toda la escena 2D. Lo que ocupa media ventana o mas no cuenta: son fondos que se
+	 * quedan los clics (la pantalla de detras de una ventana, el mapa)
+	 */
+	function toastObstacles( x0 : Float, x1 : Float ) : Array<h2d.col.Bounds> {
+		var out = [];
+		function walk( o : h2d.Object ) {
+			if( !o.visible || o == toast ) return;
+			var b : h2d.col.Bounds = null;
+			var it = Std.downcast(o, h2d.Interactive);
+			if( it != null ) {
+				// sin color de fondo, getBounds no cuenta su zona (h2d.Interactive.getBoundsRec): sus esquinas en la escena
+				var a = it.localToGlobal(new h2d.col.Point(0, 0)), c = it.localToGlobal(new h2d.col.Point(it.width, it.height));
+				b = h2d.col.Bounds.fromValues(Math.min(a.x, c.x), Math.min(a.y, c.y), Math.abs(c.x - a.x), Math.abs(c.y - a.y));
+			} else if( Std.isOfType(o, SlotGrid) ) b = o.getBounds(s2d);
+			if( b != null && !b.isEmpty() && b.width * b.height < W * H * 0.5 && b.xMax > x0 && b.xMin < x1 ) out.push(b);
+			for( c in o ) walk(c);
+		}
+		walk(s2d);
+		return out;
 	}
 
 	/** partidas de ejemplo para las capturas (--demo-saves: las 3 primeras) y para probar la lista (devsaves N); de la cuarta en
@@ -6280,6 +6346,7 @@ class GalaxyApp extends hxd.App {
 			toastTime -= dt;
 			if( toastTime < 0.6 ) toast.alpha = Math.max(0, toastTime / 0.6);
 			if( toastTime <= 0 ) toast.visible = false;
+			else if( (toastCheck -= dt) <= 0 ) placeToast();
 		}
 		updateTutorial(dt);
 

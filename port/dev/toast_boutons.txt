@@ -1,0 +1,77 @@
+# aviso de abajo (showToast) sobre los botones (GalaxyApp.placeToast, anadido del port), en una partida hospedada: en el mapa con
+# la ventana de un planeta, en juego, en la pausa, en Options multijoueur (lista de jugadores y Retour abajo), en Options y una de
+# sus secciones, en el stockage y en la tienda. En cada uno, print toast dice donde ha ido y cuantos controles tapa (0).
+# Capturas port/out/toast_*.png
+# powershell -File port/dev/devrun.ps1 -Script port/dev/toast_boutons.txt -Timeout 600
+setlang fr
+waitfor planet
+mp host 55271
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+wait 10
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_carte
+expbutton
+waitfor planet 6000
+wait 30
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_jeu
+pause
+wait 10
+print menu
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_pause
+button 5
+wait 20
+print menu
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_joueurs
+close
+wait 10
+pause
+wait 10
+button 2
+wait 10
+print menu
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_options
+button 0
+wait 10
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_options_section
+close
+wait 10
+ship
+wait 10
+storage open
+wait 10
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_stockage
+storage close
+wait 10
+shop
+wait 20
+toast Aviso de prueba bastante largo para ver donde cae
+wait 5
+print toast
+shot toast_boutique
+shopclose
+wait 10
+mp leave
+waitfor mpend 600
