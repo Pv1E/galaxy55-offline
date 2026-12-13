@@ -721,6 +721,11 @@ class Lang {
 		"mp.act.kick" => ["Expulsar", "Kick", "Expulser"],
 		"mp.act.ban" => ["Prohibir", "Ban", "Bannir"],
 		"mp.act.rights" => ["Derechos", "Rights", "Droits"],
+		// moderadores y administradores: ir con la nave al planeta donde esta un jugador (CStaffJoin)
+		"mp.act.goto" => ["Ir", "Join", "Rejoindre"],
+		"mp.goto.ask" => ["¿Ir al planeta de %n%?", "Join %n% on their planet?", "Rejoindre %n% sur sa planète ?"],
+		"mp.goto.gone" => ["Ese jugador ya no está en un planeta.", "That player is no longer on a planet.", "Ce joueur n'est plus sur une planète."],
+		"mp.goto.notnow" => ["Desde aquí no.", "Not from here.", "Pas d'ici."],
 		"mp.rights.title" => ["Derechos de %n%", "%n%'s rights", "Droits de %n%"],
 		"mp.grant.creative" => ["Modo creativo", "Creative mode", "Mode créatif"],
 		"mp.grant.licenses" => ["Licencias sin límite", "Unlimited licenses", "Licences illimitées"],

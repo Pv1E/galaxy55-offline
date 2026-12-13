@@ -58,6 +58,9 @@ class Session {
 	public var pos : NetState;
 	/** derechos en el planeta donde esta (Rights) */
 	public var rights = 0;
+	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
+	    (ServerWorlds.rightsIn) */
+	public var staffJoin : String;
 	/** ultima peticion de objetos ya hecha (SInventory.ack) */
 	public var ack = 0;
 	/** cantina que tiene abierta ("x,y,z" del planeta donde esta) */
@@ -544,6 +547,9 @@ class GameServer {
 		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
 			CLeaveAccess(_, _), CSaveShip(_, _, _):
 			return s.heavyRate.take();
+		// ir al planeta de otro jugador (moderadores): como aterrizar
+		case CStaffJoin(_):
+			return s.heavyRate.take();
 		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
 		case CWhere(_):
 			return s.heavyRate.take();
@@ -577,7 +583,7 @@ class GameServer {
 				return;
 			}
 			s.pendingRecord = null;
-		case CLand(_, _), CTakeoff, CNewGame(_):
+		case CLand(_, _), CTakeoff, CNewGame(_), CStaffJoin(_):
 			// lo mandado antes va antes: la partida que esperaba (si no, la vieja pisaria donde esta ahora)
 			applyRecord(s);
 			if( s.state == SClosed ) return;
@@ -1237,6 +1243,8 @@ class GameServer {
 				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
 				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas
 				if( wasManager != o.isManager() ) o.send(SPlayers([for( x in sessions ) if( x.state == SPlay ) netPlayer(x, o)]));
+				// en un planeta al que fue con Rejoindre: sus derechos alli con el papel nuevo
+				if( roleChanged ) worlds.roleChanged(o);
 			}
 		}
 	}

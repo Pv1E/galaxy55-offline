@@ -273,6 +273,11 @@ enum ClientMsg {
 	CLeaveAccess( galaxy : String, pid : Int );
 	/** entra en el hangar o en la nave nodriza (ClientPlace), o sale (WNone): lo ve la lista de jugadores de todos */
 	CWhere( w : Int );
+	/**
+	 * moderadores y administradores: ir al planeta donde esta el jugador target (id de sesion), con la nave. El cliente ya ha dejado
+	 * donde estaba (pantalla de carga): SPlanetData como al aterrizar, o SPlanetLost y al espacio (ServerWorlds.staffJoin)
+	 */
+	CStaffJoin( target : Int );
 }
 
 enum ServerMsg {
@@ -351,7 +356,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 18;
+	public static inline var PROTOCOL = 19;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -566,6 +571,8 @@ class Msg {
 			w.string(galaxy); w.uint(pid);
 		case CWhere(where):
 			w.uint(where);
+		case CStaffJoin(target):
+			w.uint(target);
 		}
 		return w.getBytes();
 	}
@@ -678,6 +685,7 @@ class Msg {
 			var g = r.string(16); var pid = r.uintIn(0, 1 << 20);
 			CLeaveAccess(g, pid);
 		case 41: CWhere(r.uintIn(0, ClientPlace.MAX));
+		case 42: CStaffJoin(r.uint());
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

@@ -1119,6 +1119,8 @@ class GalaxyApp extends hxd.App {
 				acts.insert(0, "rights");
 				acts.insert(0, p.role == (Manager : Int) ? "demote" : "promote");
 			}
+			// el equipo va con su nave al planeta donde esta (Rejoindre)
+			if( manager && !me && joinable(p.place) ) acts.insert(0, "goto");
 			var tags = [p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : Lang.t("mp.role.player")];
 			if( p.grants & (GCreative : Int) != 0 ) tags.push(Lang.t("mp.grant.creative"));
 			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
@@ -1133,6 +1135,8 @@ class GalaxyApp extends hxd.App {
 			row.onAction = function( a ) {
 				if( mp == null || !mp.isPlaying() ) return;
 				switch( a ) {
+				case "goto":
+					askGoto(s, id, name);
 				case "rights":
 					askRights(s, name, grants, bonus, function( op, arg ) mp.client.send(CAdmin(op, id, arg)), function() haxe.Timer.delay(reopenMpOptions, 300));
 				case "promote", "demote":
@@ -1409,6 +1413,9 @@ class GalaxyApp extends hxd.App {
 		for( p in data.list ) {
 			var me = p.online && p.name == mp.myName;
 			var acts = [];
+			// conectado y en un planeta (su sitio en la lista de jugadores, por su pseudo: unico en el servidor): Rejoindre
+			var on = p.online && !me ? onlinePlayer(p.name) : null;
+			if( on != null && joinable(on.place) ) acts.push("goto");
 			if( !me && p.role != (Owner : Int) ) {
 				if( admin ) {
 					acts.push(p.role == (Manager : Int) ? "demote" : "promote");
@@ -1448,6 +1455,25 @@ class GalaxyApp extends hxd.App {
 		if( currentName == "adminrights" ) s.holdHover();
 	}
 
+	/** el jugador conectado con ese pseudo (la lista de jugadores), o null */
+	function onlinePlayer( name : String ) : NetPlayer {
+		if( mp == null ) return null;
+		for( o in mp.players ) if( o.name == name ) return o;
+		return null;
+	}
+
+	/** Rejoindre con confirmacion: el sitio de la lista puede haber cambiado mientras (el servidor lo mira otra vez) */
+	function askGoto( s : Screen, id : Int, name : String ) {
+		askConfirm(s, Lang.t("mp.goto.ask").split("%n%").join(name), "", Theme.ACCENT, function() {
+			var p = mp == null ? null : mp.players.get(id);
+			if( p == null || !joinable(p.place) ) {
+				showToast(Lang.t("mp.goto.gone"));
+				return;
+			}
+			staffJoin(id, p.place);
+		});
+	}
+
 	/** Gestion de derechos: las acciones de la fila del jugador p (con confirmacion, salvo Derechos) */
 	function adminRowAction( s : Screen, p : NetAdminPlayer ) : String -> Void {
 		return function( a ) {
@@ -1457,6 +1483,9 @@ class GalaxyApp extends hxd.App {
 				if( mp != null ) mp.client.send(CAdminUid(op, uid, arg));
 			}
 			switch( a ) {
+			case "goto":
+				var on = onlinePlayer(p.name);
+				if( on != null ) askGoto(s, on.id, on.name) else showToast(Lang.t("mp.goto.gone"));
 			case "rights":
 				askRights(s, p.name, p.grants, p.bonus, send, function() haxe.Timer.delay(adminQueryPlayers, 300));
 			case "promote", "demote", "kick", "ban", "unban":
@@ -3896,6 +3925,94 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		startGame(old);
+	}
+
+	/** Rejoindre en un planeta de otra galaxia: no esta en el mapa (planetId sin planeta: ni licencia, ni acceso, ni Renunciar) */
+	static inline var JOINED = -1;
+
+	/** Rejoindre: el jugador esta en un planeta (NetPlayer.place: su bioma), no en el espacio, el hangar, la nodriza ni una cometa */
+	static function joinable( place : String ) : Bool {
+		var i = place.indexOf("|");
+		var at = i < 0 ? place : place.substr(0, i);
+		return at != "" && at != ClientPlace.code(WHangar) && at != ClientPlace.code(WMother) && !CometRules.isComet(at);
+	}
+
+	/**
+	 * Rejoindre (moderadores y administradores, anadido del port): ir con la nave al planeta donde esta el jugador id (place: su
+	 * sitio en la lista). Se deja donde se estaba (un planeta o el mapa) como al aterrizar, con la pantalla de carga, y el servidor
+	 * manda el terreno (SPlanetData) o, si ya no se puede, devuelve al espacio (SPlanetLost). Al despegar de alli se sale al sector
+	 * de su galaxia (joinSectorPos): el sistema del otro no esta en su mapa
+	 */
+	function staffJoin( id : Int, place : String ) {
+		if( mp == null || !mp.isPlaying() || !mp.isManager() ) return;
+		var onMap = game == null && explorer != null && explorer.ready && spaceInfo != null && @:privateAccess !(explorer.locked || explorer.serverLock);
+		var onPlanet = game != null && game.net != null && game.hangar == null && game.info.mothership != true;
+		if( pendingLand != null || !(onMap || onPlanet) || Tutorial.active(curInfo()) ) {
+			showToast(Lang.t("mp.goto.notnow"));
+			return;
+		}
+		var info : SaveInfo;
+		if( onMap ) {
+			storeMapPos();
+			info = spaceInfo;
+			explorer.dispose();
+			explorer = null;
+			spaceInfo = null;
+			space = null;
+		} else {
+			info = game.toInfo();
+			leaveGame();
+		}
+		// desde una cometa: ya no se vuelve a ella, como al despegar
+		Comets.leave(info);
+		var uni = info.uni;
+		if( uni != null ) {
+			var pos = joinSectorPos(uni);
+			if( uni.pos == null || uni.pos.length < 3 || uni.pos[0] != 0 ) uni.ship = null;
+			uni.pos = pos;
+			// de su galaxia (la lista dice cual: "|planeta"), como aterrizar en el; si no, ninguno
+			var own = PlayerList.placePid(place);
+			uni.planetId = own >= 0 ? own : JOINED;
+			uni.space = null;
+		}
+		takeoffSave = 0;
+		mpRights = 0;
+		dim.visible = true;
+		hud.visible = false;
+		msgText.visible = false;
+		captureMouse(false);
+		info.px = info.py = info.pz = -1;
+		info.yaw = info.pitch = 0;
+		pendingLand = info;
+		state = Loading;
+		showPlanetLoading();
+		// como al aterrizar: nada del sitio de antes en el planeta nuevo
+		mpHeld = [];
+		mp.client.send(CStaffJoin(id));
+	}
+
+	/**
+	 * Rejoindre: donde sale la nave al despegar del planeta del otro, en el sector de su galaxia y fuera de cualquier sistema: donde
+	 * estaba en el sector, o junto al sistema en el que estaba; si no (en el de otro jugador), junto al de su planeta principal
+	 */
+	static function joinSectorPos( uni : SaveData.UniInfo ) : Array<Int> {
+		var pos = uni.pos;
+		if( pos != null && pos.length >= 3 && pos[0] == 0 ) return [0, pos[1], pos[2]];
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		var s : ExpData.ExpSystem = null;
+		if( pos != null && pos.length >= 2 ) {
+			if( pos[0] == 1 ) s = ExpData.ExpOffline.system(d, pos[1]);
+			else if( pos[0] == 2 ) {
+				var f = ExpData.ExpOffline.planet(d, pos[1]);
+				// una cometa: su id lleva el de su sistema (Comets.idOf)
+				s = f != null ? f.s : ExpData.ExpOffline.system(d, Std.int(pos[1] / 10));
+			}
+		}
+		if( s == null && uni.main != null ) {
+			var f = ExpData.ExpOffline.planet(d, uni.main);
+			if( f != null ) s = f.s;
+		}
+		return s == null ? [0, 30, 30] : [0, s.x, s.y];
 	}
 
 	/** acoplarse al robot comerciante desde el mapa: se entra en su nave (la nodriza, con la tienda y tu nave aparcada).

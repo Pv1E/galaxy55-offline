@@ -69,7 +69,9 @@ de Windows, Linux y macOS juegan juntos.
   (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran, y se las pueden
   quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo los ven él y los
   gestores. Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
-  exploradores (construyen, rompen y fabrican) o visitantes (solo visitan).
+  exploradores (construyen, rompen y fabrican) o visitantes (solo visitan). Los moderadores y administradores también pueden
+  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso solo
+  mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector.
 
 ## Compilar
 

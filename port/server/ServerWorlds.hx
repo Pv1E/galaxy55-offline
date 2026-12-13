@@ -382,8 +382,8 @@ class ServerWorlds {
 		return inst.ready() ? inst.world.editsFlat() : db.loadEdits(inst.key);
 	}
 
-	/** s entra en el planeta row */
-	function enterRow( s : Session, row : ServerDb.PlanetRow ) : PlanetInstance {
+	/** s entra en el planeta row; staff: con Rejoindre (CStaffJoin), con los derechos del equipo (rightsIn) */
+	function enterRow( s : Session, row : ServerDb.PlanetRow, staff = false ) : PlanetInstance {
 		leaveInstance(s);
 		var inst = instance(row.gkey, row);
 		// el anfitrion genera el planeta en su juego: aqui se espera su terreno (como mucho 60 s, por si no llega)
@@ -393,7 +393,8 @@ class ServerWorlds {
 		items.sendLoots(s, inst);
 		s.instance = inst;
 		s.where = row.gkey;
-		s.rights = rightsFor(s.uid, inst.row);
+		s.staffJoin = staff ? row.gkey : null;
+		s.rights = rightsIn(s, inst.row);
 		server.whereChanged(s);
 		return inst;
 	}
@@ -418,6 +419,7 @@ class ServerWorlds {
 		s.where = "";
 		s.pos = null;
 		s.rights = 0;
+		s.staffJoin = null;
 		server.whereChanged(s);
 	}
 
@@ -475,6 +477,44 @@ class ServerWorlds {
 			s.record.uni.space = true;
 			saveRecord(s);
 		}
+	}
+
+	/**
+	 * Rejoindre (CStaffJoin, moderadores y administradores): s va con su nave al planeta donde esta el jugador t (no a una cometa, ni
+	 * si t esta en el espacio, el hangar o la nodriza), con los derechos del equipo (rightsIn), y recibe el terreno como al aterrizar.
+	 * Uno de otra galaxia no se apunta en su partida: al volver o al despegar, en el espacio de la suya. El cliente ya ha dejado
+	 * donde estaba: si no se puede, al espacio con el motivo (SPlanetLost), aqui tambien
+	 */
+	function staffJoin( s : Session, t : Session ) {
+		// desde el hangar o la nodriza (el cliente no lo manda): nada cambia
+		if( s.clientPlace != WNone ) {
+			s.send(SNotice("mp.goto.notnow", []));
+			return;
+		}
+		var reason = !s.isManager() ? "mp.admin.denied"
+			: s.record.tuto != null ? "mp.goto.notnow"
+			: t == null || t == s || t.instance == null || t.clientPlace != WNone || isComet(t.instance) ? "mp.goto.gone"
+			: null;
+		// desde una cometa: se deja como al despegar (visitada y borrada)
+		endComet(s);
+		if( reason != null ) {
+			expel(s, reason);
+			return;
+		}
+		var row = t.instance.row;
+		var inst = enterRow(s, row, true);
+		if( s.ship != null ) s.ship.clearLoot();
+		var uni = s.record.uni;
+		if( uni != null ) {
+			// de su galaxia: como aterrizar en el (sin escanear: ya tiene su fila)
+			if( row.galaxy == s.uid ) {
+				uni.planetId = row.pid;
+				uni.space = null;
+			} else uni.space = true;
+			saveRecord(s);
+		}
+		s.send(planetData(s, inst));
+		server.files.log(s.display + " joins " + t.display + " on " + row.gkey + (s.rights & RVisitor != 0 ? " (look only)" : ""));
 	}
 
 	public function onLeave( s : Session ) {
@@ -631,6 +671,32 @@ class ServerWorlds {
 		return 0;
 	}
 
+	/**
+	 * derechos de s en el planeta row: los suyos (rightsFor) y, en el que ha ido con Rejoindre (staffJoin), al menos los del equipo:
+	 * un administrador hace todo lo de un invitado (construir, romper, cantinas, recoger), un moderador sin acceso solo mira
+	 */
+	public function rightsIn( s : Session, row : ServerDb.PlanetRow ) : Int {
+		var r = rightsFor(s.uid, row);
+		if( s.staffJoin != row.gkey ) return r;
+		return switch( s.role ) {
+		case Owner: r & ROwner != 0 ? r : Rights.EXPLORER;
+		case Manager: r & REnter != 0 ? r : (REnter : Int) | (RVisitor : Int);
+		default: r;
+		}
+	}
+
+	/** su papel ha cambiado (GameServer.applyFiles): en el planeta al que fue con Rejoindre, sus derechos con el papel nuevo */
+	public function roleChanged( s : Session ) {
+		var inst = s.instance;
+		if( inst == null || s.staffJoin != inst.row.gkey ) return;
+		var r = rightsIn(s, inst.row);
+		if( r & REnter == 0 ) expel(s, "mp.planet.removed");
+		else if( r != s.rights ) {
+			s.rights = r;
+			s.send(SRights(r));
+		}
+	}
+
 	/** uid esta en la lista de invitados del planeta row (CInvite) */
 	function isGuest( uid : String, row : ServerDb.PlanetRow ) : Bool return readAccess(row.access).guests.indexOf(uid) >= 0;
 
@@ -697,7 +763,8 @@ class ServerWorlds {
 		var inst = instances.get(row.gkey);
 		if( inst != null )
 			for( p in inst.players.copy() ) {
-				var r = rightsFor(p.uid, row);
+				// el equipo que ha venido con Rejoindre se queda (rightsIn)
+				var r = rightsIn(p, row);
 				if( r & REnter == 0 ) expel(p, "mp.planet.removed");
 				else if( r != p.rights ) {
 					p.rights = r;
@@ -1042,6 +1109,8 @@ class ServerWorlds {
 			if( s.record != null ) land(s, galaxy, pid);
 		case CTakeoff:
 			takeoff(s);
+		case CStaffJoin(target):
+			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CState(p):
 			p.id = s.id;
 			var old = s.pos;

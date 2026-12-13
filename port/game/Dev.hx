@@ -64,7 +64,7 @@ import EscorpUpgrades;
  *                           abierta), system (dentro de un sistema), planet (jugando en un planeta), mother (jugando en la nave nodriza), ready (cargado: jugando
  *                           o en el mapa), mapready (mapa hecho y conectado), mponN (multijugador: otro jugador en tu planeta
  *                           N), mpatX (multijugador: otro jugador en X de la lista de jugadores: S espacio, H hangar, M nave
- *                           nodriza, P un planeta); si no llega, lo dice
+ *                           nodriza, P un planeta), mproleN (mi papel: 0 jugador, 1 moderador, 2 administrador); si no llega, lo dice
  *   waitfor ground          esperar a estar de pie en el suelo (el fotograma del aterrizaje tras una caida)
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
@@ -161,6 +161,7 @@ import EscorpUpgrades;
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
  *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
+ *   print join              multijugador, Rejoindre: derechos en el planeta, donde sale la nave al despegar y planeta de la partida
  *   print mouse             donde cree el juego que esta el puntero (pixeles de la ventana, zona 1280x720) y el cursor del sistema
  *   print helmet            casco (filtro de la visera): OK si tiene la escala de la ventana actual y tapa sus cuatro bordes,
  *                           DESAJUSTADO si se quedo con el tamano de una ventana anterior (port/dev/ordinateur_resize.txt)
@@ -858,6 +859,8 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
 			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
 			case w if( StringTools.startsWith(w, "mpsaid") ): app.mp != null && Lambda.exists(app.mp.chat, c -> c.msg.indexOf(w.substr(6)) >= 0);
+			// mproleN: mi papel en el servidor es N (Msg.Role: 0 jugador, 1 moderador, 2 administrador)
+			case w if( StringTools.startsWith(w, "mprole") ): app.mp != null && (app.mp.role : Int) == Std.parseInt(w.substr(6));
 			// mpgrantN: tengo los derechos N del servidor (Msg.Grant: 1 creativo, 2 licencias sin limite, 3 los dos; 0 ninguno)
 			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
 			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
@@ -1848,7 +1851,8 @@ class Dev {
 	 * mp_serveur; adventure: como una partida de aventura compartida, sin creativo ni licencias sin limite),
 	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
 	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
-	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas)
+	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
+	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -1885,6 +1889,9 @@ class Dev {
 			else app.mp.server.worlds.items.devGive(s, bk(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 50);
 		case "landforeign":
 			app.devLandForeign();
+		case "adminopen":
+			// mp adminopen PANTALLA: una pantalla de la Administracion pidiendo lo suyo al servidor (adminrights, adminstats...)
+			@:privateAccess app.openAdmin(a[2]);
 		case "mode":
 			app.mp.client.send(CSetMode(a[2] == "1"));
 		case "leave":
@@ -1923,6 +1930,13 @@ class Dev {
 		}
 		if( a[1] == "remotes" ) {
 			Sys.println(g == null || g.net == null ? "remotos: sin partida multijugador" : g.net.devInfo());
+			return;
+		}
+		if( a[1] == "join" ) {
+			// Rejoindre: derechos en el planeta (Msg.Rights), donde sale la nave al despegar (uni.pos) y el planeta de la partida
+			var info = app.curInfo(), u = info == null ? null : info.uni;
+			Sys.println("rejoindre: derechos " + @:privateAccess app.mpRights + " pos " + (u == null ? "-" : "" + u.pos) + " planeta "
+				+ (u == null ? "-" : "" + u.planetId) + " espacio " + (u == null ? "-" : "" + u.space));
 			return;
 		}
 		if( a[1] == "players" ) {

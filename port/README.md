@@ -68,7 +68,9 @@ and macOS play together.
   give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
   port too). In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
   zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers. Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
-  craft) or visitors (they only visit).
+  craft) or visitors (they only visit). Moderators and administrators can also Join a player who is on a planet (Players
+  online or Rights): their ship lands there (a moderator without access only looks, an administrator can do everything) and
+  taking off goes straight back to their own sector.
 
 ## Build
 

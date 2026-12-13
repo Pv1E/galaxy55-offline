@@ -70,6 +70,7 @@ class NetTest {
 		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
+		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
@@ -2185,6 +2186,122 @@ class NetTest {
 		clients = [];
 	}
 
+	/** c pide Rejoindre al jugador target (CStaffJoin): ok con el planeta (SPlanetData; rights, sus derechos alli), no con SPlanetLost (reason) */
+	static function staffJoins( c : TestClient, target : Int ) : { ok : Null<Bool>, rights : Int, reason : String } {
+		var from = c.msgs.length;
+		c.client.send(CStaffJoin(target));
+		var r : { ok : Null<Bool>, rights : Int, reason : String } = { ok : null, rights : -1, reason : "" };
+		until(() -> {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SPlanetData(_, _, _, _, _, _, _, _, _, rights): r.ok = true; r.rights = rights;
+				case SPlanetLost(reason): r.ok = false; r.reason = reason;
+				default:
+			}
+			r.ok != null;
+		}, 10);
+		return r;
+	}
+
+	/**
+	 * Rejoindre (CStaffJoin): un moderador va al planeta de un jugador sin tener acceso y solo mira; un administrador, con todo (rompe);
+	 * en uno de su galaxia, como su propietario. No: un jugador, ni a quien esta en el espacio o en el hangar (el que lo pide vuelve al
+	 * espacio: su juego ya habia dejado donde estaba). Deja el planeta en el que estaba; el equipo que ha venido se queda aunque el
+	 * propietario cambie los accesos y, destituido, sale. Al despegar, en el espacio, y su partida tambien (no en el planeta del otro)
+	 */
+	static function staffJoinTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55100);
+		clients = [];
+		// el primero es el administrador (propietario del servidor)
+		var ad = add(new TestClient("Ada", secret(120)));
+		var mo = add(new TestClient("Moe", secret(121)));
+		var pl = add(new TestClient("Pia", secret(122)));
+		var jo = add(new TestClient("Jon", secret(123)));
+		for( c in [ad, mo, pl, jo] ) {
+			c.tcp(55100);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		ad.client.send(CAdmin(APromote, mo.id, ""));
+		check("rejoindre: Ada administradora, Moe moderador", until(() -> sess(mo).role == Manager) && sess(ad).role == Owner && sess(jo).role == Player);
+		// Pia en el espacio: no
+		var r = staffJoins(ad, pl.id);
+		check("rejoindre: a quien esta en el espacio, no (y vuelve al espacio)", r.ok == false && r.reason == "mp.goto.gone" && sess(ad).instance == null, Std.string(r));
+		check("rejoindre: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("rejoindre: su planeta se genera", until(() -> pinst.ready(), 30));
+		var pid = pinst.row.pid;
+		// un jugador: no, y vuelve al espacio desde su planeta
+		check("rejoindre: Jon aterriza en su planeta", lands(jo) == true);
+		r = staffJoins(jo, pl.id);
+		check("rejoindre: un jugador no puede", r.ok == false && r.reason == "mp.admin.denied" && sess(jo).instance == null && pinst.players.indexOf(sess(jo)) < 0, Std.string(r));
+		// Pia en su hangar: no
+		pl.client.send(CWhere(WHangar));
+		until(() -> sess(pl).clientPlace == WHangar);
+		r = staffJoins(mo, pl.id);
+		check("rejoindre: a quien esta en el hangar, no", r.ok == false && r.reason == "mp.goto.gone" && sess(mo).instance == null, Std.string(r));
+		pl.client.send(CWhere(WNone));
+		until(() -> sess(pl).clientPlace == WNone);
+		// el moderador sin acceso: solo mira
+		r = staffJoins(mo, pl.id);
+		var ms = sess(mo);
+		check("rejoindre: el moderador va al planeta de Pia, de visita", r.ok == true && r.rights == (REnter : Int) | (RVisitor : Int)
+			&& ms.instance == pinst && pinst.players.indexOf(ms) >= 0 && ms.staffJoin == pinst.key, Std.string(r));
+		check("rejoindre: Pia lo ve en su planeta", until(() -> seenPlace(pl, mo.id) == pinst.row.biome + "|" + pid), seenPlace(pl, mo.id));
+		check("rejoindre: su partida sigue en su galaxia (en el espacio)", ms.record.uni.space == true);
+		var w = pinst.world;
+		var sp = w.spawnPoint();
+		var tx = Std.int(sp.x), ty = Std.int(sp.y), tz = w.topCollide(tx, ty) - 1;
+		var tb = w.block(tx, ty, tz);
+		mo.client.send(CState({ id : 0, x : tx + 0.5, y : ty + 0.5, z : tz + 1, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		mo.client.send(CBreak(70, tx, ty, tz, tb.index));
+		check("rejoindre: el moderador no rompe", until(() -> result(mo, 70) != null) && result(mo, 70) == false && w.block(tx, ty, tz) == tb);
+		// el propietario cambia los accesos: el moderador se queda (rightsIn)
+		var lost = noticeLost(mo);
+		pl.client.send(CAccess(pid, false));
+		until(() -> pl.has(m -> m.match(SAccess(_, _, _))));
+		until(() -> false, 0.3);
+		check("rejoindre: cambiar los accesos no lo echa", ms.instance == pinst && ms.rights == (REnter : Int) | (RVisitor : Int) && noticeLost(mo) == lost);
+		// despega: al espacio, y su partida tambien
+		mo.client.send(CTakeoff);
+		check("rejoindre: al despegar, en el espacio", until(() -> ms.instance == null && seenPlace(pl, mo.id) == "") && ms.staffJoin == null
+			&& ms.record.uni.space == true && pinst.players.indexOf(ms) < 0, seenPlace(pl, mo.id));
+		// el administrador (desde su planeta: lo deja) con todo
+		check("rejoindre: Ada aterriza en su planeta", lands(ad) == true);
+		var as = sess(ad), ainst = as.instance;
+		r = staffJoins(ad, pl.id);
+		check("rejoindre: el administrador va al planeta de Pia, con todo (como un invitado)", r.ok == true && r.rights == Rights.EXPLORER
+			&& as.instance == pinst && ainst.players.indexOf(as) < 0 && as.record.uni.space == true, Std.string(r));
+		ad.client.send(CState({ id : 0, x : tx + 0.5, y : ty + 0.5, z : tz + 1, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> false, 0.2);
+		ad.client.send(CBreak(71, tx, ty, tz, tb.index));
+		check("rejoindre: el administrador rompe", until(() -> result(ad, 71) != null) && result(ad, 71) == true && w.block(tx, ty, tz) != tb);
+		// otra vez el moderador; destituido, sale
+		r = staffJoins(mo, pl.id);
+		check("rejoindre: el moderador vuelve", r.ok == true && ms.instance == pinst, Std.string(r));
+		lost = noticeLost(mo);
+		ad.client.send(CAdmin(ADemote, mo.id, ""));
+		check("rejoindre: destituido, sale del planeta", until(() -> noticeLost(mo) > lost && ms.instance == null) && ms.role == Player);
+		// en uno de su galaxia (Pia en el planeta de Ada): como su propietario
+		ad.client.send(CTakeoff);
+		until(() -> as.instance == null);
+		@:privateAccess server.worlds.enterRow(sess(pl), ainst.row);
+		r = staffJoins(ad, pl.id);
+		check("rejoindre: en un planeta de su galaxia, como su propietario", r.ok == true && r.rights == Rights.ALL && as.instance == ainst
+			&& as.record.uni.space != true && as.record.uni.planetId == ainst.row.pid, Std.string(r));
+		server.stop();
+		clients = [];
+	}
+
+	/** SPlanetLost que le han llegado a c */
+	static function noticeLost( c : TestClient ) : Int return Lambda.count(c.msgs, m -> m.match(SPlanetLost(_)));
+
 	/** donde esta id en la lista de jugadores de c (lo ultimo que le ha llegado; null si nada) */
 	static function seenPlace( c : TestClient, id : Int ) : String {
 		var at : String = null;
@@ -3304,7 +3421,7 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
