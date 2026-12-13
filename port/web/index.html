@@ -156,11 +156,19 @@
 <script src="/site/site.js"></script>
 <script>
 if( document.documentElement.className == "on-play" ) (function() {
-	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock). Sin la API
+	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock, solo las teclas
+	// del juego: Echap y F11 siguen siendo del navegador, para salir del plein ecran). Sin la API
 	// (iPhone) o si el navegador la niega, el marco ocupa toda la ventana (html.g55-full): se juega igual, nada se bloquea. En una
 	// pantalla tactil el movil se pone a lo ancho si el navegador lo deja. El juego lo usa tambien (WebPage.toggleFullscreen)
 	var root = document.documentElement, frame = document.getElementById("game");
 	function nativeFull() { return document.fullscreenElement || document.webkitFullscreenElement; }
+	// Keyboard Lock sin lista bloquea todas las teclas, Echap y F11 incluidas: Chrome ya no sale del plein ecran con Echap (hay que
+	// mantenerla 2 s) y F11 no llega al navegador. Con esta lista (letras, cifras, Ctrl, Mayus, Alt, Tab, Espacio, flechas, F1-F7) solo
+	// se captan las teclas del juego y los atajos Ctrl+W, T, N...; Echap y F11 quedan libres
+	var lockKeys = ["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], i;
+	for( i = 0; i < 26; i++ ) lockKeys.push("Key" + String.fromCharCode(65 + i));
+	for( i = 0; i < 10; i++ ) lockKeys.push("Digit" + i);
+	for( i = 1; i <= 7; i++ ) lockKeys.push("F" + i);
 	var full = window.galaxy55Fullscreen = {
 		on: function() { return !!nativeFull() || root.classList.contains("g55-full"); },
 		toggle: function() {
@@ -173,7 +181,7 @@ if( document.documentElement.className == "on-play" ) (function() {
 			var touch = matchMedia("(any-pointer: coarse)").matches;
 			function fallback() { if( !nativeFull() ) { root.classList.add("g55-full"); window.scrollTo(0, 0); } }
 			function done() {
-				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock().catch(function() {});
+				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock(lockKeys).catch(function() {});
 				if( touch && screen.orientation && screen.orientation.lock ) screen.orientation.lock("landscape").catch(function() {});
 			}
 			var req = frame.requestFullscreen || frame.webkitRequestFullscreen;
