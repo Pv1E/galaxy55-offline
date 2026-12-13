@@ -1787,6 +1787,40 @@ class NetTest {
 		check("hangar: el servidor no guarda una nave con una sola losa", until(() -> g.has(m -> m.match(SInventory(7, _))))
 			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), hull.index) == h0 + 3
 			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("invalid (need_craft)") >= 0);
+		// escaleras: una escalera girada (BFStair 1 a 3) se pone gastando la escalera de la paleta, que es la que esta en el
+		// inventario (Block.getMain, como ServerItems.placesFrom), y al quitarla vuelve esa misma
+		var stair = Block.get(BShipHullStairs), turned = Block.get(BShipHullStairsTurn1);
+		var stairAt = -1;
+		for( z in 1...Hangar.SZ + 1 ) for( y in 2...Hangar.SY + 2 ) for( x in 2...Hangar.SX + 2 ) {
+			if( stairAt >= 0 ) break;
+			var k = (((x + @:privateAccess Hangar.OX) & Common.Const.MASK) << 16) | (y << 8) | z;
+			if( cells.exists(k) ) continue;
+			cells.set(k, turned.index);
+			if( Hangar.serverCheck(hangarBytes(cells), NetZip.inflate) == null ) stairAt = k else cells.remove(k);
+		}
+		check("hangar: hay sitio para una escalera girada", stairAt >= 0);
+		var s0 = count(lastInv(g), stair.index);
+		server.worlds.items.devGive(gs, stair, 1);
+		until(() -> count(lastInv(g), stair.index) == s0 + 1);
+		var withStair = lastInv(g);
+		var stairSpent : NetInv = { t : [for( s in withStair.t ) s == null ? null : { k : s.k, n : s.n }], charges : withStair.charges };
+		for( i in 0...stairSpent.t.length ) {
+			var s = stairSpent.t[i];
+			if( s == null || s.k != stair.index ) continue;
+			if( s.n == 1 ) stairSpent.t[i] = null else s.n--;
+			break;
+		}
+		g.client.send(CSaveShip(8, hangarBytes(cells), stairSpent));
+		check("hangar: una escalera girada gasta la escalera del inventario y la nave vale", until(() -> g.has(m -> m.match(SInventory(8, _))))
+			&& gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), stair.index) == s0,
+			sys.io.File.getContent(dir + "/serveur.log").split("\n").filter(l -> l.indexOf("counts (") >= 0).pop());
+		cells.remove(stairAt);
+		var stairBack : NetInv = { t : [for( s in stairSpent.t ) s == null ? null : { k : s.k, n : s.n }], charges : stairSpent.charges };
+		var sd = turned.getDrop();
+		for( i in 0...stairBack.t.length ) if( stairBack.t[i] == null ) { stairBack.t[i] = { k : sd.b.index, n : sd.count }; break; }
+		g.client.send(CSaveShip(9, hangarBytes(cells), stairBack));
+		check("hangar: quitar una escalera girada devuelve la escalera de la paleta", until(() -> g.has(m -> m.match(SInventory(9, _))))
+			&& sd.b == stair && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), stair.index) == s0 + 1);
 		server.stop();
 	}
 

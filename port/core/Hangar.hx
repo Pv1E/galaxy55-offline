@@ -211,7 +211,9 @@ class Hangar {
 	/**
 	 * Lo que cambia el inventario al pasar en el hangar de la nave old a la neu (comprimidas), celda a celda del cobertizo: lo
 	 * quitado da lo suyo (en el hangar siempre: GameView.inCraftZone), lo puesto se gasta. Bloque (indice) => cantidad (+ se
-	 * gana, - se gasta). Las puertas cuentan cerradas (shipId), como se guardan.
+	 * gana, - se gasta). Las puertas cuentan cerradas (shipId), como se guardan. Lo puesto se gasta como su bloque principal
+	 * (getMain, como ServerItems.placesFrom): una escalera girada, una puerta en Y o un cuadro girado no estan en el inventario,
+	 * la escalera, la puerta o el cuadro de la paleta si.
 	 */
 	public static function delta( old : haxe.io.Bytes, neu : haxe.io.Bytes ) : Map<Int, Int> {
 		var a = new Map<Int, Int>(), b = new Map<Int, Int>();
@@ -219,6 +221,7 @@ class Hangar {
 		for( c in shedData(neu).cells ) b.set((c.x << 16) | (c.y << 8) | c.z, ShipData.shipId(Block.all[c.id]));
 		var out = new Map<Int, Int>();
 		inline function add( k : Int, n : Int ) out.set(k, (out.exists(k) ? out.get(k) : 0) + n);
+		inline function spend( ib : Int ) add(Block.all[ib].getMain().index, -1);
 		for( k => ia in a ) {
 			var ib = b.exists(k) ? b.get(k) : 0;
 			if( ia == ib ) continue;
@@ -226,9 +229,9 @@ class Hangar {
 				var get = Block.all[ia].getDrop();
 				if( get != null ) add(get.b.index, get.count);
 			}
-			if( ib != 0 ) add(ib, -1);
+			if( ib != 0 ) spend(ib);
 		}
-		for( k => ib in b ) if( !a.exists(k) && ib != 0 ) add(ib, -1);
+		for( k => ib in b ) if( !a.exists(k) && ib != 0 ) spend(ib);
 		return out;
 	}
 
