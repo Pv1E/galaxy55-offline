@@ -1,7 +1,9 @@
-# botones del ordenador de a bordo sin la precision entre parentesis ("Despegar", "Modificar la nave", "Pilotar la nave",
-# "Contactar con la ESCorp") en los 3 idiomas: caben en su boton y nada se sale del panel. Despues el titulo de la paleta
-# del creativo ("Bloques") y, con el tutorial en curso, el texto del paso del ordenador (elige "Modificar la nave") y su
-# menu (sin pilotar, con "Saltar el tutorial"). Capturas port/out/menu_<idioma>.png, paleta_<idioma>.png y menu_tuto_<idioma>.png
+# botones del ordenador de a bordo sin la precision entre parentesis ("Despegar", "Nave", "Contactar con la ESCorp") y de su
+# submenu Nave ("Pilotar la nave", "Modificar la nave") en los 3 idiomas: caben en su boton y nada se sale del panel. Despues
+# el titulo de la paleta del creativo ("Bloques") y, con el tutorial en curso, el texto del paso del ordenador (abre "Nave" y
+# luego "Modificar la nave"), su menu (Nave en VERDE, sin Stockage ni Licencias, con "Saltar el tutorial") y su submenu Nave
+# (sin pilotar, Modificar la nave en VERDE). Capturas port/out/menu_<idioma>.png, nave_<idioma>.png, paleta_<idioma>.png,
+# menu_tuto_<idioma>.png y nave_tuto_<idioma>.png
 wait 3
 ship
 wait 10
@@ -10,6 +12,10 @@ activatel 64 63 3
 wait 5
 print menu
 shot menu_es
+shipmenu button
+wait 3
+print menu
+shot nave_es
 close
 wait 5
 setlang en
@@ -17,6 +23,10 @@ activatel 64 63 3
 wait 5
 print menu
 shot menu_en
+shipmenu button
+wait 3
+print menu
+shot nave_en
 close
 wait 5
 setlang fr
@@ -24,6 +34,10 @@ activatel 64 63 3
 wait 5
 print menu
 shot menu_fr
+shipmenu button
+wait 3
+print menu
+shot nave_fr
 close
 wait 5
 planet
@@ -56,6 +70,10 @@ activatel 64 63 3
 wait 5
 print menu
 shot menu_tuto_es
+shipmenu button
+wait 3
+print menu
+shot nave_tuto_es
 close
 wait 5
 setlang fr
@@ -64,6 +82,10 @@ activatel 64 63 3
 wait 5
 print menu
 shot menu_tuto_fr
+shipmenu button
+wait 3
+print menu
+shot nave_tuto_fr
 close
 wait 5
 setlang es

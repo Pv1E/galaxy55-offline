@@ -1,4 +1,4 @@
-# contratos durante el tutorial: el boton del ordenador de a bordo sale desactivado (boton=false) y el panel no se abre
+# contratos durante el tutorial: el boton del ordenador de a bordo no sale (boton=false) y el panel no se abre
 # (panel=false); al pasar el tutorial, el aviso de la ESCorp sigue en pantalla a los 4 s (captura contrats_tuto_aviso) y
 # despues el boton vuelve a funcionar (boton=true). -Timeout 300
 wait 3

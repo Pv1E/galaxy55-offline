@@ -1,5 +1,5 @@
 # pilotar la nave (anadido del port): el boton del ordenador, mover la nave, dejarla, bajar por el rayo, guardar y recargar.
-# Debe salir "Pilotar la nave" en el menu, la nave debe quedar en otro sitio (print ship) con el jugador dentro, y tras
+# Debe salir "Pilotar la nave" en el submenu Nave, la nave debe quedar en otro sitio (print ship) con el jugador dentro, y tras
 # guardar y recargar la nave sigue alli. Despues, al otro lado del borde del planeta (da la vuelta): sitio dentro del planeta.
 wait 3
 ship
@@ -8,6 +8,9 @@ print ship
 print pos
 activatel 64 63 3
 wait 5
+print menu
+shipmenu button
+wait 3
 print menu
 shot pilotar_menu
 close

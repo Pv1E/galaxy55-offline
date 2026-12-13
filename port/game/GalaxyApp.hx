@@ -636,6 +636,7 @@ class GalaxyApp extends hxd.App {
 				case "licenses": buildLicenses();
 				case "release": buildRelease();
 				case "escorp": buildEscorp();
+				case "ship": buildShip();
 				case "upgrades": buildUpgrades();
 				case "kubes": buildKubes();
 				case "multi": buildMulti();
@@ -3274,19 +3275,22 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** Ordenador de a bordo (Game.openComputerMenu): despegar, modificar la nave, comerciar. Por ahora solo se puede cerrar. */
+	/**
+	 * Ordenador de a bordo (Game.openComputerMenu): Despegar, Nave (submenu con Pilotar la nave y Modificar la nave), Stockage,
+	 * Contactar con la ESCorp, Base de datos ESCorp, Licencias y, en multijugador, el boton del planeta. Durante el tutorial solo
+	 * salen los botones que ya se pueden usar (Despegar, Nave y los de los pasos alcanzados): los demas no se ven, en lugar de salir
+	 * desactivados. El menu se guarda y showComputer lo rehace cuando cambia lo que sale (computerLayout)
+	 */
 	function buildComputer() : Screen {
 		// visitar la nave nodriza solo se ofrece al editarla (editar_nodriza.bat); jugando se llega acoplandose al robot en el mapa
 		var mother = GameView.editMother;
-		// anadido del port: pilotar la nave sobre el planeta (solo en los planetas jugables, fuera del tutorial; en aventura, solo
-		// sobre el planeta principal: en los demas no sale)
-		var pilotOk = pilotOffered();
-		computerPilot = pilotOk;
 		// multijugador: Acceso al planeta en uno tuyo, Renunciar a este planeta en el de otro que te ha invitado
 		var planetBtn = planetButton();
-		computerPlanet = planetBtn;
+		computerKey = computerLayout();
+		var tuto = Tutorial.active(game.info);
 		// botones antes de Cerrar; con muchos se juntan para que el panel quepa, y con todos (solo al editar la nodriza) son mas bajos
-		var n = 6 + (pilotOk ? 1 : 0) + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
+		var shown = [!tuto, Tutorial.contractsAllowed(game.info), Tutorial.databaseAllowed(game.info), !tuto];
+		var n = 2 + shown.filter(v -> v).length + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
 		var step = n > 8 ? 44 : n > 7 ? 48 : n > 6 ? 56 : 62;
 		var bh = Std.int(Math.min(54, step - 2));
 		var h = 312 + n * step;
@@ -3294,36 +3298,32 @@ class GalaxyApp extends hxd.App {
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
 		var takeoff = new Button(s, Lang.t("computer.takeoff"), 460, bh);
-		var edit = new Button(s, Lang.t("computer.edit"), 460, bh);
-		// stockage de la nave (ShipStorage, anadido del port): tambien en creativo; en el tutorial, desactivado
+		// Nave (anadido del port): Pilotar la nave y Modificar la nave, que antes estaban aqui; el tutorial pasa por el
+		var ship = new Button(s, Lang.t("computer.ship"), 460, bh);
+		computerShip = ship;
+		// stockage de la nave (ShipStorage, anadido del port): tambien en creativo; en el tutorial no sale
 		var storageBtn = new Button(s, Lang.t("computer.storage"), 460, bh);
-		storageBtn.enabled = !Tutorial.active(game.info);
+		storageBtn.enabled = !tuto;
 		computerStorage = storageBtn;
 		// Contactar con la ESCorp (anadido del port), encima de la Base de datos ESCorp: submenu con Comerciar, los contratos y las
-		// mejoras. En el tutorial, como los contratos: se ve pero no se abre hasta su paso (se vuelve a mirar en openComputer: el
-		// menu se guarda)
+		// mejoras. En el tutorial sale desde el paso de los contratos
 		var escorp = new Button(s, Lang.t("computer.escorp"), 460, bh);
 		escorp.enabled = Tutorial.contractsAllowed(game.info);
 		computerEscorp = escorp;
-		// licencias de la ESCorp y planeta principal (Licenses, anadido del port): como los contratos
+		// licencias de la ESCorp y planeta principal (Licenses, anadido del port): no salen en el tutorial
 		var licenses = new Button(s, Lang.t("computer.licenses"), 460, bh);
-		licenses.enabled = !Tutorial.active(game.info);
+		licenses.enabled = !tuto;
 		computerLicenses = licenses;
-		// Base de datos ESCorp (Kubindex, anadido del port): tambien durante el tutorial, que la presenta
+		// Base de datos ESCorp (Kubindex, anadido del port): tambien durante el tutorial, desde el paso que la presenta
 		var database = new Button(s, KubText.get("computer.database"), 460, bh);
 		database.enabled = Tutorial.databaseAllowed(game.info);
 		computerDatabase = database;
 		var close = new Button(s, Lang.t("computer.close"));
-		var rows : Array<Button> = [takeoff];
-		if( pilotOk ) {
-			var pilot = new Button(s, Lang.t("computer.pilot"), 460, bh);
-			rows.push(pilot);
-			pilot.onActivate = function() {
-				resume();
-				game.startPiloting();
-			};
-		}
-		rows = rows.concat([edit, storageBtn, escorp, database, licenses]);
+		var rows : Array<Button> = [takeoff, ship];
+		// los que no salen se quitan (los botones siguen existiendo: markTutoButton y Dev los miran)
+		var optional = [storageBtn, escorp, database, licenses];
+		for( i in 0...optional.length )
+			if( shown[i] ) rows.push(optional[i]) else optional[i].remove();
 		if( planetBtn != null ) {
 			var pb = new Button(s, Lang.t("computer." + planetBtn), 460, bh);
 			rows.push(pb);
@@ -3357,15 +3357,59 @@ class GalaxyApp extends hxd.App {
 			s.add(skip, x, close.y + 62);
 			skip.onActivate = function() askSkip(s);
 		}
-		// tutorial: Modificar la nave se marca en su paso (markTutoButton)
-		computerEdit = edit;
-		edit.onActivate = startHangar;
+		ship.onActivate = openShip;
 		storageBtn.onActivate = openStorage;
 		escorp.onActivate = openEscorp;
 		licenses.onActivate = openLicenses;
 		database.onActivate = openDatabase;
 		close.onActivate = function() resume();
 		s.onBack = function() resume();
+		return s;
+	}
+
+	/** boton Nave del ordenador de a bordo (el tutorial lo marca en el paso de Modificar la nave) */
+	var computerShip : Button;
+	/** Nave desde el ordenador de a bordo: el submenu se rehace cada vez (Pilotar la nave sale o no segun el planeta) */
+	function openShip() {
+		if( game == null ) return;
+		var old = screens.get("ship");
+		if( old != null ) old.remove();
+		screens.remove("ship");
+		show("ship");
+	}
+
+	/**
+	 * Submenu Nave (anadido del port), como Contactar con la ESCorp: Pilotar la nave (solo donde se puede pilotar: pilotOffered,
+	 * fuera del tutorial y, en aventura, sobre el planeta principal) y Modificar la nave (el hangar). Volver o Esc vuelven al
+	 * ordenador, con el foco en Nave
+	 */
+	function buildShip() : Screen {
+		var pilotOk = pilotOffered();
+		var rows = pilotOk ? 2 : 1;
+		var h = 250 + rows * 62;
+		var s = panelFor(640, h, Lang.t("ship.title"));
+		var x = (W - 540) * 0.5;
+		var y = (H - h) * 0.5 + 135;
+		var pilot = new Button(s, Lang.t("computer.pilot"));
+		var edit = new Button(s, Lang.t("computer.edit"));
+		var back = new Button(s, Lang.t("back"));
+		if( pilotOk ) s.add(pilot, x, y) else pilot.remove();
+		var y0 = pilotOk ? y + 62 : y;
+		s.add(edit, x, y0);
+		s.add(back, x, y0 + 62 + 14);
+		pilot.onActivate = function() {
+			resume();
+			game.startPiloting();
+		};
+		edit.onActivate = startHangar;
+		// tutorial: en el paso de Modificar la nave se marca (Pilotar la nave no sale en el tutorial: show le da el foco)
+		if( Tutorial.active(game.info) && game.info.tuto.step == Tutorial.COMPUTER ) markTutoButton(s, edit);
+		var leave = function() {
+			showComputer();
+			current.setFocus(current.widgets.indexOf(computerShip));
+		};
+		back.onActivate = leave;
+		s.onBack = leave;
 		return s;
 	}
 
@@ -3607,34 +3651,36 @@ class GalaxyApp extends hxd.App {
 	/**
 	 * Submenu Contactar con la ESCorp (anadido del port), como el menu del ordenador de a bordo: Comerciar (la tienda, que antes
 	 * estaba en el ordenador), los Contratos ESCorp (ContractPanel, como antes desde el ordenador) y las Mejoras ESCorp
-	 * (EscorpUpgrades). En el tutorial no se comercia, los contratos se abren desde su paso (openEscorp ya lo mira) y las mejoras
-	 * no. Volver o Esc vuelven al ordenador, con el foco en Contactar con la ESCorp
+	 * (EscorpUpgrades). En el tutorial solo salen los contratos, desde su paso (openEscorp ya lo mira): Comerciar y las mejoras no
+	 * salen. Volver o Esc vuelven al ordenador, con el foco en Contactar con la ESCorp
 	 */
 	function buildEscorp() : Screen {
-		// el mundo de Eternaltwin (navegador, multijugador): desde la nave no se comercia, solo con el robot comerciante
-		var withTrade = #if web !(mp != null && mp.isPlaying()) #else true #end;
-		var rows = withTrade ? 3 : 2;
+		// el mundo de Eternaltwin (navegador, multijugador): desde la nave no se comercia, solo con el robot comerciante. En el
+		// tutorial no se comercia ni se mejora: esos botones no salen (los contratos si, desde su paso: openEscorp ya lo mira)
+		var tuto = Tutorial.active(game.info);
+		var withTrade = !tuto;
+		#if web if( mp != null && mp.isPlaying() ) withTrade = false; #end
+		var withUpgrades = Tutorial.upgradesAllowed(game.info);
+		var rows = 1 + (withTrade ? 1 : 0) + (withUpgrades ? 1 : 0);
 		var h = 250 + rows * 62;
 		var s = panelFor(640, h, Lang.t("escorp.title"));
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
 		var trade = new Button(s, Lang.t("computer.trade"));
-		trade.enabled = !Tutorial.active(game.info);
 		var contracts = new Button(s, Lang.t("escorp.contracts"));
 		contracts.enabled = Tutorial.contractsAllowed(game.info);
 		var upgrades = new Button(s, Lang.t("escorp.upgrades"));
-		upgrades.enabled = Tutorial.upgradesAllowed(game.info);
 		escorpUpgrades = upgrades;
 		var back = new Button(s, Lang.t("back"));
-		if( withTrade ) s.add(trade, x, y) else trade.remove();
-		var y0 = withTrade ? y + 62 : y;
-		s.add(contracts, x, y0);
-		s.add(upgrades, x, y0 + 62);
-		s.add(back, x, y0 + 2 * 62 + 14);
+		var list = [contracts];
+		if( withTrade ) list.unshift(trade) else trade.remove();
+		if( withUpgrades ) list.push(upgrades) else upgrades.remove();
+		for( i in 0...list.length ) s.add(list[i], x, y + i * 62);
+		s.add(back, x, y + rows * 62 + 14);
 		trade.onActivate = function() if( !Tutorial.active(game.info) ) openShop();
 		contracts.onActivate = openContracts;
 		upgrades.onActivate = function() openUpgrades();
-		// tutorial: en el paso de los contratos se marcan los Contratos ESCorp (Comerciar esta desactivado: show les da el foco)
+		// tutorial: en el paso de los contratos se marcan los Contratos ESCorp
 		if( Tutorial.active(game.info) && game.info.tuto.step == Tutorial.CONTRACTS ) markTutoButton(s, contracts);
 		var leave = function() {
 			showComputer();
@@ -3808,8 +3854,9 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Tutorial: con un menu abierto no se ve el objetivo (updateTutorial), asi que el boton que toca se marca con un marco y la
-	 * flecha verdes del tutorial (TutoGuide) y se lleva el foco. Ordenador de a bordo (openComputer): tutoComputerButton;
-	 * Contactar con la ESCorp (buildEscorp): Contratos ESCorp. Quita la marca que hubiera en esa pantalla; b null: ninguna
+	 * flecha verdes del tutorial (TutoGuide) y se lleva el foco. Ordenador de a bordo (showComputer): tutoComputerButton;
+	 * Contactar con la ESCorp (buildEscorp): Contratos ESCorp; Nave (buildShip): Modificar la nave. Quita la marca que hubiera en
+	 * esa pantalla; b null: ninguna
 	 */
 	function markTutoButton( s : Screen, b : Button ) {
 		if( s == null ) return;
@@ -3840,13 +3887,14 @@ class GalaxyApp extends hxd.App {
 		s.setFocus(s.widgets.indexOf(b));
 	}
 
-	/** tutorial: el boton del ordenador de a bordo que toca: Base de datos ESCorp, Contactar con la ESCorp o Modificar la nave */
+	/** tutorial: el boton del ordenador de a bordo que toca: Base de datos ESCorp, Contactar con la ESCorp o Nave (y en su submenu,
+	    Modificar la nave: buildShip) */
 	function tutoComputerButton() : Button {
 		if( game == null || !Tutorial.active(game.info) ) return null;
 		return switch( game.info.tuto.step ) {
 			case Tutorial.DATABASE: computerDatabase;
 			case Tutorial.CONTRACTS: computerEscorp;
-			case Tutorial.COMPUTER: computerEdit;
+			case Tutorial.COMPUTER: computerShip;
 			default: null;
 		}
 	}
@@ -4639,15 +4687,10 @@ class GalaxyApp extends hxd.App {
 		hud.visible = false; msgText.visible = false;
 		showComputer();
 		centerMouse();
-		computerEscorp.enabled = Tutorial.contractsAllowed(game.info);
-		computerLicenses.enabled = !Tutorial.active(game.info);
-		computerStorage.enabled = !Tutorial.active(game.info);
-		computerDatabase.enabled = Tutorial.databaseAllowed(game.info);
-		markTutoButton(current, tutoComputerButton());
 	}
 
-	/** el ordenador de a bordo ofrece Pilotar la nave: donde se puede pilotar (GameView.canPilot) y, en aventura, solo sobre el
-	    planeta principal (GameView.pilotLicensed) */
+	/** el submenu Nave del ordenador de a bordo ofrece Pilotar la nave: donde se puede pilotar (GameView.canPilot) y, en aventura,
+	    solo sobre el planeta principal (GameView.pilotLicensed) */
 	function pilotOffered() return game != null && game.canPilot() && game.pilotLicensed();
 
 	/**
@@ -4662,9 +4705,6 @@ class GalaxyApp extends hxd.App {
 		return ForeignMap.guestOf(here, mp.foreign) != null ? "giveup" : null;
 	}
 
-	/** el boton del planeta del menu del ordenador guardado (planetButton) */
-	var computerPlanet : String = null;
-
 	/** Ordenador de a bordo > Acceso al planeta: el tuyo en el que estas */
 	function openPlanetAccess() {
 		if( game == null || game.info.uni == null ) return;
@@ -4673,14 +4713,26 @@ class GalaxyApp extends hxd.App {
 		openAccess(here, planets.exists(here) ? planets.get(here).name : "?");
 	}
 
-	/** el menu del ordenador guardado tiene Pilotar la nave */
-	var computerPilot = false;
+	/** lo que decidia los botones del menu del ordenador guardado (computerLayout) */
+	var computerKey : String = null;
 
-	/** el menu del ordenador se guarda (al volver de las licencias): si ya no toca Pilotar la nave, o ahora si (se ha cambiado de
-	    planeta principal), se rehace */
+	/**
+	 * lo que decide los botones del menu del ordenador: el boton del planeta (multijugador) y, en el tutorial, los que ya salen
+	 * (Stockage y Licencias no; Contactar con la ESCorp y la Base de datos desde sus pasos)
+	 */
+	function computerLayout() : String {
+		var info = game == null ? null : game.info;
+		return planetButton() + "|" + Tutorial.active(info) + "|" + Tutorial.contractsAllowed(info) + "|" + Tutorial.databaseAllowed(info);
+	}
+
+	/**
+	 * el menu del ordenador se guarda (al volver de las licencias o de un submenu): si ya no salen los mismos botones (otro boton
+	 * del planeta, un paso del tutorial que trae el suyo, el tutorial acabado), se rehace. Despues, el boton del paso del tutorial
+	 * se marca (tambien al volver de un submenu: el paso puede haber cambiado en el)
+	 */
 	function showComputer() {
 		var old = screens.get("computer");
-		var rebuild = old != null && (computerPilot != pilotOffered() || computerPlanet != planetButton());
+		var rebuild = old != null && computerKey != computerLayout();
 		if( rebuild ) {
 			old.remove();
 			screens.remove("computer");
@@ -4688,17 +4740,16 @@ class GalaxyApp extends hxd.App {
 		show("computer");
 		// como al abrirlo (centerMouse): el boton que queda bajo el puntero no se lleva el foco hasta que se mueva el raton
 		if( rebuild ) current.holdHover();
+		markTutoButton(current, tutoComputerButton());
 	}
 
 	/** boton de la Base de datos ESCorp del ordenador de a bordo (en el tutorial, desde su paso) */
 	var computerDatabase : Button;
-	/** boton Stockage del ordenador de a bordo (desactivado durante el tutorial) */
+	/** boton Stockage del ordenador de a bordo (no sale durante el tutorial) */
 	var computerStorage : Button;
 
 	/** boton Contactar con la ESCorp del ordenador de a bordo (en el tutorial, desde el paso de los contratos) */
 	var computerEscorp : Button;
-	/** boton Modificar la nave del ordenador de a bordo (el tutorial lo marca en su paso) */
-	var computerEdit : Button;
 
 	/** Esc en el mapa de estrellas: el mapa se para y se abre este menu */
 	function openMapPause() {
@@ -6212,9 +6263,9 @@ class GalaxyApp extends hxd.App {
 			out += "; filas " + l.rows.length + ", a la vista " + [for( r in l.rows ) if( r.visible ) r.info.name].join(" | ");
 		} else if( s == current && currentName == "new" ) {
 			out += "; filas " + [for( w in s.widgets ) if( w.visible ) desc(w)].join(" | ") + "; panel " + Std.int(s.widgets[0].y - 120) + ".." + Std.int(s.widgets[s.widgets.length - 1].y + 88);
-		} else if( s == current && (currentName == "computer" || currentName == "escorp" || currentName == "upgrades") ) {
-			// ordenador de a bordo y Contactar con la ESCorp: los botones, entre corchetes los desactivados y con VERDE el que marca
-			// el tutorial (markTutoButton)
+		} else if( s == current && (currentName == "computer" || currentName == "ship" || currentName == "escorp" || currentName == "upgrades") ) {
+			// ordenador de a bordo, Nave y Contactar con la ESCorp: los botones, entre corchetes los desactivados y con VERDE el que
+			// marca el tutorial (markTutoButton)
 			out += "; botones " + [for( w in s.widgets ) (w.enabled ? desc(w) : "[" + desc(w) + "]") + (w.getObjectByName(TUTO_MARK) != null ? " VERDE" : "")].join(" | ");
 		} else if( s == current && currentName == "release" ) {
 			// Liberar una licencia: cada planeta con lo que dice su fila (quien esta en el) y si se ve
@@ -6546,7 +6597,7 @@ class GalaxyApp extends hxd.App {
 			// la pantalla de licencias sale del ordenador de a bordo y tampoco para el juego (aviso del PR 77)
 			// la conversacion con el robot tampoco: el se mueve y habla mientras la camara lo encuadra
 			// en multijugador la pausa no para el mundo (anadido del port): los demas siguen y lo que pasa llega igual
-			if( (current != null && (currentName == "computer" || currentName == "licenses" || currentName == "release" || currentName == "robot")) || mpLive() ) {
+			if( (current != null && (currentName == "computer" || currentName == "ship" || currentName == "licenses" || currentName == "release" || currentName == "robot")) || mpLive() ) {
 				if( currentName == "robot" ) updateRobotDialog(dt);
 				game.update(dt, false, pad);
 				if( game == null || state != Paused ) return;

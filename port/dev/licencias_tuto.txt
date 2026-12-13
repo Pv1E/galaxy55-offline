@@ -1,5 +1,5 @@
 # tutorial y licencias (anadido del port): su planeta (el 0) se escanea y gasta una licencia pero aun no es el principal (no
-# hay aviso); el boton de las licencias del ordenador sale desactivado; al acabar pasa a ser el principal, y tras la
+# hay aviso); el boton de las licencias del ordenador no sale; al acabar pasa a ser el principal, y tras la
 # felicitacion un segundo mensaje lo explica; pasar el tutorial deja la partida sin licencias. -Timeout 400
 wait 3
 tuto new 4242

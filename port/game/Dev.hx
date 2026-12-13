@@ -1687,7 +1687,7 @@ class Dev {
 				case "escorp":
 					// escorp [upgrades]: el submenu Contactar con la ESCorp abierto desde el ordenador de a bordo, como el jugador (y su
 					// pantalla de Mejoras ESCorp); el guion sigue, close lo cierra. escorp button: pulsa el boton Contactar con la ESCorp
-					// del ordenador abierto (su sitio cambia con Pilotar la nave). escorp hexalite N: deja N de hexalita (la carga CBonus)
+					// del ordenador abierto (su sitio cambia en el tutorial). escorp hexalite N: deja N de hexalita (la carga CBonus)
 					if( a[1] == "hexalite" ) {
 						var k = Type.enumIndex(CBonus), cs = g.inv.inv.charges;
 						for( c in cs.copy() ) if( c.c == k ) cs.remove(c);
@@ -1701,6 +1701,20 @@ class Dev {
 							app.openComputer();
 							app.openEscorp();
 							if( a[1] == "upgrades" ) app.openUpgrades();
+						}
+						inPause = true;
+					}
+				case "shipmenu":
+					// shipmenu: el submenu Nave (Pilotar la nave, Modificar la nave) abierto desde el ordenador de a bordo, como el
+					// jugador; el guion sigue, close lo cierra. shipmenu button: pulsa el boton Nave del ordenador abierto
+					if( a[1] == "button" ) {
+						var b = @:privateAccess app.computerShip;
+						if( b != null && @:privateAccess app.current != null && @:privateAccess app.current.widgets.indexOf(b) >= 0 ) b.activate();
+						else Sys.println("shipmenu button: el ordenador de a bordo no esta abierto");
+					} else {
+						@:privateAccess {
+							app.openComputer();
+							app.openShip();
 						}
 						inPause = true;
 					}
