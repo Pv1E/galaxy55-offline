@@ -136,10 +136,17 @@ class ChatBox extends h2d.Object {
 
 	/**
 	 * un mensaje de la partida (MultiSession.chat): de alguien (el texto del color de su canal), de la consola del servidor
-	 * (from -1), uno de antes (MultiSession.REPLAY, con el papel de cada uno) o, en CServer, una llegada o una salida de otro
+	 * (from -1), uno de antes (MultiSession.REPLAY, con el papel de cada uno) o, en CServer, una llegada o una salida de otro o la
+	 * bienvenida de un jugador nuevo
 	 */
 	public function addTalk( c : { from : Int, name : String, chan : Int, msg : String, at : Float, ?role : Int, ?to : String, ?toRole : Int } ) {
 		var time = span(Theme.DIM, clock(c.at)) + " ";
+		if( c.chan == CServer && c.msg == Msg.TALK_WELCOME ) {
+			// la bienvenida de un jugador nuevo (GameServer.welcome), con las conexiones: tambien la tuya, con tu pseudo en verde
+			var p = Lang.t("mp.welcome").split("%n%");
+			addLine(time + span(Theme.DIM, p[0]) + span(playerColor(c.from), c.name) + span(Theme.DIM, p.length > 1 ? p[1] : ""), KJoin, c.at);
+			return;
+		}
 		if( c.chan == CServer ) {
 			// las de la partida (MultiSession) y las del planeta donde estas (ServerWorlds.planetTalk); ninguna de ti mismo
 			var kind = c.msg == "join" || c.msg == "leave" ? KJoin : c.msg == Msg.TALK_ARRIVE || c.msg == Msg.TALK_DEPART ? KPlanet : KTalk;
@@ -398,8 +405,8 @@ class ChatBox extends h2d.Object {
 }
 
 /**
- * De que es una linea del chat: las muertes, las llegadas y salidas de la partida (KJoin) y las del planeta (KPlanet) se pueden
- * esconder en Opciones > Chat (Settings); lo demas sale siempre
+ * De que es una linea del chat: las muertes, las llegadas y salidas de la partida con la bienvenida de los nuevos (KJoin) y las
+ * del planeta (KPlanet) se pueden esconder en Opciones > Chat (Settings); lo demas sale siempre
  */
 enum abstract ChatKind(Int) {
 	var KTalk = 0;

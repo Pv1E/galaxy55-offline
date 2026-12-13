@@ -927,6 +927,8 @@ class Lang {
 		// alguien llega al planeta donde estas o se va de el (Msg.TALK_ARRIVE / TALK_DEPART)
 		"mp.arrive" => ["%n% ha llegado al planeta.", "%n% arrived on the planet.", "%n% arrive sur la planète."],
 		"mp.depart" => ["%n% se ha ido del planeta.", "%n% left the planet.", "%n% quitte la planète."],
+		// un jugador nuevo acaba o pasa el tutorial, o empieza sin el (Msg.TALK_WELCOME)
+		"mp.welcome" => ["¡Damos la bienvenida a %n% a la galaxia!", "Welcome to the galaxy, %n%!", "Bienvenue à %n% dans la galaxie !"],
 		// editor de kubes (anadido del port, KubeEditor)
 		"kubes" => ["Editor de kubes", "Kube editor", "Éditeur de Kubes"],
 		"kube.title" => ["EDITOR DE KUBES", "KUBE EDITOR", "ÉDITEUR DE KUBES"],

@@ -45,6 +45,7 @@ class ServerEcon {
 				info.tuto = null;
 				TutoSetup.grant(info);
 				if( info.uni != null ) Licenses.tutorialDone(info);
+				worlds.tutorialOver(s);
 				true;
 			}
 		case ESkipTutorial:
