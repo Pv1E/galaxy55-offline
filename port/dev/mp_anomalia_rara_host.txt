@@ -1,0 +1,32 @@
+# multijugador (anadido del port), con port/dev/mp_anomalia_rara_guest.txt: una anomalia muy rara (RareFind) en la que nadie
+# habia entrado se anuncia en dorado en el chat de todos. Semilla 25: el planeta 0 (Otono, tamano 3) tiene un robot abandonado
+# en 72,137,32. El anfitrion (en aventura: en creativo no se descubre nada) entra en el: la linea le llega a el (su pseudo en
+# verde) y a la invitada, en su propio planeta (el pseudo del anfitrion en naranja); al salir y volver a entrar, nada mas.
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_anomalia_rara_host.txt,port/dev/mp_anomalia_rara_guest.txt" -Extra "--rngseed=1 --mpseed=25" -Timeout 500
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55200 adventure
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+print kub
+waitfor mpplayers2 9000
+waitfor mpsaidpret 9000
+# el terreno cargado antes de ir (si no, "top" cae dentro de la roca)
+wait 400
+tp 85 137 top 3.14 -0.15
+waitfor mpsaidfind:robot 3000
+wait 30
+print chat
+shot mp_anomalia_rara_anfitrion
+tp 160 137 top 3.14 -0.1
+wait 120
+tp 85 137 top 3.14 -0.1
+wait 120
+print chat
+mp say fin
+wait 60

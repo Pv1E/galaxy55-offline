@@ -1,0 +1,20 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_anomalia_rara_host.txt, en su propio planeta
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55200
+waitfor map 9000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 200
+mp say pret
+waitfor mpsaidfind:robot 9000
+wait 30
+print chat
+shot mp_anomalia_rara_invitada
+waitfor mpsaidfin 9000
+print chat

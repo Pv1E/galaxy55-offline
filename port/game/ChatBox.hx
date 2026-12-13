@@ -9,10 +9,10 @@ import Msg;
  * cambia de uno a otro); "/m pseudo texto" es un mensaje privado, "/r texto" contesta al ultimo que te ha escrito en privado y
  * "/clear" vacia el chat (solo para ti, y lo de antes ya no vuelve al entrar) y "/help" lista todo esto (solo para ti; otra orden
  * con "/" tampoco se manda); las flechas arriba y abajo recuperan lo ya mandado. Las llegadas y salidas de los demas (de la
- * partida y del planeta donde estas, si el servidor las deja: ChatRules), tu propia entrada en la partida y las muertes tambien
- * salen aqui; las opciones de
- * Opciones > Chat las esconden (ChatKind, Settings), solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada uno en
- * su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
+ * partida y del planeta donde estas, si el servidor las deja: ChatRules), tu propia entrada en la partida, las muertes y las
+ * anomalias muy raras descubiertas (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las
+ * llegadas, las salidas y las muertes (ChatKind, Settings), solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada
+ * uno en su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
  * servidor (chat.log).
  */
 class ChatBox extends h2d.Object {
@@ -43,6 +43,8 @@ class ChatBox extends h2d.Object {
 	public static inline var COL_MEMBER = 0xFFFFFF;
 	/** el texto de los privados (el naranja es el de los administradores) */
 	public static inline var COL_PRIVATE = 0xE88CF0;
+	/** el de los anuncios de una anomalia muy rara descubierta (RareFind) */
+	public static inline var COL_FIND = 0xFFBE2E;
 	/**
 	 * las lineas del juego (entradas, salidas, bienvenida, ayuda) y la hora: mas claras que Theme.DIM, que sobre la franja oscura
 	 * (BACK) y un fondo claro detras (cielo, nieve) ya no se leia
@@ -152,8 +154,8 @@ class ChatBox extends h2d.Object {
 
 	/**
 	 * un mensaje de la partida (MultiSession.chat): de alguien (el texto del color de su canal), de la consola del servidor
-	 * (from -1), uno de antes (MultiSession.REPLAY, con el papel de cada uno) o, en CServer, una llegada o una salida de otro o la
-	 * bienvenida de un jugador nuevo
+	 * (from -1), uno de antes (MultiSession.REPLAY, con el papel de cada uno) o, en CServer, una llegada o una salida de otro, la
+	 * bienvenida de un jugador nuevo o una anomalia muy rara que alguien acaba de descubrir
 	 */
 	public function addTalk( c : { from : Int, name : String, chan : Int, msg : String, at : Float, ?role : Int, ?to : String, ?toRole : Int } ) {
 		var time = span(COL_TIME, clock(c.at)) + " ";
@@ -161,6 +163,13 @@ class ChatBox extends h2d.Object {
 			// la bienvenida de un jugador nuevo (GameServer.welcome), con las conexiones: tambien la tuya, con tu pseudo en verde
 			var p = Lang.t("mp.welcome").split("%n%");
 			addLine(time + span(COL_SYSTEM, p[0]) + span(playerColor(c.from), c.name) + span(COL_SYSTEM, p.length > 1 ? p[1] : ""), KJoin, c.at);
+			return;
+		}
+		var find = c.chan == CServer ? RareFind.parse(c.msg) : null;
+		if( find != null ) {
+			// una anomalia muy rara en la que nadie habia entrado (GameServer.rareFind), en dorado: tambien la tuya, con tu pseudo en verde
+			var p = Lang.t(RareFind.key(find.id, find.line)).split("%n%");
+			addLine(time + span(COL_FIND, p[0]) + span(playerColor(c.from), c.name) + span(COL_FIND, p.length > 1 ? p[1] : ""), KTalk, c.at);
 			return;
 		}
 		if( c.chan == CServer ) {

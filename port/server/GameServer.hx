@@ -1481,6 +1481,17 @@ class GameServer {
 		for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, CServer, Msg.TALK_WELCOME));
 	}
 
+	/**
+	 * Una anomalia muy rara en la que nadie habia entrado (RareFind, ServerWorlds.moved): una linea dorada del chat para todos los
+	 * conectados, el tambien (STalk del canal CServer), con una de sus frases al azar, la misma para todos; sin espera entre dos.
+	 * Un administrador invisible no descubre nada: lo es solo en creativo, que no cuenta
+	 */
+	public function rareFind( s : Session, id : String ) {
+		var msg = RareFind.talk(id, Std.random(RareFind.LINES));
+		files.chat("--- " + s.display + " (" + s.uid + ") discovers " + id);
+		for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, CServer, msg));
+	}
+
 	/** un mensaje del servidor a todos (canal del mundo), apuntado en chat.log */
 	public function consoleSay( text : String ) {
 		text = clean(text);
