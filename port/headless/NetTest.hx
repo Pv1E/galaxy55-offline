@@ -1673,6 +1673,81 @@ class NetTest {
 		play(ls, gx, gy, WorldData.SHIP_Z + 2);
 		wait(8);
 		check("anticheat: caer " + tall + " bloques y morir, 45 con el jetpack: nada", total() == 0 && fixed == 0, countsText());
+		// lanzarse desde lo alto con el jetpack como en el navegador: el tiempo en el aire es el del juego, no la hora a la que llegan
+		// los estados. El juego avanza como mucho 0.1 s por imagen (GameView.update) y manda un estado cada 0.05 s de juego o mas
+		// (NetGame.update): imagenes lentas, paradas (los trozos del planeta, la pestana), la red que retiene los estados y los
+		// entrega de golpe (0 ms entre ellos)
+		var flyLife = base.lifeMax, flyDeaths = 0;
+		/**
+		 * desde lo alto de una columna de h bloques (en col): un salto con carrerilla hacia +x y el jetpack (thrust: empuja en el tick
+		 * tk desde el salto), de lado hasta aterrizar. frame(k): lo que dura de verdad la imagen k del juego; la red retiene lo mandado
+		 * en los ultimos stall s de cada every s y lo entrega de golpe al acabar (every 0: nunca)
+		 */
+		function flyDown( s : GameServer.Session, h : Int, thrust : ({ gravity : Float, jetpack : Float, z : Float }, Int) -> Bool,
+				frame : Int -> Float, stall : Float, every : Float ) {
+			var w = s.instance.world;
+			for( z in Std.int(gz)...Std.int(gz) + h ) w.setBlock(col.x, col.y, z, rockB);
+			var top = gz + h;
+			place(s, gx, gy, top);
+			for( _ in 0...10 ) play(s, gx, gy, top);
+			var a = { gravity : -base.jump, jetpack : 1., z : top };
+			var x = gx, dir = 1., tk = 0, ticks = 0., acc = 0., real = 0., k = 0, landed = false;
+			var sent = [];
+			while( !landed && tk < 32 * 90 ) {
+				var r = frame(k++), g = Math.min(r, 0.1);
+				real += r;
+				ticks += g * 32;
+				while( ticks >= 1 && !landed ) {
+					ticks -= 1;
+					airTick(a, thrust(a, tk++));
+					// de lado a toda velocidad, sin pasar por la columna
+					x += dir * base.walk;
+					if( x > gx + 2.3 ) dir = -1 else if( x < gx + 0.8 && dir < 0 ) dir = 1;
+					if( a.z <= gz && a.gravity >= 0 ) {
+						a.z = gz;
+						landed = true;
+					}
+				}
+				acc += g;
+				if( acc >= 0.05 || landed ) {
+					acc = 0;
+					sent.push({ x : x, z : a.z, at : real });
+				}
+			}
+			var last = 0.;
+			for( p in sent ) {
+				var at = p.at;
+				if( every > 0 && at % every >= every - stall ) at += every - at % every;
+				play(s, p.x, gy, p.z, at - last);
+				last = at;
+			}
+			for( _ in 0...10 ) play(s, x, gy, gz);
+			if( base.fallPower(a.gravity) > 0 ) flyLife -= base.fallDamage(a.gravity);
+			if( flyLife <= 0 ) {
+				cheat.onDeath(s);
+				flyLife = base.lifeMax;
+				flyDeaths++;
+			}
+			for( z in Std.int(gz)...Std.int(gz) + h ) w.setBlock(col.x, col.y, z, null);
+		}
+		var styles : Array<({ gravity : Float, jetpack : Float, z : Float }, Int) -> Bool> = [
+			// planear: empujar en cuanto cae (lo que mas dura en el aire); ya subiendo; dejandose caer un poco antes de cada empujon
+			(a, tk) -> a.gravity > 0, (a, tk) -> a.gravity > -0.2, (a, tk) -> a.gravity > 0.2,
+			// a golpes: 6 ticks si y 4 no; toques cortos; caer y frenar cerca del suelo
+			(a, tk) -> tk % 10 < 6, (a, tk) -> tk > 32 && tk % 24 < 4, (a, tk) -> a.z < gz + 12 && a.gravity > 0];
+		var screens : Array<{ name : String, frame : Int -> Float, stall : Float, every : Float }> = [
+			{ name : "60 imagenes/s", frame : k -> 1 / 60, stall : 0, every : 0 },
+			{ name : "4 imagenes/s", frame : k -> 0.25, stall : 0, every : 0 },
+			{ name : "paradas de 0.5 s", frame : k -> k % 30 == 29 ? 0.5 : 1 / 60, stall : 0, every : 0 },
+			{ name : "la pestana parada 20 s", frame : k -> k == 60 ? 20 : 1 / 60, stall : 0, every : 0 },
+			{ name : "la red retiene 2.5 s de cada 4", frame : k -> 1 / 60, stall : 2.5, every : 4 },
+			{ name : "paradas y la red", frame : k -> k % 30 == 29 ? 0.3 : 1 / 60, stall : 1.5, every : 3 }];
+		var flyH = Std.int(Math.min(60, WorldData.HEIGHT - 6 - gz));
+		for( sc in screens ) {
+			for( f in styles ) flyDown(ls, flyH, f, sc.frame, sc.stall, sc.every);
+			check("anticheat: lanzarse desde " + flyH + " bloques con el jetpack de " + styles.length + " maneras, " + sc.name + ": nada",
+				total() == 0 && fixed == 0, countsText() + " (" + flyDeaths + " muertes)");
+		}
 		// nadar: 40 s bajo el agua, salir a respirar, otros 40; luego 50 s y morir ahogado
 		var sx = sea.x + 0.5, sy = sea.y + 0.5;
 		place(ls, sx, sy, seaBottom + 0.01);
@@ -1942,6 +2017,52 @@ class NetTest {
 				if( r != null && r.z != gz + 6 ) back = r;
 			}
 		}) && onGround(back, gx + 3, gy), "" + back);
+		obey(as);
+		// con 4 estados por segundo (un juego a 4 imagenes/s, o uno que manda menos): cada uno cuenta 0.1 s de juego, y se le ve igual
+		check("anticheat: quedarse en el aire con 4 estados por segundo: contado", again("hover", () -> {
+			place(as, gx + 3, gy, gz);
+			var z = gz;
+			for( _ in 0...60 ) step(as, gx + 3, gy, z = Math.min(gz + 6, z + 0.1));
+			for( _ in 0...120 ) if( !as.cheat.correcting ) step(as, gx + 3, gy, gz + 6, 0.25);
+		}) && as.cheat.correcting);
+		obey(as);
+		// la correccion que el juego aplica tarde (lag) salta adonde se le devolvio: no es un teletransporte. Un estado de antes de
+		// aplicarla, cerca de alli, ya contaba como vuelto y sigue en el aire unos bloques de lado; o la que se le volvio a mandar llega
+		// cuando ya habia vuelto y andado. El salto llega de golpe (0 ms) con lo anterior, como lo que la red retiene
+		var hx = gx + 2.3, hy = gy + 1.3, tele = 0;
+		function drift( z : Float ) for( k in 1...23 ) step(as, hx - 3.6 * k / 22, hy - 2.6 * k / 22, z);
+		check("anticheat: flotar cerca del suelo y la correccion llega tarde (un estado de antes ya valia): solo el vuelo", again("hover", () -> {
+			place(as, hx, hy, gz);
+			var z = gz;
+			for( _ in 0...30 ) step(as, hx, hy, z = Math.min(gz + 3, z + 0.1));
+			for( _ in 0...400 ) if( !as.cheat.correcting ) step(as, hx, hy, gz + 3);
+			tele = counted("teleport");
+			step(as, hx, hy, gz + 3);
+			drift(gz + 3);
+			step(as, hx, hy, gz, 0);
+		}) && counted("teleport") == tele && near(as.pos, hx, hy, gz), countsText());
+		obey(as);
+		check("anticheat: la correccion que se le volvio a mandar llega cuando ya habia vuelto y andado: solo el vuelo", again("hover", () -> {
+			place(as, hx, hy, gz);
+			var z = gz;
+			for( _ in 0...60 ) step(as, hx, hy, z = Math.min(gz + 6, z + 0.1));
+			for( _ in 0...400 ) if( !as.cheat.correcting ) step(as, hx, hy, gz + 6);
+			for( _ in 0...40 ) step(as, hx, hy, gz + 6);
+			tele = counted("teleport");
+			obey(as);
+			drift(gz);
+			step(as, hx, hy, gz, 0);
+		}) && counted("teleport") == tele && near(as.pos, hx, hy, gz), countsText());
+		obey(as);
+		check("anticheat: justo despues, un salto de 10 bloques a otro sitio: contado y de vuelta", again("teleport", () -> {
+			back = step(as, hx + 10, hy, ground(hx + 10, hy));
+		}) && near(back, hx, hy, gz), "" + back);
+		obey(as);
+		check("anticheat: el salto adonde se le devolvio hace mas de " + ServerAnticheat.LATE + " s: contado", again("teleport", () -> {
+			drift(gz);
+			wait(ServerAnticheat.LATE + 1);
+			back = step(as, hx, hy, gz);
+		}) && near(back, hx - 3.6, hy - 2.6, gz), "" + back);
 		obey(as);
 		check("anticheat: subir 40 bloques: contado y de vuelta al suelo", again("fly", () -> {
 			place(as, gx + 3, gy, gz);
