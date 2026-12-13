@@ -1,7 +1,8 @@
 # avisos al morir (DeathCause, anadido del port): cada causa con lo que mata de verdad, en un banco de pruebas plano (roca de
-# z=50 a 56, aire encima). Tras cada muerte, el aviso (print toast): una de las 3 frases de la causa; la primera, con lo del
+# z=50 a 56, aire encima). Tras cada muerte, el aviso (print toast): una de las 8 frases de la causa; la primera, con lo del
 # equipo debajo (el inventario va al suelo; despues ya no queda nada que dejar). Con la vida baja (life 5) lo lento va deprisa:
-# es la misma causa. devrun.ps1 -Script port/dev/muertes.txt -Extra "--lang=fr"
+# es la misma causa. Tras cada muerte se espera a que acabe el fundido (con --fixeddt dura mas imagenes: si no, la orden
+# siguiente llega aun muerto y no cuenta). devrun.ps1 -Script port/dev/muertes.txt -Extra "--lang=fr"
 wait 3
 planet
 wait 30
@@ -31,6 +32,7 @@ wait 5
 print toast
 wait 70
 shot muerte_lava
+wait 190
 planet
 wait 30
 life 100 100
@@ -40,7 +42,7 @@ tp 51.5 45.5 56.01 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 3) ahogado
@@ -49,7 +51,7 @@ tp 57.5 45.5 54.01 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 4) arena movediza (sin oxigeno en la arena: tambien es la arena)
@@ -58,7 +60,7 @@ tp 63.5 45.5 54.01 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 5) escombros incandescentes
@@ -67,7 +69,7 @@ tp 69.5 45.5 57.01 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 6) dryade urticante
@@ -76,7 +78,7 @@ tp 75.5 45.5 57.01 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 7) bomba antigua, a su lado
@@ -89,6 +91,7 @@ wait 5
 print toast
 wait 70
 shot muerte_bomba
+wait 190
 planet
 wait 30
 # 8) caida de 40 bloques
@@ -97,7 +100,7 @@ tp 64.5 64.5 97 0 0
 until fade 0.9
 wait 5
 print toast
-wait 70
+wait 260
 planet
 wait 30
 # 9) la orden die: cada causa por su nombre, sin causa (other) y una que no existe
@@ -107,12 +110,12 @@ waitfor ground
 die lava
 wait 5
 print toast
-wait 140
+wait 300
 planet
 wait 30
 die
 wait 5
 print toast
-wait 140
+wait 300
 die nada
 quit

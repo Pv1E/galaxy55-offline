@@ -417,7 +417,15 @@ class GalaxyApp extends hxd.App {
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
-			if( to == Absolute && captured && state == Playing ) haxe.Timer.delay(function() if( captured && state == Playing ) pause(), 0);
+			if( to == Absolute && captured && state == Playing ) haxe.Timer.delay(function() {
+				if( !captured || state != Playing ) return;
+				// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa; el raton vuelve con un clic
+				if( game != null && game.piloting ) {
+					game.stopPiloting();
+					return;
+				}
+				pause();
+			}, 0);
 			return null;
 		};
 		// la captura llega cuando el juego ya no la quiere (pedida al volver al juego y un menu abierto antes de que el navegador
@@ -685,7 +693,9 @@ class GalaxyApp extends hxd.App {
 			Theme.text(s, Lang.t("lastgame") + ": " + l.name + "  ·  " + Lang.duration(l.playSeconds), 1.5, Theme.DIM, 112, y + 390);
 		}
 		#end
-		versionText = Theme.text(s, "v" + VERSION + #if web " · web" #else " · port nativo" #end, 1.4, Theme.DISABLED, W - 190, 690);
+		// la version, abajo a la derecha: clara y con sombra, se lee sobre cualquier fondo (en gris oscuro no se veia)
+		versionText = Theme.text(s, "v" + VERSION + #if web " · web" #else " · port nativo" #end, 1.4, Theme.TEXT, W - 190, 690);
+		versionText.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
 		anchorToWindow();
 		s.onBack = null;
 		return s;
@@ -716,6 +726,32 @@ class GalaxyApp extends hxd.App {
 		WebPage.serverStatus(function( st ) {
 			if( st != null ) status.text = Lang.t("web.mp.online").split("%n%").join("" + st.players);
 		});
+		// Novedades: un recuadro pequeno a la derecha con los grandes temas de las ultimas actualizaciones (site/news.json)
+		var box = new h2d.Object(s);
+		WebPage.news(Lang.CODES[Lang.cur], function( l ) if( l != null && l.length > 0 ) webNews(box, l));
+	}
+
+	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (fecha y sus grandes temas) */
+	function webNews( box : h2d.Object, list : Array<{ date : String, lines : Array<String> }> ) {
+		var w = 440, x = W - w - 60, y = 300., pad = 16;
+		var bg = new h2d.Graphics(box);
+		var top = y;
+		y += pad;
+		Theme.text(box, Lang.t("web.news"), 2.0, Theme.ACCENT, x + pad, y);
+		y += 34;
+		for( i in 0...Std.int(Math.min(2, list.length)) ) {
+			var e = list[i], d = e.date.split("-");
+			Theme.text(box, d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date, 1.35, Theme.DIM, x + pad, y);
+			y += 24;
+			for( line in e.lines ) {
+				var t = Theme.text(box, "·  " + line, 1.4, Theme.TEXT, x + pad, y);
+				t.maxWidth = (w - pad * 2) / 1.4;
+				y += t.textHeight * 1.4 + 3;
+			}
+			y += 10;
+		}
+		Theme.rect(bg, x, top, w, y - top + pad - 10, Theme.PANEL, 0.82);
+		Theme.rect(bg, x, top, 4, y - top + pad - 10, Theme.ACCENT, 0.9);
 	}
 
 	/** al mundo de Eternaltwin: el servidor de la misma pagina, por WebSocket (MultiSession.join) */
@@ -957,10 +993,10 @@ class GalaxyApp extends hxd.App {
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
 			var text = Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
-			// la muerte de alguien (DeathCause): tambien en el chat; la propia ya la ha dicho su aviso (GameView.onDeath)
+			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo)
 			if( DeathCause.isNotice(n.key) ) {
 				if( chatBox != null ) chatBox.notice(text, Theme.DANGER);
-				if( n.args.length > 0 && n.args[0] == mp.myName ) continue;
+				continue;
 			}
 			showToast(text, 5);
 		}
@@ -1797,9 +1833,8 @@ class GalaxyApp extends hxd.App {
 		}
 		var pid = a.pid;
 		var main = Licenses.isMain(universe(), pid);
-		Theme.text(s, Lang.t("mp.access.help"), 1.5, Theme.DIM, 132, 100);
 		var manager = mp.isManager();
-		s.listY = manager ? 206 : 150;
+		s.listY = manager ? 170 : 114;
 		s.VISIBLE = 4;
 		// las filas son los primeros widgets (ServerListScreen.setFocus las desplaza por su indice)
 		var others = otherPlayers();
@@ -1820,7 +1855,7 @@ class GalaxyApp extends hxd.App {
 				case "remove":
 					askConfirm(s, Lang.t("mp.access.remove.ask").split("%n%").join(name), "", Theme.DANGER, function() if( mp != null ) mp.client.send(CRemoveGuest(pid, pub)));
 				case "transfer":
-					askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), Lang.t("mp.access.transfer.warn"), Theme.DANGER, function() {
+					askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), "", Theme.DANGER, function() {
 						if( mp != null ) mp.client.send(CTransfer(pid, id));
 						accessBack();
 					});
@@ -1836,9 +1871,7 @@ class GalaxyApp extends hxd.App {
 		}
 		if( manager ) {
 			var sv = new CheckBox(s, Lang.t("mp.access.servervisit"), a.serverVisit, 510, 48);
-			s.add(sv, 130, 140);
-			var note = Theme.text(s, Lang.t("mp.access.servervisit.note"), 1.3, Theme.DIM, 662, 154);
-			note.maxWidth = 490 / note.scaleX;
+			s.add(sv, 130, 104);
 			sv.onChange = function( v ) if( mp != null ) mp.client.send(CAccess(pid, v));
 		}
 		s.add(back, (W - 300) * 0.5, 620);
@@ -1942,7 +1975,12 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		// cerrada desde aqui (Cancelar): sin aviso; cortada (servidor apagado, firma, red, anfitrion caido): "Conexion cerrada"
-		if( !here ) showToast(Lang.t(key), 6);
+		#if web
+		// navegador: el servidor de Eternaltwin solo se para para reiniciarse (una version nueva); cortada sin aviso, seguramente tambien
+		if( key == "mp.refuse." + (RServerStop : Int) ) key = "web.restart";
+		else if( key == "mp.closed" ) key = "web.closed";
+		#end
+		if( !here ) showToast(Lang.t(key), 10);
 	}
 
 	function askPassword( e : SavedServer ) {
@@ -3081,7 +3119,10 @@ class GalaxyApp extends hxd.App {
 	 * no. Volver o Esc vuelven al ordenador, con el foco en Contactar con la ESCorp
 	 */
 	function buildEscorp() : Screen {
-		var h = 250 + 3 * 62;
+		// el mundo de Eternaltwin (navegador, multijugador): desde la nave no se comercia, solo con el robot comerciante
+		var withTrade = #if web !(mp != null && mp.isPlaying()) #else true #end;
+		var rows = withTrade ? 3 : 2;
+		var h = 250 + rows * 62;
 		var s = panelFor(640, h, Lang.t("escorp.title"));
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
@@ -3093,10 +3134,11 @@ class GalaxyApp extends hxd.App {
 		upgrades.enabled = Tutorial.upgradesAllowed(game.info);
 		escorpUpgrades = upgrades;
 		var back = new Button(s, Lang.t("back"));
-		s.add(trade, x, y);
-		s.add(contracts, x, y + 62);
-		s.add(upgrades, x, y + 2 * 62);
-		s.add(back, x, y + 3 * 62 + 14);
+		if( withTrade ) s.add(trade, x, y) else trade.remove();
+		var y0 = withTrade ? y + 62 : y;
+		s.add(contracts, x, y0);
+		s.add(upgrades, x, y0 + 62);
+		s.add(back, x, y0 + 2 * 62 + 14);
 		trade.onActivate = function() if( !Tutorial.active(game.info) ) openShop();
 		contracts.onActivate = openContracts;
 		upgrades.onActivate = function() openUpgrades();
@@ -3362,7 +3404,7 @@ class GalaxyApp extends hxd.App {
 		// con otra pregunta abierta askConfirm no hace nada: el mapa no se queda parado
 		if( t == null || (modal != null && modal.parent != null) ) return;
 		if( parent == null && explorer != null ) explorer.paused = true;
-		askConfirm(parent, Lang.t("mp.giveup.ask").split("%name%").join(name), Lang.t("mp.giveup.warn").split("%n%").join(t.owner), Theme.DANGER, function() {
+		askConfirm(parent, Lang.t("mp.giveup.ask").split("%name%").join(name), "", Theme.DANGER, function() {
 			if( mp == null || !mp.isPlaying() ) return;
 			// en el mapa, la ventana se cierra (el mapa se rehace sin el planeta cuando llega SForeign, refreshForeign)
 			if( parent == null && explorer != null ) @:privateAccess explorer.closeWindow();
@@ -4187,9 +4229,11 @@ class GalaxyApp extends hxd.App {
 
 	function buildPause() : Screen {
 		var online = mp != null && mp.isPlaying();
+		// el mundo de Eternaltwin (navegador, multijugador): lo guarda el servidor, sin Guardar
+		var withSave = #if web !online #else true #end;
 		#if web
 		// navegador: sin Salir (no hay programa que cerrar: se cierra la pestana); el panel, una fila mas bajo
-		var h = online ? 538 : 458;
+		var h = online ? 476 : 458;
 		var s = panelFor(560, h, Lang.t("pause.title"));
 		var y = (H - h) * 0.5 + 115;
 		#else
@@ -4201,7 +4245,8 @@ class GalaxyApp extends hxd.App {
 		var sv = new Button(s, Lang.t("save"));
 		var op = new Button(s, Lang.t("options"));
 		var mm = new Button(s, Lang.t("mainmenu"));
-		var rows = [res, sv, op, mm];
+		var rows = withSave ? [res, sv, op, mm] : [res, op, mm];
+		if( !withSave ) sv.remove();
 		#if !web
 		var q = new Button(s, Lang.t("quit"));
 		rows.push(q);
@@ -4447,7 +4492,10 @@ class GalaxyApp extends hxd.App {
 			onUpgradeChanged();
 		};
 		game.onDeath = function( c : DeathCause ) {
-			// una de las frases de la causa, al azar; lo del equipo, si se acaba de avisar (onEquipmentLeft, onEquipmentKept), debajo
+			// en multijugador la dice el chat (el servidor, CDied): aqui nada
+			if( game.net != null ) return;
+			// en solo, una de las frases de la causa, al azar; lo del equipo, si se acaba de avisar (onEquipmentLeft, onEquipmentKept),
+			// debajo
 			var line = Lang.t(c.key(false, Std.random(DeathCause.LINES)));
 			showToast(toastFrame == hxd.Timer.frameCount && toast.visible ? line + "\n" + toast.text : line, 6);
 		};

@@ -2514,16 +2514,48 @@ class NetTest {
 
 	/**
 	 * Avisos de muerte (anadido del port): CDied llega a todos, el muerto tambien (para su chat), como SNotice
-	 * "death.<causa>.otherN" con su pseudo, la misma frase para todos; en creativo no se dice nada; una causa que no existe cierra
-	 * la conexion al leerla (Msg.decodeClient)
+	 * "death.<causa>.otherN" con su pseudo, la misma frase para todos; una muerte por jugador cada DEATH_NOTICE_GAP (las de en
+	 * medio no se cuentan, aunque vuelva a entrar); en creativo no se dice nada; una causa que no existe cierra la conexion al
+	 * leerla (Msg.decodeClient)
 	 */
 	static function deathNotices( p : TestClient, q : TestClient ) {
+		var gap = ServerItems.DEATH_NOTICE_GAP;
+		ServerItems.DEATH_NOTICE_GAP = 1.5;
 		var np = deathsHeard(p).length, nq = deathsHeard(q).length;
 		p.client.send(CDied(DLava));
 		check("muerte: CDied llega a todos", until(() -> deathsHeard(p).length > np && deathsHeard(q).length > nq));
 		var lp = deathsHeard(p)[np], lq = deathsHeard(q)[nq];
 		check("muerte: la misma frase de los demas para todos, con la causa y el pseudo", lp == lq && StringTools.startsWith(lp, "death.lava.other")
 			&& StringTools.endsWith(lp, "|" + p.name), lp + " / " + lq);
+		nq = deathsHeard(q).length;
+		p.client.send(CDied(DFall));
+		until(() -> false, 0.5);
+		check("muerte: otra enseguida no se cuenta", deathsHeard(q).length == nq);
+		until(() -> false, 1.2);
+		p.client.send(CDied(DAcid));
+		check("muerte: pasado el plazo, se cuenta otra vez", until(() -> deathsHeard(q).length > nq) && StringTools.startsWith(deathsHeard(q)[nq], "death.acid.other"));
+		// por identidad: volver a entrar no deja contar otra antes de tiempo
+		ServerItems.DEATH_NOTICE_GAP = 300;
+		var r = add(new TestClient("Rita", secret(22)));
+		r.tcp(55097);
+		until(() -> r.welcome != null);
+		r.client.send(CNewGame(false));
+		until(() -> r.has(m -> m.match(SRecord(_))));
+		nq = deathsHeard(q).length;
+		r.client.send(CDied(DSand));
+		check("muerte: la de un jugador nuevo se cuenta", until(() -> deathsHeard(q).length > nq) && StringTools.endsWith(deathsHeard(q)[nq], "|Rita"));
+		r.client.close();
+		clients.remove(r);
+		var r2 = add(new TestClient("Rita", secret(22)));
+		r2.tcp(55097);
+		until(() -> r2.has(m -> m.match(SRecord(_))));
+		nq = deathsHeard(q).length;
+		r2.client.send(CDied(DSand));
+		until(() -> false, 0.5);
+		check("muerte: volver a entrar no deja contar otra antes de tiempo", deathsHeard(q).length == nq);
+		r2.client.close();
+		clients.remove(r2);
+		ServerItems.DEATH_NOTICE_GAP = 0;
 		var seen = new Map<String, Bool>();
 		for( i in 0...8 ) {
 			nq = deathsHeard(q).length;
@@ -2541,6 +2573,7 @@ class NetTest {
 		until(() -> p.has(m -> m.match(SMode(false))));
 		until(() -> false, 0.3);
 		check("muerte: en creativo no se cuenta", deathsHeard(q).length == nq);
+		ServerItems.DEATH_NOTICE_GAP = gap;
 		var w = new NetWriter();
 		w.byte(Type.enumIndex(CDied(0)));
 		w.uint(DeathCause.MAX + 1);
