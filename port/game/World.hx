@@ -2252,7 +2252,12 @@ class World extends WorldData {
 						var reps = role == INV_REVEAL ? 2 : 1;
 						for( r in 0...reps ) {
 							if( r == 1 ) m = markBuf;
-							if( oU ) addQuadL(c, m, qp(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu, su, neg, 0, 0, 1, x, y, z);
+							// la flecha del suelo del hangar (Hangar.shedData) apunta al morro de la nave, +x (Ship.heading 0,
+							// motores con la salida hacia -x, Hangar.check). Aqui lo de arriba de la casilla va hacia +y, y la flecha
+							// apuntaba al costado derecho; en el original (Builder.addQuad) iba hacia +x. Su cara se empieza en otra
+							// esquina: la casilla gira un cuarto de vuelta, lo de arriba hacia +x
+							if( oU && b.k == BShedGroundArrow ) addQuadL(c, m, qp(c, fx, fy + 1, fz + 1, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1), b.tu, su, neg, 0, 0, 1, x, y, z);
+							else if( oU ) addQuadL(c, m, qp(c, fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy + 1, fz + 1, fx, fy + 1, fz + 1), b.tu, su, neg, 0, 0, 1, x, y, z);
 							if( oD ) addQuadL(c, m, qp(c, fx, fy + 1, fz, fx + 1, fy + 1, fz, fx + 1, fy, fz, fx, fy, fz), b.td, sd, neg, 0, 0, -1, x, y, z);
 							if( oW ) addQuadL(c, m, qp(c, fx, fy + 1, fz, fx, fy, fz, fx, fy, fz + 1, fx, fy + 1, fz + 1), b.tlr, sx, neg, -1, 0, 0, x, y, z);
 							if( oE ) addQuadL(c, m, qp(c, fx + 1, fy, fz, fx + 1, fy + 1, fz, fx + 1, fy + 1, fz + 1, fx + 1, fy, fz + 1), b.tlr, sx, neg, 1, 0, 0, x, y, z);

@@ -1,0 +1,39 @@
+# flecha del suelo del hangar (BShedGroundArrow): debe apuntar al morro de la nave, +x de la nave. Al pilotar, la nave gira hacia
+# donde va con su +x delante (Ship.heading 0); los motores echan hacia -x (Hangar.check: la celda en -x del motor vacia).
+# Antes y despues: powershell -File port/dev/devrun.ps1 -Script port/dev/hangar_flecha.txt [-HlFile port/out/base.hl] -Shots CARPETA
+# hangar_flecha_arriba: desde arriba, la camara hacia +x (arriba en la imagen = +x = morro, los motores con la salida hacia aca);
+# hangar_flecha_suelo: de cerca, igual. Las flechas deben apuntar hacia arriba de la imagen.
+# vuelo_lado1/2: pilotando hacia +x (rumbo 0, x del jugador creciendo en print pilot) con la camara al costado (en -y);
+# vuelo_cola: con la camara detras de la marcha, hacia +x como en el hangar: la nave se aleja hacia arriba de la imagen.
+wait 3
+ship
+wait 10
+hangar
+wait 60
+print hangar
+tp 3.5 11 13 0 -1.1
+wait 5
+print pos
+shot hangar_flecha_arriba
+tp 5.5 9 4 0 -1.2
+wait 5
+print pos
+shot hangar_flecha_suelo
+hangarexit
+wait 60
+print pos
+pilot
+look 1.5708 0
+pilotkeys 0 -1
+wait 40
+print pilot
+shot vuelo_lado1
+wait 20
+print pilot
+shot vuelo_lado2
+look 0 0
+pilotkeys 1 0
+wait 30
+print pilot
+shot vuelo_cola
+quit
