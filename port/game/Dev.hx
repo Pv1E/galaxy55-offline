@@ -161,6 +161,13 @@ import EscorpUpgrades;
  *   type TEXTO              escribir el resto de la linea en el campo de texto en el que se esta escribiendo
  *   print palnames          bloques que deja la busqueda de la paleta creativa (Tab o clic en ella para escribir, y type)
  *   wheel N                 rueda del raton (N > 0 = hacia abajo), donde lo dejo la ultima orden mouse
+ *   webwheel MODO D1 D2...  un gesto de eventos wheel del navegador (deltaY D1, D2... cada 16 ms, tras una pausa), pasados a pasos
+ *                           por WheelSteps como en la pagina; dice los pasos y los de antes (uno por evento). MODO: mac (Chrome o
+ *                           Safari en un Mac, trackpad o rueda: pixeles y wheelDeltaY = -3 x deltaY; una muesca es 4.000244140625),
+ *                           win (Chrome en Windows: 100 px y wheelDeltaY 120 por muesca), lines (Firefox con rueda: deltaMode 1), px
+ *                           (pixeles sin wheelDeltaY: Firefox con trackpad); shift-MODO: con Mayus, en horizontal (deltaX) como macOS
+ *   print wheels            ruedas que ha recibido la ventana (de SDL o de las ordenes) desde el ultimo print wheels
+ *   waitfor wheelsN         esperar a que la ventana reciba N ruedas (port/dev/rueda_sdl.ps1 las manda a la ventana de verdad)
  *   chatopt OPCION 0|1      Opciones > Chat (se guarda): mydeath, deaths, joins, planet; print chat solo dice las lineas que
  *                           dejan ver (y cuantas esconden), print chatopt las cuatro
  *   wheelwrap 0|1|old       opcion Rueda del raton en bucle (se guarda); old quita el campo de settings.json, como el de una version
@@ -227,6 +234,10 @@ class Dev {
 	public var kubeInvite = false;
 	/** donde dejo el raton la ultima orden `mouse` (pixeles de la ventana), para `wheel` */
 	var mousePos : Array<Float>;
+	/** ruedas recibidas por la ventana desde el ultimo print wheels (hxd.Event.wheelDelta) */
+	var wheelLog : Array<Float> = [];
+	/** reloj de la orden webwheel (ms, el timeStamp de los eventos del navegador) */
+	var webClock = 0.;
 	/** tecla de la orden `tap`, que se suelta en la siguiente actualizacion */
 	var tapKey = -1;
 	var lines : Array<String>;
@@ -248,6 +259,8 @@ class Dev {
 
 	public function new( path : String ) {
 		UiFit.track();
+		// las ruedas que recibe la ventana, de SDL o de las ordenes wheel y webwheel (print wheels, waitfor wheelsN)
+		hxd.Window.getInstance().addEventTarget(function( e : hxd.Event ) if( e.kind == EWheel ) wheelLog.push(e.wheelDelta));
 		lines = sys.io.File.getContent(path).split("\n").map(StringTools.trim).filter(function(l) return l != "" && l.charAt(0) != "#");
 		// un guion guardado con el BOM de UTF-8 (por un editor): su primera linea no era ni comentario ni orden conocida. Sin el BOM
 		// se vuelve a mirar
@@ -935,6 +948,8 @@ class Dev {
 			case "ready": playing || (g == null && app.explorer != null);
 			case "ground": g != null && g.onGround();
 			case "menu": Type.enumConstructor(@:privateAccess app.state) == "Menu" && @:privateAccess app.bgWorlds.length > 0;
+			// wheelsN: la ventana ha recibido N ruedas desde el ultimo print wheels
+			case w if( StringTools.startsWith(w, "wheels") ): @:privateAccess app.dev.wheelLog.length >= Std.parseInt(w.substr(6));
 			// multijugador (anadido del port): dentro de la partida, el fin de la conexion, y N jugadores conectados (mpplayers3)
 			case "mp": app.mp != null && app.mp.isPlaying();
 			case "mpend": app.mp == null || app.mp.ended != null; // al acabar, GalaxyApp.endMulti la quita enseguida
@@ -1473,6 +1488,24 @@ class Dev {
 					var e = mousePos == null ? new hxd.Event(EWheel) : new hxd.Event(EWheel, mousePos[0], mousePos[1]);
 					e.wheelDelta = f(a[1]);
 					hxd.Window.getInstance().event(e);
+				case "webwheel":
+					// un gesto del navegador: tras una pausa (otro gesto), un evento cada 16 ms, por WheelSteps como en WebMain.wheel
+					var mode = a[1], shift = StringTools.startsWith(mode, "shift-");
+					if( shift ) mode = mode.substr(6);
+					if( mode != "mac" && mode != "win" && mode != "lines" && mode != "px" ) throw "webwheel: modo " + a[1];
+					webClock += 1000;
+					var steps = [], p = mousePos == null ? [0., 0.] : mousePos;
+					for( s in a.slice(2) ) {
+						var d = f(s);
+						webClock += 16;
+						// wheelDeltaY: Chrome y Safari en un Mac, -3 x deltaY (0.1 lineas de macOS = 4 px = 12); Chrome en Windows, 120 por 100 px
+						var wd = mode == "mac" ? Math.round(-3 * d) : mode == "win" ? Math.round(-1.2 * d) : 0;
+						var n = shift ? WheelSteps.browser.step(d, 0, true, mode == "lines" ? 1 : 0, wd, 0, webClock) : WheelSteps.browser.step(0, d, false, mode == "lines" ? 1 : 0, 0, wd, webClock);
+						steps.push(n);
+						WheelSteps.dispatch(n, p[0], p[1]);
+					}
+					// antes (Heaps: deltaY / 120) cada evento con deltaY daba un paso; la rueda en horizontal (deltaY 0), ninguno
+					Sys.println("webwheel " + a[1] + ": " + steps.length + " eventos, " + steps.filter(n -> n != 0).length + " pasos (antes " + (shift ? 0 : steps.length) + ")  " + steps.join(" "));
 				case "mouse":
 					// de la zona W x H a pixeles de la ventana (LetterBox)
 					var area = Ui.Theme.visibleArea(), eng = h3d.Engine.getCurrent();
@@ -2543,6 +2576,10 @@ class Dev {
 			var path = Settings.dir() + "/settings.json";
 			var o : Dynamic = sys.FileSystem.exists(path) ? haxe.Json.parse(sys.io.File.getContent(path)) : null;
 			Sys.println("wheelwrap=" + (Settings.wheelWrap ? 1 : 0) + " settings.json=" + (o == null ? "no existe" : o.wheelWrap == null ? "sin campo" : "" + o.wheelWrap));
+		case "wheels":
+			// ruedas recibidas desde el ultimo print wheels: de SDL, una por evento (con la rueda en decimales, 0 hasta que suman un paso)
+			Sys.println("ruedas: " + wheelLog.length + " eventos: " + wheelLog.join(" "));
+			wheelLog = [];
 		case "pos":
 			Sys.println("pos: " + g.px + "," + g.py + "," + g.pz + "  yaw=" + g.yaw + " pitch=" + g.pitch + "  suelo=" + (g.standingBlock == null ? "-" : "" + g.standingBlock.k));
 		case "keys":

@@ -5272,8 +5272,9 @@ class GalaxyApp extends hxd.App {
 	    bucle da la vuelta en los extremos); con la paleta abierta, de pagina; en la lista de partidas la desplaza */
 	function onWindowEvent( e : hxd.Event ) {
 		// un paso de rueda de 0 no va ni arriba ni abajo: lo manda el trackpad (sobre todo el de un Mac). SDL3 da la rueda en
-		// decimales (0.1, 0.3...) y hlsdl la pasa a entero: los gestos lentos llegan como 0, y el "delta > 0 ? abajo : arriba" de
-		// cada lista los tomaba por subidas (la Base de datos ESCorp volvia arriba al bajar; la barra cambiaba de casilla)
+		// decimales (0.1, 0.3...) y hlsdl la pasa a entero: entre dos pasos enteros (main: SDL_MOUSE_INTEGER_MODE) llegan eventos de
+		// 0, y el "delta > 0 ? abajo : arriba" de cada lista los tomaba por subidas (la Base de datos ESCorp volvia arriba al bajar;
+		// la barra cambiaba de casilla). En el navegador los pasos los hace WheelSteps
 		if( e.kind != EWheel || e.wheelDelta == 0 ) return;
 		// la lista de teclas (Opciones, desde el menu, la pausa o el mapa)
 		if( current != null && current.active && Std.isOfType(current, KeysScreen) ) {
@@ -7302,6 +7303,13 @@ class GalaxyApp extends hxd.App {
 				Sys.stderr().writeString(Std.string(e) + "\n" + haxe.CallStack.toString(stack) + "\n");
 				Sys.exit(1);
 			};
+		#if hlsdl
+		// rueda del raton: SDL3 la da en decimales y hlsdl la pasa a entero (sdl.c: wheelDelta = e.wheel.y), asi que un trackpad,
+		// un Magic Mouse o una rueda sin muescas (Mac sobre todo, tambien los touchpads de Windows y las ruedas de alta resolucion)
+		// llegaban como pasos de 0 y no movian nada. Con el modo entero de la rueda (bit 2) SDL suma los decimales y da un paso
+		// entero cada vez que llegan a 1; una rueda de muescas sigue dando 1 por muesca. Sin efecto con una SDL que no lo conoce
+		sdl.Sdl.setHint("SDL_MOUSE_INTEGER_MODE", "2");
+		#end
 		// cambio del port: Heaps abre la ventana en 800x600 y sin titulo antes de init, que despues la pasaba a W x H: al arrancar
 		// se veia un momento una ventana casi cuadrada que crecia de golpe. Se crea ya con su tamano y su titulo
 		hxd.System.createWindow = function() {

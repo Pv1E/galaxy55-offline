@@ -1,0 +1,38 @@
+# Rueda de verdad por SDL3: lo lanza port/dev/rueda_sdl.ps1, que manda mensajes WM_MOUSEWHEEL a la ventana del juego en cada fase
+# (cada captura es su senal). Solo (runall.ps1), el guion espera 10 s las ruedas de cada fase y no llegan ("waitfor ...: no llego").
+# SDL3 da la rueda en decimales (WM_MOUSEWHEEL / 120 en Windows; en un Mac, lo que da macOS: 0.1, 0.3... con un trackpad o un Magic
+# Mouse) y hlsdl la pasa a entero. Con SDL_MOUSE_INTEGER_MODE (GalaxyApp.main) SDL suma los decimales: un paso cada vez que llegan a 1.
+# print wheels: lo que recibe el juego por evento (0 = aun sin paso entero; 1 = hacia abajo).
+# Esperado (rueda_sdl.ps1 -Antes: el modo entero quitado, como antes del arreglo, todo 0 salvo las muescas enteras):
+#   fase 1, 4 cuartos de muesca hacia abajo: 0 0 0 1, una casilla (antes 0 0 0 0, ninguna)
+#   fase 2, 3 muescas de una rueda normal: 1 1 1, tres casillas (igual antes)
+#   fase 3, gesto de trackpad (1/8 a 5/8 de muesca, 2 en total): 0 0 0 1 0 1, dos casillas (antes ninguna)
+#   fase 4, 4 cuartos de muesca hacia arriba: 0 0 0 -1, una casilla atras (antes ninguna)
+wait 3
+planet
+wait 30
+wheelwrap 1
+slot 3
+wait 2
+print wheels
+print inv
+shot rueda_sdl_1
+waitfor wheels4 600
+wait 2
+print wheels
+print inv
+shot rueda_sdl_2
+waitfor wheels3 600
+wait 2
+print wheels
+print inv
+shot rueda_sdl_3
+waitfor wheels6 600
+wait 2
+print wheels
+print inv
+shot rueda_sdl_4
+waitfor wheels4 600
+wait 2
+print wheels
+print inv
