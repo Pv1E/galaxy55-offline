@@ -12,6 +12,8 @@ typedef ServerOptions = {
 	var upnp : Bool;
 	/** el equipo cae al morir (SaveInfo.dropOnDeath) */
 	var deathDrop : Bool;
+	/** minutos sin hacer nada antes de echar a un jugador (ServerIdle; 0 = nunca, hasta Msg.IDLE_MAX) */
+	var idleMinutes : Int;
 	/** ordenes de pruebas (Dev.hx) permitidas: solo para los guiones de port/dev */
 	var test : Bool;
 }
@@ -61,7 +63,7 @@ class ServerFiles {
 	// ---------------------------------------------------------------- opciones
 
 	function defaults() : ServerOptions {
-		return { name : "Galaxy 55", port : 55055, passwordHash : "", passwordSalt : "", lanVisible : true, upnp : false, deathDrop : true, test : false };
+		return { name : "Galaxy 55", port : 55055, passwordHash : "", passwordSalt : "", lanVisible : true, upnp : false, deathDrop : true, idleMinutes : ServerIdle.MINUTES, test : false };
 	}
 
 	function loadOptions() : ServerOptions {
@@ -80,6 +82,7 @@ class ServerFiles {
 				if( Std.isOfType(j.lanVisible, Bool) ) o.lanVisible = j.lanVisible;
 				if( Std.isOfType(j.upnp, Bool) ) o.upnp = j.upnp;
 				if( Std.isOfType(j.deathDrop, Bool) ) o.deathDrop = j.deathDrop;
+				if( Std.isOfType(j.idleMinutes, Int) && j.idleMinutes >= 0 && j.idleMinutes <= Msg.IDLE_MAX ) o.idleMinutes = j.idleMinutes;
 				if( Std.isOfType(j.test, Bool) ) o.test = j.test;
 			} catch( e : Dynamic ) {
 				// estropeado a mano: se aparta para poder arreglarlo (serveur.json.bad) antes de escribir las de siempre

@@ -689,6 +689,14 @@ class Lang {
 		"mp.refuse.8" => ["Demasiados mensajes: desconectado.", "Too many messages: disconnected.", "Trop de messages : déconnecté."],
 		"mp.refuse.9" => ["Error de comunicación con el servidor.", "Communication error with the server.", "Erreur de communication avec le serveur."],
 		"mp.refuse.10" => ["Esta identidad es la del anfitrión y ya está jugando en este servidor.", "This identity is the host's and is already playing on this server.", "Cette identité est celle de l'hôte et joue déjà sur ce serveur."],
+		"mp.refuse.11" => ["Desconectado por inactividad.", "Disconnected for inactivity.", "Déconnecté pour inactivité."],
+		// sin hacer nada (ServerIdle): el aviso antes de salir, la ventana al salir (%t%: "15 min") y la opcion del servidor
+		"mp.idle.warn" => ["¿Sigues ahí? Sin ninguna acción, desconexión en %t%.", "Still there? You will be disconnected in %t% unless you do something.", "Toujours là ? Sans action, déconnexion dans %t%."],
+		"mp.idle.title" => ["Desconectado por inactividad", "Disconnected for inactivity", "Déconnecté pour inactivité"],
+		"mp.idle.text" => ["Ninguna acción durante %t%.", "No action for %t%.", "Aucune action pendant %t%."],
+		"mp.idle.rejoin" => ["Reconectar", "Reconnect", "Se reconnecter"],
+		"mp.idle.option" => ["Tiempo de inactividad", "Idle timeout", "Délai d'inactivité"],
+		"mp.idle.never" => ["Nunca", "Never", "Jamais"],
 		"mp.badrecord" => ["La partida que ha mandado el servidor no se puede leer.", "The game sent by the server cannot be read.", "La partie envoyée par le serveur est illisible."],
 		"mp.land.denied" => ["No puedes aterrizar en este planeta.", "You cannot land on this planet.", "Vous ne pouvez pas atterrir sur cette planète."],
 		// el propietario te ha quitado el acceso (o la visita de todo el servidor)

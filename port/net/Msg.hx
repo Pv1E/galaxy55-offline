@@ -14,7 +14,9 @@ enum abstract RefuseReason(Int) to Int from Int {
 	var RProtocol = 9;
 	/** la identidad del anfitrion entrando desde otro juego: no le quita el sitio (el anfitrion se iria y pararia el servidor) */
 	var RHostIdentity = 10;
-	public static inline var MAX = 10;
+	/** sin hacer nada durante los minutos de la opcion del servidor (ServerIdle): detail = esos minutos */
+	var RIdle = 11;
+	public static inline var MAX = 11;
 }
 
 /** Papel de un jugador en el servidor */
@@ -56,7 +58,12 @@ enum abstract AdminOp(Int) to Int from Int {
 	var AUnban = 11;
 	/** una regla del chat de todo el servidor (ChatRules): arg "clave=valor"; solo los administradores */
 	var AChatRule = 12;
-	public static inline var MAX = 12;
+	/**
+	 * minutos sin hacer nada antes de que el servidor eche a un jugador (arg, de 0 = nunca a Msg.IDLE_MAX; ServerIdle). Los
+	 * gestionnaires, como las demas opciones; en el mundo de Eternaltwin (fixedOptions), solo los administradores
+	 */
+	var AIdle = 13;
+	public static inline var MAX = 13;
 }
 
 /**
@@ -447,6 +454,11 @@ enum ClientMsg {
 	 * desde la Administracion); si no, una linea en el chat (SNotice "cmd.*", ServerWorlds.joinByName)
 	 */
 	CJoinByName( name : String );
+	/**
+	 * el jugador ha tocado el teclado, el raton o la pantalla (como mucho uno cada MultiSession.ACTIVE_EVERY s): no esta inactivo
+	 * (ServerIdle), tambien en lo que el servidor no ve (el hangar, el mapa, los menus)
+	 */
+	CActive;
 }
 
 enum ServerMsg {
@@ -508,8 +520,9 @@ enum ServerMsg {
 	SPatch( key : String, json : String );
 	/** su nave: celdas cambiadas por el servidor (clave de la nave, como SChanges) */
 	SShipCells( list : Array<NetChange> );
-	/** a los gestionnaires: las opciones del servidor y los jugadores prohibidos (para Pausa > Opciones multijugador) */
-	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> );
+	/** a los gestionnaires: las opciones del servidor (idle: minutos sin hacer nada antes de echar, 0 = nunca) y los jugadores
+	    prohibidos (para Pausa > Opciones multijugador) */
+	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool, idle : Int, banned : Array<NetBanned> );
 	/** el propietario ha llevado su nave a (x, y): cada uno lleva alli la suya */
 	SShipMove( x : Int, y : Int );
 	/** al entrar: el kube del editor numero i del servidor, en bruto (KubeCore.NetKube: nada que descomprimir ni guardar) */
@@ -554,7 +567,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 27;
+	public static inline var PROTOCOL = 28;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -574,6 +587,8 @@ class Msg {
 	public static inline var NAME_MAX = 24;
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
+	/** minutos sin hacer nada antes de echar a un jugador (AIdle, SServerInfo): como mucho un dia */
+	public static inline var IDLE_MAX = 1440;
 	/** caracteres de un mensaje del chat (protocolo 24: antes 200; un cliente de antes no lee uno mas largo) */
 	public static inline var CHAT_MAX = 255;
 	/** un argumento de SNotice y el motivo de SRefuse y SKicked */
@@ -827,6 +842,7 @@ class Msg {
 			w.uint(id);
 		case CJoinByName(name):
 			text(w, name, NAME_MAX + 8);
+		case CActive:
 		}
 		return w.getBytes();
 	}
@@ -947,6 +963,7 @@ class Msg {
 			CGiftSend(uid, gift, inv);
 		case 45: CGiftClaim(r.uint());
 		case 46: CJoinByName(r.string(NAME_MAX + 8));
+		case 47: CActive;
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
@@ -1016,8 +1033,8 @@ class Msg {
 		case SShipCells(list):
 			w.uint(list.length);
 			for( c in list ) { w.uint(c.key); w.uint(c.v); }
-		case SServerInfo(name, lan, deathDrop, password, banned):
-			text(w, name, SERVER_NAME_MAX); w.bool(lan); w.bool(deathDrop); w.bool(password);
+		case SServerInfo(name, lan, deathDrop, password, idle, banned):
+			text(w, name, SERVER_NAME_MAX); w.bool(lan); w.bool(deathDrop); w.bool(password); w.uint(idle);
 			w.uint(banned.length);
 			for( b in banned ) { w.string(b.uid); text(w, b.name, NAME_MAX + 8); }
 		case SShipMove(x, y):
@@ -1204,10 +1221,10 @@ class Msg {
 			var n = r.count(CHANGES_MAX, 2);
 			SShipCells([for( _ in 0...n ) { var k = r.uint(); var v = r.uint(); { key : k, v : v }; }]);
 		case 32:
-			var name = r.string(SERVER_NAME_MAX); var lan = r.bool(); var dd = r.bool(); var pw = r.bool();
+			var name = r.string(SERVER_NAME_MAX); var lan = r.bool(); var dd = r.bool(); var pw = r.bool(); var idle = r.uintIn(0, IDLE_MAX);
 			var n = r.count(PLAYERS_MAX, 2);
 			var banned = [for( _ in 0...n ) { var uid = r.string(16); var bn = r.string(NAME_MAX + 8); { uid : uid, name : bn }; }];
-			SServerInfo(name, lan, dd, pw, banned);
+			SServerInfo(name, lan, dd, pw, idle, banned);
 		case 33:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX);
 			SShipMove(x, y);

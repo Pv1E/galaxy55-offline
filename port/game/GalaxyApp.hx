@@ -1058,9 +1058,23 @@ class GalaxyApp extends hxd.App {
 		}
 		if( !mp.isPlaying() ) return;
 		mpWhere();
+		// el mando: un boton o una palanca que cambia (ServerIdle: los inactivos salen)
+		if( pad != null && pad.connected )
+			for( i in 0...pad.values.length )
+				if( Math.abs(pad.values[i] - (i < pad.prevValues.length ? pad.prevValues[i] : 0)) > 0.25 ) {
+					mp.noteInput();
+					break;
+				}
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
+			// sin hacer nada, va a salir del servidor (ServerIdle): en el chat y abajo, que se vea tambien en el hangar o en un menu
+			if( n.key == "mp.idle.warn" ) {
+				var w = Lang.t(n.key).split("%t%").join(idleTime(n.args.length > 0 ? Std.parseInt(n.args[0]) : null));
+				if( chatBox != null ) chatBox.notice(w, Theme.DANGER, KTalk);
+				showToast(w, 10);
+				continue;
+			}
 			// "de %n%" con elision en frances (Lang.withName: Cadeau d'Alba récupéré)
 			var text = Lang.withName(Lang.t(n.key), n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
 			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo); Opciones > Chat las
@@ -1221,6 +1235,9 @@ class GalaxyApp extends hxd.App {
 	 * propietario), y las opciones del servidor (nombre, contrasena, red local, equipo al suelo); con el derecho al creativo,
 	 * bascular su propio modo. Todo pasa por el servidor (CAdmin, CSetMode).
 	 */
+	/** Opciones multijugador: los minutos sin hacer nada antes de salir del servidor que se pueden elegir (0: nunca; ServerIdle) */
+	static var IDLE_CHOICES = [0, 5, 10, 15, 20, 30, 60];
+
 	function buildMpOptions() : Screen {
 		var s = new ServerListScreen(ui);
 		hud.visible = false;
@@ -1300,9 +1317,11 @@ class GalaxyApp extends hxd.App {
 			};
 		}
 		s.layout();
-		var y = 430.;
+		// fuera del navegador, las opciones del servidor ocupan cuatro filas: mas juntas, para que quepan encima de Volver
+		var compact = #if web false #else manager #end;
+		var y = compact ? 414. : 430., step = compact ? 50 : 56, wh = compact ? 44 : 48;
 		if( mp.has(GCreative) ) {
-			var mode = new Button(s, Lang.t(game != null && game.creative ? "mp.mode.tosurvival" : "mp.mode.tocreative"), 340, 48);
+			var mode = new Button(s, Lang.t(game != null && game.creative ? "mp.mode.tosurvival" : "mp.mode.tocreative"), 340, wh);
 			s.add(mode, 130, y);
 			mode.onActivate = function() {
 				switchMode();
@@ -1314,29 +1333,42 @@ class GalaxyApp extends hxd.App {
 			// navegador: el mundo de Eternaltwin tiene su nombre, su deposito a la muerte y su entrada (la cuenta) fijos
 			// (GameServer.fixedOptions): no hay opciones del servidor
 			var info = mp.serverInfo;
-			var name = new TextField(s, Lang.t("mp.create.name"), info != null ? info.name : mp.serverName, 680, 48, 320);
+			var name = new TextField(s, Lang.t("mp.create.name"), info != null ? info.name : mp.serverName, 680, wh, 320);
 			name.maxLen = Msg.SERVER_NAME_MAX;
 			s.add(name, 490, y);
 			name.onEnter = function() if( mp != null ) mp.client.send(CAdmin(AServerName, 0, StringTools.trim(name.text)));
 			// el anfitrion (su servidor esta en este juego) cambia tambien el puerto: Intro y se escucha en el nuevo
 			var host = mp.server;
-			var pw = new TextField(s, Lang.t(info != null && info.password ? "mp.password.change" : "mp.password.set"), "", host != null ? 680 : 1040, 48, 300);
+			var pw = new TextField(s, Lang.t(info != null && info.password ? "mp.password.change" : "mp.password.set"), "", host != null ? 680 : 1040, wh, 300);
 			pw.maxLen = 64;
-			s.add(pw, 130, y + 56);
+			s.add(pw, 130, y + step);
 			pw.onEnter = function() if( mp != null ) mp.client.send(CAdmin(APassword, 0, pw.text));
 			if( host != null ) {
-				var port = new TextField(s, Lang.t("mp.create.port"), host.listening ? "" + host.port : "", 340, 48, 120);
+				var port = new TextField(s, Lang.t("mp.create.port"), host.listening ? "" + host.port : "", 340, wh, 120);
 				port.maxLen = 5;
-				s.add(port, 830, y + 56);
+				s.add(port, 830, y + step);
 				port.onEnter = function() changeHostPort(port.text);
 			}
-			var lan = new CheckBox(s, Lang.t("mp.create.lan"), info == null || info.lan, 510, 48);
-			s.add(lan, 130, y + 112);
+			var lan = new CheckBox(s, Lang.t("mp.create.lan"), info == null || info.lan, 510, wh);
+			s.add(lan, 130, y + step * 2);
 			lan.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ALanVisible, 0, v ? "1" : "0"));
-			var drop = new CheckBox(s, Lang.t("deathdrop.option"), info == null || info.deathDrop, 510, 48);
-			s.add(drop, 660, y + 112);
+			var drop = new CheckBox(s, Lang.t("deathdrop.option"), info == null || info.deathDrop, 510, wh);
+			s.add(drop, 660, y + step * 2);
 			drop.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ADeathDrop, 0, v ? "1" : "0"));
 			#end
+			// los minutos sin hacer nada antes de salir del servidor (ServerIdle); en el mundo de Eternaltwin los cambian los
+			// administradores, los moderadores los ven
+			var cur = mp.serverInfo != null ? mp.serverInfo.idle : ServerIdle.MINUTES;
+			var vals = IDLE_CHOICES.copy();
+			if( vals.indexOf(cur) < 0 ) {
+				vals.push(cur);
+				vals.sort(Reflect.compare);
+			}
+			var idle = new Selector(s, Lang.t("mp.idle.option"), [for( v in vals ) v == 0 ? Lang.t("mp.idle.never") : Lang.t("adm.minutes").split("%n%").join("" + v)], 510, wh);
+			idle.index = vals.indexOf(cur);
+			idle.enabled = #if web mp.role == Owner #else true #end;
+			s.add(idle, 130, y + step * #if web 1 #else 3 #end);
+			idle.onChange = function( j ) if( mp != null && mp.isPlaying() ) mp.client.send(CAdmin(AIdle, 0, "" + vals[j]));
 		}
 		var back = new Button(s, Lang.t("back"), 300, 48);
 		s.add(back, (W - 300) * 0.5, 622);
@@ -2424,6 +2456,14 @@ class GalaxyApp extends hxd.App {
 			askPassword(joining);
 			return;
 		}
+		// sin hacer nada (ServerIdle): una ventana que espera al jugador (vuelve mas tarde, un aviso abajo ya no estaria) y con que
+		// volver a entrar; nunca se vuelve a conectar solo
+		if( reason == RIdle && joining != null ) {
+			var back = joining;
+			askConfirm(current, Lang.t("mp.idle.title"), Lang.t("mp.idle.text").split("%t%").join(idleTime(Std.parseInt(m.endDetail))), Theme.DANGER,
+				function() joinServer(back), null, null, Lang.t("mp.idle.rejoin"), Lang.t("back"));
+			return;
+		}
 		// cerrada desde aqui (Cancelar): sin aviso; cortada (servidor apagado, firma, red, anfitrion caido): "Conexion cerrada"
 		#if web
 		// navegador: el servidor de Eternaltwin solo se para para reiniciarse (una version nueva); cortada sin aviso, seguramente tambien
@@ -2431,6 +2471,12 @@ class GalaxyApp extends hxd.App {
 		else if( key == "mp.closed" ) key = "web.closed";
 		#end
 		if( !here ) showToast(Lang.t(key), 10);
+	}
+
+	/** un tiempo de la inactividad (ServerIdle, en segundos) para el jugador: "15 min", o "20 s" si es corto (pruebas) */
+	static function idleTime( secs : Null<Int> ) : String {
+		if( secs == null || secs <= 0 ) secs = ServerIdle.MINUTES * 60;
+		return secs >= 60 ? Lang.t("adm.minutes").split("%n%").join("" + Math.round(secs / 60)) : secs + " s";
 	}
 
 	function askPassword( e : SavedServer ) {
@@ -5454,7 +5500,23 @@ class GalaxyApp extends hxd.App {
 
 	/** rueda del raton: cambia de casilla (en el original, bajar la rueda pasa a la siguiente; con la opcion Rueda del raton en
 	    bucle da la vuelta en los extremos); con la paleta abierta, de pagina; en la lista de partidas la desplaza */
+	/** las teclas pulsadas (onWindowEvent): una mantenida, que el sistema repite, no cuenta como otra entrada del jugador */
+	var keysHeld = new Map<Int, Bool>();
+
 	function onWindowEvent( e : hxd.Event ) {
+		// el jugador hace algo con el teclado o el raton: su servidor lo sabe (MultiSession.noteInput, ServerIdle: los inactivos salen)
+		switch( e.kind ) {
+		case EKeyDown:
+			if( !keysHeld.exists(e.keyCode) && mp != null ) mp.noteInput();
+			keysHeld.set(e.keyCode, true);
+		case EKeyUp:
+			keysHeld.remove(e.keyCode);
+		case EFocusLost:
+			keysHeld = new Map();
+		case EPush, ERelease, EMove, EWheel, ETextInput:
+			if( mp != null ) mp.noteInput();
+		default:
+		}
 		// un paso de rueda de 0 no va ni arriba ni abajo: lo manda el trackpad (sobre todo el de un Mac). SDL3 da la rueda en
 		// decimales (0.1, 0.3...) y hlsdl la pasa a entero: entre dos pasos enteros (main: SDL_MOUSE_INTEGER_MODE) llegan eventos de
 		// 0, y el "delta > 0 ? abajo : arriba" de cada lista los tomaba por subidas (la Base de datos ESCorp volvia arriba al bajar;
@@ -7099,6 +7161,10 @@ class GalaxyApp extends hxd.App {
 	/** commandes tactiles (TouchPad, en un movil o una tableta): mirar, la barra de casillas y los campos de texto del juego */
 	function initTouch() {
 		TouchPad.init();
+		// un dedo en la pantalla (la palanca, los botones, mirar): el jugador hace algo (ServerIdle); antes que la capa tactil lo pare
+		var touched = function( _ ) if( mp != null ) mp.noteInput();
+		js.Browser.window.addEventListener("touchstart", touched, { capture : true, passive : true });
+		js.Browser.window.addEventListener("touchmove", touched, { capture : true, passive : true });
 		TouchPad.onLook = function( dx, dy ) if( game != null && captured && state == Playing ) game.look(dx, dy);
 		// un toque en la barra de arriba elige la casilla (con el raton, la rueda y 1-0)
 		TouchPad.onTap = function( x, y ) {

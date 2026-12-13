@@ -33,6 +33,8 @@ class MultiSession {
 	/** por que se acabo (null mientras dura): clave de Lang "mp.refuse.*" o texto */
 	public var ended(default, null) : String;
 	public var endReason(default, null) : Null<RefuseReason>;
+	/** lo que el servidor dice con el motivo (SKicked): con RIdle, los segundos sin hacer nada (ServerIdle) */
+	public var endDetail(default, null) = "";
 	/** la cerro este juego (close: Cancelar, Menu principal, salir) antes de que se acabara sola; si no (servidor apagado, firma
 	    invalida, red cortada, anfitrion caido) GalaxyApp.endMulti avisa con "mp.closed" */
 	public var closedHere(default, null) = false;
@@ -47,7 +49,7 @@ class MultiSession {
 	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */
 	var joinSaid = false;
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
-	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
+	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, idle : Int, banned : Array<NetBanned> };
 	/** Administracion: la ultima respuesta del servidor de Gestion de derechos, Estadisticas e Historial */
 	public var adminPlayers : { total : Int, list : Array<NetAdminPlayer> };
 	public var adminStats : Array<NetStat>;
@@ -67,7 +69,18 @@ class MultiSession {
 	public var giftNews : Array<NetGift> = [];
 	var giftSeen = new Map<Int, Bool>();
 
+	/**
+	 * el jugador ha tocado el teclado, el raton o la pantalla desde el ultimo CActive (GalaxyApp.noteInput); se dice al servidor
+	 * (ServerIdle: los inactivos salen) como mucho una vez cada ACTIVE_EVERY s, y en el momento si llevaba ese tiempo sin hacerlo
+	 */
+	var inputSeen = false;
+	var activeSent = -1e9;
+	public static inline var ACTIVE_EVERY = 5.;
+
 	function new() {}
+
+	/** el jugador ha hecho algo con el teclado, el raton o la pantalla (pump lo dice al servidor) */
+	public inline function noteInput() inputSeen = true;
 
 	/** throws el texto para el jugador si identite.g55 existe pero no se puede leer (no se toca: se puede volver a intentar) */
 	static function identity() : Identity {
@@ -127,6 +140,11 @@ class MultiSession {
 		if( PROF && haxe.Timer.stamp() - t0 > 0.03 ) Sys.println("mpprof servidor " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
 		if( client == null ) return;
 		client.pump();
+		if( inputSeen && client.isPlaying() && haxe.Timer.stamp() - activeSent >= ACTIVE_EVERY ) {
+			inputSeen = false;
+			activeSent = haxe.Timer.stamp();
+			client.send(CActive);
+		}
 		while( client.events.length > 0 ) {
 			var e = client.events.shift();
 			var t1 = haxe.Timer.stamp();
@@ -159,6 +177,7 @@ class MultiSession {
 			#if web if( r == RVersion && WebPage.reloadOnce("version") ) return; #end
 			end("mp.refuse." + r, r);
 		case EKicked(r, detail):
+			if( ended == null ) endDetail = detail;
 			end("mp.refuse." + r, r);
 		case EClosed(why):
 			if( ended == null ) end("mp.closed", null);
@@ -198,8 +217,8 @@ class MultiSession {
 				creative = c;
 			case SKubeDef(i, k):
 				kubes[i] = k;
-			case SServerInfo(name, lan, dd, pw, banned):
-				serverInfo = { name : name, lan : lan, deathDrop : dd, password : pw, banned : banned };
+			case SServerInfo(name, lan, dd, pw, idle, banned):
+				serverInfo = { name : name, lan : lan, deathDrop : dd, password : pw, idle : idle, banned : banned };
 			case SAdminPlayers(total, list):
 				adminPlayers = { total : total, list : list };
 			case SAdminStats(list):
