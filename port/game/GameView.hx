@@ -2129,7 +2129,9 @@ class GameView {
 				hangarRefusedTime = 90;
 			}
 		}
-		if( s.power < 1 || !canBreak ) return;
+		// 1e-9 de tolerancia: n sumas de 1 / (req * 40) dan 0.99999... (dureza 0.7: 29 ticks en vez de 28, dureza 2: 81 en vez de 80), y
+		// segun los FPS el redondeo cae a un lado u otro
+		if( s.power < 1 - 1e-9 || !canBreak ) return;
 		if( laserCharge != null ) {
 			inv.useCharge(laserCharge);
 			if( net != null ) net.sentCharge(laserCharge);
