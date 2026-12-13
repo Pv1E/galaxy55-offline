@@ -197,7 +197,8 @@ class Shop extends h2d.Object {
 		refresh();
 	}
 
-	function refresh() {
+	/** rehace la pantalla con el inventario, los creditos y los precios de ahora (en multijugador, tras la respuesta del servidor) */
+	public function refresh() {
 		creditsText.text = Lang.t("shop.credits") + " " + credits;
 		pageText.text = (page + 1) + " / " + pages();
 		// lo que llevas: todas las casillas del inventario, una por una (las que el robot no compra salen apagadas), y las cargas

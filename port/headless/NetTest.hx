@@ -90,6 +90,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la progresion (tienda del robot, tambien en la nave nodriza, y contratos): hl port/out/net_test.hl --eco
+		if( Sys.args().indexOf("--eco") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			econTest("port/out/net_test_eco");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -1388,6 +1395,28 @@ class NetTest {
 		until(() -> e.has(m -> m.match(SInventory(5, _))));
 		check("progresion: la partida del cliente no da creditos, objetos ni licencias", es.record.credits == c3
 			&& count(lastInv(e), Block.get(BChest).index) == 0 && es.record.uni.licenses.length == lic && es.record.px == 12.5);
+		// en la nave nodriza (CWhere WMother; el cliente juega alli sin NetGame) la tienda va igual al servidor: vender quita los bloques
+		// y da los creditos. Al volver (CWhere WNone y la partida que manda el cliente, la de antes de vender, como si hubiera vuelto con
+		// ella) no vuelve nada de lo vendido y los creditos se quedan
+		es.record.inv.t[0] = { k : w.block.index, n : 10 };
+		var before : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(es.record));
+		// un sitio que solo tiene esta partida: se ve que el servidor la ha tomado
+		before.px = 33.5;
+		e.client.send(CWhere(WMother));
+		until(() -> es.clientPlace == WMother);
+		e.client.send(CEcon(0, ESell, w.key, 10));
+		until(() -> es.record.credits != c3);
+		var c4 = es.record.credits;
+		check("nodriza: vender alli quita los bloques y da los creditos", count(ServerItems.netInv(es.record.inv), w.block.index) == 0 && c4 > c3, c3 + " -> " + c4);
+		e.client.send(CWhere(WNone));
+		// la de antes (CSaveRecord: una cada 2 s, la otra acaba de pasar) tiene que haber llegado antes de mirar
+		until(() -> es.clientPlace == WNone);
+		until(() -> false, 2.1);
+		e.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(before)))));
+		e.client.send(CEcon(6, EDeliver, "", 0));
+		until(() -> e.has(m -> m.match(SInventory(6, _))) && es.pendingRecord == null);
+		check("nodriza: al volver, la partida de antes de vender no devuelve lo vendido ni quita los creditos", es.record.px == 33.5 && es.record.credits == c4
+			&& count(lastInv(e), w.block.index) == 0 && count(ServerItems.netInv(es.record.inv), w.block.index) == 0);
 		server.stop();
 	}
 

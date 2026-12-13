@@ -2200,7 +2200,23 @@ class Dev {
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
 			if( s == null ) Sys.println("mp serverinv: no hospeda o no hay jugador " + a[2]);
 			else Sys.println("servidor, jugador " + a[2] + ": " + (s.creative ? "creativo" : "supervivencia") + " inv: "
-				+ [for( x in s.record.inv.t ) x == null ? "-" : Block.all[x.k].k + "x" + x.n].join(" "));
+				+ [for( x in s.record.inv.t ) x == null ? "-" : Block.all[x.k].k + "x" + x.n].join(" ") + " creditos: " + s.record.credits);
+		case "sync":
+			// mp sync ID: solo el anfitrion jugando con el jugador ID (el suyo, 1): el inventario (casillas y cargas) y los creditos del
+			// juego son los de su servidor? "mp sync: coinciden" o "mp sync: NO coinciden" con los dos
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			var g = @:privateAccess app.game;
+			if( s == null || s.record == null || g == null ) Sys.println("mp sync: no hospeda, no hay jugador " + a[2] + " o no hay partida");
+			else {
+				function inv( i : Protocol.InventoryInfos, credits : Null<Int> ) {
+					var ch = [for( c in i.charges ) if( c.n > 0 ) c.c + "x" + c.n];
+					ch.sort(Reflect.compare);
+					return [for( x in i.t ) x == null ? "-" : Block.all[x.k].k + "x" + x.n].join(" ") + " cargas " + ch.join(" ")
+						+ " creditos " + (credits == null ? Market.START_CREDITS : credits);
+				}
+				var mine = inv(g.inv.inv, g.info.credits), theirs = inv(s.record.inv, s.record.credits);
+				Sys.println(mine == theirs ? "mp sync: coinciden (" + mine + ")" : "mp sync: NO coinciden | juego " + mine + " | servidor " + theirs);
+			}
 		case "hide":
 			// mp hide 1|0: invisible para los demas o no (CHide, sin la paleta)
 			app.mp.client.send(CHide(a[2] == "1"));
