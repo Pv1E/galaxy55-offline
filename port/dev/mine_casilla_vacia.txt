@@ -1,0 +1,53 @@
+# excavar con una casilla vacia elegida (no el excavador): el bloque roto entra en esa casilla (Inventory.addBlock: la primera
+# libre) y, con el boton aun pulsado, no se vuelve a poner (GameView.handBlock). Antes la traza decia "place en 66,64,57" con
+# el boton pulsado y la casilla 10 volvia a quedar vacia. Plataforma: suelo z=56, el jugador en la celda 65,64,57 mirando a +x;
+# tierra en 66 y roca madre detras (67: no se rompe y sujeta lo que se ponga en 66). El inventario de prueba (Inv.defaults)
+# tiene 9 casillas llenas y la 10 vacia: lo roto va a la 10
+# Esperado: 1) BSoilx1 en la casilla 10 y 66 vacia, sin "place en" con el boton pulsado; 2) al soltar y volver a pulsar se
+# pone en 66 (al aire libre la tierra pasa a BSoilCover); 3) con el boton pulsado y otra casilla elegida despues (BLamp), se
+# pone como siempre
+wait 3
+planet
+wait 30
+filla 58 58 72 70 57 66 none
+filla 58 58 72 70 56 56 BRock
+tp 65.4 64.5 57.01 0 0
+wait 5
+set 66 64 57 BSoil
+set 67 64 57 BBedrock
+slot 10
+lookat 66.5 64.5 57.5
+wait 5
+print inv
+print select
+trace
+# 1) el boton se mantiene pulsado mucho despues de recoger el bloque: el laser sigue en la roca madre, sin poner nada
+press e
+wait 30
+print inv
+print block 66 64 57
+wait 120
+print inv
+print block 66 64 57
+print block 67 64 57
+release e
+wait 5
+# 2) un clic nuevo con el bloque en la casilla elegida: se pone (es lo que muestra la casilla)
+press e
+wait 10
+release e
+wait 5
+print inv
+print block 66 64 57
+# 3) excavar con el excavador y, sin soltar, pasar a la casilla 1 (BLamp): se pone en 66 como siempre
+set 66 64 57 none
+slot 0
+press e
+wait 5
+slot 1
+wait 10
+release e
+wait 5
+print inv
+print block 66 64 57
+quit

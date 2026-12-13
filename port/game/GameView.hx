@@ -78,6 +78,8 @@ class GameView {
 	public var synthAimed(default, null) = false;
 	var actionWait = false;
 	var armed = false;
+	/** casilla con la que se excava con la mano vacia mientras el boton sigue pulsado (-1: ninguna); ver handBlock */
+	var digSlot = -1;
 	/** tmod acumulado para los trozos del laser (laserParts) */
 	var laserPartsTime = 0.;
 	public var drops : Drops;
@@ -1899,6 +1901,16 @@ class GameView {
 		return s != null && ship != null && s.z >= World.SHIP_Z && s.b.k == BCrafterComputer && !ship.inCraft(s.x, s.y, s.z);
 	}
 
+	/**
+	 * El bloque de la mano (Game.handBlock): el de la casilla elegida. Cambio del port: si se excava con una casilla vacia, lo
+	 * que se recoge entra en ella (Inventory.addBlock: la primera libre) y el original lo volvia a poner al momento, con el boton
+	 * aun pulsado. La mano sigue vacia hasta soltar el boton o cambiar de casilla; al volver a pulsar, se pone (como el original
+	 * con el ultimo bloque puesto, que espera a que se suelte el boton)
+	 */
+	public function handBlock() : Block {
+		return inv.blockIndex == digSlot ? null : inv.getCurrentBlock();
+	}
+
 	function updateAction( tmod : Float, controls : Bool, pad : hxd.Pad ) {
 		var held = false, forceEmpty = false;
 		if( controls && actionKeys ) {
@@ -1937,7 +1949,8 @@ class GameView {
 			debugClick++;
 			held = debugClick > 8 && debugClick < 20;
 		}
-		var hand = forceEmpty ? null : inv.getCurrentBlock();
+		if( !held ) digSlot = -1;
+		var hand = forceEmpty ? null : handBlock();
 		if( !held ) {
 			armed = true;
 			actionWait = false;
@@ -1952,6 +1965,7 @@ class GameView {
 			onTalk();
 		}
 		laserActive = controls && held && armed && !actionWait;
+		if( laserActive && hand == null && !forceEmpty ) digSlot = inv.blockIndex;
 		if( actionPause > 0 ) actionPause -= tmod;
 
 		// seleccion (Game.update: no se puede apuntar a la propia celda ni a la de encima). Con los pies en la arena movediza el
@@ -2438,7 +2452,7 @@ class GameView {
 		for( r in robots ) r.update(1 / 60, px, py, pz);
 		world.updateWrap(px, py);
 		// la mano va pegada a la camara de este fotograma (antes usaba la del anterior y temblaba al andar)
-		hand.update(inv.getCurrentBlock(), c, bobX, bobY);
+		hand.update(handBlock(), c, bobX, bobY);
 	}
 
 	/** camara de pilotar (anadido del port): fuera de la nave, detras y arriba, mirando a su centro; el raton la gira.

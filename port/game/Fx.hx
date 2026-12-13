@@ -217,7 +217,7 @@ class Fx {
 		time += tmod;
 		var sel = g.select;
 		var laser = g.laserActive;
-		var hand = g.synthAimed ? null : g.inv.getCurrentBlock(); // el ordenador del sintetizador se usa como con la mano vacia
+		var hand = g.synthAimed ? null : g.handBlock(); // el ordenador del sintetizador se usa como con la mano vacia
 
 		if( sel == null || (hand != null && !laser && false) ) {
 			box.visible = false;

@@ -6754,7 +6754,7 @@ class GalaxyApp extends hxd.App {
 
 		// nombre del bloque apuntado
 		var tn = "";
-		if( Settings.targetName && state == Playing && game != null && game.select != null && game.inv.getCurrentBlock() == null ) {
+		if( Settings.targetName && state == Playing && game != null && game.select != null && game.handBlock() == null ) {
 			var n = game.select.b.getName();
 			if( n != null && n != "-" && n.charAt(0) != "#" ) tn = n;
 		}
