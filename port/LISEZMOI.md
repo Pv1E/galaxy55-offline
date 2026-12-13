@@ -10,7 +10,10 @@ connus, voir `BUGS.fr.md` à la racine du dépôt) ; le jeu Flash d'origine, ave
 **Dans le navigateur**, sans rien installer : [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), avec un compte
 Eternaltwin. Le menu ouvre le monde multijoueur Eternaltwin (un monde d'aventure partagé par tous, gardé par le serveur) et
 jusqu'à 3 mondes en solo gardés dans le compte ; le serveur et son déploiement sont décrits dans
-[`eternaltwin/README.md`](eternaltwin/README.md).
+[`eternaltwin/README.md`](eternaltwin/README.md). Sur un téléphone ou une tablette, le jeu affiche des commandes tactiles
+(manette à gauche, glisser pour regarder, boutons pour l'action, le saut, l'inventaire, le chat et la pause ; une case se choisit
+en la touchant dans la barre) ; le bouton Plein écran occupe tout l'écran, ou toute la page si le navigateur n'a pas de plein
+écran (iPhone).
 
 Compilez-le (voir plus bas) et double-cliquez sur `jugar.bat`, ou téléchargez le zip portable depuis la
 [release](../../../releases/tag/v1.1) et lancez `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
@@ -163,7 +166,7 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   `Math.ceil`/`floor`/`round` sans -0) : les planètes sortent identiques. On déploie `build/` avec le `package.json` de la
   racine (voir `eternaltwin/README.md`).
 - `web/` la version navigateur (`web.hxml`, `WebMain`, `WebPage`) : fichiers en mémoire enregistrés dans IndexedDB et dans le
-  compte Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), le WebSocket vers le serveur (`WsTransport`) et le site
+  compte Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), le WebSocket vers le serveur (`WsTransport`), les commandes tactiles (`TouchPad`) et le site
   (`index.html`, `site/`).
 - `explore/` la carte stellaire (`Explorer`, avec le robot marchand et les flèches GPS).
 - `shim/` couche de compatibilité `flash.*` pour que les générateurs d'origine compilent en HashLink.

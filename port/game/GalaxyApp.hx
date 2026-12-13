@@ -430,7 +430,8 @@ class GalaxyApp extends hxd.App {
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
-			if( to != Absolute || !captured || state != Playing ) return null;
+			// con el dedo (TouchPad) no hay captura que perder: captureMouse deja el modo en absoluto, sin pausa
+			if( to != Absolute || !captured || state != Playing || TouchPad.active ) return null;
 			// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa, y el raton vuelve con un clic: el modo se queda
 			// en relativo. Heaps lo pasaba a absoluto, donde un clic no pide la captura: "Clique pour jouer" no se iba nunca
 			if( game != null && game.piloting ) {
@@ -448,6 +449,7 @@ class GalaxyApp extends hxd.App {
 			if( hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
 			else lockedAt = haxe.Timer.stamp();
 		});
+		initTouch();
 		#else
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
 		else win.resize(W, H);
@@ -5259,6 +5261,12 @@ class GalaxyApp extends hxd.App {
 		// (warpMouse), y la ventana de prueba esta minimizada mientras se usa el PC; los guiones no miran con el raton
 		if( TEST_RUN ) return;
 		#if web
+		// con el dedo (TouchPad, en un movil) no hay raton que capturar: se mira deslizando el dedo
+		if( TouchPad.active ) {
+			lockAfterEsc = -1;
+			hxd.Window.getInstance().mouseMode = Absolute;
+			return;
+		}
 		// navegador: Chrome (sin Keyboard Lock) tambien mira Echap al soltarla y, si el raton esta capturado, lo suelta. Echap
 		// cierra la pausa o un menu al pulsarla: capturado en ese momento, se perdia al soltarla y volvia la pausa, en bucle. Con
 		// Echap abajo, la captura espera a que se suelte (update)
@@ -6814,7 +6822,8 @@ class GalaxyApp extends hxd.App {
 		#if web
 		// el navegador no da el raton sin un clic (al entrar en la partida, o al volver con Echap despues de que el navegador lo
 		// soltara): un clic en el juego lo captura (hxd.Window, sin que el clic cuente en el juego)
-		var noLock = captured && state == Playing && game != null && lockAfterEsc < 0 && js.Browser.document.pointerLockElement == null;
+		var noLock = captured && state == Playing && game != null && lockAfterEsc < 0 && js.Browser.document.pointerLockElement == null
+			&& !TouchPad.active;
 		lockMissing = noLock ? lockMissing + dt : 0;
 		lockHint.visible = lockMissing > 0.4;
 		if( lockHint.visible ) {
@@ -6827,8 +6836,56 @@ class GalaxyApp extends hxd.App {
 		// F2 (Interface.hx del original): en el planeta, la nave, el hangar y la nodriza, tambien con un menu abierto; no en el mapa
 		if( game != null && (state == Playing || state == Paused) && Keys.pressed("screenshot") && !choosingKey() ) takeScreen();
 
+		#if web
+		TouchPad.update(touchMode(), game != null && game.net != null);
+		#end
 		testShot();
 	}
+
+	#if web
+	/** commandes tactiles (TouchPad, en un movil o una tableta): mirar, la barra de casillas y los campos de texto del juego */
+	function initTouch() {
+		TouchPad.init();
+		TouchPad.onLook = function( dx, dy ) if( game != null && captured && state == Playing ) game.look(dx, dy);
+		// un toque en la barra de arriba elige la casilla (con el raton, la rueda y 1-0)
+		TouchPad.onTap = function( x, y ) {
+			if( game == null || !captured || state != Playing || invBar == null ) return;
+			var p = new h2d.col.Point(x, y);
+			s2d.camera.screenToCamera(p);
+			var i = invBar.slotAt(p.x, p.y);
+			if( i >= 0 ) game.inv.select(i);
+		};
+		// de raton a dedo o al reves con la partida en marcha: la captura se pide o se deja, sin pausa
+		TouchPad.onActive = function() if( captured ) captureMouse(true);
+		TouchPad.focusedText = function() {
+			var f = s2d.getFocus();
+			var t = f == null ? null : Std.downcast(f.parent, h2d.TextInput);
+			return t == null || !t.canEdit ? null : t.text;
+		};
+		TouchPad.caretToEnd = function() {
+			var f = s2d.getFocus();
+			var t = f == null ? null : Std.downcast(f.parent, h2d.TextInput);
+			if( t == null || t.cursorIndex == t.text.length ) return;
+			t.cursorIndex = t.text.length;
+			t.selectionRange = null;
+		};
+		TouchPad.textAt = function( x, y ) {
+			var p = new h2d.col.Point(x, y);
+			s2d.camera.screenToCamera(p);
+			var i = s2d.getInteractive(p.x, p.y);
+			var t = i == null ? null : Std.downcast(i.parent, h2d.TextInput);
+			return t == null || !t.canEdit || !t.visible ? null : t.text;
+		};
+	}
+
+	/** lo que ensenan las commandes tactiles: a pie o pilotando con la partida capturada, si no los menus */
+	function touchMode() : TouchPad.TouchMode {
+		if( state == Boot || state == Loading ) return TouchPad.TouchMode.Hidden;
+		if( state == Menu ) return TouchPad.TouchMode.Main;
+		if( captured && state == Playing && game != null ) return game.piloting ? TouchPad.TouchMode.Pilot : TouchPad.TouchMode.Play;
+		return TouchPad.TouchMode.Menu;
+	}
+	#end
 
 	/** Configurar las teclas espera una tecla: es para ella, no para el juego */
 	function choosingKey() : Bool {

@@ -76,8 +76,16 @@ class WebPage {
 		input.click();
 	}
 
-	/** plein ecran del juego (un gesto del jugador, como pickFile) */
+	/**
+	 * plein ecran del juego (un gesto del jugador, como pickFile). La pagina Jouer lo hace (galaxy55Fullscreen, port/web/index.html):
+	 * sin la API del navegador (iPhone) o si la niega, el marco del juego ocupa toda la ventana, y en un movil se pone a lo ancho
+	 */
 	public static function toggleFullscreen() {
+		var page : Dynamic = js.Lib.global.galaxy55Fullscreen;
+		if( page != null ) {
+			page.toggle();
+			return;
+		}
 		var d = js.Browser.document;
 		if( d.fullscreenElement != null ) {
 			d.exitFullscreen();
@@ -108,5 +116,8 @@ class WebPage {
 		return true;
 	}
 
-	public static function isFullscreen() : Bool return js.Browser.document.fullscreenElement != null;
+	public static function isFullscreen() : Bool {
+		var page : Dynamic = js.Lib.global.galaxy55Fullscreen;
+		return page != null ? page.on() == true : js.Browser.document.fullscreenElement != null;
+	}
 }
