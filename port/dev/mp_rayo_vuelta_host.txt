@@ -1,0 +1,45 @@
+# multijugador (anadido del port), con port/dev/mp_rayo_vuelta_guest.txt: el laser de otro jugador que mina al otro lado de la
+# vuelta del planeta. El que mira esta en (20.9, 82) y el otro en (84.7, 74), los dos en el suelo (z 36): a 63.8 bloques en x,
+# casi medio planeta (128). El bloque que mina (columna 85 o 86) cae en la otra copia del planeta: antes el rayo iba hasta ella
+# (print remotes: laser 126, una linea recta que cruza todo el planeta y se ve a traves del terreno); ahora acaba en su bloque
+# (laser 4 a 7: la curvatura del planeta lo alarga un poco). Los trozos del bloque roto salen junto a el (print parts: x 84.6 a
+# 88; antes en la otra copia, x -43 a -40, y los del segundo bloque partidos entre las dos: x -43.1 a 84.9).
+# Capturas: 1 hacia el, 2 hacia abajo (por donde pasaba el rayo), 3 detras (donde acababa).
+# --mpseed=7: el planeta 0 del sistema de salida es Otono pequeno (128), siempre el mismo terreno.
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_rayo_vuelta_host.txt,port/dev/mp_rayo_vuelta_guest.txt -Extra "--rngseed=1 --mpseed=7" -Timeout 600
+waitfor planet
+mp host 55287
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+print cellhash
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2 0
+waitfor mpremotes1 9000
+tp 20.9 82 top -0.125 -0.45
+waitfor mplaser 6000
+wait 60
+print remotes
+print pos
+shot mp_rayo_vuelta_1_hacia
+look -1.571 -0.9
+wait 2
+shot mp_rayo_vuelta_2_abajo
+look 3.017 -0.45
+wait 2
+shot mp_rayo_vuelta_3_detras
+look -0.125 -0.45
+waitfor parts10 3000
+wait 4
+print parts
+wait 20
+print parts
+print remotes
+wait 60
+mp leave
+waitfor mpend 600

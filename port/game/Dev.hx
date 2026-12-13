@@ -973,6 +973,10 @@ class Dev {
 			case "mpend": app.mp == null || app.mp.ended != null; // al acabar, GalaxyApp.endMulti la quita enseguida
 			case "mpforeign": app.mp != null && app.mp.foreign.length > 0;
 			case w if( StringTools.startsWith(w, "mpremotes") ): g != null && g.net != null && g.net.remotes.count() >= Std.parseInt(w.substr(9));
+			// mplaser: se ve el laser de otro jugador del planeta (RemotePlayers)
+			case "mplaser": g != null && g.net != null && g.net.remotes.laserShown();
+			// partsN: hay N trozos de bloque o mas en el aire (Parts)
+			case w if( StringTools.startsWith(w, "parts") ): g != null && @:privateAccess g.parts.list.length >= Std.parseInt(w.substr(5));
 			case w if( StringTools.startsWith(w, "mpplayers") ): app.mp != null && Lambda.count(app.mp.players) >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
 			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
@@ -2733,7 +2737,7 @@ class Dev {
 			// potencia de excavacion (turbo minero) y el icono "power" del casco
 			var ic = @:privateAccess app.statusIcon;
 			Sys.println("potencia " + g.miningPower + " icono " + (ic.visible ? "visible alfa " + Math.round(ic.alpha * 100) / 100 : "no"));
-		case "parts": Sys.println("trozos: " + @:privateAccess g.parts.list.length);
+		case "parts": Sys.println(@:privateAccess g.parts.devInfo(g.px, g.py));
 		case "mallas":
 			var out = [];
 			var worlds = g.ship != null ? [g.world, g.ship.world] : [g.world];

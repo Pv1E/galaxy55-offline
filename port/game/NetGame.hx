@@ -380,8 +380,12 @@ class NetGame {
 		applying = false;
 		// un turbo minero puesto o quitado por otro (o rechazado por el servidor) cuenta para la potencia de excavacion
 		g.process.trackSet(x, y, z, old, b);
-		// lo que rompen los demas se ve romperse
-		if( effects && b == null && old != null && old.type != BTWater ) @:privateAccess g.parts.doBreak(x, y, z, old);
+		// lo que rompen los demas se ve romperse, junto al que lo rompe: los trozos van en su copia del planeta (a casi medio planeta,
+		// el bloque puede caer al otro lado de la vuelta y salian lejos de el y de su laser)
+		if( effects && b == null && old != null && old.type != BTWater ) {
+			var who = remotes.breaker(x + 0.5, y + 0.5);
+			@:privateAccess g.parts.doBreak(x, y, z, old, 75, who == null ? null : who.x, who == null ? null : who.y);
+		}
 	}
 
 	inline function cellKey( x : Int, y : Int, z : Int ) return ((x + y * g.world.size) << WorldData.ZBITS) | z;
