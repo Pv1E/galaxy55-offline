@@ -39,7 +39,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Pause | Esc |
 | Quick save | F5 |
 | Screenshot | F2: a PNG without the helmet or the HUD, at the window size, in `%APPDATA%\Galaxy55\screenshots\` |
-| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private, `/r text`: reply, `/help`: chat commands; Up arrow: messages already sent; mouse wheel or Page Up/Down: history); hold Tab for the player list (a tap still selects the digger). What nearby players say also shows in a bubble above their name |
+| Multiplayer (port addition) | T opens the chat (Tab while typing: world or planet; `/m nickname text`: private, `/r text`: reply, `/help`: chat commands; Up arrow: messages already sent; mouse wheel or Page Up/Down: history); hold Tab for the player list (a tap still selects the digger). What nearby players say also shows in a bubble above their name. Options > Chat hides deaths, players joining and arrivals on the planet |
 
 There is no run button, as in the original. Gamepad: left stick moves, right stick looks, A jumps and jetpack, B walks slowly,
 RT digs, LT places, RB/LB or d-pad right/left change slot, Y drops, Back helmet, Start pause. Menus: arrows/Enter/Esc, mouse or gamepad.

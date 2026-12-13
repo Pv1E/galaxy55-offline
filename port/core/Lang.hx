@@ -194,6 +194,12 @@ class Lang {
 		"options.controls" => ["Controles", "Controls", "Commandes"],
 		"options.graphics" => ["Gráficos", "Graphics", "Graphismes"],
 		"options.interface" => ["Interfaz", "Interface", "Interface"],
+		// Opciones > Chat (anadido del port): las lineas del chat multijugador que se ven (Settings.chatMyDeath...)
+		"options.chat" => ["Chat", "Chat", "Chat de discussion"],
+		"chat.mydeath" => ["Mis muertes", "My deaths", "Mes morts"],
+		"chat.deaths" => ["Muertes de los demás", "Other players' deaths", "Morts des autres joueurs"],
+		"chat.joins" => ["Conexiones y desconexiones", "Players joining and leaving", "Connexions et déconnexions"],
+		"chat.planet" => ["Llegadas y salidas del planeta", "Arrivals and departures on the planet", "Arrivées et départs sur la planète"],
 		"pause.title" => ["PAUSA", "PAUSED", "PAUSE"],
 		"save.space" => ["En el espacio", "In space", "Dans l'espace"],
 		"save.unreadable" => ["Partida ilegible", "Unreadable save", "Partie illisible"],
@@ -835,6 +841,9 @@ class Lang {
 		"mp.upnp.fail" => ["UPnP no disponible: para abrir la partida en Internet, redirige el puerto %n% (TCP y UDP) en tu router.", "UPnP unavailable: to open the game to the Internet, forward port %n% (TCP and UDP) on your router.", "UPnP indisponible : pour ouvrir la partie sur Internet, redirige le port %n% (TCP et UDP) sur ta box."],
 		"mp.join" => ["%n% ha entrado.", "%n% joined.", "%n% a rejoint la partie."],
 		"mp.leave" => ["%n% se ha ido.", "%n% left.", "%n% est parti."],
+		// alguien llega al planeta donde estas o se va de el (Msg.TALK_ARRIVE / TALK_DEPART)
+		"mp.arrive" => ["%n% ha llegado al planeta.", "%n% arrived on the planet.", "%n% arrive sur la planète."],
+		"mp.depart" => ["%n% se ha ido del planeta.", "%n% left the planet.", "%n% quitte la planète."],
 		// editor de kubes (anadido del port, KubeEditor)
 		"kubes" => ["Editor de kubes", "Kube editor", "Éditeur de Kubes"],
 		"kube.title" => ["EDITOR DE KUBES", "KUBE EDITOR", "ÉDITEUR DE KUBES"],

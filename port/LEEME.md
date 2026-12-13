@@ -38,7 +38,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Pausa | Esc |
 | Guardado rápido | F5 |
 | Captura de pantalla | F2: un PNG sin el casco ni el HUD, al tamaño de la ventana, en `%APPDATA%\Galaxy55\screenshots\` |
-| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado, `/r texto`: responder, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre |
+| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado, `/r texto`: responder, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre. Opciones > Chat esconde las muertes, las conexiones y las llegadas al planeta |
 
 No hay botón de correr, como en el original. Mando: palanca izquierda mueve, derecha mira, A salta y jetpack, B camina despacio,
 RT excava, LT coloca, RB/LB o cruceta derecha/izquierda cambian de casilla, Y tira el bloque, Back casco, Start pausa. Menús: flechas/Intro/Esc, ratón o mando.

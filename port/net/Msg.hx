@@ -294,6 +294,10 @@ enum ServerMsg {
 	SPlayers( list : Array<NetPlayer> );
 	SUserJoin( p : NetPlayer );
 	SUserLeave( id : Int );
+	/**
+	 * un mensaje del chat; en CServer, msg es Msg.TALK_ARRIVE o TALK_DEPART: el jugador from (name) llega al planeta donde estas o
+	 * se va de el (ServerWorlds.planetTalk)
+	 */
 	STalk( from : Int, name : String, chan : Int, msg : String );
 	/** aviso traducible: clave de Lang y sus valores */
 	SNotice( key : String, args : Array<String> );
@@ -384,6 +388,9 @@ class Msg {
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
 	public static inline var CHAT_MAX = 200;
+	/** STalk del canal CServer: alguien llega al planeta donde estas (aterriza, se conecta en el, Rejoindre) o se va de el */
+	public static inline var TALK_ARRIVE = "arrive";
+	public static inline var TALK_DEPART = "depart";
 	public static inline var PASSWORD_MAX = 64;
 	public static inline var SERVER_NAME_MAX = 48;
 	public static inline var PLAYERS_MAX = 4096;

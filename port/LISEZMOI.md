@@ -39,7 +39,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Capture d'écran | F2 : un PNG sans le casque ni le HUD, à la taille de la fenêtre, dans `%APPDATA%\Galaxy55\screenshots\` |
-| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé, `/r texte` : répondre, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom |
+| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé, `/r texte` : répondre, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom. Options > Chat de discussion masque les morts, les connexions et les arrivées sur la planète |
 
 Il n'y a pas de touche pour courir, comme dans l'original. Manette : stick gauche pour se déplacer, stick droit pour regarder,
 A saute et jetpack, B marche lentement, RT creuse, LT pose, RB/LB ou croix droite/gauche changent de case, Y jette, Back casque,

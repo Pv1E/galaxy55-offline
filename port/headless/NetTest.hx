@@ -72,6 +72,7 @@ class NetTest {
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
+		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
@@ -2424,6 +2425,98 @@ class NetTest {
 		w2.byte(Type.enumIndex(CHide(true)));
 		w2.byte(2);
 		check("invisible: CHide con un booleano roto rechazado", rejects(() -> Msg.decodeClient(w2.getBytes())));
+		server.stop();
+		clients = [];
+	}
+
+	/** lineas de llegada o salida del planeta (STalk del canal CServer, Msg.TALK_ARRIVE / TALK_DEPART) que le han llegado a c del jugador id */
+	static function planetLines( c : TestClient, id : Int, what : String ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case STalk(f, _, ch, t): f == id && ch == (CServer : Int) && t == what; default: false; });
+	}
+
+	/** todas las de llegada o salida que le han llegado a c, de quien sea */
+	static function allPlanetLines( c : TestClient ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) {
+			case STalk(_, _, ch, t): ch == (CServer : Int) && (t == Msg.TALK_ARRIVE || t == Msg.TALK_DEPART);
+			default: false;
+		});
+	}
+
+	/**
+	 * Llegadas y salidas del planeta en el chat (ServerWorlds.planetTalk): los que estan en el planeta reciben una linea gris
+	 * cuando alguien llega (Rejoindre, aterriza invitado) o se va (despega), con su pseudo; ni el mismo, ni los de otro planeta,
+	 * ni los del espacio. Al desconectarse, solo la linea de desconexion (SUserLeave). Un administrador invisible no se anuncia:
+	 * ni al llegar o irse, ni al hacerse invisible o visible alli, ni al desconectarse
+	 */
+	static function planetLinesTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55102);
+		clients = [];
+		// el primero es el administrador (propietario del servidor)
+		var ad = add(new TestClient("Ada", secret(140)));
+		var pl = add(new TestClient("Pia", secret(141)));
+		var jo = add(new TestClient("Jon", secret(142)));
+		var sa = add(new TestClient("Sam", secret(143)));
+		for( c in [ad, pl, jo, sa] ) {
+			c.tcp(55102);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var as = sess(ad);
+		check("llegadas: Pia aterriza en su planeta, Jon en el suyo (Sam en el espacio)", lands(pl) == true && lands(jo) == true);
+		var pinst = sess(pl).instance;
+		check("llegadas: el planeta de Pia se genera", until(() -> pinst.ready(), 30));
+		var pid = pinst.row.pid, ppub = server.db.pubOf(sess(pl).uid);
+		// Ada va (Rejoindre): a Pia le llega, con su pseudo; a Ada (ella misma), a Jon (otro planeta) y a Sam (espacio), nada
+		var r = staffJoins(ad, pl.id);
+		check("llegadas: Ada llega (Rejoindre): Pia lo ve", r.ok == true && until(() -> planetLines(pl, ad.id, Msg.TALK_ARRIVE) == 1), Std.string(r));
+		check("llegadas: con su pseudo", pl.has(m -> switch( m ) { case STalk(f, n, _, t): f == ad.id && n == "Ada" && t == Msg.TALK_ARRIVE; default: false; }));
+		until(() -> false, 0.3);
+		check("llegadas: nada para Ada, Jon ni Sam", allPlanetLines(ad) == 0 && allPlanetLines(jo) == 0 && allPlanetLines(sa) == 0,
+			allPlanetLines(ad) + " " + allPlanetLines(jo) + " " + allPlanetLines(sa));
+		ad.client.send(CTakeoff);
+		check("llegadas: Ada despega: Pia lo ve", until(() -> planetLines(pl, ad.id, Msg.TALK_DEPART) == 1));
+		// Jon, invitado, deja su planeta (vacio) y aterriza en el de Pia
+		pl.client.send(CInvite(pid, jo.id));
+		until(() -> jo.notice("mp.invited"));
+		jo.client.send(CLand(ppub, pid));
+		check("llegadas: Jon aterriza invitado: Pia lo ve", until(() -> planetLines(pl, jo.id, Msg.TALK_ARRIVE) == 1 && sess(jo).instance == pinst));
+		r = staffJoins(ad, pl.id);
+		check("llegadas: Ada vuelve: Pia y Jon lo ven", r.ok == true && until(() -> planetLines(pl, ad.id, Msg.TALK_ARRIVE) == 2 && planetLines(jo, ad.id, Msg.TALK_ARRIVE) == 1));
+		check("llegadas: Jon nada de si mismo", planetLines(jo, jo.id, Msg.TALK_ARRIVE) == 0 && planetLines(jo, jo.id, Msg.TALK_DEPART) == 0);
+		jo.client.close();
+		// al desconectarse, solo la linea de desconexion (SUserLeave), no tambien la de salida del planeta
+		function gone( c : TestClient ) return c.has(m -> switch( m ) { case SUserLeave(id): id == jo.id; default: false; });
+		check("llegadas: Jon se desconecta: Pia y Ada lo ven", until(() -> gone(pl) && gone(ad)));
+		until(() -> false, 0.3);
+		check("llegadas: Jon se desconecta: sin linea de salida del planeta", planetLines(pl, jo.id, Msg.TALK_DEPART) == 0 && planetLines(ad, jo.id, Msg.TALK_DEPART) == 0);
+		// invisible: nada al hacerse invisible alli, al irse, al volver, al hacerse visible alli ni al desconectarse
+		ad.client.send(CSetMode(true));
+		until(() -> as.creative);
+		var n = allPlanetLines(pl);
+		ad.client.send(CHide(true));
+		check("llegadas: Ada invisible alli", until(() -> lastHidden(ad) == true) && as.hidden && as.instance == pinst);
+		ad.client.send(CTakeoff);
+		until(() -> as.instance == null);
+		r = staffJoins(ad, pl.id);
+		until(() -> false, 0.5);
+		check("llegadas: invisible, ni al irse ni al volver", r.ok == true && as.instance == pinst && allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
+		ad.client.send(CHide(false));
+		until(() -> lastHidden(ad) == false);
+		until(() -> false, 0.3);
+		check("llegadas: visible otra vez alli, sin linea", !as.hidden && allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
+		ad.client.send(CHide(true));
+		until(() -> lastHidden(ad) == true);
+		ad.client.close();
+		until(() -> pinst.players.indexOf(as) < 0);
+		until(() -> false, 0.3);
+		check("llegadas: invisible que se desconecta, sin linea", allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
+		check("llegadas: Sam, en el espacio, nada en todo el rato", allPlanetLines(sa) == 0);
 		server.stop();
 		clients = [];
 	}

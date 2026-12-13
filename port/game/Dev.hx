@@ -158,6 +158,8 @@ import EscorpUpgrades;
  *   type TEXTO              escribir el resto de la linea en el campo de texto en el que se esta escribiendo
  *   print palnames          bloques que deja la busqueda de la paleta creativa (Tab o clic en ella para escribir, y type)
  *   wheel N                 rueda del raton (N > 0 = hacia abajo), donde lo dejo la ultima orden mouse
+ *   chatopt OPCION 0|1      Opciones > Chat (se guarda): mydeath, deaths, joins, planet; print chat solo dice las lineas que
+ *                           dejan ver (y cuantas esconden), print chatopt las cuatro
  *   wheelwrap 0|1|old       opcion Rueda del raton en bucle (se guarda); old quita el campo de settings.json, como el de una version
  *                           anterior (vale al abrir el juego la proxima vez); print wheelwrap: la opcion y lo que dice settings.json
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
@@ -1322,6 +1324,17 @@ class Dev {
 				case "jet": g.debugJet = a[1] == "1";
 				// el pseudo del multijugador (antes de mp host o mp join): los guiones del chat escriben a un pseudo conocido
 				case "pseudo": Settings.pseudo = a[1];
+				case "chatopt":
+					// chatopt OPCION 0|1: una de Opciones > Chat (ChatBox.ChatKind), guardada como desde el menu
+					var on = a[2] == "1";
+					switch( a[1] ) {
+						case "mydeath": Settings.chatMyDeath = on;
+						case "deaths": Settings.chatDeaths = on;
+						case "joins": Settings.chatJoins = on;
+						case "planet": Settings.chatPlanet = on;
+						default: Sys.println("chatopt: " + a[1] + "? (mydeath, deaths, joins, planet)");
+					}
+					Settings.save();
 				case "press", "release":
 					// eventos de teclado de la ventana: hxd.Key los ve como si se hubieran pulsado (isPressed en la siguiente actualizacion)
 					for( n in a.slice(1) ) keyEvent(a[0] == "press", keyCode(n));
@@ -2069,9 +2082,15 @@ class Dev {
 			return;
 		}
 		if( a[1] == "chat" ) {
-			// las lineas del chat multijugador que se ven (ChatBox), de la mas vieja a la mas nueva
+			// las lineas del chat multijugador que se ven (ChatBox), de la mas vieja a la mas nueva; las que esconde Opciones > Chat no
 			var c = @:privateAccess app.chatBox;
-			Sys.println("chat: " + (c == null ? "-" : [for( l in @:privateAccess c.lines ) l.t.text].join(" | ")));
+			var hid = c == null ? 0 : @:privateAccess c.lines.length - c.visibleLines().length;
+			Sys.println("chat: " + (c == null ? "-" : [for( t in c.visibleLines() ) t.text].join(" | ")) + (hid > 0 ? " (" + hid + " escondidas)" : ""));
+			return;
+		}
+		if( a[1] == "chatopt" ) {
+			Sys.println("chatopt: mydeath=" + (Settings.chatMyDeath ? 1 : 0) + " deaths=" + (Settings.chatDeaths ? 1 : 0) + " joins=" + (Settings.chatJoins ? 1 : 0)
+				+ " planet=" + (Settings.chatPlanet ? 1 : 0));
 			return;
 		}
 		if( a[1] == "licenses" ) {

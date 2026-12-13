@@ -611,7 +611,7 @@ class GalaxyApp extends hxd.App {
 				case "new": buildNew();
 				case "load": buildLoad();
 				case "options": buildOptions();
-				case "options.general", "options.controls", "options.graphics", "options.interface": buildOptionsSection(name.substr(8));
+				case "options.general", "options.controls", "options.graphics", "options.interface", "options.chat": buildOptionsSection(name.substr(8));
 				case "options.keys": buildKeys();
 				case "firstlang": buildFirstLang();
 				case "pause": buildPause();
@@ -993,9 +993,10 @@ class GalaxyApp extends hxd.App {
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
 			var text = Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
-			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo)
+			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo); Opciones > Chat las
+			// esconde, la propia aparte
 			if( DeathCause.isNotice(n.key) ) {
-				if( chatBox != null ) chatBox.notice(text, Theme.DANGER);
+				if( chatBox != null ) chatBox.notice(text, Theme.DANGER, n.args.length > 0 && n.args[0] == mp.myName ? KMyDeath : KDeath);
 				continue;
 			}
 			showToast(text, 5);
@@ -2721,7 +2722,7 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	static var OPTION_SECTIONS = ["general", "controls", "graphics", "interface"];
+	static var OPTION_SECTIONS = ["general", "controls", "graphics", "interface", "chat"];
 
 	/** Opciones: una lista de secciones (todo junto ya no cabia en 720 de alto) */
 	function buildOptions() : Screen {
@@ -2754,7 +2755,7 @@ class GalaxyApp extends hxd.App {
 	function buildOptionsSection( sec : String ) : Screen {
 		var rows : Array<Ui.Widget> = [];
 		var onOff = [Lang.t("off"), Lang.t("on")];
-		var count = switch( sec ) { case "general": 2; case "controls": 5; case "graphics": #if web 3 #else 5 #end; default: 3; };
+		var count = switch( sec ) { case "general": 2; case "controls": 5; case "graphics": #if web 3 #else 5 #end; case "chat": 4; default: 3; };
 		var h = 170 + (count + 1) * 60;
 		var s = panelFor(860, h, Lang.t("options." + sec).toUpperCase());
 		var x = (W - 660) * 0.5;
@@ -2827,6 +2828,13 @@ class GalaxyApp extends hxd.App {
 			fov.onChange = function(v) Settings.fov = Std.int(v);
 			rows.push(fov);
 			sel("waterwaves", Settings.waterWaves, v -> Settings.waterWaves = v);
+		case "chat":
+			// las lineas del chat multijugador que se ven (ChatBox.ChatKind): solo aqui, el servidor las manda igual. Mis muertes
+			// esconde tambien el aviso de abajo en solo (game.onDeath)
+			sel("chat.mydeath", Settings.chatMyDeath, v -> Settings.chatMyDeath = v);
+			sel("chat.deaths", Settings.chatDeaths, v -> Settings.chatDeaths = v);
+			sel("chat.joins", Settings.chatJoins, v -> Settings.chatJoins = v);
+			sel("chat.planet", Settings.chatPlanet, v -> Settings.chatPlanet = v);
 		default:
 			sel("helptext", Settings.showHelp, v -> Settings.showHelp = v);
 			sel("placepreview", Settings.placePreview, v -> Settings.placePreview = v);
@@ -4577,6 +4585,8 @@ class GalaxyApp extends hxd.App {
 		game.onDeath = function( c : DeathCause ) {
 			// en multijugador la dice el chat (el servidor, CDied): aqui nada
 			if( game.net != null ) return;
+			// Opciones > Chat > Mis muertes en No: tampoco en solo (lo del equipo, si se acaba de avisar, se queda)
+			if( !Settings.chatMyDeath ) return;
 			// en solo, una de las frases de la causa, al azar; lo del equipo, si se acaba de avisar (onEquipmentLeft, onEquipmentKept),
 			// debajo
 			var line = Lang.t(c.key(false, Std.random(DeathCause.LINES)));

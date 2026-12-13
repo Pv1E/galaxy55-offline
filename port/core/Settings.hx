@@ -26,6 +26,15 @@ class Settings {
 	public static var waterWaves = true;
 	/** nombre del bloque apuntado, pequeno en una esquina */
 	public static var targetName = true;
+	/**
+	 * Opciones > Chat (anadido del port): las lineas del chat multijugador que se ven, solo para este jugador (ChatBox: se
+	 * esconden, el servidor las manda igual). Su propia muerte, la de los demas, las llegadas y salidas de la partida y las del
+	 * planeta donde esta
+	 */
+	public static var chatMyDeath = true;
+	public static var chatDeaths = true;
+	public static var chatJoins = true;
+	public static var chatPlanet = true;
 	/** sincronizacion vertical (sin ella los FPS solo los limita maxFps) */
 	public static var vsync = true;
 	/** limite de fotogramas por segundo (0 = sin limite) */
@@ -82,6 +91,10 @@ class Settings {
 			if( o.selectBox != null ) selectBox = o.selectBox;
 			if( o.waterWaves != null ) waterWaves = o.waterWaves;
 			if( o.targetName != null ) targetName = o.targetName;
+			if( o.chatMyDeath != null ) chatMyDeath = o.chatMyDeath;
+			if( o.chatDeaths != null ) chatDeaths = o.chatDeaths;
+			if( o.chatJoins != null ) chatJoins = o.chatJoins;
+			if( o.chatPlanet != null ) chatPlanet = o.chatPlanet;
 			if( o.vsync != null ) vsync = o.vsync;
 			if( o.maxFps != null ) maxFps = Std.int(o.maxFps);
 			if( Std.isOfType(o.pseudo, String) && o.pseudo != "" ) pseudo = o.pseudo;
@@ -105,7 +118,7 @@ class Settings {
 	}
 
 	static function json() : String {
-		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, kubeInvited : kubeInvited, keys : keysSave != null ? keysSave() : null };
+		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, kubeInvited : kubeInvited, chatMyDeath : chatMyDeath, chatDeaths : chatDeaths, chatJoins : chatJoins, chatPlanet : chatPlanet, keys : keysSave != null ? keysSave() : null };
 		return haxe.Json.stringify(o, null, "  ");
 	}
 
