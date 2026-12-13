@@ -1,7 +1,7 @@
-# pilotar la nave (anadido del port), casos: Esc y E dejan la nave sin pausar; guardar a mitad del vuelo; volver del hangar;
-# despegar y aterrizar otra vez en el planeta; la nave nodriza no deja pilotar. En cada "print ship" la nave debe seguir en el
-# sitio donde se dejo, y el jugador dentro de la nave de pie sobre algo (print pos: suelo=...). Esc y E frenan y aterrizan
-# solos en un par de segundos (de ahi las esperas largas).
+# pilotar la nave (anadido del port), casos: Esc, E, Espacio e Intro dejan la nave sin pausar; guardar a mitad del vuelo;
+# volver del hangar; despegar y aterrizar otra vez en el planeta; la nave nodriza no deja pilotar. En cada "print ship" la
+# nave debe seguir en el sitio donde se dejo, y el jugador dentro de la nave de pie sobre algo (print pos: suelo=...). Esc, E,
+# Espacio e Intro frenan y aterrizan solos en un par de segundos (de ahi las esperas largas).
 wait 3
 ship
 wait 10
@@ -19,6 +19,20 @@ pilot
 pilotgo 0 9.6
 wait 3
 tap e
+wait 150
+print pilot
+print ship
+pilot
+pilotgo -8.2 4.1
+wait 3
+tap space
+wait 150
+print pilot
+print ship
+pilot
+pilotgo 5.5 -6.4
+wait 3
+tap enter
 wait 150
 print pilot
 print ship
