@@ -121,6 +121,10 @@ class Explorer extends h2d.Object {
 	public dynamic function canAbandon( p : ExpPlanet ) : Bool return false;
 	/** boton Abandonar: el juego pide confirmacion y, si se abandona, llama a abandoned */
 	public dynamic function onAbandon( p : ExpPlanet, s : ExpSystem ) {}
+	/** multijugador: la ventana de un planeta de otro jugador que te ha invitado tiene el boton Renunciar (ForeignMap) */
+	public dynamic function canGiveUp( p : ExpPlanet ) : Bool return false;
+	/** boton Renunciar: el juego pide confirmacion y el servidor manda el mapa sin el planeta */
+	public dynamic function onGiveUp( p : ExpPlanet ) {}
 	/** el planeta principal de la partida (se indica en su ventana) */
 	public dynamic function isMain( p : ExpPlanet ) : Bool return false;
 	/** la cometa que tiene ahora el sistema, o null (Comets, añadido del port): solo se ve dentro del sistema */
@@ -1648,7 +1652,8 @@ class Explorer extends h2d.Object {
 		// anadido del port (Licenses): la ventana dice si es el principal o esta abandonado, y ofrece abandonarlo
 		if( p.status == PAbandonned ) bname += "  ·  " + Lang.t("exp.abandoned");
 		else if( isMain(p) ) bname += "  ·  " + Lang.t("exp.main");
-		var abandon = canAbandon(p) ? { label : Lang.t("exp.abandon"), cb : function() onAbandon(p, curSystem) } : null;
+		var abandon = canAbandon(p) ? { label : Lang.t("exp.abandon"), cb : function() onAbandon(p, curSystem) }
+			: canGiveUp(p) ? { label : Lang.t("exp.giveup"), cb : function() onGiveUp(p) } : null;
 		switch( p.status ) {
 		case PUnexplored:
 			openWindow(sp, p.name, bname, Lang.t("exp.scan"), function() startScan(p), abandon);

@@ -412,8 +412,9 @@ class NetTest {
 	}
 
 	/**
-	 * Accesos: otro jugador no entra en un planeta cerrado; abierto e invitado, lo ve en su mapa (SForeign), entra, los dos se ven
-	 * (SStates) y lo que rompe el invitado le llega al propietario; visitante, no rompe; cerrado, sale; cesion (el que cede se
+	 * Accesos: otro jugador no entra sin invitacion; invitado, lo ve en su mapa (SForeign) y el propietario en su lista, entra, los
+	 * dos se ven (SStates) y lo que rompe el invitado le llega al propietario; de visita (visita de todo el servidor), no rompe; sin
+	 * la visita, sale; solo un gestionnaire la pone; accesos guardados antes (abierto, papeles); cesion (el que cede se
 	 * queda de explorador), abandono (no con otro jugador dentro: quitarle el acceso lo expulsa) y liberar una licencia de su
 	 * galaxia (el principal no).
 	 */
@@ -427,10 +428,13 @@ class NetTest {
 		var wuid = server.db.findIdentity("ed25519", Identity.fromSecret(secret(9)).keysFor(server.publicKey()).pk.toHex());
 		var wpub = server.db.pubOf(wuid);
 		x.client.send(CLand(wpub, pid));
-		check("acceso: planeta cerrado, no entra", until(() -> x.has(m -> m.match(SPlanetLost("mp.land.denied")))));
-		w.client.send(CAccess(pid, true, false, false, 0));
-		w.client.send(CInvite(pid, x.id, 0));
+		check("acceso: sin invitacion, no entra", until(() -> x.has(m -> m.match(SPlanetLost("mp.land.denied")))));
+		w.client.send(CInvite(pid, x.id));
 		check("acceso: invitado (aviso)", until(() -> x.notice("mp.invited")));
+		check("acceso: el propietario lo ve en su lista, conectado (SAccess)", until(() -> w.has(m -> switch( m ) {
+			case SAccess(p, false, g): p == pid && Lambda.exists(g, q -> q.name == "Xavier" && q.id == x.id);
+			default: false;
+		})));
 		check("acceso: el planeta sale en su mapa", until(() -> x.has(m -> switch( m ) {
 			case SForeign(l): Lambda.exists(l, f -> f.pub == wpub && f.owner == "Wanda" && Lambda.exists(f.planets, p -> p.pid == pid && p.status == Type.enumIndex(ExpData.ExpPlanetStatus.PInvited)));
 			default: false;
@@ -456,17 +460,48 @@ class NetTest {
 		check("acceso: lo que rompe el invitado llega al propietario", until(() -> x.has(m -> m.match(SSetResult(50, true, _)))
 			&& w.has(m -> switch( m ) { case SChanges(l): Lambda.exists(l, c -> c.key == tkey && c.v & 0xFFFF != tb.index); default: false; })));
 		var xpub = server.db.pubOf(server.db.findIdentity("ed25519", Identity.fromSecret(secret(10)).keysFor(server.publicKey()).pk.toHex()));
-		w.client.send(CGuest(pid, xpub, 1));
-		check("acceso: pasa a visitante", until(() -> x.has(m -> switch( m ) { case SRights(r): r & (RVisitor : Int) != 0 && r & (RBuild : Int) == 0; default: false; })));
+		// la visita de todo el servidor solo la pone un gestionnaire
+		var wsess0 = @:privateAccess server.sessionById(w.id);
+		var role0 = wsess0.role;
+		wsess0.role = Player;
+		w.msgs = [];
+		w.client.send(CAccess(pid, true));
+		check("acceso: la visita del servidor, solo un gestionnaire", until(() -> w.has(m -> m.match(SAccess(_, false, _))))
+			&& !@:privateAccess ServerWorlds.readAccess(server.db.getPlanet(wuid + ":" + pid).access).serverVisit);
+		// sin invitacion y con la visita del servidor: de visita, solo mira (no rompe, ni cantinas, ni recoger); sin la visita, sale
+		wsess0.role = Manager;
+		w.client.send(CAccess(pid, true));
+		w.client.send(CRemoveGuest(pid, xpub));
+		check("acceso: quitado, de visita con la visita del servidor", until(() -> x.has(m -> switch( m ) {
+			case SRights(r): r == (REnter : Int) | (RVisitor : Int);
+			default: false;
+		})));
 		var under = inst.world.block(tx, ty, tz - 1);
 		if( under != null ) {
 			x.client.send(CBreak(51, tx, ty, tz - 1, under.index));
 			check("acceso: un visitante no rompe", until(() -> x.has(m -> m.match(SSetResult(51, false, _)))));
 		}
-		w.client.send(CAccess(pid, false, false, false, 0));
-		check("acceso: cerrado, el invitado sale", until(() -> x.has(m -> m.match(SPlanetLost("mp.planet.closed")))));
-		w.client.send(CAccess(pid, true, false, false, 0));
-		w.client.send(CGuest(pid, xpub, 0));
+		w.client.send(CAccess(pid, false));
+		check("acceso: sin la visita del servidor, el visitante sale", until(() -> x.has(m -> m.match(SPlanetLost("mp.planet.removed")))));
+		wsess0.role = role0;
+		w.client.send(CInvite(pid, x.id));
+		leaveAccessTest(w, x, pid, wuid, wpub, xpub);
+		// accesos guardados antes (abierto, papeles, lo que podian los visitantes): nadie tiene mas que antes
+		var row0 : ServerDb.PlanetRow = Reflect.copy(server.db.getPlanet(wuid + ":" + pid));
+		var worlds = @:privateAccess server.worlds;
+		function rightsWith( access : Dynamic, uid : String ) {
+			row0.access = haxe.Json.stringify(access);
+			return worlds.rightsFor(uid, row0);
+		}
+		var oldGuests = [{ uid : "a", role : 0 }, { uid : "b", role : 1 }];
+		check("accesos de antes: cerrado, nadie entra", rightsWith({ open : false, guests : oldGuests, serverVisit : true }, "a") == 0
+			&& rightsWith({ open : false, guests : oldGuests, serverVisit : true }, "c") == 0);
+		check("accesos de antes: el explorador sigue invitado, el visitante ya no", rightsWith({ open : true, guests : oldGuests }, "a") == Rights.EXPLORER
+			&& rightsWith({ open : true, guests : oldGuests }, "b") == 0);
+		check("accesos de antes: con todos de visita, ninguno sigue invitado", rightsWith({ open : true, allVisitors : true, guests : oldGuests }, "a") == 0);
+		check("accesos de antes: la visita del servidor solo mira", rightsWith({ open : true, serverVisit : true, vr : 28 }, "c") == (REnter : Int) | (RVisitor : Int));
+		check("accesos: los de ahora", rightsWith({ v : 2, serverVisit : false, guests : ["a"] }, "a") == Rights.EXPLORER
+			&& rightsWith({ v : 2, serverVisit : false, guests : ["a"] }, "b") == 0);
 		// el principal no se cede: su principal seria un planeta que ya no es suyo (y que el otro podria abandonar)
 		var ws = @:privateAccess server.sessionById(w.id);
 		check("acceso: el principal no se cede", Licenses.isMain(ws.record.uni, pid) && newNotice(w, "mp.transfer.main", () -> w.client.send(CTransfer(pid, x.id)))
@@ -507,7 +542,7 @@ class NetTest {
 		x.client.send(CAbandon(pid));
 		check("acceso: no se abandona con otro jugador dentro", until(() -> x.has(m -> m.match(SNotice("mp.abandon.occupied", ["Wanda"]))))
 			&& server.db.getPlanet(wuid + ":" + pid) != null);
-		x.client.send(CGuest(pid, wpub, -1));
+		x.client.send(CRemoveGuest(pid, wpub));
 		check("acceso: quitarle el acceso la expulsa", until(() -> w.has(m -> m.match(SPlanetLost("mp.planet.removed")))));
 		check("acceso: desde el espacio, el cedido se abandona", newNotice(x, "abandon.freed", () -> x.client.send(CAbandon(pid)))
 			&& server.db.getPlanet(wuid + ":" + pid) == null);
@@ -564,6 +599,84 @@ class NetTest {
 		check("liberar: el planeta del que se ha despegado se abandona desde el espacio", until(() -> server.db.getPlanet(xuid + ":" + c) == null)
 			&& Licenses.isAbandoned(xs.record.uni, c) && !Licenses.has(xs.record.uni, c));
 		x.client.close();
+	}
+
+	/** el planeta pid de la galaxia pub en el ultimo mapa de otros jugadores (SForeign) que ha llegado a c, o null */
+	static function foreignPlanet( c : TestClient, pub : String, pid : Int ) : NetForeignPlanet {
+		var out : NetForeignPlanet = null;
+		for( m in c.msgs ) switch( m ) {
+			case SForeign(l):
+				out = null;
+				for( f in l ) if( f.pub == pub ) for( p in f.planets ) if( p.pid == pid ) out = p;
+			default:
+		}
+		return out;
+	}
+
+	/**
+	 * Renunciar al planeta de otro (CLeaveAccess): el invitado deja de serlo; si esta en el, vuelve al espacio con su aviso (no el
+	 * de cuando el propietario quita el acceso), el planeta ya no esta en su mapa ni aterriza y el propietario ve la lista sin el.
+	 * Desde el mapa, el aviso. Sin ser invitado, nada. Con la visita de todo el servidor sigue en su mapa de visita, sin poder
+	 * renunciar otra vez. Acaba con x invitado y en el espacio
+	 */
+	static function leaveAccessTest( w : TestClient, x : TestClient, pid : Int, wuid : String, wpub : String, xpub : String ) {
+		var xs = @:privateAccess server.sessionById(x.id);
+		var ws = @:privateAccess server.sessionById(w.id);
+		function guests() return @:privateAccess ServerWorlds.readAccess(server.db.getPlanet(wuid + ":" + pid).access).guests;
+		function seen( guest : Bool, status : ExpData.ExpPlanetStatus ) {
+			var p = foreignPlanet(x, wpub, pid);
+			return p != null && p.guest == guest && p.status == Type.enumIndex(status);
+		}
+		check("renunciar: en su mapa, invitado", until(() -> seen(true, PInvited)));
+		x.msgs = [];
+		x.client.send(CLand(wpub, pid));
+		check("renunciar: entra", until(() -> xs.instance != null && xs.instance.row.gkey == wuid + ":" + pid));
+		w.msgs = [];
+		x.client.send(CLeaveAccess(wpub, pid));
+		check("renunciar: desde el planeta, vuelve al espacio con su aviso", until(() -> x.has(m -> m.match(SPlanetLost("mp.giveup.done"))))
+			&& !x.has(m -> m.match(SPlanetLost("mp.planet.removed"))) && xs.instance == null && xs.record.uni.space == true);
+		check("renunciar: ya no es invitado", guests().indexOf(xs.uid) < 0);
+		check("renunciar: su mapa sin el planeta", x.has(m -> m.match(SForeign(_))) && foreignPlanet(x, wpub, pid) == null);
+		check("renunciar: el propietario ve la lista sin el", until(() -> w.has(m -> switch( m ) {
+			case SAccess(p, _, g): p == pid && !Lambda.exists(g, q -> q.pub == xpub);
+			default: false;
+		})));
+		var denied = Lambda.count(x.msgs, m -> m.match(SPlanetLost("mp.land.denied")));
+		x.client.send(CLand(wpub, pid));
+		check("renunciar: ya no aterriza", until(() -> Lambda.count(x.msgs, m -> m.match(SPlanetLost("mp.land.denied"))) > denied) && xs.instance == null);
+		// sin ser invitado (ni el propietario en el suyo) no cambia nada, ni aviso
+		var n = noticeCount(x, "mp.giveup.done");
+		x.client.send(CLeaveAccess(wpub, pid));
+		w.client.send(CLeaveAccess(wpub, pid));
+		until(() -> false, 0.3);
+		check("renunciar: sin ser invitado, nada", noticeCount(x, "mp.giveup.done") == n && noticeCount(w, "mp.giveup.done") == 0
+			&& server.db.getPlanet(wuid + ":" + pid).owner == wuid);
+		// desde el mapa (en el espacio): el aviso, sin SPlanetLost
+		w.client.send(CInvite(pid, x.id));
+		check("renunciar: invitado otra vez", until(() -> seen(true, PInvited)));
+		x.msgs = [];
+		x.client.send(CLeaveAccess(wpub, pid));
+		check("renunciar: desde el mapa, con su aviso", until(() -> x.notice("mp.giveup.done")) && !x.has(m -> m.match(SPlanetLost(_)))
+			&& guests().indexOf(xs.uid) < 0 && foreignPlanet(x, wpub, pid) == null);
+		// con la visita de todo el servidor (la pone un gestionnaire): renunciar lo deja de visita, en su mapa sin el boton
+		var role = ws.role;
+		ws.role = Manager;
+		w.client.send(CAccess(pid, true));
+		w.client.send(CInvite(pid, x.id));
+		check("renunciar: invitado, con la visita del servidor", until(() -> seen(true, PInvited)));
+		x.msgs = [];
+		x.client.send(CLeaveAccess(wpub, pid));
+		check("renunciar: con la visita del servidor, sigue en su mapa de visita, sin poder renunciar", until(() -> x.notice("mp.giveup.done") && seen(false, PVisit))
+			&& guests().indexOf(xs.uid) < 0);
+		// igual si el propietario le quita el acceso
+		w.client.send(CInvite(pid, x.id));
+		until(() -> seen(true, PInvited));
+		w.client.send(CRemoveGuest(pid, xpub));
+		check("renunciar: quitado con la visita del servidor, de visita y sin Renunciar", until(() -> seen(false, PVisit)) && guests().indexOf(xs.uid) < 0);
+		w.client.send(CAccess(pid, false));
+		w.client.send(CInvite(pid, x.id));
+		until(() -> seen(true, PInvited));
+		ws.role = role;
 	}
 
 	/** inventario que el servidor ha mandado por ultima vez a c (SInventory) */
@@ -730,8 +843,7 @@ class NetTest {
 		until(() -> q.welcome != null);
 		q.client.send(CNewGame(false));
 		until(() -> q.has(m -> m.match(SRecord(_))));
-		p.client.send(CAccess(pid, true, false, false, 0));
-		p.client.send(CInvite(pid, q.id, 0));
+		p.client.send(CInvite(pid, q.id));
 		until(() -> q.has(m -> m.match(SForeign(_))) && q.notice("mp.invited"));
 		var ppub = server.db.pubOf(@:privateAccess server.sessionById(p.id).uid);
 		q.client.send(CLand(ppub, pid));
@@ -1871,8 +1983,7 @@ class NetTest {
 		var inst : PlanetInstance = null;
 		until(() -> { inst = owner.instance; inst != null && inst.ready(); }, 40);
 		// el planeta existe en el servidor desde el aterrizaje: ahora se abre
-		bots[0].client.send(CAccess(pid, true, false, false, 0));
-		for( i in 1...nbots ) bots[0].client.send(CInvite(pid, bots[i].id, 0));
+		for( i in 1...nbots ) bots[0].client.send(CInvite(pid, bots[i].id));
 		until(() -> false, 0.3);
 		for( i in 1...nbots ) bots[i].client.send(CLand(pub, pid));
 		until(() -> Lambda.foreach(bots, b -> @:privateAccess server.sessionById(b.id).instance == inst), 20);
@@ -3114,13 +3225,13 @@ class NetTest {
 			CTalk(CPrivate, 7, "hola ñ"), CAdmin(ABan, 3, "x"), CAdmin(ALicenses, 4, "1"), CAdmin(ALicenseBonus, 4, "3"), CSetMode(true), CBye, CNewGame(true), CLand("", 3), CTakeoff,
 			CState({ id : 0, x : 1.5, y : 2.5, z : 3.5, yaw : 0.25, pitch : -0.5, flags : 1, charge : -1, hx : 4, hy : 5, hz : 6 }),
 			CBreak(1, 2, 3, 4, 5), CPlace(2, 3, 4, 5, 6, 0, 1), CSaveRecord(Bytes.ofString("z")),
-			CAccess(3, true, false, true, 4), CInvite(3, 2, 1), CGuest(3, "ab12cd34", -1), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
+			CAccess(3, true), CInvite(3, 2), CRemoveGuest(3, "ab12cd34"), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
 			CCharge(1), CPick(4, 9), CThrow(5, 2, 3), CInvLayout(6, { t : [null, { k : 5, n : 2 }], charges : [{ c : 1, n : 3 }] }), CDeath(true),
 			CCreative(7, 1, 5, 9), CChestOpen(1, 2, 3), CChestMove(1, 2, 3, 4, [{ k : 5, n : 1 }, null], { t : [null], charges : [] }), CChestClose,
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -3128,8 +3239,8 @@ class NetTest {
 			SRecord(Bytes.ofString("r")), SPlanetData("k:3", 42, "BIMars", 2, 0, "christmas", "", Bytes.ofString("e"), "Bob", 7),
 			SChanges([{ key : 5, v : 9 }]), SSetResult(4, false, 3),
 			SStates([{ id : 2, x : 1.5, y : 2.5, z : 3.5, yaw : 0.5, pitch : 0, flags : 3, charge : 2, hx : 1, hy : 2, hz : 3 }]), SGone(5), SReduceWater,
-			SAccess(3, true, true, false, 4, [{ pub : "ab12cd34", name : "Bob", role : 1 }]),
-			SForeign([{ pub : "ab12cd34", owner : "Bob", seed : 42, startSeed : 7, startBiome : "BIMars", startSize : 2, gone : [3], planets : [{ pid : 10, status : 3 }] }]),
+			SAccess(3, true, [{ pub : "ab12cd34", name : "Bob", id : 4 }, { pub : "cd34ef56", name : "Eve", id : 0 }]),
+			SForeign([{ pub : "ab12cd34", owner : "Bob", seed : 42, startSeed : 7, startBiome : "BIMars", startSize : 2, gone : [3], planets : [{ pid : 10, status : 3, guest : true }, { pid : 11, status : 4, guest : false }] }]),
 			SPlanetLost("mp.x"), SRights(7),
 			SInventory(3, { t : [{ k : 5, n : 2 }, null], charges : [{ c : 0, n : 4 }] }),
 			SAddLoot({ id : 1, x : 1.5, y : 2.5, z : 3.5, vx : 0.25, vy : -0.25, vz : 0, gi : 5, n : 2, delay : 0, container : true }),

@@ -11,11 +11,10 @@ expplanet 0
 waitfor window
 expbutton
 waitfor planet 6000
-mp access 0 1
 tp 64 64 top 0 -0.12
 waitfor mpplayers2 9000
 wait 60
-mp invite 0 2 0
+mp invite 0 2
 waitfor mpremotes1 9000
 # el invitado esta en su sitio: lo dice en el chat del mundo (y sale en su bocadillo)
 waitfor mpsaidprete 6000

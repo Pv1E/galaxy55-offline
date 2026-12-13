@@ -1713,50 +1713,69 @@ class GalaxyApp extends hxd.App {
 		s.holdHover();
 	}
 
-	/** derechos en el planeta en el que se juega (SPlanetData, SRights): con ROwner, la pantalla de accesos en las licencias */
+	/** derechos en el planeta en el que se juega (SPlanetData, SRights): con ROwner, Acceso al planeta en el ordenador de a bordo */
 	var mpRights = 0;
 	/** accesos del planeta propio que se esta mirando (SAccess) */
-	var accessState : { pid : Int, open : Bool, allVisitors : Bool, serverVisit : Bool, vr : Int, guests : Array<NetGuest> };
+	var accessState : { pid : Int, serverVisit : Bool, guests : Array<NetGuest> };
 	var accessPid = -1;
 	var accessName = "";
-	/** Volver de la pantalla de accesos: a las licencias, o a Liberar una licencia si se abrio desde alli */
+	/** Volver de la pantalla de accesos: al ordenador de a bordo, o a Liberar una licencia si se abrio desde alli */
 	var accessBack : Void -> Void;
+	/** los conectados (ids de sesion) de la pantalla de accesos: si entra o sale alguien se piden otra vez (SAccess dice que
+	    invitados estan conectados) */
+	var accessShown = "";
+	/** SAccess llegado con una pregunta abierta encima de la pantalla: se rehace al cerrarla */
+	var accessDirty = false;
 
 	/**
-	 * Licencias > Abrir a otros exploradores (anadido del port): pide los accesos del planeta pid al servidor y los ensena. back:
-	 * adonde se vuelve (las licencias si no se dice)
+	 * Ordenador de a bordo > Acceso al planeta, o Liberar una licencia > Accesos (anadido del port): pide los accesos del planeta
+	 * pid al servidor y los ensena. back: adonde se vuelve (el ordenador si no se dice)
 	 */
 	function openAccess( pid : Int, name : String, ?back : Void -> Void ) {
 		if( mp == null || !mp.isPlaying() ) return;
 		accessPid = pid;
 		accessName = name;
-		accessBack = back != null ? back : function() show("licenses");
+		accessBack = back != null ? back : showComputer;
 		accessState = null;
 		mp.client.send(CGetAccess(pid));
 		reopenAccess(true);
 	}
 
+	/** la pantalla de accesos con lo ultimo que ha llegado (SAccess), con el foco donde estaba */
 	function reopenAccess( force = false ) {
 		if( !force && currentName != "mpaccess" ) return;
+		if( !force && modal != null && modal.parent != null ) {
+			accessDirty = true;
+			return;
+		}
+		accessDirty = false;
 		var old = screens.get("mpaccess");
+		var focus = old != null && !force ? old.focus : 0;
 		screens.remove("mpaccess");
 		if( old != null ) old.remove();
 		show("mpaccess");
+		if( focus > 0 && current != null && current.widgets.length > 0 ) current.setFocus(Std.int(Math.min(focus, current.widgets.length - 1)));
+	}
+
+	/** los demas jugadores conectados, por su pseudo */
+	function otherPlayers() : Array<NetPlayer> {
+		var l = [for( p in mp.players ) if( p.id != mp.myId ) p];
+		l.sort((a, b) -> Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
+		return l;
 	}
 
 	/**
-	 * Accesos de un planeta propio: abierto o cerrado a los exploradores (cerrar quita el acceso a todos pero guarda lo demas),
-	 * todos los invitados como visitantes, visita de todo el servidor (solo gestionnaires), lo que pueden hacer los visitantes
-	 * (cantinas, bloques que se activan, recoger: desmarcado de entrada), los invitados con su papel (Explorador o Visitante) y
-	 * quitarlos, invitar a un jugador conectado y ceder el titulo de explotacion. Abandonar esta en el mapa.
+	 * Acceso a un planeta propio (anadido del port; cambio: antes habia que abrirlo, elegir un papel en otra ventana y repartir lo
+	 * que podian hacer los visitantes, y una invitacion con el planeta cerrado no servia de nada). Una fila por jugador: los
+	 * invitados (tambien los desconectados) y los demas conectados. Un clic en la fila da el acceso, o lo quita con
+	 * confirmacion; al lado, ceder el titulo a un conectado (el principal no). Los invitados construyen, rompen y fabrican como el
+	 * propietario; un gestionnaire puede dejar que todo el servidor venga a mirar. Abandonar esta en el mapa
 	 */
 	function buildMpAccess() : Screen {
 		var s = new ServerListScreen(ui);
 		// el juego sigue detras (multijugador), sin su ayuda encima
 		hud.visible = false;
 		msgText.visible = false;
-		s.listY = 380;
-		s.VISIBLE = 2;
 		var bg = new h2d.Graphics(s);
 		Theme.fullRect(bg, 0x000000, 0.4);
 		Theme.rect(bg, 110, 30, 1060, 660, Theme.PANEL, 0.96);
@@ -1775,119 +1794,74 @@ class GalaxyApp extends hxd.App {
 			return s;
 		}
 		var pid = a.pid;
-		function send( open : Bool, allV : Bool, serverV : Bool, vr : Int ) if( mp != null ) mp.client.send(CAccess(pid, open, allV, serverV, vr));
-		// lo que es cada papel, arriba: sin esto no se entendia que el visitante solo mira y el explorador construye
-		Theme.text(s, Lang.t("mp.access.help.explorer"), 1.4, Theme.DIM, 132, 92);
-		Theme.text(s, Lang.t("mp.access.help.visitor"), 1.4, Theme.DIM, 132, 116);
-		var open = new CheckBox(s, Lang.t("mp.access.open"), a.open, 510, 48);
-		var allV = new CheckBox(s, Lang.t("mp.access.allvisitors"), a.allVisitors, 510, 48);
-		s.add(open, 130, 148);
-		s.add(allV, 660, 148);
-		var serverV : CheckBox = null;
-		if( mp.isManager() ) {
-			// la casilla con un texto corto y lo demas al lado, en pequeno (el texto entero no cabia en la casilla)
-			serverV = new CheckBox(s, Lang.t("mp.access.servervisit"), a.serverVisit, 510, 48);
-			s.add(serverV, 130, 202);
-			var note = Theme.text(s, Lang.t("mp.access.servervisit.note"), 1.3, Theme.DIM, 662, 204);
-			note.maxWidth = 490 / note.scaleX;
-		}
-		Theme.text(s, Lang.t("mp.access.visitors"), 1.6, Theme.CYAN, 132, 260);
-		var rc = new CheckBox(s, Lang.t("mp.access.chests"), a.vr & (RChests : Int) != 0, 340, 46);
-		var ra = new CheckBox(s, Lang.t("mp.access.activate"), a.vr & (RActivate : Int) != 0, 340, 46);
-		var rp = new CheckBox(s, Lang.t("mp.access.pickup"), a.vr & (RPickup : Int) != 0, 340, 46);
-		s.add(rc, 130, 286);
-		s.add(ra, 480, 286);
-		s.add(rp, 830, 286);
-		function vr() return (rc.checked ? (RChests : Int) : 0) | (ra.checked ? (RActivate : Int) : 0) | (rp.checked ? (RPickup : Int) : 0);
-		function apply( _ ) send(open.checked, allV.checked, serverV != null ? serverV.checked : a.serverVisit, vr());
-		for( c in [open, allV, rc, ra, rp] ) c.onChange = apply;
-		if( serverV != null ) serverV.onChange = apply;
-		Theme.text(s, Lang.t("mp.access.guests").split("%n%").join("" + a.guests.length), 1.8, Theme.TEXT, 132, 344);
-		for( g in a.guests ) {
-			// su papel con lo que puede hacer; el boton dice a que papel pasa (Pasar a visitante), no el que tiene
-			var role = Lang.t(g.role == 1 ? "mp.access.role.visitor" : "mp.access.role.explorer");
-			var row = new ServerRow(s, g.name, role, [g.role == 1 ? "explorer" : "visitor", "remove"], false, 250);
-			row.setInfo(a.allVisitors && g.role != 1 ? Lang.t("mp.access.asvisitor") : "", Theme.DIM);
+		var main = Licenses.isMain(universe(), pid);
+		var manager = mp.isManager();
+		s.listY = manager ? 170 : 114;
+		s.VISIBLE = 4;
+		// las filas son los primeros widgets (ServerListScreen.setFocus las desplaza por su indice)
+		var others = otherPlayers();
+		accessShown = [for( p in others ) p.id].join(",");
+		var rows : Array<{ row : ServerRow, id : Int }> = [];
+		function addRow( name : String, guest : Bool, id : Int, pub : String ) {
+			var acts = [guest ? "remove" : "give"];
+			if( id > 0 && !main ) acts.push("transfer");
+			var row = new ServerRow(s, name, Lang.t(guest ? "mp.access.has" : "mp.access.none"), acts, false, 250);
 			s.rows.push(row);
 			s.add(row, s.listX, s.listY);
-			var pub = g.pub, gname = g.name;
+			rows.push({ row : row, id : id });
 			row.onAction = function( act ) {
 				if( mp == null ) return;
 				switch( act ) {
+				case "give":
+					mp.client.send(CInvite(pid, id));
 				case "remove":
-					askConfirm(s, Lang.t("mp.access.remove.ask").split("%n%").join(gname), "", Theme.DANGER, function() if( mp != null ) mp.client.send(CGuest(pid, pub, -1)));
-				default:
-					mp.client.send(CGuest(pid, pub, act == "visitor" ? 1 : 0));
+					askConfirm(s, Lang.t("mp.access.remove.ask").split("%n%").join(name), "", Theme.DANGER, function() if( mp != null ) mp.client.send(CRemoveGuest(pid, pub)));
+				case "transfer":
+					askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), "", Theme.DANGER, function() {
+						if( mp != null ) mp.client.send(CTransfer(pid, id));
+						accessBack();
+					});
 				}
 			};
 		}
+		for( g in a.guests ) addRow(g.name, true, g.id, g.pub);
+		for( p in others ) if( !Lambda.exists(a.guests, g -> g.id == p.id) ) addRow(p.name, false, p.id, "");
 		s.layout();
-		var inv = new Button(s, Lang.t("mp.access.invite"), 300, 48);
-		var give = new Button(s, Lang.t("mp.access.transfer"), 300, 48);
-		s.add(inv, 130, 620);
-		s.add(give, 450, 620);
-		s.add(back, 770, 620);
-		inv.onActivate = function() askPickPlayer(s, Lang.t("mp.access.invite"), true, function( id, role ) if( mp != null ) mp.client.send(CInvite(pid, id, role)));
-		// el principal no se cede, como no se abandona (askAbandon); el servidor tampoco lo acepta (CTransfer)
-		give.onActivate = function() if( Licenses.isMain(universe(), pid) ) showToast(Lang.t("mp.transfer.main"), 5) else askPickPlayer(s, Lang.t("mp.access.transfer"), false, function( id, _ ) {
-			var name = "";
-			if( mp != null ) for( p in mp.players ) if( p.id == id ) name = p.name;
-			askConfirm(s, Lang.t("mp.access.transfer.ask").split("%n%").join(name), Lang.t("mp.access.transfer.warn"), Theme.DANGER, function() {
-				if( mp != null ) mp.client.send(CTransfer(pid, id));
-				accessBack();
-			});
-		});
+		if( rows.length == 0 ) {
+			var none = Theme.text(s, Lang.t("mp.access.nobody"), 2.0, Theme.DIM, 0, 330);
+			none.x = (W - none.textWidth * none.scaleX) * 0.5;
+		}
+		if( manager ) {
+			var sv = new CheckBox(s, Lang.t("mp.access.servervisit"), a.serverVisit, 510, 48);
+			s.add(sv, 130, 104);
+			sv.onChange = function( v ) if( mp != null ) mp.client.send(CAccess(pid, v));
+		}
+		s.add(back, (W - 300) * 0.5, 620);
+		// al dia en cada imagen: quien esta en el planeta o desconectado; si entra o sale alguien, la lista se pide otra vez
+		var place = mp.myName + "|" + pid;
+		function tick( _ : Float ) {
+			if( mp == null ) return;
+			if( accessDirty && (modal == null || modal.parent == null) ) {
+				reopenAccess();
+				return;
+			}
+			var ids = [for( p in otherPlayers() ) p.id].join(",");
+			if( ids != accessShown ) {
+				accessShown = ids;
+				mp.client.send(CGetAccess(pid));
+			}
+			for( r in rows ) {
+				var p = r.id > 0 ? mp.players.get(r.id) : null;
+				if( p == null ) r.row.setInfo(Lang.t("mp.access.offline"), Theme.DIM);
+				else if( p.place == place ) r.row.setInfo(Lang.t("mp.access.here"), Theme.ACCENT);
+				else r.row.setInfo("", Theme.DIM);
+			}
+		}
+		tick(0);
+		s.onTick = tick;
 		return s;
 	}
 
-	/** elegir un jugador conectado (no uno mismo) y, para invitar, su papel; onPick(id, papel: 0 explorador, 1 visitante) */
-	function askPickPlayer( parent : Screen, title : String, withRole : Bool, onPick : Int -> Int -> Void ) {
-		if( modal != null && modal.parent != null || mp == null ) return;
-		var others = [for( p in mp.players ) if( p.id != mp.myId ) p];
-		if( others.length == 0 ) {
-			showToast(Lang.t("mp.access.nobody"), 3);
-			return;
-		}
-		parent.active = false;
-		var m = new Screen(ui);
-		var bg = new h2d.Graphics(m);
-		Theme.fullRect(bg, 0x000000, 0.55);
-		Theme.rect(bg, 290, 210, 700, withRole ? 340 : 300, Theme.PANEL, 1);
-		Theme.rect(bg, 290, 210, 700, 4, Theme.ACCENT);
-		var t = Theme.text(m, title, 2.4, Theme.TEXT, 0, 236);
-		t.x = (W - t.textWidth * t.scaleX) * 0.5;
-		var who = new Selector(m, Lang.t("mp.access.player"), [for( p in others ) p.name], 620, 54);
-		var role = new Selector(m, Lang.t("mp.access.role"), [Lang.t("mp.access.explorer"), Lang.t("mp.access.visitor")], 620, 54);
-		var cancel = new Button(m, Lang.t("cancel"), 250, 52);
-		var ok = new Button(m, Lang.t("accept"), 250, 52);
-		m.add(who, 330, 290);
-		var by = 430;
-		if( withRole ) {
-			m.add(role, 330, 350);
-			// lo que podra hacer con el papel elegido
-			var help = Theme.text(m, "", 1.3, Theme.DIM, 334, 412);
-			help.maxWidth = 620 / help.scaleX;
-			function showHelp( i : Int ) help.text = Lang.t(i == 1 ? "mp.access.help.visitor" : "mp.access.help.explorer");
-			showHelp(role.index);
-			role.onChange = showHelp;
-			by = 470;
-		} else role.visible = false;
-		m.add(cancel, 380, by);
-		m.add(ok, 650, by);
-		var close = function() {
-			m.remove();
-			parent.active = true;
-		};
-		ok.onActivate = function() {
-			var id = others[who.index].id;
-			close();
-			onPick(id, role.index);
-		};
-		cancel.onActivate = close;
-		m.onBack = close;
-		m.setFocus(0);
-		modal = m;
-	}
 	/**
 	 * Este juego deja la partida multijugador (Menu principal, Salir, cerrar la ventana; despues de saveGame, que manda la partida):
 	 * MultiSession.close (CBye; si hospeda, su servidor lee lo ultimo, avisa a los demas con RServerStop y se para guardandolo todo)
@@ -2778,8 +2752,11 @@ class GalaxyApp extends hxd.App {
 		// sobre el planeta principal: en los demas no sale)
 		var pilotOk = pilotOffered();
 		computerPilot = pilotOk;
+		// multijugador: Acceso al planeta en uno tuyo, Renunciar a este planeta en el de otro que te ha invitado
+		var planetBtn = planetButton();
+		computerPlanet = planetBtn;
 		// botones antes de Cerrar; con muchos se juntan para que el panel quepa, y con todos (solo al editar la nodriza) son mas bajos
-		var n = 6 + (pilotOk ? 1 : 0) + (mother ? 1 : 0);
+		var n = 6 + (pilotOk ? 1 : 0) + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
 		var step = n > 8 ? 44 : n > 7 ? 48 : n > 6 ? 56 : 62;
 		var bh = Std.int(Math.min(54, step - 2));
 		var h = 312 + n * step;
@@ -2817,6 +2794,14 @@ class GalaxyApp extends hxd.App {
 			};
 		}
 		rows = rows.concat([edit, storageBtn, escorp, database, licenses]);
+		if( planetBtn != null ) {
+			var pb = new Button(s, Lang.t("computer." + planetBtn), 460, bh);
+			rows.push(pb);
+			pb.onActivate = planetBtn == "access" ? openPlanetAccess : function() {
+				var id = game.info.uni.planetId;
+				askGiveUp(id, ForeignMap.planetName(id), s);
+			};
+		}
 		if( mother ) {
 			var visit = new Button(s, Lang.t("computer.mothership"), 460, bh);
 			rows.push(visit);
@@ -2944,14 +2929,6 @@ class GalaxyApp extends hxd.App {
 				s.add(b, px, y);
 				y += 62;
 			}
-		}
-		// multijugador: el planeta propio en el que estas se abre a otros exploradores (pantalla de accesos)
-		if( mp != null && mp.isPlaying() && mpRights & (ROwner : Int) != 0 && Licenses.has(uni, here) ) {
-			y += 6;
-			var ab = new Button(s, Lang.t("mp.access.button"), PW - 80, 54);
-			ab.onActivate = function() openAccess(here, planets.exists(here) ? planets.get(here).name : "?");
-			s.add(ab, px, y);
-			y += 62;
 		}
 		// las demas licencias se liberan desde aqui, sin ir al planeta (Liberar una licencia; sin ninguna, desactivado)
 		y += 6;
@@ -3369,6 +3346,25 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
+	 * multijugador: renunciar al planeta de otro jugador que te ha invitado (mapId: su id en el mapa, ForeignMap), desde su ventana
+	 * en el mapa (parent null) o desde el ordenador de a bordo estando en el, con confirmacion. El servidor lo quita de sus
+	 * invitados (CLeaveAccess), lo devuelve al espacio si esta en el (SPlanetLost) y manda el mapa sin el planeta (SForeign)
+	 */
+	function askGiveUp( mapId : Int, name : String, parent : Screen, ?onClose : Void -> Void ) {
+		var t = mp == null ? null : ForeignMap.guestOf(mapId, mp.foreign);
+		// con otra pregunta abierta askConfirm no hace nada: el mapa no se queda parado
+		if( t == null || (modal != null && modal.parent != null) ) return;
+		if( parent == null && explorer != null ) explorer.paused = true;
+		askConfirm(parent, Lang.t("mp.giveup.ask").split("%name%").join(name), "", Theme.DANGER, function() {
+			if( mp == null || !mp.isPlaying() ) return;
+			// en el mapa, la ventana se cierra (el mapa se rehace sin el planeta cuando llega SForeign, refreshForeign)
+			if( parent == null && explorer != null ) @:privateAccess explorer.closeWindow();
+			else resume();
+			mp.client.send(CLeaveAccess(t.pub, t.pid));
+		}, onClose);
+	}
+
+	/**
 	 * Abandona el planeta pid, ya confirmado (desde el mapa o desde Liberar una licencia). En solo, enseguida (applyRelease); en
 	 * multijugador lo decide el servidor (CAbandon: no con otros jugadores dentro) y se hace aqui al llegar su SPatch "licenses"
 	 */
@@ -3718,6 +3714,9 @@ class GalaxyApp extends hxd.App {
 		explorer.cometInfo = function(p) return Lang.t("exp.comet.info").split("%t%").join(Comets.clock(dock));
 		explorer.addComet();
 		explorer.onAbandon = askAbandon;
+		// multijugador: renunciar al planeta de otro que te ha invitado
+		explorer.canGiveUp = function(p) return mp != null && ForeignMap.guestOf(p.id, mp.foreign) != null;
+		explorer.onGiveUp = function(p) askGiveUp(p.id, p.name, null, function() if( explorer != null ) explorer.paused = false);
 		explorer.tutoTarget = space.tutorial ? TutoSetup.PLANET : -1;
 		explorer.onUnlock = space.unlock;
 		explorer.onPause = openMapPause;
@@ -3991,6 +3990,29 @@ class GalaxyApp extends hxd.App {
 	    planeta principal (GameView.pilotLicensed) */
 	function pilotOffered() return game != null && game.canPilot() && game.pilotLicensed();
 
+	/**
+	 * el boton del planeta del ordenador de a bordo (multijugador): "access" en uno tuyo (Acceso al planeta), "giveup" en el de otro
+	 * que te ha invitado (Renunciar a este planeta, ForeignMap.guestOf); null fuera del multijugador, en el tutorial o en la nodriza
+	 */
+	function planetButton() : String {
+		if( game == null || game.net == null || mp == null || !mp.isPlaying() || game.info.uni == null || game.info.mothership == true
+			|| Tutorial.active(game.info) ) return null;
+		var here = game.info.uni.planetId;
+		if( mpRights & (ROwner : Int) != 0 && Licenses.has(game.info.uni, here) ) return "access";
+		return ForeignMap.guestOf(here, mp.foreign) != null ? "giveup" : null;
+	}
+
+	/** el boton del planeta del menu del ordenador guardado (planetButton) */
+	var computerPlanet : String = null;
+
+	/** Ordenador de a bordo > Acceso al planeta: el tuyo en el que estas */
+	function openPlanetAccess() {
+		if( game == null || game.info.uni == null ) return;
+		var here = game.info.uni.planetId;
+		var planets = Licenses.planets(game.info.uni);
+		openAccess(here, planets.exists(here) ? planets.get(here).name : "?");
+	}
+
 	/** el menu del ordenador guardado tiene Pilotar la nave */
 	var computerPilot = false;
 
@@ -3998,7 +4020,7 @@ class GalaxyApp extends hxd.App {
 	    planeta principal), se rehace */
 	function showComputer() {
 		var old = screens.get("computer");
-		var rebuild = old != null && computerPilot != pilotOffered();
+		var rebuild = old != null && (computerPilot != pilotOffered() || computerPlanet != planetButton());
 		if( rebuild ) {
 			old.remove();
 			screens.remove("computer");
@@ -4874,19 +4896,21 @@ class GalaxyApp extends hxd.App {
 			startGame(old);
 		case SPlanetLost(reason):
 			mpHeld = [];
-			// el planeta se ha cerrado, abandonado o ya no se puede entrar: de vuelta al espacio (con el aviso)
-			showToast(Lang.t(reason));
+			// el planeta se ha cerrado, abandonado o ya no se puede entrar (o se ha renunciado a el): de vuelta al espacio, con el
+			// aviso cuando el mapa se abre (mapToast). Antes salia enseguida y se iba durante la carga del mapa, sin verse
 			// startExplorer: el mapa se prepara con la pantalla de carga (Explorer.prepare) y se abre al acabar (openExplorer)
 			if( pendingLand != null ) {
 				var old = pendingLand;
 				pendingLand = null;
 				old.uni.space = true;
 				spaceInfo = old;
+				mapToast = Lang.t(reason);
 				startExplorer();
 			} else if( game != null && game.hangar == null && game.info.mothership != true ) {
 				game.info.uni.space = true;
+				mapToast = Lang.t(reason);
 				startExplorer();
-			}
+			} else showToast(Lang.t(reason));
 		case SForeign(_):
 			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
 			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
@@ -4900,8 +4924,11 @@ class GalaxyApp extends hxd.App {
 				game.netOwner = r & (ROwner : Int) != 0;
 				game.netVisitor = r & (RVisitor : Int) != 0;
 			}
-		case SAccess(pid, open, allV, serverV, vr, guests):
-			accessState = { pid : pid, open : open, allVisitors : allV, serverVisit : serverV, vr : vr, guests : guests };
+		case SAccess(pid, serverV, guests):
+			// solo el del planeta que se mira: tambien llega uno de otro (un invitado que renuncia, CLeaveAccess) y dejaba la pantalla
+			// esperando
+			if( pid != accessPid ) return;
+			accessState = { pid : pid, serverVisit : serverV, guests : guests };
 			reopenAccess();
 		case SPatch(key, json):
 			// un campo de la partida como lo tiene el servidor, tras una compra, un contrato...

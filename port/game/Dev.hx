@@ -1838,7 +1838,9 @@ class Dev {
 	/**
 	 * Multijugador (anadido del port): mp host PUERTO [adventure] (hospeda en 127.0.0.1 con sus archivos en la carpeta de datos,
 	 * mp_serveur; adventure: como una partida de aventura compartida, sin creativo ni licencias sin limite),
-	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave
+	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
+	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
+	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -1862,10 +1864,12 @@ class Dev {
 			app.mp.say(a.slice(3).join(" "), CPrivate, Std.parseInt(a[2]));
 		case "admin":
 			app.mp.client.send(CAdmin(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? a[4] : ""));
-		case "access":
-			app.mp.client.send(CAccess(Std.parseInt(a[2]), a[3] == "1", a.length > 4 && a[4] == "1", a.length > 5 && a[5] == "1", a.length > 6 ? Std.parseInt(a[6]) : 0));
+		case "servervisit":
+			app.mp.client.send(CAccess(Std.parseInt(a[2]), a[3] == "1"));
 		case "invite":
-			app.mp.client.send(CInvite(Std.parseInt(a[2]), Std.parseInt(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 0));
+			app.mp.client.send(CInvite(Std.parseInt(a[2]), Std.parseInt(a[3])));
+		case "accessopen":
+			@:privateAccess app.openPlanetAccess();
 		case "give":
 			// mp give ID Bloque [n]: solo el anfitrion, directo a su servidor (el inventario es del servidor)
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));

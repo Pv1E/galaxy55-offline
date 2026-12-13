@@ -539,8 +539,8 @@ class GameServer {
 			if( hellos >= HELLOS_PER_PUMP || !helloAllowed(s.ip) ) return false;
 			hellos++;
 			return true;
-		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _, _, _, _), CInvite(_, _, _), CGuest(_, _, _), CTransfer(_, _), CAbandon(_),
-			CSaveShip(_, _, _):
+		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
+			CLeaveAccess(_, _), CSaveShip(_, _, _):
 			return s.heavyRate.take();
 		default:
 			return true;

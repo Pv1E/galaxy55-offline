@@ -4,9 +4,9 @@ import SaveData.SaveInfo;
 import GameServer.Session;
 import Transport;
 
-/** accesos de un planeta (planets.access en JSON): abierto, todos los invitados visitantes, visita para todo el servidor, lo que
-    pueden hacer los visitantes (Rights) y los invitados (uid y papel: 0 explorador, 1 visitante) */
-typedef PlanetAccess = { open : Bool, allVisitors : Bool, serverVisit : Bool, vr : Int, guests : Array<{ uid : String, role : Int }> };
+/** accesos de un planeta (planets.access en JSON, ServerWorlds.readAccess): visita de todo el servidor (solo mirar) y los invitados
+    (uid), que construyen, rompen y fabrican como el propietario */
+typedef PlanetAccess = { serverVisit : Bool, guests : Array<String> };
 
 /** la galaxia de un jugador para los mapas de los demas (ServerWorlds.galaxyOf): semilla, planeta de inicio, sistemas desaparecidos, su mapa y el pseudo */
 typedef ForeignGalaxy = { seed : Int, start : { seed : Int, biome : String, size : Int }, gone : Array<Int>, map : ExpData.ExpInfos, display : String };
@@ -597,30 +597,42 @@ class ServerWorlds {
 	}
 	// ---------------------------------------------------------------- accesos
 
+	/**
+	 * Los accesos guardados. Los de antes (sin "v": 2) tenian un interruptor de abierto, invitados exploradores o visitantes y lo
+	 * que podian hacer los visitantes: se leen sin dar a nadie mas de lo que tenia. Cerrado, nadie; los invitados visitantes (o
+	 * todos, con "todos de visita") dejan de serlo, porque ahora todo invitado construye; la visita del servidor ya solo mira
+	 */
 	static function readAccess( j : String ) : PlanetAccess {
-		var a : PlanetAccess = { open : false, allVisitors : false, serverVisit : false, vr : 0, guests : [] };
+		var a : PlanetAccess = { serverVisit : false, guests : [] };
 		if( j == null || j == "" ) return a;
 		try {
 			var o : Dynamic = haxe.Json.parse(j);
-			a.open = o.open == true;
-			a.allVisitors = o.allVisitors == true;
+			var old = o.v != 2;
+			if( old && o.open != true ) return a;
 			a.serverVisit = o.serverVisit == true;
-			a.vr = Std.int(o.vr) & ((RChests : Int) | (RActivate : Int) | (RPickup : Int));
-			if( o.guests != null ) for( g in (o.guests : Array<Dynamic>) ) a.guests.push({ uid : Std.string(g.uid), role : Std.int(g.role) == 1 ? 1 : 0 });
+			if( o.guests != null ) for( g in (o.guests : Array<Dynamic>) ) {
+				if( old && (o.allVisitors == true || Std.int(g.role) == 1) ) continue;
+				var uid = Std.string(old ? g.uid : g);
+				if( a.guests.indexOf(uid) < 0 ) a.guests.push(uid);
+			}
 		} catch( e : Dynamic ) {}
 		return a;
 	}
 
-	/** derechos de uid en el planeta row (Rights): el propietario todo; cerrado, nadie mas; un invitado como explorador o visitante */
+	static inline function writeAccess( a : PlanetAccess ) : String return haxe.Json.stringify({ v : 2, serverVisit : a.serverVisit, guests : a.guests });
+
+	/** derechos de uid en el planeta row (Rights): el propietario todo; un invitado como el, salvo ceder y abandonar; con la visita
+	    de todo el servidor, los demas solo miran */
 	public function rightsFor( uid : String, row : ServerDb.PlanetRow ) : Int {
 		if( row.owner == uid ) return Rights.ALL;
 		var a = readAccess(row.access);
-		if( !a.open ) return 0;
-		for( g in a.guests )
-			if( g.uid == uid ) return a.allVisitors || g.role == (GVisitor : Int) ? (REnter : Int) | (RVisitor : Int) | a.vr : Rights.EXPLORER;
-		if( a.serverVisit ) return (REnter : Int) | (RVisitor : Int) | a.vr;
+		if( a.guests.indexOf(uid) >= 0 ) return Rights.EXPLORER;
+		if( a.serverVisit ) return (REnter : Int) | (RVisitor : Int);
 		return 0;
 	}
+
+	/** uid esta en la lista de invitados del planeta row (CInvite) */
+	function isGuest( uid : String, row : ServerDb.PlanetRow ) : Bool return readAccess(row.access).guests.indexOf(uid) >= 0;
 
 	/**
 	 * el planeta pid de s como propietario: en su galaxia, o cedido por otro y en el que esta ahora o, desde el mapa (los mensajes
@@ -668,7 +680,7 @@ class ServerWorlds {
 	/** before: la fila como estaba (si ya se ha cambiado algo, como el propietario al cederlo), para saber a quien le cambia el mapa */
 	function saveAccess( row : ServerDb.PlanetRow, a : PlanetAccess, ?before : ServerDb.PlanetRow ) {
 		if( before == null ) before = Reflect.copy(row);
-		row.access = haxe.Json.stringify(a);
+		row.access = writeAccess(a);
 		db.begin();
 		db.putPlanet(row);
 		db.commit();
@@ -678,21 +690,22 @@ class ServerWorlds {
 	}
 
 	/**
-	 * tras cambiar los accesos: derechos al dia de los que estan alli, fuera los que ya no pueden (planeta cerrado, o abierto
-	 * pero sin acceso para el: el propietario se lo ha quitado), mapas al dia
+	 * tras cambiar los accesos: derechos al dia de los que estan alli, fuera los que ya no pueden (el propietario les ha quitado
+	 * el acceso o la visita del servidor), mapas al dia
 	 */
 	function enforce( row : ServerDb.PlanetRow, before : ServerDb.PlanetRow ) {
 		var inst = instances.get(row.gkey);
 		if( inst != null )
 			for( p in inst.players.copy() ) {
 				var r = rightsFor(p.uid, row);
-				if( r & REnter == 0 ) expel(p, readAccess(row.access).open ? "mp.planet.removed" : "mp.planet.closed");
+				if( r & REnter == 0 ) expel(p, "mp.planet.removed");
 				else if( r != p.rights ) {
 					p.rights = r;
 					p.send(SRights(r));
 				}
 			}
-		// el mapa de los demas, solo a quienes les cambia lo que pueden hacer en el (antes a todos, y cada mapa cuesta: sendForeign)
+		// el mapa de los demas, solo a quienes les cambia lo que pueden hacer en el (antes a todos, y cada mapa cuesta: sendForeign).
+		// Pasar a ser invitado o dejar de serlo (NetForeignPlanet.guest, Renunciar) siempre cambia sus derechos
 		for( p in server.playing() ) if( rightsFor(p.uid, before) != rightsFor(p.uid, row) ) sendForeign(p);
 	}
 
@@ -711,8 +724,11 @@ class ServerWorlds {
 
 	function sendAccess( s : Session, row : ServerDb.PlanetRow ) {
 		var a = readAccess(row.access);
-		var guests = [for( g in a.guests ) { pub : db.pubOf(g.uid), name : db.displayOf(g.uid), role : g.role }];
-		s.send(SAccess(row.pid, a.open, a.allVisitors, a.serverVisit, a.vr, guests));
+		var guests = [for( uid in a.guests ) {
+			var o = Lambda.find(server.playing(), p -> p.uid == uid);
+			{ pub : db.pubOf(uid), name : db.displayOf(uid), id : o == null ? 0 : o.id };
+		}];
+		s.send(SAccess(row.pid, a.serverVisit, guests));
 	}
 
 	/** galaxias de otros con planetas accesibles para s: sus sistemas enteros, con el estado de cada planeta para s */
@@ -742,11 +758,13 @@ class ServerWorlds {
 				for( p in sys.planets ) {
 					var row = Lambda.find(rows, r -> r.pid == p.id);
 					var status : ExpData.ExpPlanetStatus = PForbidden;
+					var guest = false;
 					if( row != null ) {
 						var r = rightsFor(s.uid, row);
 						status = r & ROwner != 0 ? PActive : (r & RVisitor != 0 ? PVisit : PInvited);
+						guest = r & ROwner == 0 && isGuest(s.uid, row);
 					}
-					planets.push({ pid : p.id, status : Type.enumIndex(status) });
+					planets.push({ pid : p.id, status : Type.enumIndex(status), guest : guest });
 				}
 			}
 			out.push({ pub : db.pubOf(g), owner : gx.display, seed : seed, startSeed : start == null ? 0 : start.seed,
@@ -804,35 +822,33 @@ class ServerWorlds {
 		case CGetAccess(pid):
 			var row = ownedPlanet(s, pid);
 			if( row != null ) sendAccess(s, row);
-		case CAccess(pid, open, allVisitors, serverVisit, vr):
+		case CAccess(pid, serverVisit):
 			var row = ownedPlanet(s, pid);
 			if( row == null ) return;
 			var a = readAccess(row.access);
-			a.open = open;
-			a.allVisitors = allVisitors;
 			// la visita de todo el servidor solo la pone un gestionnaire
 			a.serverVisit = serverVisit && s.isManager();
-			a.vr = vr & ((RChests : Int) | (RActivate : Int) | (RPickup : Int));
 			saveAccess(row, a);
 			sendAccess(s, row);
-		case CInvite(pid, target, role):
+		case CInvite(pid, target):
 			var row = ownedPlanet(s, pid);
 			var t = server.sessionById(target);
 			if( row == null || t == null || t.uid == s.uid ) return;
 			var a = readAccess(row.access);
-			a.guests = a.guests.filter(g -> g.uid != t.uid);
-			a.guests.push({ uid : t.uid, role : role });
-			saveAccess(row, a);
+			// ya invitado: nada que cambiar ni que avisarle
+			if( a.guests.indexOf(t.uid) < 0 ) {
+				a.guests.push(t.uid);
+				saveAccess(row, a);
+				t.send(SNotice("mp.invited", [s.display]));
+				server.files.log(s.display + " invites " + t.display + " to " + row.gkey);
+			}
 			sendAccess(s, row);
-			t.send(SNotice("mp.invited", [s.display]));
-			server.files.log(s.display + " invites " + t.display + " to " + row.gkey + (role == 1 ? " (visitor)" : ""));
-		case CGuest(pid, pub, role):
+		case CRemoveGuest(pid, pub):
 			var row = ownedPlanet(s, pid);
 			var uid = db.uidOfPub(pub);
 			if( row == null || uid == null ) return;
 			var a = readAccess(row.access);
-			if( role < 0 ) a.guests = a.guests.filter(g -> g.uid != uid);
-			else for( g in a.guests ) if( g.uid == uid ) g.role = role;
+			a.guests.remove(uid);
 			saveAccess(row, a);
 			sendAccess(s, row);
 		case CTransfer(pid, target):
@@ -850,10 +866,9 @@ class ServerWorlds {
 				return;
 			}
 			var a = readAccess(row.access);
-			a.guests = a.guests.filter(g -> g.uid != t.uid && g.uid != s.uid);
-			// el que lo cede se queda como explorador
-			a.guests.push({ uid : s.uid, role : 0 });
-			a.open = true;
+			a.guests = a.guests.filter(g -> g != t.uid && g != s.uid);
+			// el que lo cede se queda invitado
+			a.guests.push(s.uid);
 			var before : ServerDb.PlanetRow = Reflect.copy(row);
 			row.owner = t.uid;
 			if( s.record.uni != null && row.galaxy == s.uid ) s.record.uni.licenses = s.record.uni.licenses.filter(l -> l != pid);
@@ -912,6 +927,22 @@ class ServerWorlds {
 			var rows = [for( r in db.allPlanets() ) if( r.galaxy == galaxy ) r];
 			if( row != null ) rows.push(row);
 			for( p in server.playing() ) if( Lambda.exists(rows, r -> rightsFor(p.uid, r) & REnter != 0) ) sendForeign(p);
+		case CLeaveAccess(galaxy, pid):
+			// un invitado renuncia al planeta de otro: sale de la lista de invitados y, si esta en el, vuelve al espacio
+			var g = db.uidOfPub(galaxy);
+			var row = g == null ? null : db.getPlanet(g + ":" + pid);
+			if( row == null || row.owner == s.uid || !isGuest(s.uid, row) ) return;
+			var a = readAccess(row.access);
+			a.guests.remove(s.uid);
+			// fuera antes de guardar: enforce lo echaria con el aviso de cuando el propietario quita el acceso
+			var here = s.instance != null && s.instance.row.gkey == row.gkey;
+			if( here ) leaveInstance(s);
+			// su mapa sin el planeta (o, si sigue abierto a todo el servidor, sin Renunciar): enforce
+			saveAccess(row, a);
+			if( here ) expel(s, "mp.giveup.done") else s.send(SNotice("mp.giveup.done", []));
+			// el propietario, si esta conectado, ve la lista de invitados sin el
+			for( o in server.playing() ) if( o.uid == row.owner ) sendAccess(o, row);
+			server.files.log(s.display + " leaves " + row.gkey);
 		default:
 		}
 	}
@@ -1018,7 +1049,7 @@ class ServerWorlds {
 			moved(s, old, p);
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
 			blockChange(s, m);
-		case CAccess(_, _, _, _, _), CInvite(_, _, _), CGuest(_, _, _), CTransfer(_, _), CAbandon(_), CGetAccess(_):
+		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
 			if( s.record != null ) accessMessage(s, m);
 		case CSaveRecord(data):
 			if( s.record != null ) clientRecord(s, data);
