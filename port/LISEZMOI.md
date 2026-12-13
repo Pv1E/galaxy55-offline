@@ -72,19 +72,22 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   (mode créatif et licences illimitées de chaque joueur), `monde.sqlite` (les mondes et les parties des joueurs), `kubes.json`,
   `serveur.log` et `chat.log`. `gestionnaires.txt` et `droits.txt` se modifient à la main : ils sont relus tout seuls.
 - En jeu : chat et liste des joueurs (voir Commandes) et Pause > Options multijoueur, où les gestionnaires nomment des
-  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe, le
-  réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Dans Droits, ils donnent aussi à un autre joueur le nombre
-  de licences bonus qu'ils veulent, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Les droits
-  et les licences bonus d'un joueur, seuls lui et les gestionnaires les voient. Tes planètes s'ouvrent aux autres dans Licences
-  d'exploration > « Ouvrir à d'autres explorateurs » : explorateurs (ils construisent, cassent et fabriquent) ou visiteurs (ils
-  visitent seulement). Les modérateurs et administrateurs peuvent aussi Rejoindre un joueur sur sa planète (Joueurs connectés
-  ou Gestion des droits) : leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un administrateur peut tout
-  faire) et au décollage il repart directement dans son secteur. En créatif, un administrateur peut Devenir invisible depuis la
-  palette (I) : les autres ne le voient plus du tout (ni cône, ni nom, ni laser, ni jetpack) et la liste des joueurs le met dans
-  l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit. Quitter le créatif le rend de nouveau
-  visible. Dans Administration > Chat, modérateurs et administrateurs relisent les messages publics gardés par le serveur (les
-  administrateurs aussi les privés) et les administrateurs règlent le chat du serveur : avis de mort et délai entre deux,
-  connexions, arrivées sur les planètes.
+  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe,
+  le réseau local et le dépôt de l'équipement (l'hôte, aussi le port). Dans Droits, ils donnent aussi à un autre joueur le
+  nombre de licences bonus qu'ils veulent, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Les
+  droits et les licences bonus d'un joueur, seuls lui et les gestionnaires les voient. Ordinateur de bord > Accès à la
+  planète liste tes invités et les joueurs connectés : un clic donne ou retire l'accès à ta planète, et la céder se fait sur
+  la ligne ; les invités construisent, cassent et fabriquent comme le propriétaire. Un invité peut renoncer à une planète
+  depuis sa fenêtre sur la carte ou depuis l'ordinateur de bord. Les administrateurs peuvent offrir des blocs à un joueur
+  (Administration > Gestion des droits > Cadeau) : un avis s'affiche en haut à droite et le cadeau se récupère dans le
+  Stockage de l'ordinateur de bord. Les modérateurs et administrateurs peuvent aussi Rejoindre un joueur sur sa planète
+  (Joueurs connectés ou Gestion des droits) : leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un
+  administrateur peut tout faire) et au décollage il repart directement dans son secteur. En créatif, un administrateur peut
+  Devenir invisible depuis la palette (I) : les autres ne le voient plus du tout (ni cône, ni nom, ni laser, ni jetpack) et
+  la liste des joueurs le met dans l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit.
+  Quitter le créatif le rend de nouveau visible. Dans Administration > Chat, modérateurs et administrateurs relisent les
+  messages publics gardés par le serveur (les administrateurs aussi les privés) et les administrateurs règlent le chat du
+  serveur : avis de mort et délai entre deux, connexions, arrivées sur les planètes.
 
 ## Compiler
 
