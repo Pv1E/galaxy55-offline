@@ -67,7 +67,8 @@ class Keys {
 			a("palette", "interface", FOOT, [K.I]),
 			a("save", "interface", FOOT | PILOT, [K.F5]),
 			a("screenshot", "interface", FOOT | PILOT, [K.F2]),
-			a("leave", "pilot", PILOT, [K.E]),
+			// Espacio e Intro tambien: en el navegador Echap suelta el raton (hace falta un clic para volver)
+			a("leave", "pilot", PILOT, [K.SPACE, K.ENTER, K.E, K.NUMPAD_ENTER]),
 		]);
 		byId = [for( x in l ) x.id => x];
 		cur = [for( x in l ) x.id => padded(x.def)];

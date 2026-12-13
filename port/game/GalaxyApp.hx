@@ -334,6 +334,9 @@ class GalaxyApp extends hxd.App {
 	/** "Clic para jugar": el juego quiere el raton y el navegador no se lo ha dado (lockMissing: desde hace cuanto) */
 	var lockHint : h2d.Text;
 	var lockMissing = 0.;
+	/** hora (haxe.Timer.stamp) en que el navegador ha dado el raton (pointerlockchange) y si aun no ha llegado su primer
+	    movimiento: ver lookOk */
+	var lockedAt = -1.;
 	#end
 
 	// pruebas automaticas (captura de pantalla)
@@ -426,22 +429,23 @@ class GalaxyApp extends hxd.App {
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
-			if( to == Absolute && captured && state == Playing ) haxe.Timer.delay(function() {
-				if( !captured || state != Playing ) return;
-				// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa; el raton vuelve con un clic
-				if( game != null && game.piloting ) {
-					game.stopPiloting();
-					return;
-				}
-				pause();
-			}, 0);
+			if( to != Absolute || !captured || state != Playing ) return null;
+			// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa, y el raton vuelve con un clic: el modo se queda
+			// en relativo. Heaps lo pasaba a absoluto, donde un clic no pide la captura: "Clique pour jouer" no se iba nunca
+			if( game != null && game.piloting ) {
+				game.stopPiloting();
+				return Relative(onMouse, true);
+			}
+			haxe.Timer.delay(function() if( captured && state == Playing ) pause(), 0);
 			return null;
 		};
-		// la captura llega cuando el juego ya no la quiere (pedida al volver al juego y un menu abierto antes de que el navegador
-		// contestara): el menu se quedaba sin puntero. Se suelta en cuanto llega
 		js.Browser.document.addEventListener("pointerlockchange", function( _ ) {
 			var d = js.Browser.document;
-			if( d.pointerLockElement != null && hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
+			if( d.pointerLockElement == null ) return;
+			// la captura llega cuando el juego ya no la quiere (pedida al volver al juego y un menu abierto antes de que el navegador
+			// contestara): el menu se quedaba sin puntero. Se suelta en cuanto llega
+			if( hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
+			else lockedAt = haxe.Timer.stamp();
 		});
 		#else
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
@@ -5484,8 +5488,28 @@ class GalaxyApp extends hxd.App {
 	}
 
 	function onMouse( e : hxd.Event ) {
+		#if web
+		if( !lookOk(e) ) return;
+		#end
 		if( game != null && state == Playing ) game.look(e.relX, e.relY);
 	}
+
+	#if web
+	/**
+	 * navegador: Chrome cuenta a veces en el primer movimiento tras dar el raton el salto del puntero al centro, que el jugador no
+	 * ha hecho, y alguno suelto despues: al cerrar una pantalla (la Base de datos, con el raton movido al soltar Cerrar) la vista
+	 * daba media vuelta. Se ignoran el primer movimiento tras la captura, lo que llega en sus primeros 0.1 s y un salto que nadie
+	 * hace de una vez (400 px entre dos movimientos)
+	 */
+	function lookOk( e : hxd.Event ) : Bool {
+		if( lockedAt >= 0 ) {
+			var first = haxe.Timer.stamp() - lockedAt < 0.1;
+			if( !first ) lockedAt = -1;
+			return false;
+		}
+		return Math.abs(e.relX) < 400 && Math.abs(e.relY) < 400;
+	}
+	#end
 
 	// ---------------------------------------------------------------- guardado
 
