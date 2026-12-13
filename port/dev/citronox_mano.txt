@@ -1,0 +1,61 @@
+# Citronox en la mano (BYellowCrystalDense, modelo MMiniTop colgado del techo, Hand.hx). La mano se dibujaba sin prueba de
+# profundidad y sin recorte: las caras de atras y la de abajo tapaban las de delante y la de arriba (la caja vista por dentro).
+# Capturas port/out/citronox_mano_*.png mirando hacia arriba, bajo un Citronox y un Vieux citronox colgados de una roca, con en la
+# mano el Citronox, el Vieux citronox, las columnas (MColumn, MBigColumn), una planta (MCrossSquare), un cubo de cristal con
+# planta (BFInBox) y la roca (cubo), y el Citronox pegado a una pared. Mirar hacia arriba o hacia abajo no cambia la mano (sigue a
+# la camara).
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/citronox_mano.txt -Extra "--lang=fr"
+# (antes/despues: -HlFile port/out/base.hl, upstream/main compilado con una copia de port/game.hxml con otro -hl)
+wait 3
+helptext 0
+planet
+wait 30
+filla 50 54 80 80 57 90 none
+filla 50 54 80 80 56 56 BRock
+set 64 66 60 BRock
+set 64 66 59 BYellowCrystalDense
+set 66 66 60 BRock
+set 66 66 59 BYellowCrystalLight
+wait 20
+slot 1
+hand BYellowCrystalDense
+tp 65.0 62.5 57.01 1.5708 0.6
+wait 30
+print inv
+shot citronox_mano
+look 1.5708 0
+wait 10
+shot citronox_mano_frente
+look 1.5708 0.6
+slot 2
+hand BYellowCrystalLight
+wait 10
+shot citronox_mano_viejo
+slot 3
+hand BWoodColumn
+wait 10
+shot citronox_mano_columna
+slot 4
+hand BRockColumn
+wait 10
+shot citronox_mano_columna_roca
+slot 5
+hand BHealPlant
+wait 10
+shot citronox_mano_planta
+slot 6
+hand BGlassBoxHighHerb3
+wait 10
+shot citronox_mano_caja
+slot 7
+hand BRock
+wait 10
+shot citronox_mano_roca
+# pegado a una pared: la mano sigue delante de todo
+filla 60 64 70 64 57 60 BRock
+slot 1
+tp 65.0 63.4 57.01 1.5708 0
+wait 20
+print pos
+shot citronox_mano_pared
+quit
