@@ -44,10 +44,25 @@ class IconMesh {
 			}
 			for( k in 0...4 ) m.uvs.push(new h3d.prim.UV((tx + us[k] * TE) / 64, (ty + vs[k] * TE) / 64));
 		} else {
-			m.uvs.push(new h3d.prim.UV(u0, v1));
-			m.uvs.push(new h3d.prim.UV(u1, v1));
-			m.uvs.push(new h3d.prim.UV(u1, v0));
-			m.uvs.push(new h3d.prim.UV(u0, v0));
+			// cara entera: la casilla en el sentido del original, como en el mundo (World.addQuad4); arriba, abajo o un lado por
+			// la normal (los vertices llegan en el mismo orden que alli)
+			var nz = (p[3] - p[0]) * (p[7] - p[1]) - (p[4] - p[1]) * (p[6] - p[0]);
+			if( nz > 1e-6 ) {
+				m.uvs.push(new h3d.prim.UV(u0, v1));
+				m.uvs.push(new h3d.prim.UV(u0, v0));
+				m.uvs.push(new h3d.prim.UV(u1, v0));
+				m.uvs.push(new h3d.prim.UV(u1, v1));
+			} else if( nz < -1e-6 ) {
+				m.uvs.push(new h3d.prim.UV(u1, v1));
+				m.uvs.push(new h3d.prim.UV(u1, v0));
+				m.uvs.push(new h3d.prim.UV(u0, v0));
+				m.uvs.push(new h3d.prim.UV(u0, v1));
+			} else {
+				m.uvs.push(new h3d.prim.UV(u1, v1));
+				m.uvs.push(new h3d.prim.UV(u0, v1));
+				m.uvs.push(new h3d.prim.UV(u0, v0));
+				m.uvs.push(new h3d.prim.UV(u1, v0));
+			}
 		}
 		for( i in 0...4 ) m.cols.push(new h3d.col.Point(shade, shade, shade));
 		m.idx.push(b); m.idx.push(b + 1); m.idx.push(b + 2);

@@ -1046,10 +1046,10 @@ class KubeEditor extends Screen {
 
 	/**
 	 * Que pixeles de cada cara se ven con la forma (los UV de cada cara de la malla: una caja parcial solo muestra un recorte) y
-	 * que caras salen al reves (flipView). Las caras verticales de un cubo entero o de 6 caras se ven con la izquierda y la
-	 * derecha cambiadas respecto a su casilla, las de una caja no (sus UV van al contrario, Builder.addCustomQuad del original):
-	 * mirando una cara desde fuera, con la camara de Heaps (mano izquierda), sale al derecho si el determinante de sus UV es
-	 * positivo. Devuelve true si flipView ha cambiado.
+	 * que caras salen al reves (flipView). Las caras de un cubo entero, de 6 caras o de una caja se ven al derecho, como en el
+	 * original (World.addQuad4, Builder.addCustomQuad); los modelos llevan sus propios UV: mirando una cara desde fuera, con la
+	 * camara de Heaps (mano izquierda), sale al derecho si el determinante de sus UV es positivo. Devuelve true si flipView ha
+	 * cambiado.
 	 */
 	function computeCover() : Bool {
 		cover = [for( _ in KubeData.FACES ) new haxe.ds.Vector<Bool>(S * S)];

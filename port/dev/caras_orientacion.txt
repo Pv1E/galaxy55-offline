@@ -1,0 +1,32 @@
+# sentido de la casilla en las caras de los bloques enteros (World.addQuad4, IconMesh.quad): como en el original (Builder.addQuad).
+# Antes y despues: powershell -File port/dev/devrun.ps1 -Script port/dev/caras_orientacion.txt [-HlFile port/out/base.hl] -Shots CARPETA
+# caras_exit: el teletransportador del hangar desde arriba, la camara hacia +x: EXIT debe leerse al derecho (de lado, de abajo
+#   arriba de la imagen), el de enfrente cabeza abajo.
+# caras_ordenador_oeste / _sur: un ordenador de a bordo (BShipComputer) visto desde fuera por -x y por -y: las dos pantallas
+#   arriba y los tres cursores abajo a la izquierda, como en su casilla [7,2]. caras_icono: su icono en la barra (casilla 1).
+# caras_flecha: el suelo del hangar, la camara hacia +x: las flechas apuntan hacia arriba de la imagen (el morro de la nave).
+wait 3
+ship
+wait 10
+hangar
+wait 60
+give BShipComputer 5
+slot 1
+set 7 3 1 BShipComputer
+wait 10
+tp 3.5 11 5 0 -1.55
+wait 5
+print pos
+shot caras_exit
+tp 5.3 3.5 1 0 -0.35
+wait 5
+print pos
+shot caras_ordenador_oeste
+tp 7.5 1.6 1 1.5708 -0.35
+wait 5
+print pos
+shot caras_ordenador_sur
+tp 5.5 9 4 0 -1.2
+wait 5
+shot caras_flecha
+quit

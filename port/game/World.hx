@@ -1544,11 +1544,6 @@ class World extends WorldData {
 	/** lo que usa el mallado en este hilo (buildChunk; los otros hilos de la carga tienen el suyo) */
 	var meshCtx = new MeshCtx();
 
-	function addQuad( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int, shade : Float ) {
-		c.shv[0] = c.shv[1] = c.shv[2] = c.shv[3] = shade;
-		addQuad4(c, m, p, tile);
-	}
-
 	/**
 	 * Cara con la luz del original (Builder.addQuad): cada vertice promedia la luz de las 4 celdas que lo rodean
 	 * en el plano exterior de la cara, multiplicada por la sombra de la cara. Con BFNoShade (neg) no depende de la luz.
@@ -1596,7 +1591,7 @@ class World extends WorldData {
 				}
 			}
 		}
-		addQuad4(c, m, p, tile);
+		addQuad4(c, m, p, tile, oz > 0 ? FACE_UP : oz < 0 ? FACE_DOWN : FACE_SIDE);
 	}
 
 	/**
@@ -1613,7 +1608,24 @@ class World extends WorldData {
 		return Std.int(Math.max(Math.max(lightAt(x + 1, y, z), lightAt(x - 1, y, z)), Math.max(Math.max(lightAt(x, y + 1, z), lightAt(x, y - 1, z)), Math.max(lightAt(x, y, z + 1), lightAt(x, y, z - 1)))));
 	}
 
-	function addQuad4( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int ) {
+	/** caras de addQuad4: la de arriba (+z), la de abajo (-z) y las de los lados */
+	public static inline var FACE_UP = 0;
+	public static inline var FACE_DOWN = 1;
+	public static inline var FACE_SIDE = 2;
+
+	/**
+	 * Una cara con su casilla. Una cara entera lleva la casilla entera en el sentido del original (Builder.addQuad); el original y
+	 * el port tienen la misma camara de mano izquierda (h3d.Camera del original con up = (0,0,-1), Heaps): mirando hacia +x, +y
+	 * queda a la derecha. Arriba, lo de arriba de la casilla va hacia +x y su derecha hacia +y (la flecha del suelo del hangar
+	 * apunta al morro de la nave); abajo, igual (vista desde abajo sale del reves, como en el original); en los lados, de pie y
+	 * vista desde fuera al derecho. Los vertices llegan en el mismo orden para cada direccion (fillChunk, addLiquid): arriba
+	 * (x,y) (x+1,y) (x+1,y+1) (x,y+1), abajo (x,y+1) (x+1,y+1) (x+1,y) (x,y) y, en los lados, los dos de abajo y luego los dos
+	 * de arriba, de derecha a izquierda vistos desde fuera. Cambio respecto a antes: el port ponia la casilla con su izquierda
+	 * hacia -x y lo de arriba hacia +y arriba y abajo, y con la izquierda y la derecha cambiadas en los lados: todas salian del
+	 * reves (el EXIT del teletransportador se leia al reves, la flecha del hangar apuntaba al costado). Las caras de los bloques
+	 * parciales (redFace) ya iban como el original (Builder.addCustomQuad).
+	 */
+	function addQuad4( c : MeshCtx, m : ChunkBuf, p : Array<Float>, tile : Int, face : Int ) {
 		if( tile < 0 || tile >= 0xFFF ) return;
 		var tx = tile & 63, ty = tile >> 6;
 		var u0 = tx / 64 + (1 - TE) / 128, v0 = ty / 64 + (1 - TE) / 128;
@@ -1641,11 +1653,21 @@ class World extends WorldData {
 			}
 			for( k in 0...4 ) m.vertex(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], (tx + c.redU[k] * TE) / 64, (ty + c.redV[k] * TE) / 64, c.shv[k]);
 			c.redFace = -1;
-		} else {
+		} else if( face == FACE_UP ) {
 			m.vertex(p[0], p[1], p[2], u0, v1, c.shv[0]);
-			m.vertex(p[3], p[4], p[5], u1, v1, c.shv[1]);
+			m.vertex(p[3], p[4], p[5], u0, v0, c.shv[1]);
 			m.vertex(p[6], p[7], p[8], u1, v0, c.shv[2]);
-			m.vertex(p[9], p[10], p[11], u0, v0, c.shv[3]);
+			m.vertex(p[9], p[10], p[11], u1, v1, c.shv[3]);
+		} else if( face == FACE_DOWN ) {
+			m.vertex(p[0], p[1], p[2], u1, v1, c.shv[0]);
+			m.vertex(p[3], p[4], p[5], u1, v0, c.shv[1]);
+			m.vertex(p[6], p[7], p[8], u0, v0, c.shv[2]);
+			m.vertex(p[9], p[10], p[11], u0, v1, c.shv[3]);
+		} else {
+			m.vertex(p[0], p[1], p[2], u1, v1, c.shv[0]);
+			m.vertex(p[3], p[4], p[5], u0, v1, c.shv[1]);
+			m.vertex(p[6], p[7], p[8], u0, v0, c.shv[2]);
+			m.vertex(p[9], p[10], p[11], u1, v0, c.shv[3]);
 		}
 		// la diagonal se elige segun la luz para evitar costuras raras
 		if( c.shv[0] + c.shv[2] >= c.shv[1] + c.shv[3] ) {
