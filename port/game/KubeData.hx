@@ -21,7 +21,8 @@ class KubeData {
 	public static inline var OPEN = 7;
 	/** nombre del png de cada cara dentro del .kube (y su indice en la tira de la vista previa) */
 	public static var FACES = KubeCore.FACES;
-	static inline var FORMAT = 1;
+	/** version de los .kube que se guardan (KubeCore.FORMAT: las de la 1 se leen con oldMirrored) */
+	static inline var FORMAT = KubeCore.FORMAT;
 	/** caracteres del nombre principal y de los de cada idioma (KubeEditor) */
 	public static inline var NAME_MAX = 32;
 	/** prefijo de los kubes en BlockKind: los 77 de Kube y los que se anaden desde el editor (kindName) */
@@ -431,6 +432,8 @@ class KubeData {
 			k.names = KubeCore.namesFromJson(j.names, NAME_MAX);
 			k.recipe = KubeCore.recipeFromJson(j.recipe);
 			k.craftable = j.craftable == true && k.recipe != null;
+			var version = Std.parseInt("" + j.format);
+			if( version == null ) version = 0;
 			for( f in 0...FACES.length ) {
 				var png = files.get(FACES[f] + ".png");
 				if( png == null ) continue;
@@ -438,6 +441,8 @@ class KubeData {
 				// un png que no es de 32x32 (retocado a mano) se lee por su esquina de arriba a la izquierda
 				for( y in 0...Std.int(Math.min(SIZE, p.height)) ) for( x in 0...Std.int(Math.min(SIZE, p.width)) )
 					k.faces[f][y * SIZE + x] = p.getPixel(x, y);
+				// version 1: caras de los lados de un cubo guardadas dadas la vuelta (KubeCore.FORMAT)
+				if( KubeCore.oldMirrored(version, k.shape.id, f) ) k.mirrorFace(f);
 			}
 			k.fillMissingFaces();
 			return k;

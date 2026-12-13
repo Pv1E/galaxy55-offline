@@ -77,6 +77,24 @@ class KubeCore {
 	public static inline var FACE_BYTES = SIZE * SIZE * 4;
 	/** nombre del png de cada cara dentro del .kube */
 	public static var FACES = ["side", "up", "down", "front", "back", "left", "right", "open"];
+	/**
+	 * Version de los .kube (kube.json "format"). 2: cada cara como va en el atlas, que es como se ve en el bloque. En la 1, el
+	 * editor guardaba dadas la vuelta (izquierda y derecha) las caras de los lados de un cubo entero (cube, cube6): el bloque las
+	 * ensenaba al reves hasta que World.addQuad4 tomo el sentido del original. Al leer una de la version 1 se les vuelve a dar la
+	 * vuelta (oldMirrored) y el kube se ve como cuando se dibujo. Sin "format" es un .kube hecho a mano: como en el atlas.
+	 */
+	public static inline var FORMAT = 2;
+
+	/** la cara f de un .kube de la forma shapeId, guardado en la version format, esta dada la vuelta (ver FORMAT) */
+	public static function oldMirrored( format : Int, shapeId : String, f : Int ) : Bool {
+		if( format != 1 ) return false;
+		return switch( shapeId ) {
+			case "cube": f == SIDE;
+			case "cube6": f == FRONT || f == BACK || f == LEFT || f == RIGHT;
+			default: false;
+		}
+	}
+
 	/** idiomas de los nombres (los de Lang.CODES, en su orden: kube.json los guarda por su codigo) */
 	public static var LANGS = ["es", "en", "fr"];
 
@@ -466,6 +484,8 @@ class KubeCore {
 				if( box[4] < 1 ) box[4] = 1;
 			}
 			var l : Array<Dynamic> = j.light;
+			var version = Std.parseInt("" + j.format);
+			if( version == null ) version = 0;
 			var faces = haxe.io.Bytes.alloc(FACES.length * FACE_BYTES);
 			var got = [for( _ in FACES ) false];
 			for( f in 0...FACES.length ) {
@@ -474,10 +494,11 @@ class KubeCore {
 				var d = new format.png.Reader(new haxe.io.BytesInput(png)).read();
 				var h = format.png.Tools.getHeader(d);
 				var px = format.png.Tools.extract32(d);
+				var flip = oldMirrored(version, SHAPES[shape].id, f);
 				// un png que no es de 32x32 (retocado a mano) se lee por su esquina de arriba a la izquierda
 				for( y in 0...Std.int(Math.min(SIZE, h.height)) )
 					for( x in 0...Std.int(Math.min(SIZE, h.width)) )
-						faces.setInt32(f * FACE_BYTES + (y * SIZE + x) * 4, px.getInt32((y * h.width + x) * 4));
+						faces.setInt32(f * FACE_BYTES + (y * SIZE + (flip ? SIZE - 1 - x : x)) * 4, px.getInt32((y * h.width + x) * 4));
 				got[f] = true;
 			}
 			// las caras que la forma usa y no estan toman la de los lados (KubeData.fillMissingFaces)
