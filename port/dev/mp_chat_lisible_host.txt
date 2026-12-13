@@ -1,6 +1,7 @@
 # multijugador (anadido del port), con port/dev/mp_chat_lisible_guest.txt: el chat se lee sobre lo que haya detras (franja oscura
 # detras de cada linea, gris mas claro) y el invitado ve su propia entrada. El invitado entra (su entrada, pseudo en blanco) y
-# aterriza aqui (llegada); capturas mirando al cielo y al suelo, sin escribir y escribiendo; el invitado se va (salida).
+# aterriza aqui (llegada, con [Planete]); capturas mirando al cielo y al suelo, sin escribir y escribiendo; el invitado despega
+# (salida del planeta, con [Planete]) y se va (salida).
 # port/dev/multirun.ps1 -ScriptList "port/dev/mp_chat_lisible_host.txt,port/dev/mp_chat_lisible_guest.txt" -Timeout 400
 # (antes/despues: -Hl port/out/base.hl con la version de antes)
 setlang fr
@@ -40,11 +41,14 @@ wait 5
 shot mp_chatlis_hote_4_ciel_ecrire
 tap esc
 mp say fin
-# el invitado se va: su salida
+# el invitado despega (salida del planeta, con [Planete]) y despues se va de la partida (salida)
+waitfor mpsaiddepart 30000
+wait 10
+shot mp_chatlis_hote_5_ciel_despegue
 waitfor mpsaidleave 30000
 wait 20
 print chat
-shot mp_chatlis_hote_5_ciel_salida
+shot mp_chatlis_hote_6_ciel_salida
 wait 10
 mp leave
 waitfor mpend 600

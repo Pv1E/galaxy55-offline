@@ -162,13 +162,15 @@ class ChatBox extends h2d.Object {
 			return;
 		}
 		if( c.chan == CServer ) {
-			// las de la partida (MultiSession) y las del planeta donde estas (ServerWorlds.planetTalk), con el pseudo en el color de su
-			// papel (role: el que tenia, en la de salida ya no esta); de ti mismo, solo tu entrada (MultiSession, al entrar)
+			// las de la partida (MultiSession) y las del planeta donde estas (ServerWorlds.planetTalk, con la etiqueta [Planete] del
+			// canal del planeta), con el pseudo en el color de su papel (role: el que tenia, en la de salida ya no esta); de ti mismo,
+			// solo tu entrada (MultiSession, al entrar)
 			var kind = c.msg == "join" || c.msg == "leave" ? KJoin : c.msg == Msg.TALK_ARRIVE || c.msg == Msg.TALK_DEPART ? KPlanet : KTalk;
 			if( kind == KTalk || (c.name == mp.myName && c.msg != "join") ) return;
 			var p = Lang.t("mp." + c.msg).split("%n%");
+			var tag = kind == KPlanet ? span(Theme.CYAN, "[" + Lang.t("mp.chat.planet") + "] ") : "";
 			var who = span(c.role != null ? roleColor(c.role, c.from == mp.myId) : playerColor(c.from), c.name);
-			addLine(time + span(COL_SYSTEM, p[0]) + who + span(COL_SYSTEM, p.length > 1 ? p[1] : ""), kind, c.at);
+			addLine(time + tag + span(COL_SYSTEM, p[0]) + who + span(COL_SYSTEM, p.length > 1 ? p[1] : ""), kind, c.at);
 			return;
 		}
 		var col = c.chan == CPrivate ? COL_PRIVATE : c.chan == CPlanet ? Theme.CYAN : Theme.TEXT;

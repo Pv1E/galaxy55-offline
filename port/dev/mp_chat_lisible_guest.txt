@@ -26,5 +26,9 @@ shot mp_chatlis_invite_2_ciel_ecrire
 tap esc
 waitfor mpsaidfin 30000
 wait 10
+# despega: el anfitrion ve su salida del planeta ([Planete]); despues se va de la partida
+explore
+waitfor map 6000
+wait 120
 mp leave
 waitfor mpend 600
