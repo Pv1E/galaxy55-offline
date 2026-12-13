@@ -1422,6 +1422,24 @@ class GameView {
 		}
 	}
 
+	/**
+	 * Rejoindre: el servidor lo pone a pie en (x, y, z), mirando a yaw (SJoinSpot: el jugador al que ha ido a ver se ha ido mientras
+	 * cargaba el planeta). Tambien en creativo; no pilotando (acaba de llegar: no deberia)
+	 */
+	public function netJoinSpot( x : Float, y : Float, z : Float, yaw : Float ) {
+		if( piloting ) return;
+		var s = world.size;
+		px = ((x % s) + s) % s;
+		py = ((y % s) + s) % s;
+		pz = Math.max(1, Math.min(World.HEIGHT - 2, z));
+		this.yaw = angleDiff(yaw);
+		pitch = 0;
+		gravity = 0;
+		oldSpeedX = oldSpeedY = 0;
+		standingBlock = null;
+		enteringShip = -1;
+	}
+
 	public function netShipMoved( x : Int, y : Int ) {
 		if( ship == null || piloting ) return;
 		var s = world.size;

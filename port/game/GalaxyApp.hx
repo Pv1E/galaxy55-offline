@@ -253,6 +253,8 @@ class GalaxyApp extends hxd.App {
 	public var mp : MultiSession;
 	/** multijugador: partida que espera los datos del planeta pedido al servidor (landOnPlanet) */
 	var pendingLand : SaveInfo;
+	/** Rejoindre: el sitio a pie junto al jugador (SJoinSpot), que llega antes del terreno (SPlanetData) */
+	var joinSpot : { x : Float, y : Float, z : Float, yaw : Float };
 	var pad : hxd.Pad;
 
 	var ui : h2d.Object;
@@ -4606,18 +4608,22 @@ class GalaxyApp extends hxd.App {
 	/** Rejoindre en un planeta de otra galaxia: no esta en el mapa (planetId sin planeta: ni licencia, ni acceso, ni Renunciar) */
 	static inline var JOINED = -1;
 
-	/** Rejoindre: el jugador esta en un planeta (NetPlayer.place: su bioma), no en el espacio, el hangar, la nodriza ni una cometa */
+	/**
+	 * Rejoindre: el jugador esta en un planeta (NetPlayer.place: su bioma) o en el hangar (se va desde su nave: el servidor mira que
+	 * este en un planeta), no en el espacio, la nodriza ni una cometa
+	 */
 	static function joinable( place : String ) : Bool {
 		var i = place.indexOf("|");
 		var at = i < 0 ? place : place.substr(0, i);
-		return at != "" && at != ClientPlace.code(WHangar) && at != ClientPlace.code(WMother) && !CometRules.isComet(at);
+		return at != "" && at != ClientPlace.code(WMother) && !CometRules.isComet(at);
 	}
 
 	/**
 	 * Rejoindre (moderadores y administradores, anadido del port): ir con la nave al planeta donde esta el jugador id (place: su
 	 * sitio en la lista). Se deja donde se estaba (un planeta o el mapa) como al aterrizar, con la pantalla de carga, y el servidor
-	 * manda el terreno (SPlanetData) o, si ya no se puede, devuelve al espacio (SPlanetLost). Al despegar de alli se sale al sector
-	 * de su galaxia (joinSectorPos): el sistema del otro no esta en su mapa
+	 * manda el terreno (SPlanetData), antes el sitio a pie junto al jugador (SJoinSpot; sin el, en la nave), o, si ya no se puede,
+	 * devuelve al espacio (SPlanetLost). Al despegar de alli se sale al sector de su galaxia (joinSectorPos): el sistema del otro no
+	 * esta en su mapa
 	 */
 	function staffJoin( id : Int, place : String ) {
 		if( mp == null || !mp.isPlaying() || !mp.isManager() ) return;
@@ -4660,6 +4666,7 @@ class GalaxyApp extends hxd.App {
 		info.px = info.py = info.pz = -1;
 		info.yaw = info.pitch = 0;
 		pendingLand = info;
+		joinSpot = null;
 		state = Loading;
 		showPlanetLoading();
 		// como al aterrizar: nada del sitio de antes en el planeta nuevo
@@ -5825,9 +5832,21 @@ class GalaxyApp extends hxd.App {
 				var o : Dynamic = haxe.Json.parse(shipAt);
 				old.shipAt = { x : Std.int(o.x), y : Std.int(o.y) };
 			} catch( e : Dynamic ) {}
+			// Rejoindre: a pie junto al jugador (en este mundo: la vuelta del planeta), mirandole; si no, en la nave (px -1)
+			var j = joinSpot;
+			joinSpot = null;
+			if( j != null ) {
+				var s = size << Common.Const.BITS;
+				old.px = ((j.x % s) + s) % s;
+				old.py = ((j.y % s) + s) % s;
+				old.pz = Math.max(1, Math.min(WorldData.HEIGHT - 2, j.z));
+				old.yaw = j.yaw;
+				old.pitch = 0;
+			}
 			startGame(old);
 		case SPlanetLost(reason):
 			mpHeld = [];
+			joinSpot = null;
 			// el planeta se ha cerrado, abandonado o ya no se puede entrar (o se ha renunciado a el): de vuelta al espacio, con el
 			// aviso cuando el mapa se abre (mapToast). Antes salia enseguida y se iba durante la carga del mapa, sin verse
 			// startExplorer: el mapa se prepara con la pantalla de carga (Explorer.prepare) y se abre al acabar (openExplorer)
@@ -5847,6 +5866,11 @@ class GalaxyApp extends hxd.App {
 			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
 			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
 			if( explorer != null && game == null && spaceInfo != null && foreignKey() != mapForeign ) foreignStale = true;
+		case SJoinSpot(x, y, z, yaw):
+			// Rejoindre: el sitio junto al jugador llega antes del terreno (SPlanetData lo usa); ya en el planeta, el jugador se ha ido
+			// mientras cargaba y el servidor lo lleva junto a el
+			if( pendingLand != null ) joinSpot = { x : x, y : y, z : z, yaw : yaw };
+			else if( game != null && game.net != null && game.hangar == null && game.info.mothership != true ) game.netJoinSpot(x, y, z, yaw);
 		case SHidden(on):
 			// invisible (o ya no: tambien al dejar el creativo); MultiSession ya lo tiene
 			if( hideBtn != null ) hideBtn.setLabel(Lang.t(on ? "admin.hide.off" : "admin.hide.on"));

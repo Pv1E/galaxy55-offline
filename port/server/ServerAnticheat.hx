@@ -583,6 +583,12 @@ class ServerAnticheat {
 				return p;
 			}
 			if( now - tr.correctAt > RESEND ) {
+				// Rejoindre (joinMoved): lo ha llevado el servidor, no era trampa; si el juego tarda en aplicarlo, vale donde este
+				if( tr.fixCheck == "" ) {
+					tr.correcting = false;
+					place(tr, p.x, p.y, p.z, now, lim);
+					return p;
+				}
 				// sigue sin aplicarla: otra vez, y vuelve a contar
 				tr.correctAt = now;
 				flag(s, tr.fixCheck, tr.fixPoints, tr.fixA, tr.fixB);
@@ -825,6 +831,35 @@ class ServerAnticheat {
 		tr.shipY = dy;
 		tr.shipAt = now;
 		return true;
+	}
+
+	/**
+	 * Rejoindre (ServerWorlds.staffJoin): llega a pie a (x, y) junto al jugador (SJoinSpot), no en su nave: su primer estado alli
+	 * vale (arrive, como cerca de donde estaba). Despues de enterRow (onPlanet lo olvida)
+	 */
+	public function joinAt( s : Session, x : Float, y : Float ) {
+		var tr = track(s);
+		tr.anchorX = x;
+		tr.anchorY = y;
+	}
+
+	/**
+	 * Rejoindre (ServerWorlds.joinArrived): el servidor lo lleva a (x, y, z) junto al jugador, que se ha ido mientras llegaba
+	 * (SJoinSpot otra vez). No es trampa: hasta que el juego lo aplica lo que manda no cuenta, como tras una correccion pero sin
+	 * contarla ni avisar ("Accion prohibida"); si tarda mas de RESEND, vale donde este
+	 */
+	public function joinMoved( s : Session, x : Float, y : Float, z : Float ) {
+		var tr = track(s);
+		if( !enabled || !watched(s) || !tr.has ) {
+			joinAt(s, x, y);
+			return;
+		}
+		var now = clock();
+		place(tr, x, y, z, now, limits(s));
+		tr.correcting = true;
+		tr.correctAt = now;
+		tr.fixCheck = "";
+		tr.fixPoints = 0;
 	}
 
 	/** otro planeta (enterRow, leaveInstance): todo de nuevo */

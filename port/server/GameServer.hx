@@ -61,6 +61,11 @@ class Session {
 	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
 	    (ServerWorlds.rightsIn) */
 	public var staffJoin : String;
+	/**
+	 * Rejoindre, hasta su primer estado en el planeta: a quien ha ido a ver (id de sesion), desde donde se ha buscado su sitio a pie
+	 * (ServerWorlds.joinAnchor) y si lo ha tenido (SJoinSpot). Al llegar se mira otra vez (ServerWorlds.joinArrived)
+	 */
+	public var joinWatch : { target : Int, x : Float, y : Float, sent : Bool };
 	/** invisible para los demas (CHide: administrador en creativo, GameServer.setHidden) */
 	public var hidden = false;
 	/** ultima peticion de objetos ya hecha (SInventory.ack) */
