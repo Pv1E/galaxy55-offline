@@ -1,0 +1,67 @@
+# multijugador (anadido del port), con port/dev/mp_rejoindre_pres_guest.txt: Rejoindre llega a pie junto al jugador (SJoinSpot).
+# 1. el administrador (el anfitrion) va al planeta del invitado, que ha bajado de su nave: llega a su lado (print join: a unos 2
+#    bloques, de frente). 2. el invitado sube a su nave y el administrador vuelve a ir: llega al pie del rayo de la nave del invitado.
+# 3. de vuelta en su planeta, el administrador baja y se aleja de su nave y nombra moderador al invitado, que viene (con el
+#    anti-triche encendido: en serveur.log ninguna deteccion). Capturas port/out/mp_rejoindre_pres_*.png
+# $env:GALAXY55_ANTICHEAT = "1"; port/dev/multirun.ps1 -ScriptList "port/dev/mp_rejoindre_pres_host.txt,port/dev/mp_rejoindre_pres_guest.txt" -Timeout 900
+setlang fr
+waitfor planet
+mp host 55248
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 20000
+waitfor mpatP 30000
+wait 300
+pause
+mp adminopen mpoptions
+wait 20
+rowact 1 goto
+wait 10
+button 1
+waitfor planet 9000
+waitfor mpremotes1 3000
+wait 60
+print join
+shot mp_rejoindre_pres_admin
+wait 300
+pause
+mp adminopen mpoptions
+wait 20
+rowact 1 goto
+wait 10
+button 1
+waitfor planet 9000
+wait 120
+print join
+shot mp_rejoindre_pres_admin_nave
+explore
+waitfor map 9000
+waitfor mapready 9000
+waitfor sector 3000
+expsys 0
+waitfor system 3000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+planet
+wait 20
+look 2.2 0
+walk 1
+wait 90
+walk 0
+wait 30
+print pos
+mp admin 0 2
+waitfor mpremotes1 30000
+wait 120
+print join
+print remotes
+shot mp_rejoindre_pres_hote_voit_moderateur
+wait 240
+mp leave
+waitfor mpend 600

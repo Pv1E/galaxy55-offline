@@ -1,0 +1,48 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_rejoindre_pres_host.txt. Aterriza en su planeta, baja por el rayo de
+# su nave y se aleja andando: ve llegar al administrador a su lado; sube a su nave (el administrador vuelve, al pie de su rayo); nombrado
+# moderador, va desde su nave al planeta del anfitrion y llega a pie junto a el (print join), sin "Action interdite"
+setlang fr
+waitfor planet
+wait 300
+mp join 55248
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+planet
+wait 20
+look 0.7 0
+walk 1
+wait 90
+walk 0
+wait 30
+print pos
+waitfor mpremotes1 30000
+wait 60
+print join
+shot mp_rejoindre_pres_invite
+ship
+wait 30
+print pos
+waitfor mprole1 60000
+wait 60
+pause
+mp adminopen mpoptions
+wait 20
+rowact 0 goto
+wait 10
+button 1
+waitfor planet 9000
+waitfor mpremotes1 3000
+wait 60
+print join
+print pos
+shot mp_rejoindre_pres_moderateur
+wait 120
+print join
+wait 300
+waitfor mpend 9000

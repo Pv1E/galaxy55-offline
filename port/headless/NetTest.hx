@@ -6,6 +6,11 @@ import EscorpUpgrades;
 import Common;
 import DeathCause;
 
+/** Rejoindre: el sitio a pie que le llega al que va (SJoinSpot) */
+typedef JoinSpotSeen = { x : Float, y : Float, z : Float, yaw : Float };
+/** Rejoindre (NetTest.staffJoins): si ha llegado (SPlanetData) o no (SPlanetLost) y lo que ha llegado; early: el sitio antes que el terreno */
+typedef StaffJoinResult = { ok : Null<Bool>, rights : Int, reason : String, spot : JoinSpotSeen, early : Bool };
+
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
  * inflados que el lector rechaza sin reventar) y un servidor de verdad con varios clientes por TCP (127.0.0.1) y en memoria:
@@ -75,6 +80,16 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo Rejoindre (y su sitio a pie): hl port/out/net_test.hl --rejoindre
+		if( Sys.args().indexOf("--rejoindre") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			messages();
+			staffJoinTest("port/out/net_test_rejoindre");
+			staffJoinSpotTest("port/out/net_test_rejoindre_sitio");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -109,6 +124,7 @@ class NetTest {
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
+		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
@@ -3333,13 +3349,17 @@ class NetTest {
 		clients = [];
 	}
 
-	/** c pide Rejoindre al jugador target (CStaffJoin): ok con el planeta (SPlanetData; rights, sus derechos alli), no con SPlanetLost (reason) */
-	static function staffJoins( c : TestClient, target : Int ) : { ok : Null<Bool>, rights : Int, reason : String } {
+	/**
+	 * c pide Rejoindre al jugador target (CStaffJoin): ok con el planeta (SPlanetData; rights, sus derechos alli; spot, el sitio a pie
+	 * junto a el que ha llegado antes, SJoinSpot), no con SPlanetLost (reason)
+	 */
+	static function staffJoins( c : TestClient, target : Int ) : StaffJoinResult {
 		var from = c.msgs.length;
 		c.client.send(CStaffJoin(target));
-		var r : { ok : Null<Bool>, rights : Int, reason : String } = { ok : null, rights : -1, reason : "" };
+		var r : StaffJoinResult = { ok : null, rights : -1, reason : "", spot : null, early : false };
 		until(() -> {
 			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SJoinSpot(x, y, z, yaw): r.spot = { x : x, y : y, z : z, yaw : yaw }; r.early = r.ok == null;
 				case SPlanetData(_, _, _, _, _, _, _, _, _, rights): r.ok = true; r.rights = rights;
 				case SPlanetLost(reason): r.ok = false; r.reason = reason;
 				default:
@@ -3347,6 +3367,96 @@ class NetTest {
 			r.ok != null;
 		}, 10);
 		return r;
+	}
+
+	/** el ultimo SJoinSpot que le ha llegado a c desde el mensaje from (null: ninguno) */
+	static function joinSpotSince( c : TestClient, from : Int ) : JoinSpotSeen {
+		var r : JoinSpotSeen = null;
+		for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SJoinSpot(x, y, z, yaw): r = { x : x, y : y, z : z, yaw : yaw }; default: }
+		return r;
+	}
+
+	/** distancia en el plano con la vuelta del planeta */
+	static function planeDist( size : Int, ax : Float, ay : Float, bx : Float, by : Float ) : Float {
+		inline function d( u : Float, v : Float ) {
+			var r = Math.abs(u - v) % size;
+			return r > size * 0.5 ? size - r : r;
+		}
+		var dx = d(ax, bx), dy = d(ay, by);
+		return Math.sqrt(dx * dx + dy * dy);
+	}
+
+	/**
+	 * suelo seco cerca de (x0, y0) (en espiral): la columna y las de alrededor (5x5) con aire en los pies y la cabeza, suelo firme sin
+	 * liquido ni dano y la misma altura (1 de diferencia como mucho). El punto de aparicion del planeta de las pruebas esta en un mar
+	 * poco profundo: alli el unico sitio es en el agua
+	 */
+	static function dryGround( w : WorldData, x0 : Int, y0 : Int ) : { x : Int, y : Int, z : Int } {
+		var size = w.size;
+		for( r in 0...80 )
+			for( dy in -r...r + 1 )
+				for( dx in -r...r + 1 ) {
+					if( Math.abs(dx) != r && Math.abs(dy) != r ) continue;
+					var x = (((x0 + dx) % size) + size) % size, y = (((y0 + dy) % size) + size) % size;
+					var z = w.topCollide(x, y);
+					var ok = true;
+					for( ey in -2...3 )
+						for( ex in -2...3 ) {
+							var zz = w.topCollide(x + ex, y + ey);
+							var g = w.block(x + ex, y + ey, zz - 1);
+							if( Math.abs(zz - z) > 1 || w.block(x + ex, y + ey, zz) != null || w.block(x + ex, y + ey, zz + 1) != null || g == null
+								|| g.hasFlag(BFLiquid) || DeathCause.damageOf(g) > 0 ) ok = false;
+						}
+					if( ok ) return { x : x, y : y, z : z };
+				}
+		return null;
+	}
+
+	/**
+	 * Rejoindre: sp es un buen sitio a pie junto a (x, y, z) en w: a 1.5..6 bloques (no encima), a 4 de altura como mucho, el cuerpo
+	 * fuera de los bloques, suelo firme debajo, sin liquido ni nada que haga dano, y mirando hacia alli. Mirado aqui sin StaffSpot
+	 */
+	static function goodSpot( w : WorldData, sp : JoinSpotSeen, x : Float, y : Float, z : Float ) : Bool {
+		var why = spotIssue(w, sp, x, y, z);
+		if( why != "" ) Sys.println("     sitio: " + why);
+		return why == "";
+	}
+
+	/** lo que le falta a sp para ser un buen sitio junto a (x, y, z) (goodSpot); "" si nada */
+	static function spotIssue( w : WorldData, sp : JoinSpotSeen, x : Float, y : Float, z : Float ) : String {
+		if( sp == null ) return "ninguno";
+		var size = w.size;
+		var ix = Math.floor(sp.x), iy = Math.floor(sp.y), iz = Math.floor(sp.z);
+		var floor = w.block(ix, iy, iz - 1), feet = w.block(ix, iy, iz), head = w.block(ix, iy, iz + 1);
+		inline function bad( b : Block ) return b != null && (b.hasFlag(BFLiquid) || b.hasFlag(BFIsLava) || DeathCause.damageOf(b) > 0);
+		var h = planeDist(size, sp.x, sp.y, x, y);
+		// mira hacia el: el angulo entre su yaw y la direccion hacia (x, y)
+		inline function wrapD( v : Float ) { v %= size; return v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v; }
+		var dx = wrapD(x - sp.x), dy = wrapD(y - sp.y);
+		var facing = (Math.cos(sp.yaw) * dx + Math.sin(sp.yaw) * dy) / Math.max(0.001, Math.sqrt(dx * dx + dy * dy));
+		return !(h >= 1.5 && h <= 6) ? "a " + h + " en el plano"
+			: Math.abs(sp.z - z) > 4 ? "a " + (sp.z - z) + " de altura"
+			: !(sp.x >= 0 && sp.x < size && sp.y >= 0 && sp.y < size) ? "fuera del mundo"
+			: floor == null || !floor.collide ? "sin suelo"
+			: bad(floor) || bad(feet) || bad(head) ? "liquido o dano (" + [for( b in [floor, feet, head] ) b == null ? "-" : Std.string(b.k)].join(" / ") + ")"
+			: w.collidePoint(sp.x, sp.y, sp.z + 0.1) || w.collidePoint(sp.x, sp.y, sp.z + 1.0) || w.collidePoint(sp.x, sp.y, sp.z + 1.7) ? "dentro de un bloque"
+			: facing <= 0.95 ? "no mira hacia alli (" + facing + ")"
+			: !eyesMeet(w, sp.x, sp.y, sp.z, x, y, z) ? "no se ven (algo entre los dos)"
+			: "";
+	}
+
+	/** de los ojos (1.5 sobre los pies) de quien esta en a a los de quien esta en b no hay nada con colision (cada 0.1 bloques) */
+	static function eyesMeet( w : WorldData, ax : Float, ay : Float, az : Float, bx : Float, by : Float, bz : Float ) : Bool {
+		var size = w.size;
+		inline function wrapD( v : Float ) { v %= size; return v > size * 0.5 ? v - size : v < -size * 0.5 ? v + size : v; }
+		var dx = wrapD(bx - ax), dy = wrapD(by - ay), dz = bz - az;
+		var n = Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / 0.1);
+		for( i in 1...n ) {
+			var t = i / n;
+			var x = ax + dx * t, y = ay + dy * t;
+			if( w.collidePoint(((x % size) + size) % size, ((y % size) + size) % size, az + 1.5 + dz * t) ) return false;
+		}
+		return true;
 	}
 
 	/**
@@ -3383,28 +3493,47 @@ class NetTest {
 		var pinst = sess(pl).instance;
 		check("rejoindre: su planeta se genera", until(() -> pinst.ready(), 30));
 		var pid = pinst.row.pid;
+		var w = pinst.world;
+		var sp = w.spawnPoint();
+		var tx = Std.int(sp.x), ty = Std.int(sp.y), tz = w.topCollide(tx, ty) - 1;
+		var tb = w.block(tx, ty, tz);
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// donde anda Pia y donde esta el rayo de su nave: en suelo seco
+		var dry = dryGround(w, tx, ty), beam = dry == null ? null : dryGround(w, dry.x + 7, dry.y + 3);
+		check("rejoindre: suelo seco en su planeta", dry != null && beam != null);
 		// un jugador: no, y vuelve al espacio desde su planeta
 		check("rejoindre: Jon aterriza en su planeta", lands(jo) == true);
 		r = staffJoins(jo, pl.id);
 		check("rejoindre: un jugador no puede", r.ok == false && r.reason == "mp.admin.denied" && sess(jo).instance == null && pinst.players.indexOf(sess(jo)) < 0, Std.string(r));
-		// Pia en su hangar: no
+		// Pia a bordo de su nave, con su rayo en (bx, by) (CShipOffset: la nave, sin la entrada): se llega al pie del rayo, por donde baja
+		var entry = ShipData.load(ShipData.current(sess(pl).record)).entry;
+		var bx = beam.x, by = beam.y, bz = beam.z;
+		pl.client.send(CShipOffset(bx - entry.x, by - entry.y));
+		pl.client.send(CState(st(bx + 1.5, by + 0.5, WorldData.SHIP_Z + 1)));
+		until(() -> sess(pl).pos != null && sess(pl).pos.z > WorldData.SHIP_Z);
+		r = staffJoins(mo, pl.id);
+		check("rejoindre: Pia en su nave, el moderador llega a pie al pie de su rayo", r.ok == true && r.early && goodSpot(w, r.spot, bx + 0.5, by + 0.5, bz),
+			Std.string(r) + " rayo " + bx + "," + by + "," + bz);
+		// Pia en su hangar (desde su nave en el planeta): igual, junto a su nave, donde vuelve
 		pl.client.send(CWhere(WHangar));
 		until(() -> sess(pl).clientPlace == WHangar);
 		r = staffJoins(mo, pl.id);
-		check("rejoindre: a quien esta en el hangar, no", r.ok == false && r.reason == "mp.goto.gone" && sess(mo).instance == null, Std.string(r));
+		check("rejoindre: Pia en el hangar, el moderador llega junto a su nave", r.ok == true && sess(mo).instance == pinst
+			&& goodSpot(w, r.spot, bx + 0.5, by + 0.5, bz), Std.string(r));
 		pl.client.send(CWhere(WNone));
 		until(() -> sess(pl).clientPlace == WNone);
+		// Pia baja a pie: alli la buscan
+		pl.client.send(CState(st(dry.x + 0.5, dry.y + 0.5, dry.z)));
+		until(() -> sess(pl).pos != null && sess(pl).pos.z < WorldData.SHIP_Z);
 		// el moderador sin acceso: solo mira
 		r = staffJoins(mo, pl.id);
 		var ms = sess(mo);
 		check("rejoindre: el moderador va al planeta de Pia, de visita", r.ok == true && r.rights == (REnter : Int) | (RVisitor : Int)
 			&& ms.instance == pinst && pinst.players.indexOf(ms) >= 0 && ms.staffJoin == pinst.key, Std.string(r));
+		check("rejoindre: llega a pie junto a Pia, mirandola (antes que el terreno)", r.early && goodSpot(w, r.spot, dry.x + 0.5, dry.y + 0.5, dry.z), Std.string(r));
 		check("rejoindre: Pia lo ve en su planeta", until(() -> seenPlace(pl, mo.id) == pinst.row.biome + "|" + pid), seenPlace(pl, mo.id));
 		check("rejoindre: su partida sigue en su galaxia (en el espacio)", ms.record.uni.space == true);
-		var w = pinst.world;
-		var sp = w.spawnPoint();
-		var tx = Std.int(sp.x), ty = Std.int(sp.y), tz = w.topCollide(tx, ty) - 1;
-		var tb = w.block(tx, ty, tz);
 		mo.client.send(CState({ id : 0, x : tx + 0.5, y : ty + 0.5, z : tz + 1, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		until(() -> false, 0.2);
 		mo.client.send(CBreak(70, tx, ty, tz, tb.index));
@@ -3425,6 +3554,7 @@ class NetTest {
 		r = staffJoins(ad, pl.id);
 		check("rejoindre: el administrador va al planeta de Pia, con todo (como un invitado)", r.ok == true && r.rights == Rights.EXPLORER
 			&& as.instance == pinst && ainst.players.indexOf(as) < 0 && as.record.uni.space == true, Std.string(r));
+		check("rejoindre: el administrador tambien llega junto a Pia", goodSpot(w, r.spot, dry.x + 0.5, dry.y + 0.5, dry.z), Std.string(r));
 		ad.client.send(CState({ id : 0, x : tx + 0.5, y : ty + 0.5, z : tz + 1, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		until(() -> false, 0.2);
 		ad.client.send(CBreak(71, tx, ty, tz, tb.index));
@@ -3442,6 +3572,167 @@ class NetTest {
 		r = staffJoins(ad, pl.id);
 		check("rejoindre: en un planeta de su galaxia, como su propietario", r.ok == true && r.rights == Rights.ALL && as.instance == ainst
 			&& as.record.uni.space != true && as.record.uni.planetId == ainst.row.pid, Std.string(r));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Rejoindre, el sitio a pie (StaffSpot, SJoinSpot): en una cueva, en la misma cueva (no en la superficie); encerrado sin sitio,
+	 * en su nave como antes, y si al llegar el jugador ya tiene sitio, alli. Si el jugador se va lejos mientras carga el planeta, al
+	 * llegar otra vez junto a el; el anti-triche no cuenta ni corrige nada de eso. Un administrador invisible llega igual, sin verse
+	 */
+	static function staffJoinSpotTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55114);
+		clients = [];
+		var ad = add(new TestClient("Ada", secret(140)));
+		var mo = add(new TestClient("Moe", secret(141)));
+		var pl = add(new TestClient("Pia", secret(142)));
+		for( c in [ad, mo, pl] ) {
+			c.tcp(55114);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		ad.client.send(CAdmin(APromote, mo.id, ""));
+		until(() -> sess(mo).role == Manager);
+		// Moe en aventura: el anti-triche le mira
+		if( sess(mo).creative ) {
+			mo.client.send(CSetMode(false));
+			until(() -> !sess(mo).creative);
+		}
+		check("sitio: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("sitio: su planeta se genera", until(() -> pinst.ready(), 30));
+		var w = pinst.world, size = w.size;
+		var ms = sess(mo), ps = sess(pl);
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// Pia se pone en (x, y, z) (sin el anti-triche: no es lo que se mira)
+		function piaAt( x : Float, y : Float, z : Float ) {
+			var on = server.cheat.enabled;
+			server.cheat.enabled = false;
+			pl.client.send(CState(st(x, y, z)));
+			until(() -> ps.pos != null && Math.abs(ps.pos.x - x) < 0.01 && Math.abs(ps.pos.y - y) < 0.01 && Math.abs(ps.pos.z - z) < 0.01);
+			server.cheat.enabled = on;
+		}
+		// A y B: suelo seco, lejos el uno del otro (mas que ServerWorlds.REJOIN)
+		var sp = w.spawnPoint();
+		var da = dryGround(w, Std.int(sp.x), Std.int(sp.y));
+		var db = da == null ? null : dryGround(w, da.x + 2, da.y + 14);
+		check("sitio: suelo seco en A y B, lejos", da != null && db != null && planeDist(size, da.x, da.y, db.x, db.y) > 8);
+		var ax = da.x, ay = da.y, az = da.z;
+
+		// una cueva: una sala de 5x5x3 dentro de roca, 12 bloques bajo la superficie; y un agujero de 1x1x2 encerrado al lado
+		var rock = Block.get(BRock);
+		var cx = (ax + 12) % size, cy = ay, top = w.topCollide(cx, cy);
+		var floorZ = top - 12;
+		for( dx in -4...5 ) for( dy in -4...5 ) for( z in floorZ - 2...floorZ + 6 ) w.setBlock(cx + dx, cy + dy, z, rock);
+		for( dx in -2...3 ) for( dy in -2...3 ) for( z in floorZ...floorZ + 3 ) w.setBlock(cx + dx, cy + dy, z, null);
+		for( z in floorZ...floorZ + 2 ) w.setBlock(cx + 3, cy + 3, z, null);
+		piaAt(cx + 0.5, cy + 0.5, floorZ);
+		var r = staffJoins(mo, pl.id);
+		var inRoom = r.spot != null && Math.floor(r.spot.z) == floorZ && planeDist(size, r.spot.x, r.spot.y, cx + 0.5, cy + 0.5) <= 3;
+		check("sitio: en una cueva, en la misma sala (no en la superficie)", r.ok == true && inRoom && goodSpot(w, r.spot, cx + 0.5, cy + 0.5, floorZ),
+			Std.string(r) + " sala " + cx + "," + cy + "," + floorZ);
+		mo.client.send(CTakeoff);
+		until(() -> ms.instance == null);
+
+		// encerrada (1x1x2): sin sitio, en su nave como antes; al llegar Moe, Pia ya ha salido: entonces alli
+		piaAt(cx + 3.5, cy + 3.5, floorZ);
+		r = staffJoins(mo, pl.id);
+		check("sitio: encerrada, sin sitio (en su nave, como antes)", r.ok == true && r.spot == null && ms.instance == pinst, Std.string(r));
+		server.cheat.enabled = true;
+		server.cheat.counts = new Map();
+		piaAt(ax + 0.5, ay + 0.5, az);
+		var from = mo.msgs.length;
+		mo.client.send(CState(st(ax + 0.5, ay + 0.5, WorldData.SHIP_Z + 2)));
+		check("sitio: al llegar (en su nave), a pie junto a Pia que ha salido", until(() -> joinSpotSince(mo, from) != null)
+			&& goodSpot(w, joinSpotSince(mo, from), ax + 0.5, ay + 0.5, az), Std.string(joinSpotSince(mo, from)));
+		var s2 = joinSpotSince(mo, from);
+		if( s2 != null ) {
+			mo.client.send(CState(st(s2.x, s2.y, s2.z)));
+			until(() -> ms.pos != null && ms.pos.z < WorldData.SHIP_Z);
+		}
+		check("sitio: el anti-triche lo deja bajar alli", s2 != null && ms.pos != null && planeDist(size, ms.pos.x, ms.pos.y, s2.x, s2.y) < 0.01
+			&& !mo.has(m -> m.match(SCorrect(_, _, _, _))), Std.string(ms.pos));
+		mo.client.send(CTakeoff);
+		until(() -> ms.instance == null);
+
+		// Pia en A; se va a B (lejos) mientras Moe carga el planeta: al llegar Moe (en su sitio junto a A), otro junto a B
+		var bx = db.x, by = db.y, bz = db.z;
+		r = staffJoins(mo, pl.id);
+		var s1 = r.spot;
+		check("sitio: junto a Pia (A)", r.ok == true && goodSpot(w, s1, ax + 0.5, ay + 0.5, az), Std.string(r));
+		piaAt(bx + 0.5, by + 0.5, bz);
+		from = mo.msgs.length;
+		if( s1 != null ) mo.client.send(CState(st(s1.x, s1.y, s1.z)));
+		check("sitio: al llegar, otra vez junto a Pia, que se ha ido (B)", until(() -> joinSpotSince(mo, from) != null)
+			&& goodSpot(w, joinSpotSince(mo, from), bx + 0.5, by + 0.5, bz), Std.string(joinSpotSince(mo, from)) + " B " + bx + "," + by + "," + bz);
+		s2 = joinSpotSince(mo, from);
+		// un estado de antes de aplicarlo (en camino): no cuenta; luego alli
+		if( s1 != null ) mo.client.send(CState(st(s1.x + 0.2, s1.y, s1.z)));
+		until(() -> false, 0.3);
+		var before = ms.pos;
+		if( s2 != null ) mo.client.send(CState(st(s2.x, s2.y, s2.z)));
+		check("sitio: el anti-triche espera a que llegue alli y no cuenta nada", s1 != null && s2 != null && before != null
+			&& planeDist(size, before.x, before.y, s1.x, s1.y) < 0.01
+			&& until(() -> ms.pos != null && planeDist(size, ms.pos.x, ms.pos.y, s2.x, s2.y) < 0.01)
+			&& Lambda.count([for( v in server.cheat.counts ) v], v -> v > 0) == 0 && !mo.has(m -> m.match(SCorrect(_, _, _, _))) && !mo.notice("ac.denied"),
+			[for( k => v in server.cheat.counts ) k + " " + v].join(", ") + " " + Std.string(ms.pos));
+		// Pia no se mueve: al llegar, nada mas
+		mo.client.send(CTakeoff);
+		until(() -> ms.instance == null);
+		r = staffJoins(mo, pl.id);
+		from = mo.msgs.length;
+		if( r.spot != null ) mo.client.send(CState(st(r.spot.x, r.spot.y, r.spot.z)));
+		until(() -> false, 0.4);
+		check("sitio: Pia no se ha ido, no se le mueve al llegar", r.ok == true && r.spot != null && joinSpotSince(mo, from) == null
+			&& ms.pos != null && planeDist(size, ms.pos.x, ms.pos.y, r.spot.x, r.spot.y) < 0.01, Std.string(r));
+		server.cheat.enabled = false;
+
+		// desde donde se la vea: en una plataforma en el cielo, Pia dentro de un muro de 2 de alto con una sola abertura, y delante una
+		// zanja (sin suelo a 2 y 3 bloques): las celdas a 2 bloques solo estan detras del muro; se elige una a 4, por la abertura
+		var hx = (ax + 20) % size, hy = ay, hz = 110;
+		var high = 0;
+		for( dx in -7...8 ) for( dy in -7...8 ) high = Std.int(Math.max(high, w.topCollide((hx + dx + size) % size, (hy + dy + size) % size)));
+		check("sitio: el cielo libre para la plataforma", high < hz - 14, "" + high);
+		for( dx in -6...7 ) for( dy in -6...7 ) w.setBlock(hx + dx, hy + dy, hz - 1, rock);
+		for( dx in -1...2 ) for( dy in -1...2 ) if( (dx != 0 || dy != 0) && !(dx == 1 && dy == 0) ) for( z in hz...hz + 2 ) w.setBlock(hx + dx, hy + dy, z, rock);
+		for( dx in 2...4 ) for( dy in -6...7 ) w.setBlock(hx + dx, hy + dy, hz - 1, null);
+		piaAt(hx + 0.5, hy + 0.5, hz);
+		mo.client.send(CTakeoff);
+		until(() -> ms.instance == null);
+		r = staffJoins(mo, pl.id);
+		check("sitio: desde donde se la ve (por la abertura, a 4), no detras del muro a 2", r.ok == true && r.spot != null
+			&& Math.floor(r.spot.x) == (hx + 4) % size && eyesMeet(w, r.spot.x, r.spot.y, r.spot.z, hx + 0.5, hy + 0.5, hz)
+			&& Math.abs(r.spot.z - hz) < 0.1, Std.string(r) + " centro " + hx + "," + hy + "," + hz);
+		piaAt(bx + 0.5, by + 0.5, bz);
+
+		// un administrador invisible (en creativo) tambien llega junto a ella, y ella no lo ve
+		var as = sess(ad);
+		ad.client.send(CSetMode(true));
+		until(() -> as.creative);
+		ad.client.send(CHide(true));
+		until(() -> as.hidden);
+		pl.msgs = [];
+		r = staffJoins(ad, pl.id);
+		check("sitio: invisible, llega junto a Pia", r.ok == true && as.instance == pinst && goodSpot(w, r.spot, bx + 0.5, by + 0.5, bz), Std.string(r));
+		if( r.spot != null ) ad.client.send(CState(st(r.spot.x, r.spot.y, r.spot.z)));
+		until(() -> false, 0.4);
+		check("sitio: Pia no lo ve llegar", statesOf(pl, ad.id) == 0 && seenPlace(pl, ad.id) != pinst.row.biome
+			&& !pl.has(m -> switch( m ) { case STalk(id, _, _, _): id == ad.id; default: false; }));
+		// un sitio fuera del mundo (servidor roto u hostil): el cliente no lo lee
+		for( bad in [[-1., 5., 5.], [5., 5000., 5.], [5., 5., 600.]] ) {
+			var nw = new NetWriter();
+			nw.byte(Type.enumIndex(SJoinSpot(0, 0, 0, 0)));
+			nw.float(bad[0]); nw.float(bad[1]); nw.float(bad[2]); nw.float(0);
+			check("sitio: SJoinSpot fuera del mundo rechazado " + bad, rejects(() -> Msg.decodeServer(nw.getBytes())));
+		}
 		server.stop();
 		clients = [];
 	}
@@ -5909,7 +6200,7 @@ class NetTest {
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
 			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
 			SCorrect(0, 12.5, 300.25, 57.5), SCorrect(3, 2, 0, 0), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
-				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }])];
+				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];

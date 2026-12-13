@@ -2250,6 +2250,26 @@ class Dev {
 			var info = app.curInfo(), u = info == null ? null : info.uni;
 			Sys.println("rejoindre: derechos " + @:privateAccess app.mpRights + " pos " + (u == null ? "-" : "" + u.pos) + " planeta "
 				+ (u == null ? "-" : "" + u.planetId) + " espacio " + (u == null ? "-" : "" + u.space));
+			// en el planeta: donde estoy (a pie o en mi nave) y a cuanto esta el jugador mas cercano (SJoinSpot: a unos 2 bloques)
+			if( g != null && g.net != null ) {
+				var s = g.world.size, best = "ninguno";
+				inline function wd( v : Float ) { v %= s; return v > s * 0.5 ? v - s : v < -s * 0.5 ? v + s : v; }
+				var bd = 1e9;
+				for( r in @:privateAccess g.net.remotes.remotes ) {
+					var t = r.target;
+					var rx = t != null ? t.x : r.x, ry = t != null ? t.y : r.y, rz = t != null ? t.z : r.z;
+					var dx = wd(rx - g.px), dy = wd(ry - g.py), d = Math.sqrt(dx * dx + dy * dy);
+					if( d < bd ) {
+						bd = d;
+						best = r.name + " a " + Math.round(d * 10) / 10 + " bloques, altura " + Math.round((rz - g.pz) * 10) / 10
+							+ ", de frente " + Math.round((Math.cos(g.yaw) * dx + Math.sin(g.yaw) * dy) / Math.max(0.001, d) * 100) / 100;
+					}
+				}
+				var feet = g.world.block(Math.floor(g.px), Math.floor(g.py), Std.int(g.pz + 0.1));
+				Sys.println("rejoindre: yo " + Math.round(g.px * 10) / 10 + "," + Math.round(g.py * 10) / 10 + "," + Math.round(g.pz * 10) / 10
+					+ (g.pz >= World.SHIP_Z - 1 ? " en mi nave" : " a pie" + (feet != null && feet.hasFlag(BFLiquid) ? " en el agua" : ""))
+					+ " | mas cerca: " + best);
+			}
 			return;
 		}
 		if( a[1] == "gifts" ) {
