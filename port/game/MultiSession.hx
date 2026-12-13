@@ -44,6 +44,8 @@ class MultiSession {
 	public var whereSent : ClientPlace = WNone;
 	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
 	public var hidden(default, null) = false;
+	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */
+	var joinSaid = false;
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
 	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
 	/** Administracion: la ultima respuesta del servidor de Gestion de derechos, Estadisticas e Historial */
@@ -168,6 +170,9 @@ class MultiSession {
 					players.set(p.id, p);
 					if( p.id == myId ) grants = p.grants;
 				}
+				// tu propia entrada, una vez al entrar (vuelve a llegar si cambia tu papel); el anfitrion no entra en su partida
+				if( !joinSaid && server == null && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(myId, myName, CServer, "join", role);
+				joinSaid = true;
 			case SUserJoin(p):
 				var known = players.exists(p.id);
 				players.set(p.id, p);
@@ -175,13 +180,13 @@ class MultiSession {
 					role = p.role;
 					grants = p.grants;
 				}
-				if( !known && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(-1, p.name, CServer, "join");
+				if( !known && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(p.id, p.name, CServer, "join", p.role);
 			case SHidden(on):
 				hidden = on;
 			case SUserLeave(id):
 				var p = players.get(id);
 				players.remove(id);
-				if( p != null && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(-1, p.name, CServer, "leave");
+				if( p != null && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(p.id, p.name, CServer, "leave", p.role);
 			case STalk(from, name, chan, msg):
 				// from -1: la consola del servidor dedicado (GameServer.consoleSay), con el nombre en el idioma del jugador
 				addChat(from, from < 0 ? Lang.t("mp.chat.server") : name, chan, msg);
@@ -230,8 +235,9 @@ class MultiSession {
 		endReason = r;
 	}
 
-	function addChat( from : Int, name : String, chan : Int, msg : String ) {
-		chat.push({ from : from, name : name, chan : chan, msg : msg, at : Date.now().getTime() });
+	/** role: el papel de from en las entradas y salidas (en la de salida ya no esta en players) */
+	function addChat( from : Int, name : String, chan : Int, msg : String, ?role : Int ) {
+		chat.push({ from : from, name : name, chan : chan, msg : msg, at : Date.now().getTime(), role : role });
 		trimChat();
 	}
 

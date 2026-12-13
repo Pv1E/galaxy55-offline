@@ -1,0 +1,34 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_chat_lisible_host.txt. Su propia entrada sale en su chat (pseudo
+# en verde); capturas sin escribir y escribiendo (el historial, con su entrada) mirando al cielo
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55266
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+wait 200
+tp 70 64 top 3.14 -0.12
+waitfor mpsaidbienvenue 9000
+mp say merci
+wait 20
+print chat
+look 3.14 1.2
+wait 10
+shot mp_chatlis_invite_1_ciel
+tap t
+wait 5
+shot mp_chatlis_invite_2_ciel_ecrire
+tap esc
+waitfor mpsaidfin 30000
+wait 10
+# despega: el anfitrion ve su salida del planeta ([Planete]); despues se va de la partida
+explore
+waitfor map 6000
+wait 120
+mp leave
+waitfor mpend 600
