@@ -11,7 +11,7 @@ private class Slot {
 	public var stamp : Float = -1;
 	public var crc = 0;
 	public var kube : KubeData;
-	/** PER bloques seguidos de Block.all: el bloque, su giro (Y), y la puerta abierta en X y en Y; o los 4 de un tableau */
+	/** PER bloques seguidos de Block.all: el bloque, su giro (Y), y la puerta abierta en X y en Y; o los 4 de un tableau o de una escalera */
 	public var blocks : Array<Block>;
 	public var active = false;
 	/** casilla del atlas de cada cara de KubeData.FACES (-1 = la forma no la usa) */
@@ -24,12 +24,12 @@ private class Slot {
 	}
 
 	/**
-	 * variantes que tiene la forma: la puerta 4 (cerrada X, cerrada Y, abierta X, abierta Y), el tableau 4 (uno por pared), el plano 2
-	 * (X e Y), el resto 1
+	 * variantes que tiene la forma: la puerta 4 (cerrada X, cerrada Y, abierta X, abierta Y), el tableau 4 (uno por pared), la
+	 * escalera 4 (uno por giro), el plano 2 (X e Y), el resto 1
 	 */
 	public function variants() : Int {
 		if( kube == null ) return 0;
-		return switch( kube.shape.id ) { case "door", "painting": 4; case "plane": 2; default: 1; };
+		return switch( kube.shape.id ) { case "door", "painting", "stairs": 4; case "plane": 2; default: 1; };
 	}
 }
 
@@ -362,7 +362,7 @@ class EditorKubes {
 		return out;
 	}
 
-	/** variante de un bloque de un kube (0 = el bloque; la puerta, el tableau y el plano tienen mas: PER) */
+	/** variante de un bloque de un kube (0 = el bloque; la puerta, el tableau, la escalera y el plano tienen mas: PER) */
 	public static function variantOf( b : Block ) : Int {
 		var s = slotOf(b);
 		return s == null ? 0 : b.index - s.blocks[0].index;

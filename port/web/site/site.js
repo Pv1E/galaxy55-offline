@@ -1,4 +1,4 @@
-// Site de Galaxy55 (version web) : langue (fr, en, es), menu selon la session Eternaltwin, galerie. Commun a index.html y play.html.
+// Site de Galaxy55 (version web) : langue (fr, en, es), menu selon la session Eternaltwin, galerie. Pour index.html (/ et /play).
 (function() {
 	"use strict";
 
@@ -55,15 +55,15 @@
 			"about.p1": "Le climat de la Terre s'est effondré. Sous les glaces de l'Antarctique, on a fini par trouver un portail laissé par les Anciens, et il s'ouvre sur une autre galaxie : Galaxy55.",
 			"about.p2": "Des explorateurs s'y lancent, chacun pour ses raisons : la fortune, la gloire, l'aventure, ou les secrets des Anciens.",
 			"about.h2": "Seul ou à plusieurs",
-			"about.p3": "Tes planètes sont enregistrées sur le serveur Eternaltwin. Joue seul, ou ouvre-les à tes amis pour construire avec eux.",
-			"about.p4": "Tu peux aussi créer jusqu'à trois mondes solitaires, en aventure ou en créatif.",
+			"about.p3": "Les planètes sont enregistrées sur le serveur Eternaltwin. Chacun joue seul ou ouvre ses planètes à ses amis pour construire avec eux.",
+			"about.p4": "En plus, jusqu'à trois mondes solitaires, en aventure ou en créatif.",
 			"news.title": "Nouveautés",
 			"news1.date": "Décembre 2026",
-			"news1.title": "Galaxy55 revient dans ton navigateur",
-			"news1.text": "Plus besoin de Flash ni d'installation : connecte-toi avec ton compte Eternaltwin, ta partie est enregistrée sur le serveur.",
+			"news1.title": "Galaxy55 revient dans le navigateur",
+			"news1.text": "Plus besoin de Flash ni d'installation : connexion avec le compte Eternaltwin, la partie est enregistrée sur le serveur.",
 			"news2.date": "Version 1.0",
 			"news2.title": "Le jeu existe aussi sur PC",
-			"news2.text": "Une version à télécharger pour Windows, Linux et macOS, avec un serveur pour héberger tes propres parties.",
+			"news2.text": "Une version à télécharger pour Windows, Linux et macOS, avec un serveur pour héberger ses propres parties.",
 			"news2.link": "Voir sur GitHub",
 			"footer.credits": "Galaxy55 © Motion Twin, sous licence CC BY-NC-SA 4.0. Remis en ligne par la communauté Eternaltwin.",
 			"play.warn": "Connexion à Eternaltwin requise pour jouer.",
@@ -71,7 +71,7 @@
 			"play.loginbox": "Un compte Eternaltwin est nécessaire pour jouer",
 			"play.fullscreen": "[+] Plein écran",
 			"play.loading": "Chargement…",
-			"play.loadingdata": "Chargement de tes sauvegardes…",
+			"play.loadingdata": "Chargement des sauvegardes…",
 			"play.saving": "Sauvegarde…",
 			"login.denied": "Connexion refusée sur Eternaltwin.",
 			"login.expired": "La connexion a expiré, merci de réessayer.",
@@ -259,15 +259,15 @@
 			"about.p1": "El clima de la Tierra se ha hundido. Bajo el hielo de la Antártida apareció por fin un portal dejado por los Antiguos, y se abre a otra galaxia: Galaxy55.",
 			"about.p2": "Los exploradores se lanzan a ella, cada uno por sus motivos: la fortuna, la fama, la aventura o los secretos de los Antiguos.",
 			"about.h2": "Solo o con otros",
-			"about.p3": "Tus planetas se guardan en el servidor de Eternaltwin. Juega solo, o ábrelos a tus amigos para construir con ellos.",
-			"about.p4": "También puedes crear hasta tres mundos solitarios, en aventura o en creativo.",
+			"about.p3": "Los planetas se guardan en el servidor de Eternaltwin. Cada uno juega solo o abre sus planetas a sus amigos para construir con ellos.",
+			"about.p4": "Además, hasta tres mundos solitarios, en aventura o en creativo.",
 			"news.title": "Novedades",
 			"news1.date": "Diciembre de 2026",
-			"news1.title": "Galaxy55 vuelve a tu navegador",
-			"news1.text": "Sin Flash y sin instalar nada: conéctate con tu cuenta de Eternaltwin y tu partida se guarda en el servidor.",
+			"news1.title": "Galaxy55 vuelve al navegador",
+			"news1.text": "Sin Flash y sin instalar nada: conexión con la cuenta de Eternaltwin, y la partida se guarda en el servidor.",
 			"news2.date": "Versión 1.0",
 			"news2.title": "El juego también está en PC",
-			"news2.text": "Una versión descargable para Windows, Linux y macOS, con un servidor para alojar tus propias partidas.",
+			"news2.text": "Una versión descargable para Windows, Linux y macOS, con un servidor para alojar partidas propias.",
 			"news2.link": "Verlo en GitHub",
 			"footer.credits": "Galaxy55 © Motion Twin, con licencia CC BY-NC-SA 4.0. Vuelve a estar en línea gracias a la comunidad de Eternaltwin.",
 			"play.warn": "Hace falta conectarse a Eternaltwin para jugar.",
@@ -275,7 +275,7 @@
 			"play.loginbox": "Hace falta una cuenta de Eternaltwin para jugar",
 			"play.fullscreen": "[+] Pantalla completa",
 			"play.loading": "Cargando…",
-			"play.loadingdata": "Cargando tus partidas…",
+			"play.loadingdata": "Cargando las partidas…",
 			"play.saving": "Guardando…",
 			"login.denied": "Conexión rechazada en Eternaltwin.",
 			"login.expired": "La conexión ha caducado, hay que volver a intentarlo.",
@@ -349,7 +349,7 @@
 		var login = document.getElementById("nav-login");
 		var acc = document.getElementById("account");
 		if( login ) login.style.display = user ? "none" : "";
-		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play.html");
+		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play");
 		if( acc ) {
 			acc.style.display = user ? "" : "none";
 			if( user ) document.getElementById("account-name").textContent = user.name;
@@ -373,12 +373,13 @@
 	// galeria: la miniatura elegida pasa a la imagen grande, con su leyenda
 	function gallery() {
 		var main = document.getElementById("shot-main");
-		if( !main ) return;
+		// en /play la galerie esta escondida: sin cargar sus imagenes
+		if( !main || document.documentElement.className == "on-play" ) return;
 		var cap = document.getElementById("shot-caption");
 		var thumbs = document.querySelectorAll(".media .thumbs button");
 		function show( b ) {
 			for( var i = 0; i < thumbs.length; i++ ) thumbs[i].classList.toggle("on", thumbs[i] === b);
-			main.src = "site/img/shots/" + b.getAttribute("data-shot") + ".jpg";
+			main.src = "/site/img/shots/" + b.getAttribute("data-shot") + ".jpg";
 			cap.setAttribute("data-t", "shot." + b.getAttribute("data-shot"));
 			cap.textContent = t("shot." + b.getAttribute("data-shot"));
 		}
