@@ -1,0 +1,26 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_cantina_planeta_host.txt. Abre la cantina que el anfitrion pidio al
+# pulsar y solto sin abrir (el servidor ya no la tiene para el), la deja abierta un rato y la cierra
+setlang fr
+waitfor planet
+wait 300
+mp join 55198
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+wait 200
+tp 64 64 top 0 -1.5
+wait 5
+find BChest 6
+tp fx+1.5 fy+0.5 top 3.1416 -0.6
+wait 30
+activate fx fy fz
+wait 30
+print chest
+wait 300
+close
+wait 20
+print chest
+waitfor mpend 6000
