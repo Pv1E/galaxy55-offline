@@ -2128,7 +2128,8 @@ class Dev {
 	/**
 	 * Multijugador (anadido del port): mp host PUERTO [adventure] (hospeda en 127.0.0.1 con sus archivos en la carpeta de datos,
 	 * mp_serveur; adventure: como una partida de aventura compartida, sin creativo ni licencias sin limite),
-	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
+	 * mp join PUERTO [contrasena], mp say TEXTO, mp chat TEXTO (lo escrito en la linea del chat y Intro: tambien las ordenes, /join
+	 * pseudo, /seed...), mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
 	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
 	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
 	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
@@ -2160,6 +2161,9 @@ class Dev {
 			app.startMulti(m);
 		case "say":
 			app.mp.say(unescape(rest));
+		case "chat":
+			var c = @:privateAccess app.chatBox;
+			if( c != null ) c.submit(unescape(rest));
 		case "pm":
 			app.mp.say(a.slice(3).join(" "), CPrivate, Std.parseInt(a[2]));
 		case "admin":

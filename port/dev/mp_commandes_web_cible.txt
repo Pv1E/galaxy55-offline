@@ -1,0 +1,44 @@
+# /join y /seed con el juego del navegador (pila local: el servidor Node con GALAXY55_PORT=55252 y GALAXY55_REQUIRE_ETWIN=0): la
+# jugadora a la que se va (Élodie), un juego del PC conectado por TCP. Aterriza, baja de su nave y dice "pret"; el administrador (el
+# navegador, el primero en entrar) escribe /join elodie y llega a su lado (print join). Ella se aleja y dice "loin": otro /join le
+# pone a su lado sin cargar el planeta (en su chat, una sola llegada)
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_commandes_web_cible.txt -Timeout 1800
+setlang fr
+pseudo Élodie
+waitfor planet
+mp joinat 127.0.0.1 55252
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+planet
+wait 20
+look 0.7 0
+walk 1
+wait 90
+walk 0
+wait 30
+print pos
+mp say pret
+waitfor mpremotes1 90000
+wait 120
+print join
+shot mp_commandes_web_cible
+look 2.5 0
+walk 1
+wait 150
+walk 0
+wait 30
+print pos
+mp say loin
+wait 600
+print join
+print chat
+shot mp_commandes_web_cible_fin
+wait 600
+mp leave
+waitfor mpend 600

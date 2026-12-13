@@ -1,0 +1,50 @@
+# multijugador (anadido del port), con port/dev/mp_commandes_guest.txt: las ordenes del chat de los administradores. El anfitrion
+# (administrador, Ada) ve /join y /seed en /help; /seed en su planeta (la linea y las opciones de la partida de prueba) y /join de
+# quien no esta (una linea). /join elodie (sin mayuscula ni acento) le lleva al planeta de Élodie con Rejoindre, a pie junto a ella;
+# Élodie se aleja y otro /join le pone junto a ella sin cargar el planeta (sin linea de llegada en el chat de Élodie). Élodie (miembro)
+# no tiene ninguna de las dos. print chat y print join; print cellhash junto a cada /seed: la misma suma que da una partida de
+# prueba con las opciones que copia (devrun.ps1 -Extra "..." y print cellhash). Capturas port/out/mp_commandes_*.png
+# $env:GALAXY55_ANTICHEAT = "1"; port/dev/multirun.ps1 -ScriptList "port/dev/mp_commandes_host.txt,port/dev/mp_commandes_guest.txt" -Timeout 900
+setlang fr
+pseudo Ada
+waitfor planet
+mp host 55251
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 20000
+waitfor mpatP 30000
+wait 60
+mp chat /help
+mp chat /seed
+mp chat /join Personne
+wait 20
+print chat
+print cellhash
+shot mp_commandes_aide
+waitfor mpsaidpret 30000
+mp chat /join elodie
+wait 30
+waitfor planet 9000
+waitfor mpremotes1 3000
+wait 120
+print join
+mp chat /seed
+wait 20
+print chat
+print cellhash
+shot mp_commandes_rejoint
+waitfor mpsaidloin 30000
+wait 30
+print join
+mp chat /join Élodie
+wait 60
+print join
+print pos
+shot mp_commandes_meme_planete
+wait 240
+mp leave
+waitfor mpend 600
