@@ -389,12 +389,17 @@ class Palette extends h2d.Object {
 		setInfo(focus >= 0 && focus < pageCount() ? label(blocks[page * COLS * ROWS + focus]) : "");
 	}
 
+	/** borde derecho libre de la fila del nombre del bloque (addCornerButton) */
+	var cornerRight = -1.;
+
 	/** boton abajo a la derecha, en la fila del nombre del bloque y alineado con la cuadricula (la bascula a supervivencia,
-	    ModeSwitch.button) */
+	    ModeSwitch.button); el siguiente, a su izquierda (Devenir invisible, de un administrador en multijugador) */
 	public function addCornerButton( b : Ui.Widget ) {
 		addChild(b);
-		b.x = Std.int(x0 + COLS * CELL - b.w);
+		if( cornerRight < 0 ) cornerRight = x0 + COLS * CELL;
+		b.x = Std.int(cornerRight - b.w);
 		b.y = Std.int(info.y + (info.font.lineHeight * info.scaleY - b.h) * 0.5);
+		cornerRight = b.x - 12;
 	}
 
 	/** banco de pruebas (orden palhover): el raton entra en la casilla i de la pagina (o sale de ella) */

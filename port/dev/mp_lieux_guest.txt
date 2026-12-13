@@ -1,0 +1,39 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_lieux_host.txt. Espacio, su planeta, el hangar, otra vez el
+# espacio y la nave nodriza (acoplarse al robot); en cada sitio espera a que el anfitrion haga su captura
+setlang fr
+waitfor planet
+wait 300
+mp join 55241
+waitfor map 9000
+waitfor mapready 9000
+print players
+wait 300
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+print players
+wait 300
+ship
+wait 10
+hangar
+wait 120
+print players
+wait 300
+hangarexit
+waitfor planet 9000
+wait 60
+explore
+waitfor map 9000
+waitfor mapready 9000
+wait 60
+expdock
+waitfor mother 9000
+wait 30
+print players
+wait 300
+hangarexit
+waitfor map 9000
+print players
+waitfor mpend 9000

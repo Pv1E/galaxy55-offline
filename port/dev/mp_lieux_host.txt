@@ -1,0 +1,41 @@
+# multijugador (anadido del port), con port/dev/mp_lieux_guest.txt: donde esta el invitado en la lista de jugadores (Tab) del
+# anfitrion, lo mismo para todos (NetPlayer.place): Espace, el tipo de su planeta, Hangar y Robot marchand (la nave nodriza).
+# Captura la lista en cada sitio (port/out/mp_lieux_*.png). multirun.ps1 -ScriptList "a,b" -Timeout 900
+setlang fr
+waitfor planet
+mp host 55241
+waitfor mp 600
+waitfor mpplayers2 20000
+waitfor mpatS 9000
+wait 30
+print players
+press tab
+wait 30
+shot mp_lieux_espace
+release tab
+waitfor mpatP 20000
+wait 30
+print players
+press tab
+wait 30
+shot mp_lieux_planete
+release tab
+waitfor mpatH 20000
+wait 30
+print players
+press tab
+wait 30
+shot mp_lieux_hangar
+release tab
+waitfor mpatM 20000
+wait 30
+print players
+press tab
+wait 30
+shot mp_lieux_robot
+release tab
+waitfor mpatS 20000
+print players
+wait 300
+mp leave
+waitfor mpend 600

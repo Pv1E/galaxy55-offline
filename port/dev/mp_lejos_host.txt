@@ -1,0 +1,37 @@
+# multijugador (anadido del port), con port/dev/mp_lejos_guest.txt: el otro jugador a 5, 24 (con su laser), 31 y 56
+# bloques. Con niebla espesa (BIWinterPeaks...) el terreno ya no se ve a unos 35: el cono y su laser se pierden en la niebla como el
+# terreno, el nombre sale entero (no "?") y se apaga con ellos. Los dos en una llanura (bench) para ver lo mismo en cualquier planeta.
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_lejos_host.txt,port/dev/mp_lejos_guest.txt -Extra "--rngseed=1 --creative" -Timeout 600
+waitfor planet
+mp host 55193
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp access 0 1
+bench 90 64 40 60
+tp 56 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2 0
+waitfor mpremotes1 9000
+tp 56 64 top 0 -0.12
+wait 260
+print remotes
+shot mp_lejos_1_cerca
+wait 400
+print remotes
+shot mp_lejos_2_medio
+wait 400
+print remotes
+shot mp_lejos_3_borde
+wait 400
+print remotes
+shot mp_lejos_4_fuera
+print biome
+wait 60
+mp leave
+waitfor mpend 600

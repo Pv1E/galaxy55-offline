@@ -1,0 +1,47 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_rejoindre_host.txt. Aterriza en su planeta y ve llegar al
+# administrador; nombrado moderador, va desde el mapa (Pause > Administration > Joueurs connectés) al planeta del anfitrion, donde
+# solo mira, y al despegar sale al sector de su galaxia
+setlang fr
+waitfor planet
+wait 300
+mp join 55247
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+waitfor mpon0 30000
+waitfor mpremotes1 3000
+wait 120
+print players
+shot mp_rejoindre_invite_voit_admin
+waitfor mpatS 30000
+explore
+waitfor map 9000
+waitfor mapready 9000
+waitfor mprole1 30000
+waitfor mpatP 30000
+wait 60
+exppause
+mp adminopen mpoptions
+wait 20
+print menu
+rowact 0 goto
+wait 10
+button 1
+waitfor planet 9000
+waitfor mpremotes1 3000
+wait 120
+print join
+print players
+shot mp_rejoindre_moderateur
+explore
+waitfor map 9000
+waitfor mapready 9000
+waitfor sector 3000
+print join
+shot mp_rejoindre_moderateur_secteur
+wait 300
+waitfor mpend 9000

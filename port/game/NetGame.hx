@@ -210,6 +210,9 @@ class NetGame {
 		g.inv.display();
 	}
 
+	/** ha muerto de cause (GameView.die): el servidor lo cuenta a todos */
+	public function sentDied( cause : DeathCause ) mp.client.send(CDied(cause));
+
 	public function sentCreative( slot : Int, b : Block, n : Int ) mp.client.send(CCreative(++seq, slot, b.index, n));
 
 	public function sentActivate( x : Int, y : Int, z : Int ) mp.client.send(CActivate(x, y, z));
