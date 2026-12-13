@@ -397,6 +397,7 @@ class ServerWorlds {
 		s.staffJoin = staff ? row.gkey : null;
 		s.rights = rightsIn(s, inst.row);
 		server.whereChanged(s);
+		server.planetReplay(s, row.gkey);
 		return inst;
 	}
 
@@ -407,7 +408,7 @@ class ServerWorlds {
 		return enterRow(s, row);
 	}
 
-	/** s deja su planeta; depart: la linea de salida en el chat de los que se quedan (planetTalk), no al desconectarse (onLeave) */
+	/** s deja su planeta; depart: la linea de salida en el chat de los que se quedan (planetTalk); al desconectarse, no (onLeave) */
 	function leaveInstance( s : Session, depart = true ) {
 		var inst = s.instance;
 		if( inst == null ) return;
@@ -431,10 +432,10 @@ class ServerWorlds {
 	 * la linea gris del chat de los que estan en el planeta inst cuando s llega (aterriza, se conecta en el, Rejoindre) o se va
 	 * (despega, lo echan del planeta): Msg.TALK_ARRIVE / TALK_DEPART; al desconectarse, solo la de desconexion (onLeave). s ya no
 	 * esta o aun no esta en inst.players: a el no le llega. Un administrador invisible no se anuncia, ni al hacerse invisible o
-	 * visible estando alli (GameServer.setHidden)
+	 * visible estando alli (GameServer.setHidden). Nada si un administrador las ha quitado (regla del chat ChatRules.PLANET)
 	 */
 	function planetTalk( s : Session, inst : PlanetInstance, what : String ) {
-		if( s.hidden ) return;
+		if( s.hidden || server.chatLog.rule(ChatRules.PLANET) == 0 ) return;
 		for( o in inst.players ) if( o != s ) o.send(STalk(s.id, s.display, CServer, what));
 	}
 
@@ -538,8 +539,9 @@ class ServerWorlds {
 			s.record.uni.space = true;
 			saveRecord(s);
 		}
-		// se desconecta: a los del planeta les llega la linea de desconexion (SUserLeave), no tambien la de salida del planeta
-		leaveInstance(s, false);
+		// se desconecta: a los del planeta les llega la linea de desconexion (SUserLeave), no tambien la de salida del planeta; sin
+		// lineas de conexion (regla del chat ChatRules.JOINS), la de salida, o nadie alli veria que se ha ido
+		leaveInstance(s, server.chatLog.rule(ChatRules.JOINS) == 0);
 		// su partida y lo que ha cambiado en el mundo se guardan ya, juntos: si vuelve a entrar enseguida (antes del commit de cada
 		// segundo) leeria una partida vieja, y lo recogido se perderia o lo tirado estaria dos veces
 		commit();

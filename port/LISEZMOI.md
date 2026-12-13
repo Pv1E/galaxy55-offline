@@ -39,7 +39,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Capture d'écran | F2 : un PNG sans le casque ni le HUD, à la taille de la fenêtre, dans `%APPDATA%\Galaxy55\screenshots\` |
-| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé, `/r texte` : répondre, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom. Options > Chat de discussion masque les morts, les connexions et les arrivées sur la planète |
+| Multijoueur (ajout du portage) | T ouvre le chat (Tab en écrivant : monde ou planète ; `/m pseudo texte` : privé, `/r texte` : répondre, `/clear` : vider le chat, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom. Options > Chat de discussion masque les morts, les connexions et les arrivées sur la planète. En se connectant, on retrouve les derniers messages du monde et ses messages privés ; en arrivant sur une planète, les derniers de son chat |
 
 Il n'y a pas de touche pour courir, comme dans l'original. Manette : stick gauche pour se déplacer, stick droit pour regarder,
 A saute et jetpack, B marche lentement, RT creuse, LT pose, RB/LB ou croix droite/gauche changent de case, Y jette, Back casque,
@@ -77,7 +77,9 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   faire) et au décollage il repart directement dans son secteur. En créatif, un administrateur peut Devenir invisible depuis la
   palette (I) : les autres ne le voient plus du tout (ni cône, ni nom, ni laser, ni jetpack) et la liste des joueurs le met dans
   l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit. Quitter le créatif le rend de nouveau
-  visible.
+  visible. Dans Administration > Chat, modérateurs et administrateurs relisent les messages publics gardés par le serveur (les
+  administrateurs aussi les privés) et les administrateurs règlent le chat du serveur : avis de mort et délai entre deux,
+  connexions, arrivées sur les planètes.
 
 ## Compiler
 

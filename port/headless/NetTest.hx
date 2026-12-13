@@ -72,6 +72,8 @@ class NetTest {
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
+		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
+		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
@@ -2495,6 +2497,40 @@ class NetTest {
 		check("llegadas: Jon se desconecta: Pia y Ada lo ven", until(() -> gone(pl) && gone(ad)));
 		until(() -> false, 0.3);
 		check("llegadas: Jon se desconecta: sin linea de salida del planeta", planetLines(pl, jo.id, Msg.TALK_DEPART) == 0 && planetLines(ad, jo.id, Msg.TALK_DEPART) == 0);
+		// la regla del chat del servidor (ChatRules.PLANET): un administrador las quita para todos y vuelve a ponerlas
+		ad.client.send(CAdmin(AChatRule, 0, "planet=0"));
+		check("llegadas: el administrador las quita para todo el servidor", until(() -> server.chatLog.rule(ChatRules.PLANET) == 0));
+		var n0 = allPlanetLines(pl);
+		ad.client.send(CTakeoff);
+		until(() -> as.instance == null);
+		r = staffJoins(ad, pl.id);
+		until(() -> false, 0.5);
+		check("llegadas: quitadas, ni al irse ni al volver", r.ok == true && as.instance == pinst && allPlanetLines(pl) == n0, (allPlanetLines(pl) - n0) + " lineas");
+		ad.client.send(CAdmin(AChatRule, 0, "planet=1"));
+		check("llegadas: puestas otra vez", until(() -> server.chatLog.rule(ChatRules.PLANET) == 1));
+		var departs = planetLines(pl, ad.id, Msg.TALK_DEPART), arrives = planetLines(pl, ad.id, Msg.TALK_ARRIVE);
+		ad.client.send(CTakeoff);
+		until(() -> as.instance == null);
+		r = staffJoins(ad, pl.id);
+		check("llegadas: puestas otra vez, Pia las ve", r.ok == true && until(() -> planetLines(pl, ad.id, Msg.TALK_DEPART) == departs + 1
+			&& planetLines(pl, ad.id, Msg.TALK_ARRIVE) == arrives + 1));
+		// sin lineas de conexion (regla ChatRules.JOINS a 0): al desconectarse, la de salida del planeta (si no, nadie veria que se va)
+		var lo = add(new TestClient("Lou", secret(144)));
+		lo.tcp(55102);
+		until(() -> lo.welcome != null);
+		lo.client.send(CNewGame(false));
+		until(() -> lo.has(m -> m.match(SRecord(_))));
+		pl.client.send(CInvite(pid, lo.id));
+		until(() -> lo.notice("mp.invited"));
+		lo.client.send(CLand(ppub, pid));
+		check("llegadas: Lou aterriza invitado", until(() -> planetLines(pl, lo.id, Msg.TALK_ARRIVE) == 1 && planetLines(ad, lo.id, Msg.TALK_ARRIVE) == 1));
+		ad.client.send(CAdmin(AChatRule, 0, "joins=0"));
+		until(() -> server.chatLog.rule(ChatRules.JOINS) == 0);
+		lo.client.close();
+		check("llegadas: sin lineas de conexion, la de salida del planeta al desconectarse", until(() -> planetLines(pl, lo.id, Msg.TALK_DEPART) == 1
+			&& planetLines(ad, lo.id, Msg.TALK_DEPART) == 1));
+		ad.client.send(CAdmin(AChatRule, 0, "joins=1"));
+		check("llegadas: lineas de conexion otra vez", until(() -> server.chatLog.rule(ChatRules.JOINS) == 1));
 		// invisible: nada al hacerse invisible alli, al irse, al volver, al hacerse visible alli ni al desconectarse
 		ad.client.send(CSetMode(true));
 		until(() -> as.creative);
@@ -2523,6 +2559,315 @@ class NetTest {
 
 	/** SPlanetLost que le han llegado a c */
 	static function noticeLost( c : TestClient ) : Int return Lambda.count(c.msgs, m -> m.match(SPlanetLost(_)));
+
+	/** c pide el Chat de la Administracion (QChat, arg): la respuesta (SAdminChat) o null si no llega (o un aviso, notice) */
+	static function chatQuery( c : TestClient, arg : String ) : { total : Int, list : Array<NetChatLine>, notice : String } {
+		var from = c.msgs.length;
+		c.client.send(CAdminQuery(QChat, arg));
+		var r = null;
+		until(() -> {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SAdminChat(t, l): r = { total : t, list : l, notice : null };
+				case SNotice(k, _) if( StringTools.startsWith(k, "mp.admin.") ): r = { total : -1, list : [], notice : k };
+				default:
+			}
+			r != null;
+		});
+		return r;
+	}
+
+	static function chatMsgs( r : { total : Int, list : Array<NetChatLine>, notice : String } ) : String {
+		return r == null ? "null" : r.notice != null ? r.notice : r.total + ": " + [for( l in r.list ) l.name + (l.to != "" ? ">" + l.to : "") + "[" + l.place + "] " + l.msg].join(" | ");
+	}
+
+	/**
+	 * Administracion, Chat (QChat): el servidor guarda los mensajes del mundo y del planeta (con su tipo) y los privados (de quien a
+	 * quien), con la hora y el papel de cada uno. Los publicos, moderadores y administradores; los privados, solo los administradores
+	 * (a un moderador se le niegan) y nada a un jugador. Filtros por jugador (el que habla o al que va) y por texto (sin mayusculas ni
+	 * acentos; el texto puede llevar "|"). Cada lista guarda unos miles y olvida lo mas viejo, y sigue ahi al volver a arrancar
+	 */
+	static function chatLogTest( dir : String ) {
+		// el argumento de CAdminQuery (AdminArgs): cualquier valor llega igual y en cualquier orden; un "%" suelto se queda
+		var argsOk = true;
+		for( v in ["", "%", "|", "%7C", "%7c", "%25", "a|b%c", "50 %|% 7C", "é😀|%", "=|="] ) {
+			var f = AdminArgs.parse("y=" + AdminArgs.value(v + "|") + "|x=1|v=" + AdminArgs.value(v));
+			if( f.get("v") != v || f.get("y") != v + "|" || f.get("x") != "1" ) argsOk = false;
+		}
+		check("AdminArgs: los valores llegan enteros", argsOk);
+		var fa = AdminArgs.parse("p=50%|s=%zz|=x|q");
+		check("AdminArgs: un % suelto se queda; partes sin clave, nada", fa.get("p") == "50%" && fa.get("s") == "%zz" && !fa.exists("") && !fa.exists("q"));
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55103);
+		clients = [];
+		var ad = add(new TestClient("Ada", secret(140)));
+		var mo = add(new TestClient("Moe", secret(141)));
+		var pl = add(new TestClient("Pia", secret(142)));
+		for( c in [ad, mo, pl] ) {
+			c.tcp(55103);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		ad.client.send(CAdmin(APromote, mo.id, ""));
+		check("chat: Moe moderador", until(() -> sess(mo).role == Manager));
+		ad.client.send(CTalk(CWorld, 0, "Bonjour le MONDE"));
+		pl.client.send(CTalk(CPlanet, 0, "salut l'espace"));
+		check("chat: los mensajes llegan", until(() -> mo.heard("Bonjour le MONDE") && pl.heard("salut l'espace")));
+		check("chat: Pia aterriza en su planeta", lands(pl) == true);
+		var biome = sess(pl).instance.row.biome;
+		pl.client.send(CTalk(CPlanet, 0, "sur ma planète"));
+		pl.client.send(CTalk(CPrivate, ad.id, "secret pour Ada"));
+		check("chat: privado de Pia a Ada", until(() -> ad.heard("secret pour Ada")));
+		mo.client.send(CTalk(CPrivate, pl.id, "chut a|b"));
+		check("chat: privado de Moe a Pia", until(() -> pl.heard("chut a|b") && pl.heard("sur ma planète")));
+		// un jugador: nada
+		var r = chatQuery(pl, "c=p");
+		check("chat: un jugador no lo ve", r != null && r.notice == "mp.admin.denied", chatMsgs(r));
+		// el moderador: los publicos, del mas nuevo, con el tipo de planeta y el papel; los privados no
+		r = chatQuery(mo, "c=p|p=|s=");
+		check("chat: el moderador ve los publicos, del mas nuevo", r != null && r.total == 3 && r.list.length == 3 && r.list[0].msg == "sur ma planète"
+			&& r.list[1].msg == "salut l'espace" && r.list[2].msg == "Bonjour le MONDE", chatMsgs(r));
+		check("chat: canal, planeta (o el espacio) y papel de cada uno", r != null && r.list.length == 3 && r.list[0].chan == (CPlanet : Int) && r.list[0].place == biome
+			&& r.list[1].chan == (CPlanet : Int) && r.list[1].place == "" && r.list[2].chan == (CWorld : Int) && r.list[2].role == (Owner : Int)
+			&& r.list[0].role == (Player : Int) && r.list[0].name == "Pia" && r.list[0].to == "" && r.list[0].t > Sys.time() - 60, chatMsgs(r));
+		r = chatQuery(mo, "c=v");
+		check("chat: al moderador se le niegan los privados", r != null && r.notice == "mp.admin.adminonly", chatMsgs(r));
+		// el administrador: los privados tambien, de quien a quien
+		r = chatQuery(ad, "c=v");
+		check("chat: el administrador ve los privados, del mas nuevo", r != null && r.total == 2 && r.list[0].msg == "chut a|b" && r.list[0].name == "Moe"
+			&& r.list[0].role == (Manager : Int) && r.list[0].to == "Pia" && r.list[0].toRole == (Player : Int) && r.list[0].chan == (CPrivate : Int)
+			&& r.list[1].msg == "secret pour Ada" && r.list[1].to == "Ada" && r.list[1].toRole == (Owner : Int), chatMsgs(r));
+		r = chatQuery(ad, "c=p");
+		check("chat: el administrador ve los publicos (sin los privados)", r != null && r.total == 3, chatMsgs(r));
+		// filtros
+		r = chatQuery(ad, "c=p|p=PI");
+		check("chat: por jugador (el que habla)", r != null && r.total == 2 && r.list[0].name == "Pia" && r.list[1].name == "Pia", chatMsgs(r));
+		r = chatQuery(ad, "c=v|p=ada");
+		check("chat: por jugador (al que va un privado)", r != null && r.total == 1 && r.list[0].msg == "secret pour Ada", chatMsgs(r));
+		r = chatQuery(mo, "c=p|s=monde");
+		check("chat: por texto, sin mayusculas", r != null && r.total == 1 && r.list[0].msg == "Bonjour le MONDE", chatMsgs(r));
+		r = chatQuery(mo, "c=p|s=PLANETE");
+		check("chat: por texto, sin acentos", r != null && r.total == 1 && r.list[0].msg == "sur ma planète", chatMsgs(r));
+		r = chatQuery(ad, "c=v|p=moe|s=" + AdminArgs.value("a|b"));
+		check("chat: el texto buscado puede llevar |", r != null && r.total == 1 && r.list[0].msg == "chut a|b", chatMsgs(r));
+		r = chatQuery(mo, "c=p|p=pia|s=monde");
+		check("chat: jugador y texto juntos", r != null && r.total == 0 && r.list.length == 0, chatMsgs(r));
+		chatRulesAndReplay(ad, mo, pl, biome);
+		// "|" y "%" en el jugador y en el texto buscados (AdminArgs): llegan enteros, en cualquier orden (despues de los mensajes de
+		// antes al entrar, chatRulesAndReplay: esta linea no es de nadie conectado)
+		server.chatLog.add(CWorld, "Zo|é%", "0123456789abcdec", Player, "", "", "a 100% |ok|%7C");
+		r = chatQuery(ad, "c=p|p=" + AdminArgs.value("O|E%") + "|s=" + AdminArgs.value("0% |ok|%7c"));
+		check("chat: un jugador buscado con | y %", r != null && r.total == 1 && r.list[0].name == "Zo|é%" && r.list[0].msg == "a 100% |ok|%7C", chatMsgs(r));
+		r = chatQuery(ad, "c=p|s=" + AdminArgs.value("|ok|%7C|") + "|p=" + AdminArgs.value("o|"));
+		check("chat: el texto buscado entero (con | al final no esta)", r != null && r.total == 0, chatMsgs(r));
+		// lo mas largo que se puede pedir (un pseudo y un texto llenos de "|", 3 caracteres cada uno): ni se corta ni echa al que pide
+		r = chatQuery(ad, "c=v|o=p|p=" + AdminArgs.value(StringTools.rpad("", "|", Msg.NAME_MAX)) + "|s=" + AdminArgs.value(StringTools.rpad("", "|", Msg.ADMIN_SEARCH)));
+		check("chat: la busqueda mas larga, escapada", r != null && r.total == 0 && ad.kicked == null, chatMsgs(r));
+		// los 100 ultimos y el total; el resto se olvida pasado el tope
+		var log = server.chatLog;
+		var cap = ServerChatLog.BLOCK * ServerChatLog.SLOTS;
+		for( i in 0...cap + 600 ) log.add(CWorld, "Bot", "0123456789abcdef", Player, "", "", "mensaje " + i);
+		var kept = log.size(false);
+		check("chat: los publicos tienen tope (y olvidan lo mas viejo)", kept <= cap && kept >= cap - ServerChatLog.BLOCK, "" + kept);
+		r = chatQuery(ad, "c=p");
+		check("chat: los 100 ultimos de todos", r != null && r.total == kept && r.list.length == Msg.ADMIN_CHAT && r.list[0].msg == "mensaje " + (cap + 599)
+			&& r.list[99].msg == "mensaje " + (cap + 500), chatMsgs(r).substr(0, 200));
+		r = chatQuery(ad, "c=p|s=monde");
+		check("chat: lo mas viejo se ha olvidado", r != null && r.total == 0, chatMsgs(r));
+		check("chat: los privados aparte (no se pierden)", log.size(true) == 3);
+		// el orden, en el servidor y sobre todo lo guardado: por jugador salen los de Abe, aunque no esten entre los 100 mas nuevos
+		for( i in 0...3 ) log.add(CPrivate, "Abe", "0123456789abcdee", Player, "", "", "abe " + i, "Ada", "fedcba9876543210", Owner);
+		for( i in 0...150 ) log.add(CPrivate, "Zed", "0123456789abcded", Player, "", "", "zed " + i, "Ada", "fedcba9876543210", Owner);
+		r = chatQuery(ad, "c=v|o=d");
+		check("chat: por fecha, los 100 mas nuevos", r != null && r.total == 156 && r.list.length == Msg.ADMIN_CHAT && r.list[0].msg == "zed 149"
+			&& r.list[99].msg == "zed 50", chatMsgs(r).substr(0, 200));
+		r = chatQuery(ad, "c=v|o=p");
+		check("chat: por jugador, de todo lo guardado (y los de cada uno del mas nuevo)", r != null && r.total == 156 && r.list.length == Msg.ADMIN_CHAT
+			&& r.list[0].msg == "abe 2" && r.list[1].msg == "abe 1" && r.list[2].msg == "abe 0" && r.list[3].name != "Zed"
+			&& r.list[6].msg == "zed 149" && r.list[99].msg == "zed 56" && Lambda.count(r.list, l -> l.name == "Zed") == 94, chatMsgs(r).substr(0, 300));
+		r = chatQuery(ad, "c=v|o=p|p=e|s=1");
+		check("chat: por jugador, con los filtros", r != null && r.total == 1 + 69 && r.list[0].msg == "abe 1" && r.list[1].msg == "zed 149"
+			&& r.list[r.list.length - 1].name == "Zed", chatMsgs(r).substr(0, 200));
+		for( i in 0...ServerChatLog.BLOCK * 2 + 10 ) log.add(CPrivate, "Bot", "0123456789abcdef", Player, "", "", "privado " + i, "Ada", "fedcba9876543210", Owner);
+		log.flush();
+		check("chat: en meta, solo SLOTS claves por lista", server.db.meta("chatlog:pub:" + (ServerChatLog.SLOTS - 1)) != null
+			&& server.db.meta("chatlog:pub:" + ServerChatLog.SLOTS) == null && server.db.meta("chatlog:pub") != null);
+		var pubBefore = log.size(false), privBefore = log.size(true);
+		// sigue ahi al volver a arrancar
+		server.stop();
+		clients = [];
+		server = new GameServer(dir);
+		var log2 = server.chatLog;
+		check("chat: al volver a arrancar, las mismas listas", log2.size(false) == pubBefore && log2.size(true) == privBefore,
+			log2.size(false) + "/" + pubBefore + " " + log2.size(true) + "/" + privBefore);
+		var q = log2.query(true, "", "");
+		check("chat: al volver a arrancar, el mas nuevo primero (y de quien a quien)", q.total == privBefore && q.list[0].msg == "privado " + (ServerChatLog.BLOCK * 2 + 9)
+			&& q.list[0].to == "Ada" && q.list[0].toRole == (Owner : Int) && q.list[q.list.length - 1].t > 0);
+		q = log2.query(false, "pia", "");
+		check("chat: al volver a arrancar, los filtros", q.total == 0 && log2.query(false, "bot", "mensaje " + (cap + 599)).total == 1);
+		// lo que el servidor guarda roto no se lee (fromJson)
+		check("chat: una fila rota no se lee", ServerChatLog.fromJson([1., 3, "a", "u", 0, "", "", "", 0, "m", ""]) == null
+			&& ServerChatLog.fromJson([1., 0, "a", "u", 9, "", "", "", 0, "m", ""]) == null && ServerChatLog.fromJson("x") == null
+			&& ServerChatLog.fromJson([1., 0, "a", "u", 0, "", "", "", 0, "m"]) == null && ServerChatLog.fromJson([1., 0, "a", "u", 0, "", "", "", 0, "m", ""]) != null);
+		// las reglas siguen al volver a arrancar
+		check("chat: al volver a arrancar, las mismas reglas", server.chatLog.rule(ChatRules.DEATH_GAP) == 10 && server.chatLog.rule(ChatRules.JOINS) == 0
+			&& server.chatLog.rule(ChatRules.DEATHS) == 1);
+		// al entrar otra vez (el servidor ha vuelto a arrancar): los ultimos del mundo y sus privados, y las reglas
+		server.listen("127.0.0.1", 55103);
+		var pl3 = add(new TestClient("Pia", secret(142)));
+		pl3.tcp(55103);
+		until(() -> pl3.welcome != null);
+		var rp = replayed(pl3).filter(l -> l.chan != (CPlanet : Int));
+		check("chat: tras volver a arrancar, los ultimos del mundo y sus privados", rp.length == ServerChatLog.REPLAY_WORLD + 2
+			&& rp[rp.length - 1].msg == "mensaje " + (cap + 599) && Lambda.count(rp, l -> l.chan == (CPrivate : Int)) == 2
+			&& !Lambda.exists(rp, l -> StringTools.startsWith(l.msg, "privado")), "" + rp.length);
+		check("chat: tras volver a arrancar, las reglas al entrar", until(() -> rulesOf(pl3) != null) && ChatRules.get(rulesOf(pl3), ChatRules.JOINS) == 0
+			&& ChatRules.get(rulesOf(pl3), ChatRules.DEATH_GAP) == 10);
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * El historial del chat se guarda poco despues de cada mensaje (ServerChatLog.tick, con el tiempo del servidor): SAVE_DELAY sin
+	 * mensajes nuevos o, con mensajes seguidos, SAVE_MAX como mucho; no cada minuto. Sin parar el servidor (un cierre brusco), otra
+	 * base abierta en el mismo archivo ya los tiene
+	 */
+	static function chatSaveTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var path = dir + "/monde.sqlite";
+		var db = new ServerDb(path);
+		var log = new ServerChatLog(db);
+		function saved( text : String ) : Bool {
+			for( k in 0...ServerChatLog.SLOTS ) {
+				var raw = db.meta("chatlog:pub:" + k);
+				if( raw != null && raw.indexOf('"' + text + '"') >= 0 ) return true;
+			}
+			return false;
+		}
+		function say( text : String ) log.add(CWorld, "Ana", "0123456789abcdef", Player, "", "", text);
+		say("hola 0");
+		log.tick(0.5);
+		check("chat guardado: no al momento", !saved("hola 0"));
+		log.tick(1);
+		say("hola 1");
+		log.tick(ServerChatLog.SAVE_DELAY - 0.1);
+		check("chat guardado: espera a que no haya mensajes nuevos", !saved("hola 0") && !saved("hola 1"));
+		log.tick(0.2);
+		check("chat guardado: poco despues del ultimo", saved("hola 0") && saved("hola 1"));
+		// uno cada segundo: se guarda igual cada SAVE_MAX
+		for( k in 0...12 ) {
+			say("seguido " + k);
+			log.tick(1);
+		}
+		check("chat guardado: con mensajes seguidos, como mucho SAVE_MAX", saved("seguido 9") && !saved("seguido 10"));
+		log.tick(ServerChatLog.SAVE_DELAY);
+		check("chat guardado: y el resto despues", saved("seguido 11"));
+		// sin parar ni cerrar (un cierre brusco): otra base en el mismo archivo los lee todos
+		var db2 = new ServerDb(path);
+		var q = new ServerChatLog(db2).query(false, "", "");
+		check("chat guardado: sin parar el servidor no se pierde nada", q.total == 14 && q.list[0].msg == "seguido 11", "" + q.total);
+		db2.close();
+		db.close();
+	}
+
+	/** los mensajes de antes que han llegado a c (SChatReplay), en orden */
+	static function replayed( c : TestClient ) : Array<NetChatLine> {
+		until(() -> c.has(m -> m.match(SChatReplay(_))), 2);
+		var out = [];
+		for( m in c.msgs ) switch( m ) { case SChatReplay(l): out = out.concat(l); default: }
+		return out;
+	}
+
+	/** las ultimas reglas del chat que le han llegado a c (SChatRules); null si ninguna */
+	static function rulesOf( c : TestClient ) : Array<NetStat> {
+		var r = null;
+		for( m in c.msgs ) switch( m ) { case SChatRules(l): r = l; default: }
+		return r;
+	}
+
+	/**
+	 * Reglas del chat (CAdmin AChatRule): solo un administrador (un moderador y un jugador no); valen al momento para todos (SChatRules)
+	 * y en el servidor (sin avisos de muerte, un plazo); un valor que no existe no cambia nada. Los mensajes de antes al entrar: los
+	 * ultimos del mundo y sus privados, nunca los de otros; al llegar a un planeta, los de ese planeta (no los del espacio)
+	 */
+	static function chatRulesAndReplay( ad : TestClient, mo : TestClient, pl : TestClient, biome : String ) {
+		var log = server.chatLog;
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		check("chat: las reglas al entrar", rulesOf(ad) != null && ChatRules.get(rulesOf(ad), ChatRules.DEATHS) == 1 && ChatRules.get(rulesOf(ad), ChatRules.DEATH_GAP) == 5);
+		mo.client.send(CAdmin(AChatRule, 0, "deaths=0"));
+		pl.client.send(CAdmin(AChatRule, 0, "deaths=0"));
+		check("chat: reglas, ni un moderador ni un jugador", until(() -> mo.notice("mp.admin.adminonly") && pl.notice("mp.admin.denied")) && log.rule(ChatRules.DEATHS) == 1);
+		ad.client.send(CAdmin(AChatRule, 0, "deathgap=10"));
+		check("chat: el administrador cambia una regla, llega a todos", until(() -> ChatRules.get(rulesOf(pl), ChatRules.DEATH_GAP) == 10
+			&& ChatRules.get(rulesOf(mo), ChatRules.DEATH_GAP) == 10) && log.rule(ChatRules.DEATH_GAP) == 10);
+		ad.client.send(CAdmin(AChatRule, 0, "deathgap=7"));
+		ad.client.send(CAdmin(AChatRule, 0, "nada=1"));
+		until(() -> false, 0.3);
+		check("chat: un valor o una regla que no existe no cambia nada", log.rule(ChatRules.DEATH_GAP) == 10 && log.rule("nada") == 1 && rulesOf(ad).length == ChatRules.KEYS.length);
+		// sin avisos de muerte: nadie sabe nada; con ellos, si
+		ad.client.send(CAdmin(AChatRule, 0, "deaths=0"));
+		until(() -> ChatRules.get(rulesOf(mo), ChatRules.DEATHS) == 0);
+		var n = deathsHeard(mo).length;
+		until(() -> false, 1.1);
+		pl.client.send(CDied(DLava));
+		until(() -> false, 0.5);
+		check("chat: sin avisos de muerte, nada", deathsHeard(mo).length == n);
+		ad.client.send(CAdmin(AChatRule, 0, "deaths=1"));
+		until(() -> ChatRules.get(rulesOf(mo), ChatRules.DEATHS) == 1);
+		pl.client.send(CDied(DLava));
+		check("chat: con avisos de muerte, otra vez", until(() -> deathsHeard(mo).length > n));
+		ad.client.send(CAdmin(AChatRule, 0, "joins=0"));
+		check("chat: las entradas y salidas, quitadas para todos", until(() -> ChatRules.get(rulesOf(pl), ChatRules.JOINS) == 0) && log.rule(ChatRules.JOINS) == 0);
+		// Ada manda un privado a Moe: Pia no lo ve nunca
+		ad.client.send(CTalk(CPrivate, mo.id, "entre nous"));
+		check("chat: privado de Ada a Moe", until(() -> mo.heard("entre nous")));
+		// Pia vuelve a entrar: el mundo y sus privados (mandados y recibidos), no los de otros ni los de planetas
+		pl.client.close();
+		clients.remove(pl);
+		var pl2 = add(new TestClient("Pia", secret(142)));
+		pl2.tcp(55103);
+		until(() -> pl2.welcome != null);
+		// vuelve a su planeta (estaba en el): los de ese planeta llegan aparte
+		var all = replayed(pl2);
+		var rp = all.filter(l -> l.chan != (CPlanet : Int));
+		var msgs = [for( l in rp ) l.msg];
+		check("chat: al entrar, el mundo y sus privados, del mas viejo", msgs.join("/") == "Bonjour le MONDE/secret pour Ada/chut a|b", msgs.join(" / "));
+		var planet = [for( l in all ) if( l.chan == (CPlanet : Int) ) l.msg];
+		check("chat: de vuelta en su planeta, los de ese planeta (no los del espacio)", planet.join("/") == (sess(pl2).instance == null ? "" : "sur ma planète"),
+			planet.join(" / "));
+		check("chat: al entrar, de quien a quien y su papel", rp.length == 3 && rp[0].role == (Owner : Int) && rp[1].name == "Pia" && rp[1].to == "Ada"
+			&& rp[1].toRole == (Owner : Int) && rp[2].name == "Moe" && rp[2].role == (Manager : Int) && rp[2].to == "Pia" && rp[0].t < rp[1].t);
+		check("chat: al entrar, las reglas de ahora", until(() -> rulesOf(pl2) != null) && ChatRules.get(rulesOf(pl2), ChatRules.JOINS) == 0);
+		var mo2 = add(new TestClient("Moe", secret(141)));
+		mo.client.close();
+		clients.remove(mo);
+		until(() -> false, 0.2);
+		mo2.tcp(55103);
+		until(() -> mo2.welcome != null);
+		msgs = [for( l in replayed(mo2) ) l.msg];
+		check("chat: los privados solo a los dos", msgs.indexOf("entre nous") >= 0 && msgs.indexOf("chut a|b") >= 0 && msgs.indexOf("secret pour Ada") < 0, msgs.join(" / "));
+		// al llegar a un planeta: los de ese planeta (no los del espacio)
+		var from = ad.msgs.length;
+		var r = staffJoins(ad, pl2.id);
+		if( r.ok != true ) {
+			// Pia en el espacio tras volver a entrar: aterriza otra vez
+			lands(pl2);
+			r = staffJoins(ad, pl2.id);
+		}
+		var got = [];
+		until(() -> {
+			got = [];
+			for( i in from...ad.msgs.length ) switch( ad.msgs[i] ) { case SChatReplay(l): got = got.concat(l); default: }
+			got.length > 0;
+		});
+		check("chat: al llegar a un planeta, los de ese planeta", r.ok == true && got.length == 1 && got[0].msg == "sur ma planète" && got[0].place == biome
+			&& got[0].chan == (CPlanet : Int), Std.string(r) + " " + [for( l in got ) l.msg].join(" / "));
+	}
 
 	/** donde esta id en la lista de jugadores de c (lo ultimo que le ha llegado; null si nada) */
 	static function seenPlace( c : TestClient, id : Int ) : String {
@@ -2607,13 +2952,15 @@ class NetTest {
 
 	/**
 	 * Avisos de muerte (anadido del port): CDied llega a todos, el muerto tambien (para su chat), como SNotice
-	 * "death.<causa>.otherN" con su pseudo, la misma frase para todos; una muerte por jugador cada DEATH_NOTICE_GAP (las de en
+	 * "death.<causa>.otherN" con su pseudo, la misma frase para todos; una muerte por jugador cada ChatRules.DEATH_GAP (las de en
 	 * medio no se cuentan, aunque vuelva a entrar); en creativo no se dice nada; una causa que no existe cierra la conexion al
 	 * leerla (Msg.decodeClient)
 	 */
 	static function deathNotices( p : TestClient, q : TestClient ) {
-		var gap = ServerItems.DEATH_NOTICE_GAP;
-		ServerItems.DEATH_NOTICE_GAP = 1.5;
+		// la regla del chat en minutos (ChatRules.DEATH_GAP); aqui un "minuto" de 1,5 s
+		var minute = ServerItems.GAP_MINUTE, gap = server.chatLog.rule(ChatRules.DEATH_GAP);
+		ServerItems.GAP_MINUTE = 1.5;
+		server.chatLog.setRule(ChatRules.DEATH_GAP, 1);
 		var np = deathsHeard(p).length, nq = deathsHeard(q).length;
 		p.client.send(CDied(DLava));
 		check("muerte: CDied llega a todos", until(() -> deathsHeard(p).length > np && deathsHeard(q).length > nq));
@@ -2628,7 +2975,8 @@ class NetTest {
 		p.client.send(CDied(DAcid));
 		check("muerte: pasado el plazo, se cuenta otra vez", until(() -> deathsHeard(q).length > nq) && StringTools.startsWith(deathsHeard(q)[nq], "death.acid.other"));
 		// por identidad: volver a entrar no deja contar otra antes de tiempo
-		ServerItems.DEATH_NOTICE_GAP = 300;
+		ServerItems.GAP_MINUTE = 60;
+		server.chatLog.setRule(ChatRules.DEATH_GAP, 5);
 		var r = add(new TestClient("Rita", secret(22)));
 		r.tcp(55097);
 		until(() -> r.welcome != null);
@@ -2648,7 +2996,7 @@ class NetTest {
 		check("muerte: volver a entrar no deja contar otra antes de tiempo", deathsHeard(q).length == nq);
 		r2.client.close();
 		clients.remove(r2);
-		ServerItems.DEATH_NOTICE_GAP = 0;
+		server.chatLog.setRule(ChatRules.DEATH_GAP, 0);
 		var seen = new Map<String, Bool>();
 		for( i in 0...8 ) {
 			nq = deathsHeard(q).length;
@@ -2666,7 +3014,8 @@ class NetTest {
 		until(() -> p.has(m -> m.match(SMode(false))));
 		until(() -> false, 0.3);
 		check("muerte: en creativo no se cuenta", deathsHeard(q).length == nq);
-		ServerItems.DEATH_NOTICE_GAP = gap;
+		ServerItems.GAP_MINUTE = minute;
+		server.chatLog.setRule(ChatRules.DEATH_GAP, gap);
 		var w = new NetWriter();
 		w.byte(Type.enumIndex(CDied(0)));
 		w.uint(DeathCause.MAX + 1);
@@ -2847,6 +3196,12 @@ class NetTest {
 			&& miaRow.bonus == 7 && Lambda.exists(l, p -> p.uid == uidOf(g) && p.online), [for( p in l ) p.name + (p.online ? "+" : "-") + p.role].join(" "));
 		check("administracion: busqueda por nombre (sin mayusculas)", players("f=r|s=MI").length == 1 && players("f=r|s=zzz").length == 0);
 		check("administracion: filtro equipo", players("f=t|s=").length == 3);
+		// la busqueda con "|" y "%" (AdminArgs): llega entera
+		var ty = add(new TestClient("Ty|ra%", secret(64)));
+		ty.local(server.connectLocal());
+		until(() -> ty.welcome != null);
+		check("administracion: busqueda con | y % en el nombre", players("f=r|s=" + AdminArgs.value("Y|RA%")).length == 1
+			&& players("s=" + AdminArgs.value("y|r") + "|f=r").length == 1 && players("f=r|s=" + AdminArgs.value("y|rb")).length == 0);
 		server.stop();
 
 		h = host("_creatif", false, true, false);
@@ -3643,7 +3998,7 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -3663,7 +4018,11 @@ class NetTest {
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4),
 			SAdminPlayers(3, [{ uid : "0123456789abcdef", name : "Pepe", role : 1, grants : 2, bonus : 5, banned : true, online : false, last : 1765400000.5 }]),
 			SAdminStats([{ k : "place", v : 12 }, { k : "day:2026-12-11", v : 3.5 }]),
-			SAdminHistory(7, [{ t : 1765400000.25, name : "Bob", anomaly : "pyramid", biome : "BIMars" }]), SHidden(true)];
+			SAdminHistory(7, [{ t : 1765400000.25, name : "Bob", anomaly : "pyramid", biome : "BIMars" }]), SHidden(true),
+			SAdminChat(9, [{ t : 1765400000.5, chan : 1, name : "Bob", role : 1, place : "BIMars", to : "", toRole : 0, msg : "hola ñ" },
+				{ t : 1765400001.5, chan : 2, name : "Ana", role : 2, place : "", to : "Bob", toRole : 1, msg : "a|b" }]),
+			SChatRules([{ k : "deaths", v : 0 }, { k : "deathgap", v : 10 }]),
+			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }])];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];
@@ -3680,6 +4039,13 @@ class NetTest {
 			var b = Msg.encodeServer(s);
 			check("ida y vuelta " + Type.enumConstructor(s), Std.string(Msg.decodeServer(b)) == Std.string(s));
 			check("corto rechazado " + Type.enumConstructor(s), b.length <= 1 || rejects(() -> Msg.decodeServer(b.sub(0, b.length - 1))));
+		}
+		// SAdminChat: solo mundo, planeta y privado, y papeles que existen
+		for( bad in [[(CServer : Int), 0], [(CWorld : Int), Role.MAX + 1]] ) {
+			var wc = new NetWriter();
+			wc.byte(Type.enumIndex(SAdminChat(0, [])));
+			wc.uint(1); wc.uint(1); wc.double(1.); wc.uint(bad[0]); wc.string("a"); wc.uint(bad[1]); wc.string(""); wc.string(""); wc.uint(0); wc.string("m");
+			check("SAdminChat roto rechazado (" + bad.join(",") + ")", rejects(() -> Msg.decodeServer(wc.getBytes())));
 		}
 		var w = new NetWriter();
 		w.byte(4);

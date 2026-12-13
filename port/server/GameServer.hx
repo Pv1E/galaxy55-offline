@@ -135,6 +135,8 @@ class GameServer {
 	public var worlds(default, null) : ServerWorlds;
 	/** Administracion: estadisticas y descubrimientos de anomalias (ServerStats) */
 	public var stats(default, null) : ServerStats;
+	/** Administracion: los ultimos mensajes del chat, publicos y privados (ServerChatLog) */
+	public var chatLog(default, null) : ServerChatLog;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
 	/**
@@ -233,6 +235,7 @@ class GameServer {
 		keys = files.serverKeys();
 		fingerprint = Handshake.fingerprint(keys.pk);
 		stats = new ServerStats(db);
+		chatLog = new ServerChatLog(db);
 		worlds = new ServerWorlds(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
@@ -408,6 +411,10 @@ class GameServer {
 		try stats.tick(dt) catch( e : Dynamic ) {
 			db.rollback();
 			error("the statistics", e);
+		}
+		try chatLog.tick(dt) catch( e : Dynamic ) {
+			db.rollback();
+			error("the chat history", e);
 		}
 		// a quien no se ha podido mandar algo durante la vuelta (mensaje demasiado grande): fuera
 		for( s in sessions.copy() ) if( s.failed != null && s.state != SClosed ) sendFailed(s);
@@ -704,6 +711,7 @@ class GameServer {
 		closeLan();
 		try worlds.close() catch( e : Dynamic ) files.log("server error [saving at stop]: " + e);
 		try stats.flush() catch( e : Dynamic ) files.log("server error [saving the statistics]: " + e);
+		try chatLog.flush() catch( e : Dynamic ) files.log("server error [saving the chat history]: " + e);
 		try db.close() catch( e : Dynamic ) files.log("server error [closing the database]: " + e);
 		stopped = true;
 		files.log("server stopped");
@@ -833,6 +841,8 @@ class GameServer {
 		var row = db.getPlayer(uid);
 		var needGame = s.record == null && (row == null || row.record == "");
 		s.send(SWelcome(s.id, s.display, s.role, s.creative, Sys.time(), needGame));
+		// las reglas del chat antes que nada que las mire (las entradas de los demas)
+		s.send(SChatRules(chatLog.netRules()));
 		// los kubes del servidor antes que la partida: el mundo y la paleta los necesitan
 		kubes.send(s);
 		s.send(SPlayers([for( o in sessions ) if( o.state == SPlay ) netPlayer(o, s)]));
@@ -842,6 +852,15 @@ class GameServer {
 		stats.login(uid, playersOnline(), isOperator(s));
 		if( !needGame ) worlds.onLogin(s);
 		if( s.isManager() ) s.send(serverInfo());
+		// lo ultimo del mundo y sus privados, tambien tras volver a arrancar el servidor (ServerChatLog)
+		var replay = chatLog.replay(s.uid);
+		if( replay.length > 0 ) s.send(SChatReplay(replay));
+	}
+
+	/** s llega al planeta gkey: los ultimos mensajes del chat de ese planeta (ServerWorlds.enterRow) */
+	public function planetReplay( s : Session, gkey : String ) {
+		var l = chatLog.replay(s.uid, gkey);
+		if( l.length > 0 ) s.send(SChatReplay(l));
 	}
 
 	/**
@@ -968,9 +987,11 @@ class GameServer {
 		switch( (chan : ChatChan) ) {
 		case CWorld:
 			files.chat("[world] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg);
 			for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPlanet:
 			files.chat("[planete " + (s.where == "" ? "espace" : s.where) + "] " + s.display + " (" + s.uid + "): " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, s.instance == null ? "" : s.instance.row.biome, s.where, msg);
 			for( o in sessions ) if( o.state == SPlay && o.where == s.where ) o.send(STalk(s.id, s.display, chan, msg));
 		case CPrivate:
 			var t = byId(to);
@@ -979,6 +1000,7 @@ class GameServer {
 				return;
 			}
 			files.chat("[private " + s.display + " (" + s.uid + ") -> " + t.display + " (" + t.uid + ")] " + msg);
+			chatLog.add(chan, s.display, s.uid, s.role, "", "", msg, t.display, t.uid, t.role);
 			t.send(STalk(s.id, s.display, chan, msg));
 			if( t != s ) s.send(STalk(s.id, s.display, chan, msg));
 		default:
@@ -1045,6 +1067,9 @@ class GameServer {
 		case AUnban:
 			adminUid(s, op, arg, "");
 			return;
+		case AChatRule:
+			chatRule(s, arg);
+			return;
 		case APassword, AServerName, ALanVisible, ADeathDrop if( fixedOptions ):
 			// el mundo de Eternaltwin: su nombre y sus opciones no se cambian desde el juego (NodeServer)
 			return;
@@ -1074,6 +1099,23 @@ class GameServer {
 		// los gestionnaires ven las opciones como quedan (y el nombrado, que ahora lo es)
 		for( o in sessions ) if( o.state == SPlay && o.isManager() ) o.send(serverInfo());
 		s.send(SNotice("mp.admin.done", []));
+	}
+
+	/**
+	 * Administracion > Chat: un administrador cambia una regla del chat (ChatRules, arg "clave=valor"); vale al momento para todos
+	 * (SChatRules) y se guarda (ServerChatLog.setRule). Tambien en el mundo de Eternaltwin
+	 */
+	function chatRule( s : Session, arg : String ) {
+		if( s.role != Owner ) {
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		}
+		var i = arg.indexOf("=");
+		var k = i > 0 ? arg.substr(0, i) : "", v = i > 0 ? Std.parseInt(arg.substr(i + 1)) : null;
+		if( v == null || !chatLog.setRule(k, v) ) return;
+		files.log(s.display + " sets the chat rule " + k + " to " + v);
+		var rules = SChatRules(chatLog.netRules());
+		for( o in sessions ) if( o.state == SPlay ) o.send(rules);
 	}
 
 	/**
@@ -1167,17 +1209,13 @@ class GameServer {
 	/** Administracion: jugadores de Gestion de derechos sin busqueda (los ultimos que han entrado) */
 	static inline var ADMIN_RECENT = 20;
 
-	/** Administracion: una lista pedida (CAdminQuery). arg: "clave=valor" separados por | */
+	/** Administracion: una lista pedida (CAdminQuery). arg: "clave=valor" separados por |, los valores escapados (AdminArgs) */
 	function adminQuery( s : Session, q : Int, arg : String ) {
 		if( !s.isManager() ) {
 			s.send(SNotice("mp.admin.denied", []));
 			return;
 		}
-		var f = new Map<String, String>();
-		for( part in arg.split("|") ) {
-			var i = part.indexOf("=");
-			if( i > 0 ) f.set(part.substr(0, i), part.substr(i + 1));
-		}
+		var f = AdminArgs.parse(arg);
 		inline function get( k : String ) return f.exists(k) ? f.get(k) : "";
 		switch( (q : AdminQuery) ) {
 		case QPlayers:
@@ -1204,6 +1242,15 @@ class GameServer {
 			var d = Std.parseInt(get("d"));
 			var h = stats.history(get("a"), get("b"), d == null ? 0 : d, get("p"));
 			s.send(SAdminHistory(h.total, h.list));
+		case QChat:
+			// los privados, solo los administradores
+			var isPrivate = get("c") == "v";
+			if( isPrivate && s.role != Owner ) {
+				s.send(SNotice("mp.admin.adminonly", []));
+				return;
+			}
+			var h = chatLog.query(isPrivate, get("p"), get("s"), get("o") == "p");
+			s.send(SAdminChat(h.total, h.list));
 		}
 	}
 

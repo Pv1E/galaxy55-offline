@@ -629,6 +629,7 @@ class GalaxyApp extends hxd.App {
 				case "adminrights": buildAdminRights();
 				case "adminstats": buildAdminStats();
 				case "adminhistory": buildAdminHistory();
+				case "adminchat": buildAdminChat();
 				case "mpaccess": buildMpAccess();
 				default: null;
 			}
@@ -1301,20 +1302,22 @@ class GalaxyApp extends hxd.App {
 		case "adminrights": adminQueryPlayers();
 		case "adminstats": mp.client.send(CAdminQuery(QStats, ""));
 		case "adminhistory": adminQueryHistory();
+		case "adminchat": adminQueryChat();
 		default:
 		}
 	}
 
 	/**
 	 * Pausa > Administracion (administradores y moderadores): Gestion de derechos (todos los que han entrado, conectados o no),
-	 * Estadisticas, Historial de las anomalias descubiertas y los jugadores conectados (con su modo y, fuera del navegador, las
-	 * opciones del servidor)
+	 * Estadisticas, Historial de las anomalias descubiertas, Chat (los mensajes guardados en el servidor) y los jugadores conectados
+	 * (con su modo y, fuera del navegador, las opciones del servidor)
 	 */
 	function buildAdmin() : Screen {
-		var h = 458;
+		var h = 520;
 		var s = panelFor(560, h, Lang.t("adm.title"));
 		var x = (W - 460) * 0.5, y = (H - h) * 0.5 + 115;
-		var items = [["adm.rights", "adminrights"], ["adm.stats", "adminstats"], ["adm.history", "adminhistory"], ["adm.players", "mpoptions"]];
+		var items = [["adm.rights", "adminrights"], ["adm.stats", "adminstats"], ["adm.history", "adminhistory"], ["adm.chat", "adminchat"],
+			["adm.players", "mpoptions"]];
 		for( i in 0...items.length ) {
 			var b = new Button(s, Lang.t(items[i][0]));
 			s.add(b, x, y + i * 62);
@@ -1341,7 +1344,7 @@ class GalaxyApp extends hxd.App {
 
 	function adminQueryPlayers() {
 		if( mp == null || !mp.isPlaying() ) return;
-		mp.client.send(CAdminQuery(QPlayers, "f=" + ["r", "t", "b"][admFilter] + "|s=" + admSearch));
+		mp.client.send(CAdminQuery(QPlayers, "f=" + ["r", "t", "b"][admFilter] + "|s=" + AdminArgs.value(admSearch)));
 	}
 
 	/** fecha y hora (del PC) de un momento en segundos desde 1970 */
@@ -1630,7 +1633,8 @@ class GalaxyApp extends hxd.App {
 	function adminQueryHistory() {
 		if( mp == null || !mp.isPlaying() ) return;
 		var a = admAnomalies()[admHistAnomaly], b = admBiomes()[admHistBiome];
-		mp.client.send(CAdminQuery(QHistory, "a=" + a + "|b=" + b + "|d=" + ADM_PERIODS[admHistPeriod] + "|p=" + admHistPlayer));
+		mp.client.send(CAdminQuery(QHistory, "a=" + AdminArgs.value(a) + "|b=" + AdminArgs.value(b) + "|d=" + ADM_PERIODS[admHistPeriod]
+			+ "|p=" + AdminArgs.value(admHistPlayer)));
 	}
 
 	/**
@@ -1706,6 +1710,159 @@ class GalaxyApp extends hxd.App {
 		}
 		admHistList.contentH = data.list.length * rowH;
 		admHistList.done();
+	}
+
+	/** Chat: los privados (solo los administradores), el jugador y el texto buscados, y el orden (por jugador o por fecha) */
+	var admChatPrivate = false;
+	var admChatByPlayer = false;
+	/** las reglas del chat (ChatRules.KEYS, en su orden) en la pantalla */
+	var admChatRules = new Array<Selector>();
+	var admChatPlayer = "";
+	var admChatText = "";
+	var admChatSeq = 0;
+	var admChatList : KubScroll;
+	var admChatInfo : h2d.Text;
+	static inline var ADM_CHAT_SCALE = 1.35;
+
+	function adminQueryChat() {
+		if( mp == null || !mp.isPlaying() ) return;
+		var priv = admChatPrivate && mp.role == Owner;
+		// el filtro y el orden, en el servidor: sobre todo lo guardado, no solo sobre los ADMIN_CHAT que llegan
+		mp.client.send(CAdminQuery(QChat, "c=" + (priv ? "v" : "p") + "|o=" + (admChatByPlayer ? "p" : "d") + "|p=" + AdminArgs.value(admChatPlayer)
+			+ "|s=" + AdminArgs.value(admChatText)));
+	}
+
+	/**
+	 * Administracion > Chat: los mensajes guardados en el servidor, del mas nuevo (o por jugador): los 100 primeros de todos los que
+	 * cumplen los filtros (canal, jugador y texto), ordenados y filtrados en el servidor. Los moderadores ven el chat publico (mundo y planeta); los administradores, tambien los
+	 * privados. Debajo, las reglas del chat del servidor (ChatRules): las cambian los administradores, los moderadores las ven
+	 */
+	function buildAdminChat() : Screen {
+		var s = new Screen(ui);
+		var bg = new h2d.Graphics(s);
+		Theme.fullRect(bg, 0x000000, 0.4);
+		Theme.rect(bg, 110, 30, 1060, 660, Theme.PANEL, 0.96);
+		Theme.rect(bg, 110, 30, 1060, 4, Theme.ACCENT);
+		var t = Theme.text(s, Lang.t("adm.chat"), 3.0, Theme.TEXT, 0, 44);
+		t.x = (W - t.textWidth * t.scaleX) * 0.5;
+		var admin = mp != null && mp.role == Owner;
+		if( !admin ) admChatPrivate = false;
+		function typed( v : String, set : String -> Void ) {
+			set(StringTools.trim(v));
+			var seq = ++admChatSeq;
+			haxe.Timer.delay(function() if( seq == admChatSeq ) adminQueryChat(), 250);
+		}
+		var who = new TextField(s, Lang.t("adm.h.player"), admChatPlayer, 500, 44, 260);
+		who.maxLen = Msg.NAME_MAX;
+		s.add(who, 134, 100);
+		who.onType = function( v ) typed(v, function( x ) admChatPlayer = x);
+		who.onEnter = adminQueryChat;
+		var what = new TextField(s, Lang.t("adm.c.text"), admChatText, 500, 44, 300);
+		what.maxLen = Msg.ADMIN_SEARCH;
+		s.add(what, 646, 100);
+		what.onType = function( v ) typed(v, function( x ) admChatText = x);
+		what.onEnter = adminQueryChat;
+		var y = 150;
+		if( admin ) {
+			var ch = new Selector(s, Lang.t("adm.c.channel"), [Lang.t("adm.c.public"), Lang.t("adm.c.private")], 500, 44);
+			ch.index = admChatPrivate ? 1 : 0;
+			s.add(ch, 134, y);
+			ch.onChange = function( i ) { admChatPrivate = i == 1; adminQueryChat(); };
+		}
+		var sort = new Selector(s, Lang.t("adm.c.sort"), [Lang.t("adm.c.bydate"), Lang.t("adm.c.byplayer")], 500, 44);
+		sort.index = admChatByPlayer ? 1 : 0;
+		s.add(sort, admin ? 646 : 134, y);
+		sort.onChange = function( i ) { admChatByPlayer = i == 1; adminQueryChat(); };
+		y += 50;
+		// las reglas del chat, de dos en dos
+		admChatRules = [];
+		var keys = ChatRules.KEYS;
+		for( i in 0...keys.length ) {
+			var k = keys[i], vals = ChatRules.values(k);
+			var names = [for( v in vals ) k == ChatRules.DEATH_GAP ? (v == 0 ? Lang.t("adm.r.nogap") : Lang.t("adm.minutes").split("%n%").join("" + v))
+				: Lang.t(v != 0 ? "yes" : "no")];
+			var r = new Selector(s, Lang.t("adm.r." + k), names, 500, 44);
+			s.add(r, 134 + (i % 2) * 512, y + Std.int(i / 2) * 50);
+			r.enabled = admin;
+			r.onChange = function( j ) if( mp != null && mp.isPlaying() ) mp.client.send(CAdmin(AChatRule, 0, k + "=" + vals[j]));
+			admChatRules.push(r);
+		}
+		syncChatRules();
+		y += Std.int((keys.length + 1) / 2) * 50;
+		admChatInfo = Theme.text(s, Lang.t("adm.loading"), 1.5, Theme.DIM, 134, y + 4);
+		admChatList = new KubScroll(s, 1012, 608 - (y + 36));
+		admChatList.x = 134;
+		admChatList.y = y + 36;
+		var again = new Button(s, Lang.t("adm.refresh"), 300, 48);
+		var back = new Button(s, Lang.t("back"), 300, 48);
+		s.add(again, W * 0.5 - 320, 622);
+		s.add(back, W * 0.5 + 20, 622);
+		again.onActivate = adminQueryChat;
+		back.onActivate = function() show("admin");
+		s.onBack = function() show("admin");
+		refreshAdminChat(s);
+		return s;
+	}
+
+	/** un trozo de una fila del Chat en un color (HtmlText: el texto de los jugadores, escapado) */
+	static function admSpan( col : Int, text : String ) : String {
+		return text == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(text) + "</font>";
+	}
+
+	/** Chat: una fila (fecha, canal, quien habla y, en los privados, a quien) como en el chat del juego */
+	static function admChatLine( l : NetChatLine ) : String {
+		var col = l.chan == (CPrivate : Int) ? ChatBox.COL_PRIVATE : l.chan == (CPlanet : Int) ? Theme.CYAN : Theme.TEXT;
+		var tag = l.chan == (CPrivate : Int) ? Lang.t("mp.chat.private")
+			: l.chan == (CPlanet : Int) ? Lang.t("mp.chat.planet") + " · " + (l.place == "" ? Lang.t("mp.place.space") : ExpData.ExpOffline.biomeName(l.place))
+			: Lang.t("mp.chat.world");
+		var who = admSpan(ChatBox.roleColor(l.role, false), l.name);
+		if( l.chan == (CPrivate : Int) ) {
+			var p = Lang.t("mp.chat.to").split("%n%");
+			who += admSpan(col, " " + p[0]) + admSpan(ChatBox.roleColor(l.toRole, false), l.to) + admSpan(col, p.length > 1 ? p[1] : "");
+		}
+		return admSpan(Theme.DIM, admDate(l.t)) + "  " + admSpan(col, "[" + tag + "] ") + who + admSpan(col, " : " + l.msg);
+	}
+
+	/** Chat: las reglas como las dice el servidor (SChatRules) */
+	function syncChatRules() {
+		if( mp == null ) return;
+		for( i in 0...admChatRules.length ) {
+			var k = ChatRules.KEYS[i];
+			var j = ChatRules.values(k).indexOf(ChatRules.get(mp.chatRules, k));
+			if( j >= 0 ) admChatRules[i].index = j;
+		}
+	}
+
+	/** Chat: las filas con lo que ha contestado el servidor (cada una de las lineas que necesita), en su orden (por fecha o por jugador) */
+	function refreshAdminChat( ?s : Screen ) {
+		if( s == null && currentName != "adminchat" ) return;
+		var data = mp == null ? null : mp.adminChat;
+		if( admChatList == null || data == null ) return;
+		admChatList.clear();
+		var list = data.list;
+		admChatInfo.text = data.total == 0 ? Lang.t("adm.c.none")
+			: data.list.length < data.total ? Lang.t("adm.c.some").split("%n%").join("" + data.list.length).split("%t%").join(admNum(data.total))
+			: data.total == 1 ? Lang.t("adm.c.one")
+			: Lang.t("adm.c.count").split("%n%").join(admNum(data.total));
+		var y = 0., maxH = 0.;
+		for( i in 0...list.length ) {
+			var row = new h2d.Object(admChatList.content);
+			row.y = y;
+			var bgRow = new h2d.Graphics(row);
+			var tx = new h2d.HtmlText(Theme.font, row);
+			tx.condenseWhite = false;
+			tx.setScale(ADM_CHAT_SCALE);
+			tx.maxWidth = 970 / ADM_CHAT_SCALE;
+			tx.setPosition(8, 4);
+			try tx.text = admChatLine(list[i]) catch( e : Dynamic ) tx.text = "";
+			var h = Math.ceil(tx.textHeight * ADM_CHAT_SCALE) + 8;
+			if( i % 2 == 0 ) Theme.rect(bgRow, 0, 0, 990, h - 2, 0xFFFFFF, 0.04);
+			y += h;
+			if( h > maxH ) maxH = h;
+		}
+		admChatList.itemH = maxH;
+		admChatList.contentH = y;
+		admChatList.done();
 	}
 
 	/** Pausa > Opciones del multijugador, campo Puerto del anfitrion: su servidor escucha en el nuevo (GameServer.setPort) */
@@ -4735,6 +4892,10 @@ class GalaxyApp extends hxd.App {
 			admHistList.scroll(e.wheelDelta);
 			return;
 		}
+		if( current != null && current.active && currentName == "adminchat" && admChatList != null ) {
+			admChatList.scroll(e.wheelDelta);
+			return;
+		}
 		if( game == null || state != Playing ) return;
 		if( shop != null ) shop.scroll(e.wheelDelta);
 		else if( database != null ) database.scroll(e.wheelDelta);
@@ -5198,6 +5359,10 @@ class GalaxyApp extends hxd.App {
 			if( currentName == "adminstats" ) openAdmin("adminstats", false);
 		case SAdminHistory(_, _):
 			refreshAdminHistory();
+		case SAdminChat(_, _):
+			refreshAdminChat();
+		case SChatRules(_):
+			if( currentName == "adminchat" ) syncChatRules();
 		case SInventory(_, inv) if( game == null || game.net == null ):
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)

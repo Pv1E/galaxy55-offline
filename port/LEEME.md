@@ -38,7 +38,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Pausa | Esc |
 | Guardado rápido | F5 |
 | Captura de pantalla | F2: un PNG sin el casco ni el HUD, al tamaño de la ventana, en `%APPDATA%\Galaxy55\screenshots\` |
-| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado, `/r texto`: responder, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre. Opciones > Chat esconde las muertes, las conexiones y las llegadas al planeta |
+| Multijugador (añadido del port) | T abre el chat (Tab al escribir: mundo o planeta; `/m pseudo texto`: privado, `/r texto`: responder, `/clear`: vaciar el chat, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre. Opciones > Chat esconde las muertes, las conexiones y las llegadas al planeta. Al entrar vuelven los últimos mensajes del mundo y tus privados; al llegar a un planeta, los últimos de su chat |
 
 No hay botón de correr, como en el original. Mando: palanca izquierda mueve, derecha mira, A salta y jetpack, B camina despacio,
 RT excava, LT coloca, RB/LB o cruceta derecha/izquierda cambian de casilla, Y tira el bloque, Back casco, Start pausa. Menús: flechas/Intro/Esc, ratón o mando.
@@ -74,7 +74,9 @@ de Windows, Linux y macOS juegan juntos.
   mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador puede
   Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y la lista
   de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el creativo
-  vuelve a ser visible.
+  vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que guarda el
+  servidor (los administradores también los privados) y los administradores ajustan el chat del servidor: avisos de muerte y
+  plazo entre dos, conexiones, llegadas a los planetas.
 
 ## Compilar
 

@@ -14,7 +14,11 @@ class MultiSession {
 	/** los ultimos CHAT_MAX mensajes del chat (antes crecian sin limite en una sesion larga); chatBase: los ya quitados del
 	    principio, para que la cuenta de los mostrados (GalaxyApp.chatShown) siga contando desde el primero; at: cuando llego
 	    (Date, para la hora que sale en el chat) */
-	public var chat = new Array<{ from : Int, name : String, chan : Int, msg : String, at : Float }>();
+	public var chat = new Array<{ from : Int, name : String, chan : Int, msg : String, at : Float, ?role : Int, ?to : String, ?toRole : Int }>();
+	/** from de un mensaje de antes (SChatReplay): sin sesion; lleva el papel del que habla (role) y, en un privado, a quien va */
+	public static inline var REPLAY = -2;
+	/** las reglas del chat del servidor (SChatRules: ChatRules) */
+	public var chatRules : Array<NetStat> = [];
 	public var chatBase(default, null) = 0;
 	static inline var CHAT_MAX = 200;
 	public var myId(default, null) = -1;
@@ -46,6 +50,8 @@ class MultiSession {
 	public var adminPlayers : { total : Int, list : Array<NetAdminPlayer> };
 	public var adminStats : Array<NetStat>;
 	public var adminHistory : { total : Int, list : Array<NetFind> };
+	/** Administracion, Chat: la ultima respuesta del servidor */
+	public var adminChat : { total : Int, list : Array<NetChatLine> };
 	public var onMessage : ServerMsg -> Void;
 	/** jugador nuevo en el servidor: empezar sin preguntar (false = sin tutorial; pruebas). null = la interfaz pregunta */
 	public var autoNewGame : Null<Bool>;
@@ -162,13 +168,13 @@ class MultiSession {
 					role = p.role;
 					grants = p.grants;
 				}
-				if( !known ) addChat(-1, p.name, CServer, "join");
+				if( !known && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(-1, p.name, CServer, "join");
 			case SHidden(on):
 				hidden = on;
 			case SUserLeave(id):
 				var p = players.get(id);
 				players.remove(id);
-				if( p != null ) addChat(-1, p.name, CServer, "leave");
+				if( p != null && ChatRules.get(chatRules, ChatRules.JOINS) != 0 ) addChat(-1, p.name, CServer, "leave");
 			case STalk(from, name, chan, msg):
 				// from -1: la consola del servidor dedicado (GameServer.consoleSay), con el nombre en el idioma del jugador
 				addChat(from, from < 0 ? Lang.t("mp.chat.server") : name, chan, msg);
@@ -188,6 +194,12 @@ class MultiSession {
 				adminStats = list;
 			case SAdminHistory(total, list):
 				adminHistory = { total : total, list : list };
+			case SAdminChat(total, list):
+				adminChat = { total : total, list : list };
+			case SChatRules(l):
+				chatRules = l;
+			case SChatReplay(l):
+				replay(l);
 			default:
 			}
 			if( onMessage != null ) onMessage(m);
@@ -203,6 +215,26 @@ class MultiSession {
 
 	function addChat( from : Int, name : String, chan : Int, msg : String ) {
 		chat.push({ from : from, name : name, chan : chan, msg : msg, at : Date.now().getTime() });
+		trimChat();
+	}
+
+	/**
+	 * mensajes de antes (SChatReplay) al chat, con su hora (la del PC) y el papel de cada uno; no los de antes del ultimo /clear
+	 * (Settings.chatCleared) ni los que ya estan (llegados en directo o en otra vuelta al mismo planeta: el mismo texto del mismo,
+	 * casi a la vez). ChatBox los pone en su sitio por la hora
+	 */
+	function replay( l : Array<NetChatLine> ) {
+		for( c in l ) {
+			if( c.t <= Settings.chatCleared ) continue;
+			var at = (c.t - Clock.offset) * 1000;
+			var known = false;
+			for( o in chat ) if( o.chan == c.chan && o.name == c.name && o.msg == c.msg && Math.abs(o.at - at) < 10000 ) known = true;
+			if( !known ) chat.push({ from : REPLAY, name : c.name, chan : c.chan, msg : c.msg, at : at, role : c.role, to : c.to, toRole : c.toRole });
+		}
+		trimChat();
+	}
+
+	function trimChat() {
 		if( chat.length > CHAT_MAX ) {
 			var n = chat.length - CHAT_MAX;
 			chat.splice(0, n);

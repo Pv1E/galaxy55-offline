@@ -1,0 +1,62 @@
+# multijugador (anadido del port), con port/dev/mp_chatlog_guest.txt: Administracion > Chat y el chat de antes. La invitada habla en
+# el mundo, en el chat de su planeta y en privado; el anfitrion (administrador) mira los publicos, los privados y el orden por
+# jugador, y quita las lineas de entrada y salida. La invitada sale y vuelve (el chat de antes vuelve), hace /clear, sale y vuelve
+# (solo lo de despues); nombrada moderadora, ve los publicos y las reglas sin poder cambiarlas.
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_chatlog_host.txt,port/dev/mp_chatlog_guest.txt" -Timeout 700
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55266
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 60
+mp say Bienvenue sur le serveur !
+waitfor mpsaidfini1 20000
+tap t
+wait 2
+type /m Brune je regarde ça
+tap enter
+wait 30
+pause
+mp adminopen adminchat
+wait 40
+print menu
+shot mp_chatlog_public
+button 2
+wait 40
+shot mp_chatlog_prive
+button 2
+wait 30
+button 3
+wait 30
+shot mp_chatlog_tri_joueur
+button 6
+wait 30
+shot mp_chatlog_regles
+close
+wait 10
+mp say regles ok
+# la invitada sale y vuelve: aqui ninguna linea de entrada ni de salida
+waitfor mpsaidretour1 60000
+wait 20
+print chat
+tap t
+wait 5
+shot mp_chatlog_sans_connexions
+tap esc
+wait 10
+mp say Apres le clear
+waitfor mpsaidretour2 60000
+wait 20
+# la invitada ha entrado tres veces: su sesion es la 4
+mp admin 0 4
+waitfor mpsaidvu 30000
+wait 20
+mp leave
+waitfor mpend 600

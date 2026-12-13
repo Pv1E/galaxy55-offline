@@ -55,8 +55,11 @@ class ServerItems {
 	/** el fundido de la vuelta a la nave (GameView.returnToShip), en las unidades de Drops (1/32 s) */
 	static inline var DEATH_DELAY = 100.;
 	static inline var USE_REACH = 10.;
-	/** segundos entre dos muertes contadas de un mismo jugador (died); las de en medio no se cuentan. Variable para las pruebas */
-	public static var DEATH_NOTICE_GAP = 300.;
+	/**
+	 * segundos de un minuto de la regla del chat ChatRules.DEATH_GAP (minutos entre dos muertes contadas de un mismo jugador: died).
+	 * Variable para las pruebas
+	 */
+	public static var GAP_MINUTE = 60.;
 	/** cuando se conto la ultima muerte de cada jugador (uid: volver a entrar no lo cambia), haxe.Timer.stamp */
 	var deathNoticed = new Map<String, Float>();
 
@@ -426,14 +429,15 @@ class ServerItems {
 
 	/**
 	 * Anadido del port: s ha muerto de cause (GameView.die). Todos los jugadores (el tambien, para su chat) lo saben con una de
-	 * las frases de los demas, la misma para todos (SNotice "death.<causa>.otherN" con su pseudo). Una muerte por jugador cada
-	 * DEATH_NOTICE_GAP como mucho: las de en medio no se cuentan a nadie (la muerte es la misma). Va tambien al ritmo del chat
-	 * (chatRate): si se pasa, no se dice nada. En creativo no se muere
+	 * las frases de los demas, la misma para todos (SNotice "death.<causa>.otherN" con su pseudo). Con las reglas del chat del
+	 * servidor (ChatRules): nada si los avisos de muerte estan quitados, y una muerte por jugador cada DEATH_GAP minutos como mucho:
+	 * las de en medio no se cuentan a nadie (la muerte es la misma). Va tambien al ritmo del chat (chatRate): si se pasa, no se dice
+	 * nada. En creativo no se muere
 	 */
 	function died( s : Session, cause : DeathCause ) {
-		if( s.creative ) return;
+		if( s.creative || server.chatLog.rule(ChatRules.DEATHS) == 0 ) return;
 		var now = haxe.Timer.stamp(), last = deathNoticed.get(s.uid);
-		if( last != null && now - last < DEATH_NOTICE_GAP ) return;
+		if( last != null && now - last < server.chatLog.rule(ChatRules.DEATH_GAP) * GAP_MINUTE ) return;
 		if( !s.chatRate.take() ) return;
 		deathNoticed.set(s.uid, now);
 		var key = cause.key(true, Std.random(DeathCause.LINES));
