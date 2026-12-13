@@ -4163,6 +4163,7 @@ class GalaxyApp extends hxd.App {
 
 	var hangarReturn : SaveInfo;
 	var hangarOrig : String;
+	var hangarSynth : Map<String, Bool>;
 
 	function leaveGame() {
 		closeInventory();
@@ -4172,6 +4173,7 @@ class GalaxyApp extends hxd.App {
 		closeContracts();
 		closeDatabase();
 		closeChest();
+		motherChests = null;
 		game.dispose();
 		if( invBar != null ) {
 			invBar.remove();
@@ -4188,6 +4190,9 @@ class GalaxyApp extends hxd.App {
 		if( game == null || game.hangar != null ) return;
 		var cur = game.toInfo();
 		hangarReturn = cur;
+		// las cantinas de tu nave aparcada son las de a bordo (ShipChests): la misma lista, tambien si aun no habia ninguna (se creaba
+		// solo en la copia y lo dejado en ella se perdia al salir)
+		if( cur.chests == null ) cur.chests = [];
 		var h : SaveInfo = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
 		h.market = Market.copy(cur.market);
@@ -4198,13 +4203,14 @@ class GalaxyApp extends hxd.App {
 
 	public function startHangar() {
 		if( game == null || game.hangar != null ) return;
+		// las cantinas de las zonas del sintetizador de a bordo, que el hangar no tiene (GameView.setHangarSynth)
+		hangarSynth = game.ship == null ? null : ShipChests.inCraftZones(game.ship.world, game.ship.crafts);
 		var cur = game.toInfo();
 		hangarReturn = cur;
 		var h : SaveInfo = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
-		// las cantinas de la nave se abren en el hangar (GameView.chestKey): van con el inventario, y como el se quedan en la partida
-		// solo al salir con la nave guardada o con algo cambiado en ellas (exitHangar). Compartidas, lo dejado en una cantina antes de
-		// salir sin guardar seguia en ella y volvia tambien al inventario
+		// las cantinas de la nave tienen un solo contenido, el de a bordo (ShipChests): en el hangar no se abren ni se quitan con algo
+		// dentro, y esta copia solo dice cuales estan llenas (en multijugador, como las tiene el servidor: SPatch "chests")
 		h.chests = copyChests(cur.chests);
 		h.hangar = true;
 		leaveGame();
@@ -4215,23 +4221,11 @@ class GalaxyApp extends hxd.App {
 		return l == null ? null : [for( c in l ) { key : c.key, t : [for( s in c.t ) s == null ? null : { k : s.k, n : s.n }] }];
 	}
 
-	/** lo que hay en las cantinas (las vacias no cuentan: abrir una la crea), para ver si cambio algo en el hangar */
-	static function chestsSig( l : Array<{ key : String, t : Protocol.BlockInventory }> ) : String {
-		if( l == null ) return "";
-		var out = [for( c in l ) if( Lambda.exists(c.t, s -> s != null) ) c.key + "=" + [for( s in c.t ) s == null ? "-" : s.k + "x" + s.n].join(",")];
-		out.sort(Reflect.compare);
-		return out.join(";");
-	}
-
 	/** EditShip.returnToShip: con cambios validos se guarda la nave (y el inventario); si no son validos, se pregunta */
 	function exitHangar() {
 		var b64 = haxe.crypto.Base64.encode(game.hangarShip());
 		if( b64 == hangarOrig ) {
-			// la nave no ha cambiado: el inventario de antes, salvo si se dejo o se saco algo de una cantina (con el de ahora)
-			if( chestsSig(game.info.chests) != chestsSig(hangarReturn.chests) ) {
-				hangarReturn.inv = Inv.copy(game.inv.inv);
-				hangarReturn.chests = copyChests(game.info.chests);
-			}
+			// la nave no ha cambiado: el inventario de antes (las cantinas no se han tocado)
 			backFromHangar();
 			return;
 		}
@@ -4240,7 +4234,9 @@ class GalaxyApp extends hxd.App {
 			if( mp != null && mp.isPlaying() ) mp.client.send(CSaveShip(0, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
 			hangarReturn.shipData = b64;
 			hangarReturn.inv = Inv.copy(game.inv.inv);
-			hangarReturn.chests = copyChests(game.info.chests);
+			// las cantinas siguen como a bordo; las vacias que la nave nueva ya no tiene se borran (como ServerShip.saveShip)
+			var after = ShipChests.containers(ShipData.load(game.hangarShip()));
+			ShipChests.prune(hangarReturn.chests, k -> after.exists(k));
 			hangarReturn.shipEdits = [];
 			hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
 			Tutorial.repaired(hangarReturn);
@@ -5075,17 +5071,20 @@ class GalaxyApp extends hxd.App {
 			game.netVisitor = mpRights & (RVisitor : Int) != 0;
 			net.onToast = function(s) showToast(s);
 			net.onCloseChest = closeChest;
-			net.onOpenChest = function( box ) {
-				openChest(box);
-				if( chest != null ) chest.grid.onChange = function() {
-					if( game != null ) game.inv.display();
-					net.sentChestMove();
-				};
-			};
+			net.onOpenChest = function( box ) openNetChest(box, net.chests);
 			// lo del planeta que llego mientras se cargaba (sueltos que ya habia, cambios de los demas...)
 			var held = mpHeld;
 			mpHeld = [];
 			for( m in held ) net.onMessage(m);
+		}
+		// multijugador, en la nodriza: las cantinas de tu nave aparcada son las del servidor, como a bordo (ShipChests), no la copia de
+		// la partida
+		if( mp != null && mp.isPlaying() && loadInfo.mothership == true ) {
+			var link = motherChests = new NetChest(mp);
+			link.onToast = function( t ) showToast(t);
+			link.onClose = closeChest;
+			link.onOpen = function( box ) openNetChest(box, link);
+			game.onShipChest = function( x, y, z ) link.request(x, y, z + WorldData.SHIP_Z);
 		}
 		// en la nodriza de una partida multijugador no se tira nada: no hay servidor que lo lleve (se perderia)
 		if( mp != null && mp.isPlaying() && loadInfo.mothership == true ) game.noThrow = true;
@@ -5169,6 +5168,7 @@ class GalaxyApp extends hxd.App {
 		if( game.hangar != null ) {
 			game.onHangarExit = exitHangar;
 			game.hangarRule = Tutorial.hangarRule(game.info);
+			game.setHangarSynth(hangarSynth);
 			hangarOrig = haxe.crypto.Base64.encode(game.hangarShip());
 		}
 		ui.removeChildren();
@@ -5439,9 +5439,28 @@ class GalaxyApp extends hxd.App {
 		captureMouse(false);
 	}
 
+	/** multijugador, en la nave nodriza (sin NetGame): la cantina de tu nave aparcada que esta abierta en el servidor */
+	var motherChests : NetChest;
+
+	/** la ventana de una cantina del servidor (NetChest: a bordo y en la nodriza); cada cambio se le manda con el inventario */
+	function openNetChest( box : Protocol.BlockInventory, link : NetChest ) {
+		openChest(box);
+		if( chest == null ) {
+			// no se ha abierto (la tienda abierta): el servidor la suelta; si no, al pedirla otra vez solo se rehacia su contenido
+			link.close();
+			return;
+		}
+		chest.grid.onChange = function() {
+			if( game == null ) return;
+			game.inv.display();
+			link.moved(game.inv.inv);
+		};
+	}
+
 	function closeChest() {
 		if( chest == null ) return;
 		if( game != null && game.net != null ) game.net.sentChestClose();
+		else if( motherChests != null ) motherChests.close();
 		chest.remove();
 		chest = null;
 		chestDrag = false;
@@ -5848,6 +5867,9 @@ class GalaxyApp extends hxd.App {
 			refreshAdminCheats();
 		case SChatRules(_):
 			if( currentName == "adminchat" ) syncChatRules();
+		case SChest(x, y, z, ver, t, busy) if( motherChests != null && game != null && game.net == null ):
+			// nave nodriza: la cantina de tu nave aparcada (NetChest), no algo del planeta que espera a NetGame
+			motherChests.received(x, y, z, ver, t, busy);
 		case SInventory(_, inv) if( game == null || game.net == null ):
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
@@ -5918,6 +5940,17 @@ class GalaxyApp extends hxd.App {
 		case "tuto":
 			// donde puso el servidor los bloques del tutorial (ServerWorlds.seedTutorial); el paso lo lleva el juego
 			if( info.tuto != null && v != null && v.spots != null ) info.tuto.spots = v.spots;
+		case "chests":
+			// las cantinas de la nave como las tiene el servidor (al entrar en el hangar, ShipChests: cuales estan llenas); las del
+			// planeta no se tocan. Sin bloques que no existan aqui (NetSanitize.netSlot)
+			if( !Std.isOfType(v, Array) ) return;
+			var l = [];
+			for( c in (v : Array<Dynamic>) ) {
+				if( c == null || !Std.isOfType(c.key, String) || !ShipChests.isShip(c.key) || !Std.isOfType(c.t, Array) ) continue;
+				var t : Array<Dynamic> = c.t;
+				l.push({ key : (c.key : String), t : [for( x in t ) x == null ? null : NetSanitize.netSlot({ k : Std.int(x.k), n : Std.int(x.n) })] });
+			}
+			info.chests = ShipChests.replace(info.chests, l);
 		case "storage":
 			// en su sitio: la pantalla del stockage abierta sigue con las mismas listas
 			var st = StorageData.ensure(info);

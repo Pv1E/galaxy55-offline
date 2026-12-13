@@ -142,6 +142,10 @@ class Lang {
 		"place.heat_water" => ["El calor de la Brasa solidificada no deja entrar el agua aquí.", "The Solid Ember's heat keeps water out of here.", "La chaleur de la Braise solidifiée empêche l'eau d'entrer ici."],
 		"hangar.no_bomb" => ["La bomba exótica no está permitida a bordo de la nave.", "The Ancient Bomb is not allowed on board the ship.", "La bombe antique n'est pas autorisée à bord du vaisseau."],
 		"hangar.no_editor_kube" => ["Los kubes del editor de kubes no se ponen en la nave.", "Kube editor kubes can't be placed on the ship.", "Les kubes de l'Éditeur de Kubes ne se posent pas dans le vaisseau."],
+		// cantinas de la nave en el hangar (ShipChests): su contenido es el de a bordo, alli no se abren ni se quitan llenas
+		"hangar.chest_closed" => ["Esta cantina se abre a bordo.", "This canteen opens on board.", "Ce conteneur s'ouvre à bord."],
+		"hangar.chest_full" => ["Vacía esta cantina a bordo para quitarla.", "Empty this canteen on board to remove it.", "Videz ce conteneur à bord pour le retirer."],
+		"hangar.chest_synth" => ["Vacía a bordo la cantina puesta sobre las losas de ensamblaje.", "Empty the canteen on the assembly slabs on board first.", "Videz à bord le conteneur posé sur les dalles d'assemblage."],
 		"hangar.exit_ship_no_save" => ["La nave no es válida: los cambios no se guardarán. ¿Salir?", "The ship is not valid: changes will not be saved. Leave?", "Le vaisseau n'est pas valide : les modifications ne seront pas sauvegardées. Quitter ?"],
 		"hangar.help" => ["HANGAR - rompe y coloca bloques para rehacer tu nave. Sal por las casillas de teletransporte para guardar.", "HANGAR - break/place blocks to rebuild your ship. Leave through the teleporter tiles to save.", "HANGAR - retirez et posez des kubes pour refaire votre vaisseau. Sortez par les téléporteurs pour sauvegarder."],
 		"helptext" => ["Ayuda en pantalla", "On-screen help", "Aide à l'écran"],

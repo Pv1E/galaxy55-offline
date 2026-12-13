@@ -14,7 +14,8 @@ typedef GiftBox = { next : Int, l : Array<StoredGift> };
  * Todo va en meta (ServerDb), como ServerStats: "gifts:<uid>" son los del jugador uid (GiftBox en JSON), sin tablas nuevas.
  * Nada se crea ni se pierde: al mandar, el inventario del que manda (su partida) y el regalo se guardan en la misma transaccion,
  * y al recoger, el inventario del que lo recibe y su lista sin el regalo, tambien. Si la base no puede, todo queda como estaba.
- * Lo de los jugadores (canSend) se abrira con ALL_PLAYERS.
+ * Lo de los jugadores (canSend) se abrira con ALL_PLAYERS. Lo que se quedo en una cantina de la nave sin su bloque llega
+ * tambien asi, de la ESCorp (recoverShipChests).
  */
 class ServerGifts {
 
@@ -167,6 +168,54 @@ class ServerGifts {
 		s.send(SNotice("gift.sent", [name]));
 		server.files.log(s.display + " sends a gift to " + name + " (" + uid + "): " + describe(g.items));
 		sendList(to);
+	}
+
+	/** quien manda lo que vuelve de las cantinas de la nave perdidas (recoverShipChests): la ESCorp, no un jugador */
+	public static inline var ESCORP = "escorp";
+
+	/**
+	 * Al entrar: lo que se quedo en una cantina de la nave que ya no esta en ella vuelve al jugador como regalo de la ESCorp, que
+	 * le espera en el Stockage (Recevoir le cadeau). Pasaba antes de ShipChests: el hangar abria una copia de las cantinas de la
+	 * nave tomada al entrar en el servidor, y quitar alli una que la copia creia vacia dejaba sin cantina lo guardado a bordo
+	 * despues (sin verse ya en ningun sitio). Una cantina, un regalo (4 casillas, Msg.GIFT_SLOTS); con la lista llena
+	 * (GIFTS_MAX) lo que no cabe se queda como estaba hasta la siguiente vez. La partida y los regalos se guardan juntos (write):
+	 * nada se pierde ni sale dos veces.
+	 */
+	public function recoverShipChests( s : Session ) {
+		var info = s.record;
+		if( info == null || info.chests == null || s.uid == null ) return;
+		var plan = try ShipData.load(ShipData.current(info)) catch( e : Dynamic ) null;
+		if( plan == null ) return;
+		// primero con el plano (sin generar la nave); las que no estan en el pueden estar en una zona del sintetizador (sus cambios,
+		// shipEdits): se mira en la nave de a bordo
+		var inPlan = ShipChests.containers(plan);
+		if( ShipChests.lost(info.chests, k -> inPlan.exists(k)).length == 0 ) return;
+		var w = server.worlds.shipOf(s).world;
+		var aboard = k -> inPlan.exists(k) || ShipChests.inWorld(w, k);
+		// las vacias sin su bloque no guardan nada: fuera (se guarda con lo siguiente que cambie)
+		ShipChests.prune(info.chests, aboard);
+		var lost = ShipChests.lost(info.chests, aboard);
+		if( lost.length == 0 ) return;
+		var box = load(s.uid);
+		var moved = [];
+		for( c in lost ) {
+			var stacks = [for( x in c.t ) if( x != null && x.n > 0 && x.k > 0 && x.k < Block.all.length ) { k : x.k, n : x.n }];
+			if( box.l.length + Math.ceil(stacks.length / Msg.GIFT_SLOTS) > Msg.GIFTS_MAX ) break;
+			var i = 0;
+			while( i < stacks.length ) {
+				var items = [for( j in 0...Msg.GIFT_SLOTS ) i + j < stacks.length ? stacks[i + j] : null];
+				box.l.push({ id : box.next++, from : ESCORP, name : "ESCorp", t : Sys.time(), items : items });
+				i += Msg.GIFT_SLOTS;
+			}
+			moved.push(c);
+		}
+		if( moved.length == 0 ) return;
+		for( c in moved ) info.chests.remove(c);
+		if( !write(s, s.uid, box) ) {
+			for( c in moved ) info.chests.push(c);
+			return;
+		}
+		for( c in moved ) server.files.log(s.display + " gets back as a gift the ship canteen " + c.key + " left without its block: " + describe(c.t));
 	}
 
 	/**

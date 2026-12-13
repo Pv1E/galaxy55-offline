@@ -62,6 +62,8 @@ class ServerWorlds {
 			}
 			settleEdits(s);
 		}
+		// lo que se quedo en una cantina de la nave sin su bloque (hangar de antes de ShipChests): vuelve como regalo
+		server.gifts.recoverShipChests(s);
 		syncDropOption(s);
 		sendRecord(s);
 		items.sendInv(s);
