@@ -1,0 +1,60 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_cadeaux_tuto_host.txt. Entra con el tutorial y aterriza: el regalo del
+# anfitrion se rechaza (ningun aviso); pasa el tutorial, aterriza, el regalo llega (aviso violeta) y lo recoge en el Stockage
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp jointuto 55272
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+print tuto
+mp say pret
+waitfor mpsaidessai 40000
+wait 20
+print gifts
+ship
+wait 10
+computer
+wait 5
+print storage
+close
+wait 5
+# pasar el tutorial: la partida vuelve del servidor, en el espacio
+tuto skip
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+print tuto
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 30
+mp say tutofini
+waitfor mpgifts1 30000
+wait 40
+print gifts
+shot mp_cadeau_tuto_avis
+ship
+wait 10
+storage open
+wait 10
+print slots
+shot mp_cadeau_tuto_stockage
+storage claim
+waitfor mpgifts0 3000
+wait 20
+print gifts
+print inv
+shot mp_cadeau_tuto_recu
+storage close
+wait 20
+mp say termine
+wait 120
+waitfor mpend 9000

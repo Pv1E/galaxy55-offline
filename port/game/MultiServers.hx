@@ -216,6 +216,12 @@ class ServerRow extends Widget {
 	public var actions(default, null) : Array<String>;
 	public var action(default, set) = 0;
 	public var onAction : String -> Void;
+	/**
+	 * un clic en la fila (fuera de sus botones) solo la elige y ensena sus acciones. Opciones multijugador: un clic en un jugador
+	 * lo nombraba gestionnaire (su primera accion, sin confirmacion); un servidor se sigue uniendo con un clic
+	 */
+	public var clickSelects = false;
+	var title : h2d.Text;
 	var status : h2d.Text;
 	var acts : h2d.Object;
 	var actBg : Array<h2d.Graphics>;
@@ -226,7 +232,7 @@ class ServerRow extends Widget {
 		this.bw = bw;
 		this.actions = actions;
 		label.visible = false;
-		Theme.text(this, title, 2.3, Theme.TEXT, 22, 10);
+		this.title = Theme.text(this, title, 2.3, Theme.TEXT, 22, 10);
 		Theme.text(this, (lanTag ? Lang.t("mp.lan") + "  ·  " : "") + address, 1.6, Theme.CYAN, 22, 46);
 		status = Theme.text(this, Lang.t("mp.status.wait"), 1.5, Theme.DIM, 22, 68);
 		acts = new h2d.Object(this);
@@ -258,10 +264,24 @@ class ServerRow extends Widget {
 		onActivate = function() if( onAction != null && actions.length > 0 ) onAction(actions[action]);
 		inter.onClick = function(_) if( enabled ) {
 			if( onPress != null ) onPress(this);
+			if( clickSelects ) return;
 			action = 0;
 			activate();
 		};
 		drawActions();
+	}
+
+	/** color del nombre (Opciones multijugador: el del jugador, playerColor) */
+	public function setTitleColor( c : Int ) {
+		title.textColor = c;
+	}
+
+	/**
+	 * color del nombre de un jugador en las listas: el propio en verde; los demas por su papel (administrador naranja, moderador
+	 * amarillo, miembro blanco). En vez de "(tu)" tras el propio
+	 */
+	public static function playerColor( role : Int, me : Bool ) : Int {
+		return me ? 0x6EE07A : role == (Msg.Role.Owner : Int) ? Theme.ACCENT : role == (Msg.Role.Manager : Int) ? 0xFFD84A : 0xFFFFFF;
 	}
 
 	/** la linea de abajo con otro texto (Opciones multijugador: donde esta el jugador) */

@@ -1,0 +1,83 @@
+# Invitacion del Discord al entrar en el editor de kubes (Menu principal > Editor de kubes, GalaxyApp.askKubeInvite): la ventana
+# sale encima del editor, con el lienzo y la vista previa ya pintados detras. Mientras esta abierta el editor no atiende (L no
+# cambia la herramienta, un clic en el lienzo no pinta); "A mis pinceles" (con el foco) o Esc la cierran y el editor vuelve a
+# atender al teclado y al raton. El boton Discord no se pulsa aqui: abriria el navegador. Sale una sola vez (Settings.kubeInvited):
+# al volver a entrar, el editor directamente. Los guiones entran sin la ventana salvo despues de kubeinvite (como la primera vez).
+# Capturas port/out/kubeinv_*.png
+wait 3
+setlang fr
+kubeinvite
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 10
+print menu
+shot kubeinv_fr
+# con la ventana abierta: ni la tecla ni el clic llegan al editor (herramienta 0, sin cambios)
+tap l
+wait 2
+mouse 500 160 click
+wait 2
+print kube
+# Entrada: A mis pinceles la cierra; despues L (linea), B (lapiz) y un clic en el lienzo si llegan
+tap enter
+wait 3
+print menu
+tap l
+wait 2
+print kube
+tap b
+wait 2
+mouse 500 160 click
+wait 2
+print kube
+shot kubeinv_cerrada
+# vista una vez: al volver a entrar ya no sale
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 10
+print menu
+# en espanol y en ingles (kubeinvite: otra vez como la primera), y Esc la cierra sin salir del editor
+setlang es
+kubeinvite
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 10
+print menu
+shot kubeinv_es
+tap esc
+wait 3
+print menu
+setlang en
+kubeinvite
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 10
+print menu
+shot kubeinv_en
+# sin kubeinvite, como los demas guiones: el editor directamente
+kubeinvite 0
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 10
+print menu
+quit

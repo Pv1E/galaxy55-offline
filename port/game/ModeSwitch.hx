@@ -11,9 +11,20 @@ class ModeSwitch {
 
 	/** el boton de la bascula: "Pasar a supervivencia" (toSurvival) o "Volver a creativo"; se resalta con el raton encima */
 	public static function button( parent : h2d.Object, toSurvival : Bool, fn : Void -> Void ) : Button {
-		var label = Lang.t(toSurvival ? "mode.toSurvival" : "mode.toCreative");
-		var t = Theme.text(null, label, 2.0, Theme.TEXT);
-		var b = new Button(parent, label, Std.int(t.textWidth * t.scaleX) + 48, 44);
+		return labeled(parent, [Lang.t(toSurvival ? "mode.toSurvival" : "mode.toCreative")], fn);
+	}
+
+	/**
+	 * un boton del mismo estilo con el primero de labels, del ancho del mas largo (los otros salen con Widget.setLabel: Devenir invisible
+	 * y Redevenir visible de la paleta de un administrador)
+	 */
+	public static function labeled( parent : h2d.Object, labels : Array<String>, fn : Void -> Void ) : Button {
+		var w = 0.;
+		for( l in labels ) {
+			var t = Theme.text(null, l, 2.0, Theme.TEXT);
+			w = Math.max(w, t.textWidth * t.scaleX);
+		}
+		var b = new Button(parent, labels[0], Std.int(w) + 48, 44);
 		@:privateAccess {
 			b.label.setScale(2.0);
 			b.redraw();
@@ -23,4 +34,5 @@ class ModeSwitch {
 		b.onActivate = fn;
 		return b;
 	}
+
 }

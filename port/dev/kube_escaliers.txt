@@ -1,0 +1,89 @@
+# Editor de kubes: las escaleras del juego (Stair, BFStair) se cargan con la forma Escalera y se ven como en el mundo (antes
+# salian como una caja entera). print kubeshapes: los bloques de la lista que no dan la misma malla en el editor que en el juego
+# (solo las plantas en cubo de cristal: la planta de dentro no pasa al kube). Una escalera hecha en el editor y puesta en una
+# partida creativa: sus giros como los de las escaleras del juego.
+# Capturas port/out/kubesc_*.png
+wait 3
+# 1) un kube Escalier puesto en una partida creativa, al lado de la escalera de madera del juego puesta igual (mirando a +x y
+# luego a -x): los mismos giros (print block) y la misma forma (kubesc_mundo)
+edkube clear
+edkube make test-escalier stairs opaque FFC08040 Escalier test
+planet
+wait 30
+creativegame
+reload
+waitfor planet 6000
+wait 30
+print edkubes
+filla 54 54 76 76 57 110 none
+filla 54 54 76 76 56 56 BRock
+wait 20
+slot 1
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+wait 10
+hand kube:test-escalier
+lookat 62.5 60.5 56.5
+key place
+wait 8
+unkey
+lookat 58.5 60.5 56.5
+key place
+wait 8
+unkey
+tp 60.5 58.5 57.01 0 0
+waitfor ground
+wait 10
+hand BWoodStairs
+lookat 62.5 58.5 56.5
+key place
+wait 8
+unkey
+lookat 58.5 58.5 56.5
+key place
+wait 8
+unkey
+wait 5
+print block 62 60 57
+print block 62 58 57
+print block 58 60 57
+print block 58 58 57
+tp 60.5 64.5 58.5 0 0
+lookat 60.5 59.5 57.3
+wait 20
+shot kubesc_mundo
+# 2) el editor de kubes
+setlang fr
+menu
+waitfor menu
+print kubeshapes
+tap down
+tap down
+tap down
+tap enter
+wait 30
+kube load BWoodStairs
+wait 5
+print kube
+shot kubesc_bois
+kube face up
+wait 5
+shot kubesc_bois_dessus
+kube load BShipHullStairs
+wait 5
+print kube
+shot kubesc_blindee
+# las otras formas que no son un cubo siguen igual: dalle, tableau, planta
+kube load BWoodPlate
+wait 5
+print kube
+shot kubesc_dalle
+kube load BKubePaintingYellowFlowers
+wait 5
+print kube
+shot kubesc_tableau
+kube load BHighHerb1
+wait 5
+print kube
+shot kubesc_plante
+quit

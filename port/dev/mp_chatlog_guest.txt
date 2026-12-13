@@ -1,0 +1,85 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_chatlog_host.txt, en su planeta. Habla en el mundo, en el chat del
+# planeta y en privado; sale y vuelve (el chat de antes), /clear, sale y vuelve (solo lo de despues del /clear); nombrada
+# moderadora, abre Administracion > Chat (los publicos y las reglas, sin cambiarlas)
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55266
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+waitfor mpsaidBienvenue 30000
+wait 60
+mp say Salut tout le monde
+wait 40
+tap t
+wait 2
+tap tab
+type Il y a de l'eau par ici
+tap enter
+wait 40
+tap t
+wait 2
+type /m Alba tu peux m'aider ?
+tap enter
+wait 40
+mp say fini1
+waitfor mpsaidregles 40000
+wait 20
+mp leave
+waitfor mpend 600
+wait 60
+mp join 55266
+waitfor mp 9000
+wait 60
+waitfor planet 9000
+wait 120
+print chat
+tap t
+wait 5
+shot mp_chatlog_retour
+tap esc
+wait 5
+tap t
+wait 2
+type /clear
+tap enter
+wait 20
+print chat
+tap t
+wait 5
+shot mp_chatlog_clear
+tap esc
+wait 5
+mp say retour1
+waitfor mpsaidApres 30000
+wait 20
+mp leave
+waitfor mpend 600
+wait 60
+mp join 55266
+waitfor mp 9000
+wait 60
+waitfor planet 9000
+wait 120
+print chat
+tap t
+wait 5
+shot mp_chatlog_retour_clear
+tap esc
+wait 5
+mp say retour2
+waitfor mprole1 30000
+wait 30
+pause
+mp adminopen adminchat
+wait 40
+print menu
+shot mp_chatlog_moderateur
+mp say vu
+waitfor mpend 9000
