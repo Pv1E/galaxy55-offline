@@ -1053,6 +1053,13 @@ class DetailsGenerator extends BiomeGenerator {
 			[BAcidHerb1, BAcidHerb2],
 		]);
 
+		// version 4: lo que la terre fertile puede sustituir, un bloque lleno del suelo (no uno de los arboles de este bosquet:
+		// tronco, hojas, fruto, que tambien pueden estar en el aire)
+		function ground( x : Int, y : Int, z : Int ) {
+			var b = get(x, y, z);
+			return isSolidAt(x, y, z) && b != trunk && b != leaves[0] && b != leaves[1] && (fruit == null || b != fruit);
+		}
+
 		initPerlin(20);
 		circle(rnd.random(32)+8,rnd.random(32)+8, function(dx,dy) {
 			var x=x+dx, y=y+dy, z=height(x,y);
@@ -1061,7 +1068,10 @@ class DetailsGenerator extends BiomeGenerator {
 					tree(x,y,z, trunk, rnd.random(100)<85 ? leaves[0] : leaves[1], fruit, flat);
 				else if( rnd.random(100)<60 && perlin2D(x,y)<0  )
 					set(x,y,z, herbs[rnd.random(2)] );
-				if( rnd.random(100)<70 && perlin2D(x,y)<0.5  )
+				// version 4: la terre fertile solo sustituye el suelo (ground). Esta linea va fuera del if de arriba (faltan llaves en
+				// el original): ponia la terre fertile a la altura del mapa aunque los agujeros 3D (addHolesLater) o un crater hubieran
+				// vaciado alli el suelo, y quedaban capas y cortinas de terre fertile en el aire. El azar se tira igual
+				if( rnd.random(100)<70 && perlin2D(x,y)<0.5 && (version < 4 || ground(x, y, z - 1)) )
 					set(x,y,z-1, alloc(BPlantSoil) );
 		});
 		return true;

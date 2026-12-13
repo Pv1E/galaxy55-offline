@@ -61,10 +61,13 @@ class Generator {
 	 *   cristales de hexalita...). Antes solo por el aire: se quedaban paradas encima o al lado de una hierba (addPropagate).
 	 * - 3: cada cadena de lo que se propaga corre desde su fuente (coverAll, chainOrder). Por orden de nombre, BCascadeFall* iban
 	 *   antes que BCascadeSource: el agua que soltaba la fuente se quedaba colgada, sin caer ni extenderse (cascadas de las grutas).
+	 * - 4: la terre fertile del bosquet (DetailsGenerator.detForest) solo sustituye un bloque lleno del suelo (no sus arboles): antes
+	 *   quedaba en el aire donde los agujeros 3D o un crater habian vaciado el suelo. Sin el relieve pilars (Structures: until 4), la
+	 *   aguja de roca recta.
 	 * Reglas: lo que cambie lo que genera el generador sube VERSION y solo se aplica con version >= la nueva (Structures: since /
 	 * until); port/headless/gen_ref.txt: las lineas de las versiones que ya han salido no cambian nunca.
 	 */
-	public static inline var VERSION = 3;
+	public static inline var VERSION = 4;
 
 	/**
 	 * Anadido del port: la version mas antigua que se sigue generando tal cual. Un planeta de una anterior (la 0) se genera con

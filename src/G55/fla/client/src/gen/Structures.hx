@@ -72,7 +72,8 @@ class Structures {
 	public static var ALL : Array<StructureDef> = [
 		// relieves (p de addHeightDetails)
 		def("hole", null, Relief, 50, (g, x, y, z) -> g.hdetHole(x, y)),
-		def("pilars", null, Relief, 20, (g, x, y, z) -> g.hdetPilars(x, y)),
+		// hasta la version 4: una aguja de roca de 7 bloques de ancho subida a pico hasta ~100 de alto, que parecia un fallo
+		def("pilars", null, Relief, 20, (g, x, y, z) -> g.hdetPilars(x, y), null, null, 4),
 		def("plateau", null, Relief, 10, (g, x, y, z) -> g.hdetPlateau(x, y)),
 		def("noise", null, Relief, 7, (g, x, y, z) -> g.hdetNoise(x, y)),
 		def("pilarfield", null, Relief, 10, (g, x, y, z) -> g.hdetPilarField(x, y)),
