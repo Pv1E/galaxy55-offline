@@ -2664,6 +2664,18 @@ class NetTest {
 	}
 
 	/** el ultimo SChest de (x, y, z) que le ha llegado a c: version y contenido (null: ninguno) */
+	/** una celda libre del hangar (clave de cells) donde b deja la nave valida, ya puesta en cells; -1 si no hay */
+	static function shipCellFor( cells : Map<Int, Int>, b : Block ) : Int {
+		for( z in 1...Hangar.SZ + 1 ) for( y in 2...Hangar.SY + 2 ) for( x in 2...Hangar.SX + 2 ) {
+			var k = (((x + @:privateAccess Hangar.OX) & Common.Const.MASK) << 16) | (y << 8) | z;
+			if( cells.exists(k) ) continue;
+			cells.set(k, b.index);
+			if( Hangar.serverCheck(hangarBytes(cells), NetZip.inflate) == null ) return k;
+			cells.remove(k);
+		}
+		return -1;
+	}
+
 	static function chestAt( c : TestClient, x : Int, y : Int, z : Int ) : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } {
 		var r : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } = null;
 		for( m in c.msgs ) switch( m ) { case SChest(cx, cy, cz, v, t, _) if( cx == x && cy == y && cz == z ): r = { ver : v, t : t }; default: }
@@ -2704,14 +2716,7 @@ class NetTest {
 		// una cantina en una celda libre de la zona que deje la nave valida, con la del inventario
 		var cells = new Map<Int, Int>();
 		for( c in Hangar.shedData(ShipData.current(is.record)).cells ) cells.set((c.x << 16) | (c.y << 8) | c.z, c.id);
-		var at = -1;
-		for( z in 1...Hangar.SZ + 1 ) for( y in 2...Hangar.SY + 2 ) for( x in 2...Hangar.SX + 2 ) {
-			if( at >= 0 ) break;
-			var k = (((x + @:privateAccess Hangar.OX) & Common.Const.MASK) << 16) | (y << 8) | z;
-			if( cells.exists(k) ) continue;
-			cells.set(k, chest.index);
-			if( Hangar.serverCheck(hangarBytes(cells), NetZip.inflate) == null ) at = k else cells.remove(k);
-		}
+		var at = shipCellFor(cells, chest);
 		check("cantinas: hay sitio para una cantina en la nave", at >= 0);
 		var withChest = hangarBytes(cells);
 		server.worlds.items.devGive(is, chest, 1);
@@ -2770,6 +2775,50 @@ class NetTest {
 		var rocks = ServerItems.totals(is.record.inv.t, null, ServerItems.totals(ShipChests.find(is.record.chests, key), null)).get(rock.index);
 		check("cantinas: el mismo cambio repetido no saca nada dos veces", count(lastInv(iv), rock.index) == 20 && rocks == 20, "" + rocks);
 		iv.client.send(CChestClose);
+		// el hangar con un cliente trucado: alli las cantinas no se abren, pero sus mensajes llegan igual al servidor. La nave nueva
+		// solo puede llevar lo que el jugador tenia (en el inventario o en una cantina) y lo gasta una vez: nada sale dos veces
+		iv.client.send(CWhere(WHangar));
+		var total = () -> ServerItems.totals(is.record.inv.t, null, ServerItems.totals(ShipChests.find(is.record.chests, key), null)).get(rock.index);
+		var ver = () -> chestAt(iv, f.x, f.y, sz).ver;
+		var v0 = ver();
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		iv.client.send(CChestMove(f.x, f.y, sz, v0, [{ k : rock.index, n : 20 }, null, null, null], invWith(lastInv(iv), rock, 0)));
+		until(() -> ver() > v0 && count(lastInv(iv), rock.index) == 0);
+		// las piedras en la cantina y tambien en el inventario de la nave del hangar: no pasa
+		iv.client.send(CSaveShip(20, withChest, invWith(lastInv(iv), rock, 20)));
+		check("cantinas: trucado, lo guardado en una cantina no sigue en el inventario del hangar", until(() -> iv.has(m -> m.match(SInventory(20, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withChest) && count(is.record.inv, rock.index) == 0 && total() == 20);
+		// una piedra sacada de la cantina (por el servidor) y puesta en la nave: vale, se gasta
+		var rc = [for( k => v in cells ) k => v];
+		rc.set(at, chest.index);
+		var rat = shipCellFor(rc, rock);
+		var withRock = hangarBytes(rc);
+		var v1 = ver();
+		iv.client.send(CChestMove(f.x, f.y, sz, v1, [{ k : rock.index, n : 19 }, null, null, null], invWith(lastInv(iv), rock, 1)));
+		until(() -> ver() > v1 && count(lastInv(iv), rock.index) == 1);
+		iv.client.send(CSaveShip(21, withRock, invWith(lastInv(iv), rock, 0)));
+		check("cantinas: trucado, una piedra de la cantina puesta en la nave se gasta", rat >= 0 && until(() -> iv.has(m -> m.match(SInventory(21, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withRock) && count(is.record.inv, rock.index) == 0 && total() == 19);
+		// otra piedra mas en la nave, sin tenerla (la de la cantina ya se gasto): no pasa
+		var rc2 = [for( k => v in rc ) k => v];
+		var rat2 = shipCellFor(rc2, rock);
+		iv.client.send(CSaveShip(22, hangarBytes(rc2), invWith(lastInv(iv), rock, 0)));
+		check("cantinas: trucado, la misma piedra no se pone dos veces", rat2 >= 0 && until(() -> iv.has(m -> m.match(SInventory(22, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withRock) && total() == 19);
+		// como antes: las 19 al inventario y la nave con su cantina (la piedra de la nave vuelve). La nave guardada se rehizo: la
+		// cantina se vuelve a abrir
+		var n2 = Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > n2);
+		var n3 = n2 + 1;
+		iv.client.send(CChestMove(f.x, f.y, sz, ver(), [null, null, null, null], invWith(lastInv(iv), rock, 19)));
+		until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > n3 && count(lastInv(iv), rock.index) == 19);
+		iv.client.send(CChestClose);
+		iv.client.send(CSaveShip(23, withChest, invWith(invWith(lastInv(iv), rock, 0), rock, 20)));
+		check("cantinas: trucado, quitar la piedra de la nave la devuelve, 20 en total", until(() -> iv.has(m -> m.match(SInventory(23, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withChest) && count(is.record.inv, rock.index) == 20 && total() == 20
+			&& ShipChests.isEmpty(ShipChests.find(is.record.chests, key)));
+		iv.client.send(CWhere(WMother));
 		// vacia, se quita en el hangar y se borra
 		iv.client.send(CWhere(WHangar));
 		iv.client.send(CSaveShip(3, noChest, invWith(lastInv(iv), cd.b, cd.count)));
