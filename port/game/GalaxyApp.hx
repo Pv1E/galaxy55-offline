@@ -3766,12 +3766,12 @@ class GalaxyApp extends hxd.App {
 
 	/** comprar una mejora: con confirmacion (y su precio); hecha, la pantalla se rehace con el foco en ella */
 	function askUpgrade( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
-		var name = Lang.t("upgrade." + u.id), p = EscorpUpgrades.price(game.info, u);
-		var ask = switch( u.kind ) {
-		case KLevels: Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(game.info, u.id) + 1));
-		case KCounter: Lang.t("upgrade." + u.id + ".ask");
-		default: Lang.t("upgrades.ask");
+		if( u.kind == KCounter ) {
+			askUpgradeCount(parent, u);
+			return;
 		}
+		var name = Lang.t("upgrade." + u.id), p = EscorpUpgrades.price(game.info, u);
+		var ask = u.kind == KLevels ? Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(game.info, u.id) + 1)) : Lang.t("upgrades.ask");
 		askConfirm(parent, ask.split("%name%").join(name), Lang.t("upgrades.ask.cost").split("%n%").join("" + p), Theme.ACCENT, function() {
 			if( !upgradeAction(u, UBuy) ) {
 				showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
@@ -3779,6 +3779,61 @@ class GalaxyApp extends hxd.App {
 			}
 			openUpgrades(u.id);
 		});
+	}
+
+	/**
+	 * comprar un contador (las bouees) de varios en varios: cuantos con un selector, de 1 a lo que paga la hexalita
+	 * (EscorpUpgrades.affordable), y el precio de todos. Si los compra uno a uno, como el boton repetido (en multijugador, un
+	 * CEcon cada uno); hechos, la pantalla se rehace con el foco en el
+	 */
+	function askUpgradeCount( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
+		if( modal != null && modal.parent != null ) return;
+		var p = EscorpUpgrades.price(game.info, u);
+		var max = EscorpUpgrades.affordable(game.info, game.inv, u, upgradeCtx());
+		if( max <= 0 ) {
+			showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
+			return;
+		}
+		parent.active = false;
+		var m = new Screen(ui);
+		var bg = new h2d.Graphics(m);
+		var h = 330, y0 = Std.int((H - h) * 0.5);
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 260, y0, 760, h, Theme.PANEL, 1);
+		Theme.rect(bg, 260, y0, 760, 4, Theme.ACCENT);
+		var t = Theme.text(m, Lang.t("upgrade." + u.id + ".ask"), 2.2, Theme.TEXT, 290, y0 + 26);
+		t.maxWidth = 700 / t.scaleX;
+		t.textAlign = Center;
+		var count = new Selector(m, Lang.t("upgrades.quantity"), [for( i in 1...max + 1 ) "" + i], 560, 54);
+		var cost = Theme.text(m, "", 1.7, Theme.ACCENT, 290, y0 + 166);
+		cost.maxWidth = 700 / cost.scaleX;
+		cost.textAlign = Center;
+		function showCost() cost.text = Lang.t("upgrades.ask.cost").split("%n%").join("" + p * (count.index + 1));
+		count.onChange = function( _ ) showCost();
+		showCost();
+		var no = new Button(m, Lang.t("no"), 210, 52);
+		var yes = new Button(m, Lang.t("yes"), 210, 52);
+		m.add(count, 360, y0 + 90);
+		m.add(no, 410, y0 + h - 80);
+		m.add(yes, 650, y0 + h - 80);
+		m.setFocus(0);
+		var close = function() {
+			m.remove();
+			parent.active = true;
+		};
+		no.onActivate = close;
+		m.onBack = close;
+		yes.onActivate = function() {
+			close();
+			var n = count.index + 1, bought = 0;
+			while( bought < n && upgradeAction(u, UBuy) ) bought++;
+			if( bought == 0 ) {
+				showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
+				return;
+			}
+			openUpgrades(u.id);
+		};
+		modal = m;
 	}
 
 	/** un interruptor comprado: se enciende o se apaga al momento, sin confirmacion */

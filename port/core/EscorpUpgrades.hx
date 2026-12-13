@@ -63,7 +63,8 @@ typedef UpgradeCtx = { creative : Bool, freeLicenses : Bool };
  *   - KEEP_COMET (interruptor, 250): al morir o con Mayus+K en una cometa no se pierde el equipo (DeathDrops.fate)
  *   - KEEP_MAIN (interruptor, 500): lo mismo en el planeta principal, pero solo el que lo era al comprarla (keepMainPlanet): al
  *     cambiar de principal (Licenses.setMain) se pierde y hay que volver a comprarla. Sin principal no se puede comprar
- *   - BUOY (contador, 50): cada muerte o Mayus+K que habria dejado el equipo gasta una bouee y el equipo se queda
+ *   - BUOY (contador, 30): cada muerte o Mayus+K que habria dejado el equipo gasta una bouee y el equipo se queda. Se compran
+ *     varias de una vez (COUNTER_BATCH)
  * Las tres ultimas no salen (ni se venden) sin la opcion de perder el equipo (SaveInfo.dropOnDeath, ServerOptions.deathDrop) ni
  * en creativo: no servirian de nada.
  */
@@ -86,7 +87,7 @@ class EscorpUpgrades {
 		{ id : LICENSES, kind : KLevels, cost : 500, rising : true, max : 7 },
 		{ id : KEEP_COMET, kind : KSwitch, cost : 250 },
 		{ id : KEEP_MAIN, kind : KSwitch, cost : 500 },
-		{ id : BUOY, kind : KCounter, cost : 50 },
+		{ id : BUOY, kind : KCounter, cost : 30 },
 	];
 
 	public static function get( id : String ) : EscorpUpgrade {
@@ -178,6 +179,18 @@ class EscorpUpgrades {
 			var next = level(info, u.id) + 1;
 			u.max != null && next > u.max ? -1 : (u.rising == true ? u.cost * next : u.cost);
 		}
+	}
+
+	/**
+	 * un contador se compra de varios en varios (GalaxyApp.askUpgradeCount): cada uno es una compra, y en multijugador un CEcon
+	 * EUpgrade. 20 cabe de sobra en lo que el servidor deja mandar de una vez (Session.msgRate: 120)
+	 */
+	public static inline var COUNTER_BATCH = 20;
+
+	/** cuantos de un contador se pueden comprar ahora de una vez: los que paga la hexalita, hasta COUNTER_BATCH (0 = ninguno) */
+	public static function affordable( info : SaveInfo, inv : Inv, u : EscorpUpgrade, ctx : UpgradeCtx ) : Int {
+		if( u.kind != KCounter || !canBuy(info, inv, u, ctx) ) return 0;
+		return Std.int(Math.min(COUNTER_BATCH, Std.int(hexalite(inv) / price(info, u))));
 	}
 
 	/** se puede comprar ahora: fuera del tutorial, se ve, no esta bloqueada, queda algo que comprar y llega la hexalita */

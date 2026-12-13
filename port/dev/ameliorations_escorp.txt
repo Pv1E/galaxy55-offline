@@ -2,8 +2,9 @@
 # cometa forzada 9). Con -Extra "--lang=fr" -Timeout 900. "print upgrades" = cada mejora (oculta, nivel, comprada, encendida,
 # precio, se puede, bloqueada), keepMain, stockage y la opcion de perder el equipo; "print menu" = los botones de la pantalla.
 # 1) el planeta 0 es el principal. Pantalla sin hexalita: los seis botones desactivados (solo Retour)
-# 2) con hexalita: comprar el nivel 1 del stockage (confirmacion; Oui) deja el foco en su boton; una bouee dos veces seguidas
-#    con el teclado (Intro, abajo = Oui, Intro); interruptor: se compra encendido, se apaga y se enciende sin confirmacion ni pago
+# 2) con hexalita: comprar el nivel 1 del stockage (confirmacion; Oui) deja el foco en su boton; una bouee (Quantite 1, Oui) y
+#    tres de una vez con el teclado (Intro, derecha dos veces = 3, abajo dos veces = Oui, Intro): 4 bouees, 120 de hexalita;
+#    interruptor: se compra encendido, se apaga y se enciende sin confirmacion ni pago
 # 3) cada estado en la pantalla: niveles con tope (2/8), al maximo (licencias 7/7), sin tope (nivel 3), interruptores encendido y
 #    apagado, contador (4 bouees, con su icono)
 # 4) stockage de 20 casillas (dos filas) y contadores con 3 niveles: "/ 96", "/ 48", "/ 8" y "/ ∞"; la barra con 4 bouees a la
@@ -49,11 +50,20 @@ print menu
 print upgrades
 button 5
 wait 3
-button 1
+print menu
+button 2
 wait 5
 print menu
 tap enter
 wait 3
+tap right
+wait 2
+tap right
+wait 2
+print menu
+shot amelio_bouees_quantite
+tap down
+wait 2
 tap down
 wait 2
 tap enter

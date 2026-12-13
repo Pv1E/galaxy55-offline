@@ -2322,7 +2322,12 @@ class NetTest {
 		act(EscorpUpgrades.KEEP_MAIN, UBuy);
 		check("mejoras: sin planeta principal no se compra KEEP_MAIN", !EscorpUpgrades.has(info, EscorpUpgrades.KEEP_MAIN) && hex() == 19750);
 		act(EscorpUpgrades.BUOY, UBuy);
-		check("mejoras: una bouee", EscorpUpgrades.buoys(info) == 1 && hex() == 19700);
+		check("mejoras: una bouee", EscorpUpgrades.buoys(info) == 1 && hex() == 19720, hex() + "");
+		// varias de una vez (GalaxyApp.askUpgradeCount): una compra seguida de otra, sin esperar
+		for( i in 0...2 ) u.client.send(CEcon(++seq, EUpgrade, EscorpUpgrades.BUOY, UBuy));
+		act(EscorpUpgrades.BUOY, UBuy);
+		check("mejoras: tres bouees seguidas", EscorpUpgrades.buoys(info) == 4 && hex() == 19630, EscorpUpgrades.buoys(info) + " " + hex());
+		info.upgradeLevels.set(EscorpUpgrades.BUOY, 1);
 		// muertes: rocas en el inventario; cada CDeath termina con su SPatch "escorp"
 		function give() {
 			for( i in 0...info.inv.t.length ) info.inv.t[i] = null;
