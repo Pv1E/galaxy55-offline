@@ -61,8 +61,8 @@ casque, aimant pour les blocs tombés, combinaison thermique ou réservoir d'oxy
 
 ## Multijoueur et web
 
-- **Version web sur Eternaltwin :** Biosha propose de l'héberger avec un serveur (PostgreSQL, Node/Rust/PHP, connexion OAuth).
-  Il faut d'abord qu'elle fonctionne dans le navigateur pour un joueur, et il reste beaucoup à faire.
+- **Version web sur Eternaltwin :** faite dans la v1.1 (https://galaxy55.eternaltwin.org) : le jeu dans le navigateur, un
+  serveur Node.js avec PostgreSQL et la connexion par le compte Eternaltwin.
 - **Vaisseaux des joueurs :** 17×17×14 au maximum (le hangar d'origine) ; ils se garent dans des baies (vaisseau mère, guildes).
 - **Vaisseaux de guilde :** plus grands, avec un hangar partagé et des permissions pour casser des blocs. Ils ne se garent
   pas à l'intérieur : ils s'amarrent de l'extérieur avec des tubes d'amarrage.

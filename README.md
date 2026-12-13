@@ -15,7 +15,8 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 | I want to… | Look at |
 |---|---|
-| **Play without compiling** | [release v1.0](../../releases/tag/v1.0): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `Galaxy55.exe` (Linux and macOS: see below) |
+| **Play in the browser** | [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), with an Eternaltwin account: the Eternaltwin multiplayer world and up to 3 solo worlds, nothing to install |
+| **Play without compiling** | [release v1.1](../../releases/tag/v1.1): one release for Windows, Linux and macOS, dedicated server included: download the zip, unzip it, run `Galaxy55.exe` (Linux and macOS: see below) |
 | **Controls and how to build** | [`port/README.md`](port/README.md) |
 | **See or report bugs** | [`BUGS.md`](BUGS.md) (known bugs); to report a new one, open an *issue* or message me |
 | **See what is missing** | [`TODO.md`](TODO.md) (to-do list) |
@@ -26,39 +27,32 @@ It was shut down and its server no longer exists. This project ports it to a **n
 
 ## Play in 3 steps
 
-1. Download the zip from the [release v1.0](../../releases/tag/v1.0) and **unzip everything** (keep all its folders).
+1. Download the zip from the [release v1.1](../../releases/tag/v1.1) and **unzip everything** (keep all its folders).
 2. Check that there is a **`res/`** folder next to `Galaxy55.exe` (with `texture.png`, `lazer.png`… inside). If you see loose files named
    like `res\texture.png` instead, extraction failed: unzip again with a different program. (Symptom: `Can't read res/texture.png`.)
 3. Windows: double-click `Galaxy55.exe` (if it doesn't open, `Galaxy55_DX.exe`). **Linux / macOS (not tested by us):** on Linux, take
-   `galaxy55-offline-v1.0-linux.zip` and run `sh jugar.sh` in a terminal inside the folder (with its `hashlink` folder there is
-   nothing to install on 64-bit Linux with glibc 2.35 or newer; see its `LEEME.txt`). On macOS, `Galaxy55-1.0-macOS.zip` holds
+   `galaxy55-offline-v1.1-linux.zip` and run `sh jugar.sh` in a terminal inside the folder (with its `hashlink` folder there is
+   nothing to install on 64-bit Linux with glibc 2.35 or newer; see its `LEEME.txt`). On macOS, `Galaxy55-1.1-macOS.zip` holds
    `Galaxy 55.app` (Apple Silicon; the first time, allow it in System Settings > Privacy & Security), and
-   `galaxy55-offline-v1.0-mac.zip` builds it once on your Mac with `sh compilar.sh`. Tell us how it goes.
+   `galaxy55-offline-v1.1-mac.zip` builds it once on your Mac with `sh compilar.sh`. Tell us how it goes.
    The language (Spanish, English, French), VSync and the FPS limit are changed in Options.
 
-## New in v1.0
+## New in v1.1
 
-**Multiplayer**: host one of your saved games from the game or run a dedicated server, find games on your local network,
-chat, and open your planets to explorers or visitors. Windows, Linux and macOS players play together. Also the first six
-**ESCorp upgrades**, paid with hexalite (bigger ship storage, more licenses, equipment backups, life buoys), a **Christmas
-tree** in December, **boxed plants**, **Solid Ember**, which keeps water away, and **line and selection tools** in the
-kube editor. Details in the [release notes](../../releases/tag/v1.0) and the [`CHANGELOG.en.md`](CHANGELOG.en.md).
+**Galaxy55 in the browser**, on the Eternaltwin multiplayer server: play at
+[galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org) with your Eternaltwin account, nothing to install. Also
+**stairs** in seven materials, a reworked **chat** (time, coloured names, bubbles, `/help`), **deaths by cause**, new
+**star names** in every sector, simpler planet access in multiplayer, a Block page in the kube editor (names and
+synthesizer recipe) and faster loading. Details in the [release notes](../../releases/tag/v1.1) and the
+[`CHANGELOG.en.md`](CHANGELOG.en.md).
 
-<p>
-<img src="docs/img/multijugador.jpg" width="49%" alt="Two players together on a planet, with two chat messages">
-<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="The ESCorp upgrades screen">
-</p>
-<p>
-<img src="docs/img/arbol-navidad.jpg" width="49%" alt="The Christmas tree anomaly under falling snow">
-<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Plants in glass boxes, the boxed stinging dryad and Solid Ember">
-</p>
-
-v0.9 brought the ship storage, equipment left in a container when you die, the "Contact ESCorp" menu, the CroqueMotel
-paintings and kube editor kubes in creative games ([release notes](../../releases/tag/v0.9)); v0.8.1, the inventory
-screen, creative games that switch to survival, palette search and custom key bindings
-([release notes](../../releases/tag/v0.8.1)); v0.8, the kubes of Kube, the invisible anomaly, the mothership shop and
-contracts in parts ([release notes](../../releases/tag/v0.8)); v0.7, the ESCorp database, comets, exploration licenses and
-the kube editor ([release notes](../../releases/tag/v0.7)).
+v1.0 brought multiplayer, the ESCorp upgrades, the Christmas tree, boxed plants and Solid Ember ([release
+notes](../../releases/tag/v1.0)); v0.9 brought the ship storage, equipment left in a container when you die, the "Contact
+ESCorp" menu, the CroqueMotel paintings and kube editor kubes in creative games ([release notes](../../releases/tag/v0.9));
+v0.8.1, the inventory screen, creative games that switch to survival, palette search and custom key bindings ([release
+notes](../../releases/tag/v0.8.1)); v0.8, the kubes of Kube, the invisible anomaly, the mothership shop and contracts in
+parts ([release notes](../../releases/tag/v0.8)); v0.7, the ESCorp database, comets, exploration licenses and the kube
+editor ([release notes](../../releases/tag/v0.7)).
 
 ## What works today
 
@@ -82,7 +76,7 @@ Full numbered list in [`BUGS.md`](BUGS.md). The main ones:
 - Light on partial blocks (plates, iron, chests): fixed like the original, to be checked while playing.
 - Spruce leaves drop material; dropped crystals look too wide.
 
-**Found another one?** Tell me in a GitHub *issue* or on Discord, with what you were doing and a screenshot if you can.
+**Found another one?** Tell me in a GitHub *issue* or on [Discord](https://discord.gg/7GG3NT3bQz), with what you were doing and a screenshot if you can.
 
 ## Repository layout
 
@@ -122,7 +116,8 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 | Quiero… | Mira |
 |---|---|
-| **Jugar sin compilar** | [release v1.0](../../releases/tag/v1.0): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `Galaxy55.exe` (Linux y macOS: más abajo) |
+| **Jugar en el navegador** | [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), con una cuenta de Eternaltwin: el mundo multijugador de Eternaltwin y hasta 3 mundos en solitario, sin instalar nada |
+| **Jugar sin compilar** | [release v1.1](../../releases/tag/v1.1): una sola release para Windows, Linux y macOS, con el servidor dedicado: descarga el zip, descomprímelo y abre `Galaxy55.exe` (Linux y macOS: más abajo) |
 | **Controles y cómo compilar** | [`port/LEEME.md`](port/LEEME.md) |
 | **Ver o avisar de errores** | [`ERRORES.md`](ERRORES.md); para avisar de uno nuevo, abre un *issue* o escríbeme |
 | **Saber qué falta por hacer** | [`PENDIENTES.md`](PENDIENTES.md) |
@@ -133,40 +128,33 @@ El objetivo es ser fiel al original; lo que añadimos está marcado como tal.
 
 ### Jugar en 3 pasos
 
-1. Descarga el zip de la [release v1.0](../../releases/tag/v1.0) y **descomprímelo entero** (con todas sus carpetas).
+1. Descarga el zip de la [release v1.1](../../releases/tag/v1.1) y **descomprímelo entero** (con todas sus carpetas).
 2. Comprueba que hay una carpeta **`res/`** junto a `Galaxy55.exe` (con `texture.png`, `lazer.png`… dentro). Si en vez de eso ves
    archivos sueltos llamados `res\texture.png`, la extracción falló: vuelve a descomprimir con otro programa. (Síntoma: `Can't read res/texture.png`.)
 3. Windows: doble clic en `Galaxy55.exe` (si no abre, `Galaxy55_DX.exe`). **Linux / macOS (sin probar por nosotros):** en Linux, toma
-   `galaxy55-offline-v1.0-linux.zip` y ejecuta `sh jugar.sh` en una terminal dentro de la carpeta (con su carpeta `hashlink` no
-   hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo; ver su `LEEME.txt`). En macOS, `Galaxy55-1.0-macOS.zip`
+   `galaxy55-offline-v1.1-linux.zip` y ejecuta `sh jugar.sh` en una terminal dentro de la carpeta (con su carpeta `hashlink` no
+   hay que instalar nada en Linux de 64 bits con glibc 2.35 o más nuevo; ver su `LEEME.txt`). En macOS, `Galaxy55-1.1-macOS.zip`
    trae `Galaxy 55.app` (procesador Apple; la primera vez, permítela en Ajustes del Sistema > Privacidad y seguridad), y
-   `galaxy55-offline-v1.0-mac.zip` la hace una vez en tu Mac con `sh compilar.sh`. Cuéntanos qué tal.
+   `galaxy55-offline-v1.1-mac.zip` la hace una vez en tu Mac con `sh compilar.sh`. Cuéntanos qué tal.
    El idioma (español, inglés, francés), la sincronización vertical (VSync) y el límite de FPS se cambian en Opciones.
 
-### Novedades de la v1.0
+### Novedades de la v1.1
 
-El **multijugador**: hospeda una de tus partidas desde el juego o monta un servidor dedicado, encuentra las partidas de tu
-red local, chatea y abre tus planetas a exploradores o visitantes. Los jugadores de Windows, Linux y macOS juegan juntos.
-También las seis primeras **mejoras de la ESCorp**, a cambio de hexalita (almacén más grande, más licencias, salvaguardas del
-equipo, salvavidas), un **árbol de Navidad** en diciembre, las **plantas en caja**, la **Brasa solidificada**, que aparta el
-agua, y las herramientas de **línea y selección** del editor de kubes. Detalles en las
-[notas de la release](../../releases/tag/v1.0) y el [`CHANGELOG.md`](CHANGELOG.md).
+**Galaxy55 en el navegador**, en el servidor multijugador de Eternaltwin: se juega en
+[galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org) con la cuenta de Eternaltwin, sin instalar nada. Además,
+**escaleras** de siete materiales, un **chat** renovado (hora, nombres en color, burbujas, `/help`), **muertes con
+causa**, **nombres de estrellas** nuevos en cada sector, un acceso a los planetas más sencillo en multijugador y una
+página Bloque en el editor de kubes (nombres y receta del sintetizador). Detalles en las [notas de la
+release](../../releases/tag/v1.1) y el [`CHANGELOG.md`](CHANGELOG.md).
 
-<p>
-<img src="docs/img/multijugador.jpg" width="49%" alt="Dos jugadores juntos en un planeta, con dos mensajes del chat">
-<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="La pantalla de las mejoras de la ESCorp">
-</p>
-<p>
-<img src="docs/img/arbol-navidad.jpg" width="49%" alt="La anomalía del árbol de Navidad bajo la nieve">
-<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Plantas en urna, la dryadia urticante enjaulada y la Brasa solidificada">
-</p>
-
-La v0.9 trajo el almacén de la nave, el equipo que se queda en un contenedor al morir, el menú "Contactar con la ESCorp", los
-cuadros de CroqueMotel y los kubes del editor en las partidas creativas ([notas de la release](../../releases/tag/v0.9)); la
-v0.8.1 trajo la pantalla de inventario, el paso de creativo a supervivencia, el buscador de la paleta y las teclas a tu
-gusto ([notas de la release](../../releases/tag/v0.8.1)); la v0.8, los kubes de Kube, la anomalía invisible, la tienda de
-la nave nodriza y los contratos por partes ([notas de la release](../../releases/tag/v0.8)); la v0.7, la base de datos
-ESCorp, los cometas, las licencias de exploración y el editor de kubes ([notas de la release](../../releases/tag/v0.7)).
+La v1.0 trajo el multijugador, las mejoras de la ESCorp, el árbol de Navidad, las plantas en caja y la Brasa solidificada
+([notas de la release](../../releases/tag/v1.0)); la v0.9 trajo el almacén de la nave, el equipo que se queda en un
+contenedor al morir, el menú "Contactar con la ESCorp", los cuadros de CroqueMotel y los kubes del editor en las partidas
+creativas ([notas de la release](../../releases/tag/v0.9)); la v0.8.1 trajo la pantalla de inventario, el paso de creativo a
+supervivencia, el buscador de la paleta y las teclas a tu gusto ([notas de la release](../../releases/tag/v0.8.1)); la v0.8,
+los kubes de Kube, la anomalía invisible, la tienda de la nave nodriza y los contratos por partes ([notas de la
+release](../../releases/tag/v0.8)); la v0.7, la base de datos ESCorp, los cometas, las licencias de exploración y el editor
+de kubes ([notas de la release](../../releases/tag/v0.7)).
 
 ### Qué funciona hoy
 
@@ -185,7 +173,7 @@ Lista completa y numerada en [`ERRORES.md`](ERRORES.md). Los principales:
 - Luz de los bloques parciales (placas, hierro, cofres): arreglada como el original, falta comprobarla jugando.
 - Las hojas del abeto sueltan material; los cristales sueltos se ven demasiado anchos.
 
-**¿Has encontrado otro?** Cuéntalo en un *issue* de GitHub o por Discord, con lo que hacías y una captura si puedes.
+**¿Has encontrado otro?** Cuéntalo en un *issue* de GitHub o por [Discord](https://discord.gg/7GG3NT3bQz), con lo que hacías y una captura si puedes.
 
 ### Estructura del repositorio
 
@@ -218,7 +206,8 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 | Je veux… | Voir |
 |---|---|
-| **Jouer sans compiler** | [version v1.0](../../releases/tag/v1.0) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `Galaxy55.exe` (Linux et macOS : plus bas) |
+| **Jouer dans le navigateur** | [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), avec un compte Eternaltwin : le monde multijoueur Eternaltwin et jusqu'à 3 mondes en solo, sans rien installer |
+| **Jouer sans compiler** | [version v1.1](../../releases/tag/v1.1) : une seule version pour Windows, Linux et macOS, serveur dédié compris : télécharge le zip, décompresse-le et lance `Galaxy55.exe` (Linux et macOS : plus bas) |
 | **Les commandes et la compilation** | [`port/LISEZMOI.md`](port/LISEZMOI.md) |
 | **Voir ou signaler des bugs** | [`BUGS.fr.md`](BUGS.fr.md) (bugs connus) ; pour en signaler un nouveau, ouvre une *issue* ou écris-moi |
 | **Voir ce qui manque** | [`TODO.fr.md`](TODO.fr.md) (liste des tâches) |
@@ -229,41 +218,34 @@ L'objectif est de rester fidèle à l'original ; ce que nous ajoutons est signal
 
 ### Jouer en 3 étapes
 
-1. Télécharge le zip de la [version v1.0](../../releases/tag/v1.0) et **décompresse-le entièrement** (avec tous ses dossiers).
+1. Télécharge le zip de la [version v1.1](../../releases/tag/v1.1) et **décompresse-le entièrement** (avec tous ses dossiers).
 2. Vérifie qu'il y a un dossier **`res/`** à côté de `Galaxy55.exe` (avec `texture.png`, `lazer.png`… dedans). Si tu vois à la place
    des fichiers isolés nommés `res\texture.png`, l'extraction a échoué : décompresse à nouveau avec un autre programme. (Symptôme : `Can't read res/texture.png`.)
 3. Windows : double-clic sur `Galaxy55.exe` (s'il ne s'ouvre pas, `Galaxy55_DX.exe`). **Linux / macOS (non testé par nous) :** sous Linux,
-   prends `galaxy55-offline-v1.0-linux.zip` et lance `sh jugar.sh` dans un terminal ouvert dans le dossier (avec son dossier
+   prends `galaxy55-offline-v1.1-linux.zip` et lance `sh jugar.sh` dans un terminal ouvert dans le dossier (avec son dossier
    `hashlink`, rien à installer sur un Linux 64 bits avec glibc 2.35 ou plus récent ; voir son `LEEME.txt`). Sur macOS,
-   `Galaxy55-1.0-macOS.zip` contient `Galaxy 55.app` (puce Apple ; la première fois, autorise-la dans Réglages Système >
-   Confidentialité et sécurité), et `galaxy55-offline-v1.0-mac.zip` la fabrique une fois sur ton Mac avec `sh compilar.sh`.
+   `Galaxy55-1.1-macOS.zip` contient `Galaxy 55.app` (puce Apple ; la première fois, autorise-la dans Réglages Système >
+   Confidentialité et sécurité), et `galaxy55-offline-v1.1-mac.zip` la fabrique une fois sur ton Mac avec `sh compilar.sh`.
    Dis-nous comment ça se passe.
    La langue (espagnol, anglais, français), la synchronisation verticale (VSync) et la limite d'images par seconde se changent dans les Options.
 
-### Nouveautés de la v1.0
+### Nouveautés de la v1.1
 
-Le **multijoueur** : héberge une de tes parties depuis le jeu ou lance un serveur dédié, trouve les parties de ton réseau
-local, discute et ouvre tes planètes à des explorateurs ou des visiteurs. Les joueurs Windows, Linux et macOS jouent
-ensemble. Aussi les six premières **améliorations ESCorp**, payées en hexalite (stockage plus grand, plus de licences,
-sauvegardes d'équipement, bouées de sauvetage), un **sapin de Noël** en décembre, les **plantes en boîte**, la **Braise
-solidifiée**, qui repousse l'eau, et les outils **ligne et sélection** de l'éditeur de Kubes. Détails dans les
-[notes de la version](../../releases/tag/v1.0) et le [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
+**Galaxy55 dans le navigateur**, sur le serveur multijoueur d'Eternaltwin : on joue sur
+[galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org) avec son compte Eternaltwin, sans rien installer. Aussi des
+**escaliers** en sept matériaux, un **chat** refait (heure, noms en couleur, bulles, `/help`), des **morts par cause**,
+de nouveaux **noms d'étoiles** dans chaque secteur, un accès aux planètes plus simple en multijoueur et une page Bloc
+dans l'Éditeur de Kubes (noms et recette du synthétiseur). Détails dans les [notes de la
+version](../../releases/tag/v1.1) et le [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
 
-<p>
-<img src="docs/img/multijugador.jpg" width="49%" alt="Deux joueurs ensemble sur une planète, avec deux messages du chat">
-<img src="docs/img/mejoras-escorp.jpg" width="49%" alt="L'écran des améliorations ESCorp">
-</p>
-<p>
-<img src="docs/img/arbol-navidad.jpg" width="49%" alt="L'anomalie du sapin de Noël sous la neige">
-<img src="docs/img/plantas-en-caja.jpg" width="49%" alt="Des plantes sous verre, la dryade urticante en boîte et la Braise solidifiée">
-</p>
-
-La v0.9 a apporté le stockage du vaisseau, l'équipement laissé dans un conteneur à la mort, le menu « Contacter l'ESCorp », les
-tableaux de CroqueMotel et les kubes de l'éditeur dans les parties créatives ([notes de la version](../../releases/tag/v0.9)) ;
-la v0.8.1 a apporté l'écran d'inventaire, le passage du créatif à la survie, la recherche dans la palette et les touches au
-choix ([notes de la version](../../releases/tag/v0.8.1)) ; la v0.8, les kubes de Kube, l'anomalie invisible, la boutique du
-vaisseau-mère et les contrats en plusieurs fois ([notes de la version](../../releases/tag/v0.8)) ; la v0.7, la base de
-données ESCorp, les comètes, les licences d'exploration et l'éditeur de Kubes ([notes de la version](../../releases/tag/v0.7)).
+La v1.0 a apporté le multijoueur, les améliorations ESCorp, le sapin de Noël, les plantes en boîte et la Braise solidifiée
+([notes de la version](../../releases/tag/v1.0)) ; la v0.9 a apporté le stockage du vaisseau, l'équipement laissé dans un
+conteneur à la mort, le menu « Contacter l'ESCorp », les tableaux de CroqueMotel et les kubes de l'éditeur dans les parties
+créatives ([notes de la version](../../releases/tag/v0.9)) ; la v0.8.1 a apporté l'écran d'inventaire, le passage du créatif
+à la survie, la recherche dans la palette et les touches au choix ([notes de la version](../../releases/tag/v0.8.1)) ; la
+v0.8, les kubes de Kube, l'anomalie invisible, la boutique du vaisseau-mère et les contrats en plusieurs fois ([notes de la
+version](../../releases/tag/v0.8)) ; la v0.7, la base de données ESCorp, les comètes, les licences d'exploration et
+l'éditeur de Kubes ([notes de la version](../../releases/tag/v0.7)).
 
 ### Ce qui fonctionne aujourd'hui
 
@@ -282,7 +264,7 @@ Liste complète et numérotée dans [`BUGS.fr.md`](BUGS.fr.md). Les principaux :
 - Lumière des blocs partiels (plaques, fer, coffres) : corrigée comme l'original, à vérifier en jouant.
 - Les feuilles d'épicéa donnent du matériau ; les cristaux tombés paraissent trop larges.
 
-**Tu en as trouvé un autre ?** Signale-le dans une *issue* GitHub ou sur Discord, avec ce que tu faisais et une capture d'écran si possible.
+**Tu en as trouvé un autre ?** Signale-le dans une *issue* GitHub ou sur [Discord](https://discord.gg/7GG3NT3bQz), avec ce que tu faisais et une capture d'écran si possible.
 
 ### Organisation du dépôt
 

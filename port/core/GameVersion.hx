@@ -6,7 +6,7 @@ import Common;
  */
 class GameVersion {
 
-	public static inline var VERSION = "1.0";
+	public static inline var VERSION = "1.1";
 
 	static var hash : String;
 

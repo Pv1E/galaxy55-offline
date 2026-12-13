@@ -18,4 +18,5 @@ Ordre approximatif. Ce qui est déjà fait se trouve dans [`CHANGELOG.fr.md`](CH
 6. Option de qualité pour les PC lents (on peut déjà désactiver les vagues de l'eau).
 7. Plus de blocs activables (la bombe antique explose déjà, PR 34).
 8. Distribution : installateur, et évaluer SDL/DirectX.
-9. À évaluer : **version web** (Heaps → JS/WebGL) pour Eternaltwin, multijoueur et Steam (voir [`IDEAS.fr.md`](IDEAS.fr.md)).
+9. (FAIT dans la v1.1) **Version web** (Heaps → JS/WebGL) sur Eternaltwin, avec le multijoueur : https://galaxy55.eternaltwin.org.
+   Reste à évaluer : Steam (voir [`IDEAS.fr.md`](IDEAS.fr.md)).

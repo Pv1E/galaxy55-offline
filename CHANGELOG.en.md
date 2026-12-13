@@ -2,6 +2,83 @@
 
 [Español: `CHANGELOG.md`](CHANGELOG.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
+## v1.1
+- **Galaxy55 in the browser, on the Eternaltwin multiplayer server** (port addition, PRs 177, 189-197, 199 and 201-203): play
+  at https://galaxy55.eternaltwin.org with your Eternaltwin account, nothing to install. The menu opens the Eternaltwin world
+  first, an adventure multiplayer world for everyone that the server keeps (the pause has no "Save"); there are also up to 3
+  solo worlds, kept in the account. The Eternaltwin world only has official blocks, equipment drops on death and trading is
+  done with the merchant robot ("Contact ESCorp" from the ship keeps the contracts and upgrades, without "Trade"). The kube
+  editor downloads and imports `.kube` files. Players stay connected while their tab is hidden, and the game says so when the
+  server restarts. The site presents the game, with a link to the Discord, and the menu has a What's new box. The PC version
+  does not change, with its multiplayer and its dedicated server.
+- **Stairs** (port addition, PRs 184 and 211): seven stairs that look like their wall: Wooden Stairs, Rock Stairs, HardRoq
+  Stairs, Armoured Stairs, Frost Stairs, Soft Rock Stairs and Brick Stairs. Recipe: 2 blocks of the material in a line and 1
+  on top of either of them make 2 stairs. They are placed facing the player (aiming at the side of a block, the high part
+  leans against it; on a floor or a ceiling, towards where you look), you walk up them without jumping and walk down without
+  falling. Waterfalls and lava do not break them; in the hangar none of them counts as hull (Armoured Stairs in a wall leave
+  a hole). The robot buys them but does not sell them. The kube editor has the Stairs shape.
+- **Reworked chat** (port addition, PRs 204, 213, 214 and 222): messages up to 255 characters (200 before), the time on each
+  line and names in colour (yours in green), also in the player list (Tab); more history while typing (wheel, Page Up and
+  Page Down), Up and Down to recall what you sent, `/r` to answer the last private message, `/clear` to empty the chat and
+  `/help` to see all this. What nearby players say shows for a few seconds in a bubble above their name. The chat lasts the
+  whole session and earlier lines show again when you log in and when you land. Players arriving on and leaving the planet
+  show in grey, and Options > Chat hides your own deaths, other players' deaths, joins and leaves, and planet arrivals and
+  departures.
+- **Deaths by cause** (port addition, PR 205): fall, lava, acid water, drowning, quicksand, embers, stinging dryads, ancient
+  bomb or other, with 8 lines per cause. Solo, the line shows at the bottom of the screen; in multiplayer it goes to
+  everyone's chat, in red, at most once every 5 minutes per player.
+- **Star names** (port change, PR 185: in the original they were the same in every universe): sectors, systems and planets take
+  their name from the sector seed: a Latin constellation for the sector (Sector Lyra), a star or a Bayer designation for the
+  system (Capella, Epsilon Lyrae) and, for the planet, its star and orbit (Epsilon Lyrae III) or a mythological name (Thalassa,
+  Hyperion Borealis). The same seed always gives the same names; existing universes get the new names. On the sector map,
+  system names no longer overlap (PR 188).
+- **Multiplayer** (port addition, PRs 198, 206, 207 and 215): simpler planet access: board computer > "Planet access" lists
+  the guests and the connected players, one click gives or removes access and handing the planet over is on the row; guests
+  build, break and craft like the owner (no more visitor role; older games give nobody more than before). A guest can give up
+  a planet from its window on the map or from the board computer. The player list says where everyone is (Space, Hangar,
+  Merchant robot or the planet type). Other players fade into the fog like the terrain and their name shows at any distance
+  (before, "?"). Administrators can send blocks to a connected player as a gift: a notice shows at the top right and the gift
+  is collected in board computer > Storage. The roles are now called Administrator and Moderator, and the server team has
+  administration and moderation tools (PRs 193, 194, 200, 208 and 209).
+- **Kube editor: Block page** (port addition, PRs 179, 210 and 212): next to Model, the kube's name in French, English and
+  Spanish, "Craftable" and its synthesizer recipe (up to 4 layers, each with a game block or another editor kube, and how
+  many it makes), with a warning when the recipe cannot work. The game uses that name in the current language and the recipe
+  in the synthesizer and in the ESCorp database, also in multiplayer. The first time the editor opens, a window invites
+  players to make lots of kubes and send them on the Galaxy55 Discord. Boxed plants are no longer listed in the editor's game
+  kubes (as a model they only gave the box).
+- The ship needs its assembly slabs together (port change, PR 186: one was enough before): they all touch side by side, form a
+  2x2 square like the default ship, and each has 2 empty blocks above it and can be reached on foot. Craft zones are the slabs
+  touching each other (an extra slab next to the square no longer splits it into strips). Ships from before keep flying as they
+  are; the rule applies when saving in the hangar.
+- The Dead city is gone, with its five blocks (PR 182): it was never finished (probability 0 in the original) and only showed in
+  New game, in creative. Other planets do not change. A save whose biome this version does not know opens as Autumn, with its
+  changes in place, instead of closing the game (PR 181).
+- In creative, the player (in multiplayer, an administrator or a moderator) breaks bedrock placed by a player; the terrain's
+  bedrock still cannot be broken (PR 183).
+- Hangar, map and menu (port addition, PR 223): in the hangar, the exit-without-saving window answers the keyboard and the
+  gamepad; on the map, the ship's position inside a solar system is saved; water waves move on the main menu's planet; the
+  icons of small blocks are bigger and centred; the unknown-blocks warning says which version saved the game.
+- Faster loading (PR 224): on PC, large planets load about twice as fast (a giant, from 16-17 s to 7.5 s) and planet
+  generation is about 40% faster, with exactly the same worlds; the star map gets ready sooner and in the browser opens
+  without freezing the loading screen; arriving in a system no longer pauses; the first sound of the game no longer freezes
+  it. The keyboard and the gamepad used together no longer double the speed.
+- Fixes: in multiplayer the tutorial goes on after landing (it kept asking to go down through the teleporter, PR 190); in
+  multiplayer, placing a turned stair, door or painting in the hangar no longer makes the server refuse the ship (PR 218);
+  the ship's chests hold the same things in the hangar and in the mothership (they looked empty and a deposit could be lost
+  or duplicated); the rest of a partly picked-up stack stays at the player's feet; in creative, no more life bar or blue
+  healing flash; the map no longer keeps its textures in memory each time it opens; the on-screen help stops before the
+  notices on the top right; on macOS, the kube editor's Open folder button works (PR 223); editor kubes keep their name after
+  a mystery kube (PR 180); bottom notices no longer cover the buttons of menus, panels or the map (PR 216); buttons, texts
+  and notices stay inside their panels and the window (long pseudos, inventory bar under the menus, recipe cards, password
+  window; PR 219); the chat and player names no longer show over menu screens (PR 217); an emoji is no longer cut into pieces
+  at the end of a message and shows as one character; the chat and pseudos drop invisible characters, right-to-left overrides
+  and stacked accents; a very long word no longer runs out of the chat or the bubbles; a name list, a history or gifts that
+  are too long no longer disconnect from the server (PR 222); the options are no longer saved again when nothing changed (in
+  the browser, no more "Saving…" when leaving the options without touching anything; PR 227).
+- Test bench and server (PRs 177, 178, 189 and 219): the multiplayer server also compiles for Node.js with PostgreSQL and
+  deploys with Katal (`port/eternaltwin/README.md`); the ESCorp database can show a description for each block (no texts
+  yet), with an export and import tool for whoever writes them; WsBots checks a server through its WebSocket and
+  `port/dev/ui_fit.ps1` checks that nothing leaves its panel in the three languages and seven window sizes.
 ## v1.0
 - **Multiplayer** (port addition, PR 156): Multiplayer button in the main menu, between New game and the Kube editor, with saved
   servers and local network games (status, players, ping, version), add and edit, password and nickname. "Create a game" starts

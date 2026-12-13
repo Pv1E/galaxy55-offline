@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Version, [string]$Out = "port\out\eternaltw
 # galaxy55-server. Sin node_modules: en el servidor, npm ci --omit=dev. Con Katal (el desplegador de Eternaltwin) no hace falta:
 # despliega el repo, con build/server.js y build/web dentro (los dos se rehacen aqui: commitearlos).
 # Uso (desde la raiz del repo, con haxe y las librerias format y hxnodejs):
-#   powershell -File port\tools\package-eternaltwin.ps1 -Version 1.0
+#   powershell -File port\tools\package-eternaltwin.ps1 -Version 1.1
 $ErrorActionPreference = "Stop"
 & haxe port\server_node.hxml
 if ($LASTEXITCODE -ne 0) { throw "haxe port\server_node.hxml ha fallado" }

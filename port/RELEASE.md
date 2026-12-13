@@ -1,3 +1,150 @@
+## Galaxy55 v1.1 — novedades
+
+La versión 1.1 del port **no oficial** de Galaxy 55 (Motion Twin, 2012) llega a Eternaltwin: Galaxy55 se juega ahora también en el navegador, en un servidor multijugador abierto a todos.
+
+**En el navegador:** https://galaxy55.eternaltwin.org, con una cuenta de Eternaltwin. No hay que instalar nada.
+**Windows:** descomprime entero `galaxy55-offline-v1.1.zip` y abre `Galaxy55.exe`. Si no abre (equipos sin OpenGL 3.2, máquinas virtuales), usa `Galaxy55_DX.exe`, la versión DirectX. Tus partidas están en `%APPDATA%\Galaxy55\`.
+**Linux:** `galaxy55-offline-v1.1-linux.zip`, y `sh jugar.sh` en una terminal dentro de la carpeta (Linux de 64 bits con glibc 2.35 o más nuevo; ver su `LEEME.txt`).
+**macOS:** `Galaxy55-1.1-macOS.zip` trae `Galaxy 55.app` (Mac con procesador Apple; la primera vez, Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente"). En un Mac Intel, `galaxy55-offline-v1.1-mac.zip` y `compilar.sh`.
+**Servidor dedicado:** viene en cada descarga (`Galaxy55_Serveur.exe`, `galaxy55-serveur.sh`, `galaxy55-serveur.command`).
+
+En multijugador todos necesitan la v1.1. El servidor de Eternaltwin es el de la versión del navegador.
+
+### Las grandes novedades
+
+#### Galaxy55 en Eternaltwin
+Un mundo multijugador de aventura para todos, en el navegador y con la cuenta de Eternaltwin: el servidor guarda la partida, se comercia con el robot comerciante y el equipo cae al suelo al morir. Además, hasta 3 mundos en solitario guardados en la cuenta, y el editor de kubes descarga e importa archivos `.kube`.
+
+#### Escaleras
+Siete escaleras: de madera, de piedra, de volcanita, blindada, de escarcha, de roca ácida y de ladrillos. 2 bloques en línea y 1 encima de uno de ellos dan 2 escaleras. Se ponen de cara al jugador y se suben andando.
+
+#### Un chat de verdad
+La hora, los nombres en color, burbujas encima de los jugadores cercanos, `/r` para responder, `/help` para ver las órdenes, lo dicho antes que vuelve al conectarse y Opciones > Chat para elegir lo que se ve.
+
+#### Muertes con causa
+Caída, lava, agua ácida, ahogamiento... cada muerte tiene su frase, 8 por causa.
+
+### También en la v1.1
+- **Nombres de estrellas:** cada sector tiene los suyos (Capella, Epsilon Lyrae III, Thalassa...). Los universos que ya existen cambian de nombres.
+- **Acceso a los planetas más sencillo** en multijugador: un clic da o quita el acceso, y un invitado puede renunciar a un planeta.
+- **Lista de jugadores:** dice dónde está cada uno.
+- **Regalos:** los administradores pueden regalar bloques a un jugador, que se recogen en el Almacén del ordenador de a bordo.
+- **Editor de kubes:** página Bloque para dar a un kube su nombre en cada idioma y su receta del sintetizador, y forma Escalera.
+- **Nave:** las losas de ensamblaje tienen que estar juntas, con un cuadrado de 2x2.
+- **La Ciudad muerta,** que nunca se terminó, desaparece.
+- **Cargas más rápidas:** los planetas grandes cargan unas dos veces más rápido, y en el navegador el mapa de las estrellas ya no congela la pantalla de carga.
+
+#### Arreglos
+- El tutorial ya no se queda parado después de aterrizar en un servidor.
+- Una escalera, una puerta o un cuadro girados en el hangar ya no hacen que el servidor rechace la nave.
+- Los cofres de la nave tienen lo mismo en el hangar y en la nave nodriza.
+- Las opciones ya no se vuelven a guardar cuando nada ha cambiado.
+- Los avisos y los botones ya no se pisan ni se salen de sus paneles.
+- Los nombres de los sistemas ya no se pisan en el mapa del sector.
+- Una partida con un bioma desconocido ya no cierra el juego.
+
+Las partidas de la v1.0 se abren en la v1.1 (sus planetas cambian de nombre). Todo está en el [CHANGELOG](../CHANGELOG.md), y los errores conocidos en `ERRORES.md`. Gracias a todos los que habéis probado el juego en Eternaltwin y avisado de errores. Ideas y errores, en el Discord de Galaxy55: https://discord.gg/7GG3NT3bQz
+
+---
+
+## Galaxy55 v1.1 — what's new
+
+Version 1.1 of the **unofficial** port of Galaxy 55 (Motion Twin, 2012) comes to Eternaltwin: Galaxy55 can now also be played in the browser, on a multiplayer server open to everyone.
+
+**In the browser:** https://galaxy55.eternaltwin.org, with an Eternaltwin account. Nothing to install.
+**Windows:** unzip the whole `galaxy55-offline-v1.1.zip` and run `Galaxy55.exe`. If it doesn't open (PCs without OpenGL 3.2, virtual machines), use `Galaxy55_DX.exe`, the DirectX build. Your saves are in `%APPDATA%\Galaxy55\`.
+**Linux:** `galaxy55-offline-v1.1-linux.zip`, then `sh jugar.sh` in a terminal inside the folder (64-bit Linux with glibc 2.35 or newer; see its `LEEME.txt`).
+**macOS:** `Galaxy55-1.1-macOS.zip` holds `Galaxy 55.app` (Apple Silicon; the first time, System Settings > Privacy & Security > "Open Anyway"). On an Intel Mac, `galaxy55-offline-v1.1-mac.zip` and `compilar.sh`.
+**Dedicated server:** in every download (`Galaxy55_Serveur.exe`, `galaxy55-serveur.sh`, `galaxy55-serveur.command`).
+
+In multiplayer everyone needs v1.1. The Eternaltwin server is the browser version's.
+
+### The big new features
+
+#### Galaxy55 on Eternaltwin
+An adventure multiplayer world for everyone, in the browser and with your Eternaltwin account: the server keeps the game, trading is done with the merchant robot and the equipment drops on death. Also up to 3 solo worlds kept in the account, and the kube editor downloads and imports `.kube` files.
+
+#### Stairs
+Seven stairs: Wooden, Rock, HardRoq, Armoured, Frost, Soft Rock and Brick Stairs. 2 blocks in a line and 1 on top of either of them make 2 stairs. They are placed facing the player and climbed walking.
+
+#### A real chat
+The time, coloured names, bubbles above nearby players, `/r` to reply, `/help` for the commands, earlier messages back when you log in and Options > Chat to choose what shows.
+
+#### Deaths by cause
+Fall, lava, acid water, drowning... every death has its line, 8 per cause.
+
+### Also in v1.1
+- **Star names:** each sector has its own (Capella, Epsilon Lyrae III, Thalassa...). Existing universes get new names.
+- **Simpler planet access** in multiplayer: one click gives or removes access, and a guest can give up a planet.
+- **Player list:** it says where everyone is.
+- **Gifts:** administrators can send blocks to a player, collected in Storage on the board computer.
+- **Kube editor:** a Block page to give a kube its name in each language and its synthesizer recipe, and the Stairs shape.
+- **Ship:** the assembly slabs must be together, with a 2x2 square.
+- **The Dead city,** never finished, is gone.
+- **Faster loading:** large planets load about twice as fast, and in the browser the star map no longer freezes the loading screen.
+
+#### Bug fixes
+- The tutorial no longer gets stuck after landing on a server.
+- A turned stair, door or painting in the hangar no longer gets the ship refused by the server.
+- The ship's chests hold the same things in the hangar and in the mothership.
+- The options are no longer saved again when nothing changed.
+- Notices and buttons no longer overlap or leave their panels.
+- System names no longer overlap on the sector map.
+- A save with an unknown biome no longer closes the game.
+
+v1.0 saves open in v1.1 (their planets get new names). Everything is in the [CHANGELOG](../CHANGELOG.en.md), and known bugs in `BUGS.md`. Thanks to everyone who tried the game on Eternaltwin and reported bugs. Ideas and bugs: on the Galaxy55 Discord, https://discord.gg/7GG3NT3bQz
+
+---
+
+## Galaxy55 v1.1 — les nouveautés
+
+La version 1.1 du portage **non officiel** de Galaxy 55 (Motion Twin, 2012) arrive sur Eternaltwin : Galaxy55 se joue maintenant aussi dans le navigateur, sur un serveur multijoueur ouvert à tous.
+
+**Dans le navigateur :** https://galaxy55.eternaltwin.org, avec un compte Eternaltwin. Rien à installer.
+**Windows :** décompresse tout `galaxy55-offline-v1.1.zip` et lance `Galaxy55.exe`. S'il ne s'ouvre pas (PC sans OpenGL 3.2, machines virtuelles), prends `Galaxy55_DX.exe`, la version DirectX. Tes parties sont dans `%APPDATA%\Galaxy55\`.
+**Linux :** `galaxy55-offline-v1.1-linux.zip`, puis `sh jugar.sh` dans un terminal ouvert dans le dossier (Linux 64 bits avec glibc 2.35 ou plus ; voir son `LEEME.txt`).
+**macOS :** `Galaxy55-1.1-macOS.zip` contient `Galaxy 55.app` (puce Apple ; la première fois, Réglages Système > Confidentialité et sécurité > « Ouvrir quand même »). Sur un Mac Intel, `galaxy55-offline-v1.1-mac.zip` et `compilar.sh`.
+**Serveur dédié :** dans chaque téléchargement (`Galaxy55_Serveur.exe`, `galaxy55-serveur.sh`, `galaxy55-serveur.command`).
+
+En multijoueur, tout le monde a besoin de la v1.1. Le serveur Eternaltwin est celui de la version navigateur.
+
+### Les grandes nouveautés
+
+#### Galaxy55 sur Eternaltwin
+Un monde multijoueur d'aventure pour tous, dans le navigateur et avec son compte Eternaltwin : le serveur garde la partie, on commerce avec le robot marchand et l'équipement tombe au sol à la mort. Aussi jusqu'à 3 mondes en solo gardés dans le compte, et l'Éditeur de Kubes télécharge et importe des fichiers `.kube`.
+
+#### Escaliers
+Sept escaliers : en bois, en rosh, en rouge'rosh, blindé, du frimas, de roche douce et en briquettes. 2 blocs en ligne et 1 au-dessus de l'un d'eux donnent 2 escaliers. Ils se posent face au joueur et se montent en marchant.
+
+#### Un vrai chat
+L'heure, les noms en couleur, des bulles au-dessus des joueurs proches, `/r` pour répondre, `/help` pour les commandes, ce qui a été dit avant qui revient à la connexion et Options > Chat de discussion pour choisir ce qui s'affiche.
+
+#### Morts par cause
+Chute, lave, eau acide, noyade... chaque mort a sa phrase, 8 par cause.
+
+### Aussi dans la v1.1
+- **Noms d'étoiles :** chaque secteur a les siens (Capella, Epsilon Lyrae III, Thalassa...). Les univers qui existent déjà changent de noms.
+- **Accès aux planètes plus simple** en multijoueur : un clic donne ou retire l'accès, et un invité peut renoncer à une planète.
+- **Liste des joueurs :** elle dit où est chacun.
+- **Cadeaux :** les administrateurs peuvent offrir des blocs à un joueur, à récupérer dans le Stockage de l'ordinateur de bord.
+- **Éditeur de Kubes :** une page Bloc pour donner à un kube son nom dans chaque langue et sa recette du synthétiseur, et la forme Escalier.
+- **Vaisseau :** les dalles d'assemblage doivent être groupées, avec un carré de 2x2.
+- **La Cité morte,** jamais finie, disparaît.
+- **Chargements plus rapides :** les grandes planètes se chargent environ deux fois plus vite, et dans le navigateur la carte des étoiles ne fige plus l'écran de chargement.
+
+#### Corrections
+- Le tutoriel ne reste plus bloqué après l'atterrissage sur un serveur.
+- Un escalier, une porte ou un tableau tourné au hangar ne fait plus refuser le vaisseau par le serveur.
+- Les coffres du vaisseau ont le même contenu au hangar et dans le vaisseau-mère.
+- Les options ne sont plus réenregistrées quand rien n'a changé.
+- Les avis et les boutons ne se chevauchent plus et ne sortent plus de leurs panneaux.
+- Les noms des systèmes ne se chevauchent plus sur la carte du secteur.
+- Une partie avec un biome inconnu ne ferme plus le jeu.
+
+Les parties de la v1.0 s'ouvrent dans la v1.1 (leurs planètes changent de nom). Tout est dans le [CHANGELOG](../CHANGELOG.fr.md), et les bugs connus dans `BUGS.fr.md`. Merci à tous ceux qui ont essayé le jeu sur Eternaltwin et signalé des bugs. Idées et bugs : sur le Discord de Galaxy55, https://discord.gg/7GG3NT3bQz
+
+---
+
 ## Galaxy 55 (offline) v1.0 — novedades
 
 Aquí está la versión 1.0 del port **no oficial** de Galaxy 55 (Motion Twin, 2012). Sigue sin Flash ni navegador y, por primera vez, se puede jugar con otros.

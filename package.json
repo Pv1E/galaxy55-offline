@@ -1,6 +1,6 @@
 {
   "name": "galaxy55-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Galaxy55 server for Eternaltwin: the game in the browser, Node.js and PostgreSQL",
   "license": "CC-BY-NC-SA-4.0",

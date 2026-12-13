@@ -17,4 +17,5 @@ item are in [`port/RESUMEN.md`](port/RESUMEN.md) (Spanish).
 6. Quality option for slow PCs (water waves can already be turned off).
 7. More activatable blocks (the ancient bomb already explodes, PR 34).
 8. Packaging: installer, and evaluate SDL/DirectX.
-9. To evaluate: **web version** (Heaps to JS/WebGL) for Eternaltwin, multiplayer and Steam (see [`IDEAS.en.md`](IDEAS.en.md)).
+9. (DONE in v1.1) **Web version** (Heaps to JS/WebGL) on Eternaltwin, with multiplayer: https://galaxy55.eternaltwin.org.
+   Still to evaluate: Steam (see [`IDEAS.en.md`](IDEAS.en.md)).
