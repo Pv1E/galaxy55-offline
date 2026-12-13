@@ -29,6 +29,9 @@ import EscorpUpgrades;
  *                           partidas de antes (morir a bordo ya no deja nada)
  *   print deathdrops        equipo dejado al morir o con Mayus+K (DeathDrops): inventario y cargas, creditos, contenedores
  *                           guardados en la partida y los que hay en el mundo
+ *   die [CAUSA]             morir de verdad de esa causa (DeathCause: other, fall, lava, acid, drown, sand, embers, dryad, bomb;
+ *                           sin CAUSA, other), como el dano que mata: en solo su aviso (print toast); en multijugador la linea de
+ *                           todos en el chat (print chat), sin aviso. En creativo no se muere
  *   drop x y z Bloque [vida] soltar un bloque quieto (vida en segundos, 180)
  *   hand Bloque             poner ese bloque en la casilla elegida (como la paleta creativa)
  *   charge Tipo N           contador de cargas de ese tipo (CYellow, CBlue, CPink, CBonus) a N; 0 lo quita (print charges)
@@ -981,6 +984,11 @@ class Dev {
 					g.life = f(a[1]);
 					if( a.length > 2 ) g.oxygen = f(a[2]);
 				case "hurt": g.hit(f(a[1]));
+				case "die":
+					var c = a.length > 1 ? DeathCause.byName(a[1]) : DeathCause.DOther;
+					if( c == null ) Sys.println("die: causa desconocida " + a[1]);
+					else if( g.creative ) Sys.println("die: en creativo no se muere");
+					else g.hit(g.life + 1, c);
 				case "shake": g.shake = f(a[1]); // shake V: pone el temblor (la bomba antigua lo pone a 1)
 				case "waves": Settings.waterWaves = a[1] == "1"; // waves 0|1: opcion de olas del agua
 				case "fov": Settings.fov = Std.parseInt(a[1]); // fov N: opcion de campo de vision
@@ -1983,6 +1991,12 @@ class Dev {
 		if( a[1] == "toast" ) {
 			var t = @:privateAccess app.toast;
 			Sys.println("aviso: " + (t.visible ? t.text : "-"));
+			return;
+		}
+		if( a[1] == "chat" ) {
+			// las lineas del chat multijugador que se ven (ChatBox), de la mas vieja a la mas nueva
+			var c = @:privateAccess app.chatBox;
+			Sys.println("chat: " + (c == null ? "-" : [for( l in @:privateAccess c.lines ) l.t.text].join(" | ")));
 			return;
 		}
 		if( a[1] == "licenses" ) {

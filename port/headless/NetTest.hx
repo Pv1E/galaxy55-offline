@@ -4,6 +4,7 @@ import NetClient.NetEvent;
 import Transport;
 import EscorpUpgrades;
 import Common;
+import DeathCause;
 
 /**
  * Pruebas del multijugador sin ventana (anadido del port): mensajes (ida y vuelta de cada uno; mensajes rotos, cortos, al azar e
@@ -51,6 +52,7 @@ class NetTest {
 
 	static function main() {
 		messages();
+		deathTextsTest();
 		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
 		// siempre el mismo terreno (si no, cada partida nueva tiene su semilla al azar y lo que se rompe cambia)
 		ServerWorlds.fixedSeed = 4242;
@@ -806,6 +808,7 @@ class NetTest {
 		laserTest(p, ps, inst, st, bx, by, bz);
 		bedrockTest(p, q, ps, inst, st, bx, by, bz);
 		licenseBonusTest(p, q);
+		deathNotices(p, q);
 		var qinv0 = count(lastInv(q), rock.index);
 		ps.record.inv.t[0] = { k : rock.index, n : 5 };
 		server.worlds.items.sendInv(ps);
@@ -2068,6 +2071,100 @@ class NetTest {
 		return g;
 	}
 
+	/** los avisos de muerte (DeathCause) que han llegado a c: "clave|pseudo" */
+	static function deathsHeard( c : TestClient ) : Array<String> {
+		var out = [];
+		for( m in c.msgs )
+			switch( m ) {
+			case SNotice(k, a) if( DeathCause.isNotice(k) ): out.push(k + "|" + a.join(","));
+			default:
+			}
+		return out;
+	}
+
+	/**
+	 * Avisos de muerte (anadido del port): CDied llega a todos, el muerto tambien (para su chat), como SNotice
+	 * "death.<causa>.otherN" con su pseudo, la misma frase para todos; una muerte por jugador cada DEATH_NOTICE_GAP (las de en
+	 * medio no se cuentan, aunque vuelva a entrar); en creativo no se dice nada; una causa que no existe cierra la conexion al
+	 * leerla (Msg.decodeClient)
+	 */
+	static function deathNotices( p : TestClient, q : TestClient ) {
+		var gap = ServerItems.DEATH_NOTICE_GAP;
+		ServerItems.DEATH_NOTICE_GAP = 1.5;
+		var np = deathsHeard(p).length, nq = deathsHeard(q).length;
+		p.client.send(CDied(DLava));
+		check("muerte: CDied llega a todos", until(() -> deathsHeard(p).length > np && deathsHeard(q).length > nq));
+		var lp = deathsHeard(p)[np], lq = deathsHeard(q)[nq];
+		check("muerte: la misma frase de los demas para todos, con la causa y el pseudo", lp == lq && StringTools.startsWith(lp, "death.lava.other")
+			&& StringTools.endsWith(lp, "|" + p.name), lp + " / " + lq);
+		nq = deathsHeard(q).length;
+		p.client.send(CDied(DFall));
+		until(() -> false, 0.5);
+		check("muerte: otra enseguida no se cuenta", deathsHeard(q).length == nq);
+		until(() -> false, 1.2);
+		p.client.send(CDied(DAcid));
+		check("muerte: pasado el plazo, se cuenta otra vez", until(() -> deathsHeard(q).length > nq) && StringTools.startsWith(deathsHeard(q)[nq], "death.acid.other"));
+		// por identidad: volver a entrar no deja contar otra antes de tiempo
+		ServerItems.DEATH_NOTICE_GAP = 300;
+		var r = add(new TestClient("Rita", secret(22)));
+		r.tcp(55097);
+		until(() -> r.welcome != null);
+		r.client.send(CNewGame(false));
+		until(() -> r.has(m -> m.match(SRecord(_))));
+		nq = deathsHeard(q).length;
+		r.client.send(CDied(DSand));
+		check("muerte: la de un jugador nuevo se cuenta", until(() -> deathsHeard(q).length > nq) && StringTools.endsWith(deathsHeard(q)[nq], "|Rita"));
+		r.client.close();
+		clients.remove(r);
+		var r2 = add(new TestClient("Rita", secret(22)));
+		r2.tcp(55097);
+		until(() -> r2.has(m -> m.match(SRecord(_))));
+		nq = deathsHeard(q).length;
+		r2.client.send(CDied(DSand));
+		until(() -> false, 0.5);
+		check("muerte: volver a entrar no deja contar otra antes de tiempo", deathsHeard(q).length == nq);
+		r2.client.close();
+		clients.remove(r2);
+		ServerItems.DEATH_NOTICE_GAP = 0;
+		var seen = new Map<String, Bool>();
+		for( i in 0...8 ) {
+			nq = deathsHeard(q).length;
+			q.client.send(CDied(DFall));
+			until(() -> deathsHeard(q).length > nq, 2);
+			if( deathsHeard(q).length > nq ) seen.set(deathsHeard(q)[nq], true);
+			until(() -> false, 0.3);
+		}
+		check("muerte: las frases cambian al azar", Lambda.count(seen) >= 2, [for( k in seen.keys() ) k].join(" "));
+		p.client.send(CSetMode(true));
+		until(() -> p.has(m -> m.match(SMode(true))));
+		nq = deathsHeard(q).length;
+		p.client.send(CDied(DBomb));
+		p.client.send(CSetMode(false));
+		until(() -> p.has(m -> m.match(SMode(false))));
+		until(() -> false, 0.3);
+		check("muerte: en creativo no se cuenta", deathsHeard(q).length == nq);
+		ServerItems.DEATH_NOTICE_GAP = gap;
+		var w = new NetWriter();
+		w.byte(Type.enumIndex(CDied(0)));
+		w.uint(DeathCause.MAX + 1);
+		check("muerte: causa que no existe rechazada al leer", rejects(() -> Msg.decodeClient(w.getBytes())));
+	}
+
+	/** las frases de cada causa de muerte (DeathCause) en Lang, en los tres idiomas: las de los demas con %n%, las propias sin el */
+	static function deathTextsTest() {
+		var lang = Lang.cur, bad = [];
+		for( l in 0...Lang.CODES.length ) {
+			Lang.cur = l;
+			for( k in DeathCause.allKeys() ) {
+				var t = Lang.t(k);
+				if( t == k || t == "" || (t.indexOf("%n%") >= 0) != (k.split(".")[2].indexOf("other") == 0) ) bad.push(Lang.CODES[l] + ":" + k);
+			}
+		}
+		Lang.cur = lang;
+		check("muerte: todas las frases en los tres idiomas", bad.length == 0, bad.join(" "));
+		check("muerte: causas por nombre", DeathCause.byName("lava") == DLava && DeathCause.byName("bomb") == DBomb && DeathCause.byName("x") == null);
+	}
+
 	static function noticeCount( c : TestClient, key : String ) : Int {
 		return Lambda.count(c.msgs, m -> switch( m ) { case SNotice(k, _): k == key; default: false; });
 	}
@@ -3023,7 +3120,7 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo")];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "Planète de X" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),

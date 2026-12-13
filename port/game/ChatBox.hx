@@ -152,6 +152,11 @@ class ChatBox extends h2d.Object {
 		addLine(time + span(col, tag) + who + span(col, " : " + c.msg));
 	}
 
+	/** un aviso del servidor que tambien sale en el chat (la muerte de alguien: DeathCause), con la hora y en su color */
+	public function notice( text : String, col : Int ) {
+		addLine(span(Theme.DIM, clock(Date.now().getTime())) + " " + span(col, text));
+	}
+
 	/** una linea solo para ti (pseudo que no esta, nadie a quien contestar) */
 	function info( text : String ) {
 		addLine(span(Theme.DIM, text));

@@ -256,6 +256,8 @@ enum ClientMsg {
 	CAdminUid( op : Int, uid : String, arg : String );
 	/** Administracion: pedir una lista (AdminQuery); contesta SAdminPlayers, SAdminStats o SAdminHistory */
 	CAdminQuery( q : Int, arg : String );
+	/** ha muerto de cause (DeathCause): el servidor lo cuenta a todos (SNotice "death.<causa>.otherN") */
+	CDied( cause : Int );
 }
 
 enum ServerMsg {
@@ -334,7 +336,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 17;
+	public static inline var PROTOCOL = 18;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -543,6 +545,8 @@ class Msg {
 			w.uint(op); w.string(uid); w.string(arg);
 		case CAdminQuery(q, arg):
 			w.uint(q); w.string(arg);
+		case CDied(cause):
+			w.uint(cause);
 		}
 		return w.getBytes();
 	}
@@ -650,6 +654,7 @@ class Msg {
 		case 38:
 			var q = r.uintIn(0, AdminQuery.MAX); var arg = r.string(80);
 			CAdminQuery(q, arg);
+		case 39: CDied(r.uintIn(0, DeathCause.MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

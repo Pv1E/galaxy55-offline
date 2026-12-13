@@ -310,6 +310,8 @@ class GalaxyApp extends hxd.App {
 	var helmetOnDone : Void -> Void;
 	var toast : h2d.Text;
 	var toastTime = 0.;
+	/** la imagen (hxd.Timer.frameCount) del ultimo showToast: el aviso de una muerte junta el del equipo, del mismo momento */
+	var toastFrame = -1;
 	/** avisos de la Base de datos ESCorp (arriba a la derecha) */
 	public var kubNotify : KubNotify;
 	var orbit = 0.;
@@ -981,7 +983,13 @@ class GalaxyApp extends hxd.App {
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
-			showToast(Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : ""), 5);
+			var text = Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
+			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo)
+			if( DeathCause.isNotice(n.key) ) {
+				if( chatBox != null ) chatBox.notice(text, Theme.DANGER);
+				continue;
+			}
+			showToast(text, 5);
 		}
 		// el historial guarda los ultimos (MultiSession.chatBase): lo quitado sin mostrar se salta
 		if( chatShown < mp.chatBase ) chatShown = mp.chatBase;
@@ -4324,6 +4332,14 @@ class GalaxyApp extends hxd.App {
 			showToast(msg, 4);
 			onUpgradeChanged();
 		};
+		game.onDeath = function( c : DeathCause ) {
+			// en multijugador la dice el chat (el servidor, CDied): aqui nada
+			if( game.net != null ) return;
+			// en solo, una de las frases de la causa, al azar; lo del equipo, si se acaba de avisar (onEquipmentLeft, onEquipmentKept),
+			// debajo
+			var line = Lang.t(c.key(false, Std.random(DeathCause.LINES)));
+			showToast(toastFrame == hxd.Timer.frameCount && toast.visible ? line + "\n" + toast.text : line, 6);
+		};
 		game.onChest = openChest;
 		game.onChestBreak = function(t) if( chest != null && chest.box == t ) closeChest();
 		if( game.info.mothership == true ) game.onHangarExit = backFromMothership;
@@ -5271,6 +5287,7 @@ class GalaxyApp extends hxd.App {
 		toast.visible = true;
 		toast.alpha = 1;
 		toastTime = time;
+		toastFrame = hxd.Timer.frameCount;
 		// en los menus, delante de la pantalla abierta (si no, el panel de Multijugador lo tapa)
 		if( state == Menu && toast.parent != null ) toast.parent.addChild(toast);
 	}
