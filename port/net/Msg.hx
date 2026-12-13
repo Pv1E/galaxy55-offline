@@ -425,7 +425,8 @@ enum ClientMsg {
 	CWhere( w : Int );
 	/**
 	 * moderadores y administradores: ir al planeta donde esta el jugador target (id de sesion), con la nave. El cliente ya ha dejado
-	 * donde estaba (pantalla de carga): SPlanetData como al aterrizar, o SPlanetLost y al espacio (ServerWorlds.staffJoin)
+	 * donde estaba (pantalla de carga): SPlanetData como al aterrizar (antes SJoinSpot, el sitio a pie junto a el), o SPlanetLost y
+	 * al espacio (ServerWorlds.staffJoin)
 	 */
 	CStaffJoin( target : Int );
 	/**
@@ -531,6 +532,11 @@ enum ServerMsg {
 	SCorrect( kind : Int, x : Float, y : Float, z : Float );
 	/** Administracion, Antitrampas: las detecciones que cumplen el filtro (total) y las primeras (ADMIN_CHEATS) en el orden pedido */
 	SAdminCheats( total : Int, list : Array<NetCheat> );
+	/**
+	 * Rejoindre (CStaffJoin): aparece a pie en (x, y, z), mirando a yaw (hacia el jugador), en vez de en su nave (StaffSpot). Llega
+	 * antes de SPlanetData; y otra vez al llegar si el jugador se ha ido lejos mientras cargaba el planeta (ServerWorlds.joinArrived)
+	 */
+	SJoinSpot( x : Float, y : Float, z : Float, yaw : Float );
 }
 
 /**
@@ -540,7 +546,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 25;
+	public static inline var PROTOCOL = 26;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -1085,6 +1091,8 @@ class Msg {
 				var c = list[i];
 				w.double(c.t); text(w, c.check, 16); text(w, c.name, NAME_MAX + 8); w.double(c.a); w.double(c.b); text(w, c.place, 40);
 			}
+		case SJoinSpot(x, y, z, yaw):
+			w.float(x); w.float(y); w.float(z); w.float(yaw);
 		}
 		return w.getBytes();
 	}
@@ -1257,6 +1265,9 @@ class Msg {
 				var place = r.string(40);
 				{ t : t, check : check, name : name, a : a, b : b, place : place };
 			}]);
+		case 46:
+			var x = r.floatIn(0, COORD_MAX); var y = r.floatIn(0, COORD_MAX); var z = r.floatIn(0, Z_MAX); var yaw = wrapAngle(r.float());
+			SJoinSpot(x, y, z, yaw);
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

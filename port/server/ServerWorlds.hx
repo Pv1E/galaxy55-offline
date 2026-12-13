@@ -432,6 +432,7 @@ class ServerWorlds {
 		server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
+		s.joinWatch = null;
 		server.whereChanged(s);
 	}
 
@@ -504,9 +505,11 @@ class ServerWorlds {
 
 	/**
 	 * Rejoindre (CStaffJoin, moderadores y administradores): s va con su nave al planeta donde esta el jugador t (no a una cometa, ni
-	 * si t esta en el espacio, el hangar o la nodriza), con los derechos del equipo (rightsIn), y recibe el terreno como al aterrizar.
-	 * Uno de otra galaxia no se apunta en su partida: al volver o al despegar, en el espacio de la suya. El cliente ya ha dejado
-	 * donde estaba: si no se puede, al espacio con el motivo (SPlanetLost), aqui tambien
+	 * si t esta en el espacio o la nodriza; en el hangar, si su nave esta en un planeta), con los derechos del equipo (rightsIn), y
+	 * recibe el terreno como al aterrizar. Llega a pie junto a t (SJoinSpot, StaffSpot) si hay sitio; si no, en su nave, como antes.
+	 * Su nave se queda donde aterrizan las de todos en ese planeta. Uno de otra galaxia no se apunta en su partida: al volver o al
+	 * despegar, en el espacio de la suya. El cliente ya ha dejado donde estaba: si no se puede, al espacio con el motivo
+	 * (SPlanetLost), aqui tambien
 	 */
 	function staffJoin( s : Session, t : Session ) {
 		// desde el hangar o la nodriza (el cliente no lo manda): nada cambia
@@ -516,7 +519,7 @@ class ServerWorlds {
 		}
 		var reason = !s.isManager() ? "mp.admin.denied"
 			: s.record.tuto != null ? "mp.goto.notnow"
-			: t == null || t == s || t.hidden || t.instance == null || t.clientPlace != WNone || isComet(t.instance) ? "mp.goto.gone"
+			: t == null || t == s || t.hidden || t.instance == null || t.clientPlace == WMother || isComet(t.instance) ? "mp.goto.gone"
 			: null;
 		// desde una cometa: se deja como al despegar (visitada y borrada)
 		endComet(s);
@@ -536,8 +539,87 @@ class ServerWorlds {
 			} else uni.space = true;
 			saveRecord(s);
 		}
+		// a pie junto a el: el sitio llega antes que el terreno (el juego empieza alli); el anti-triche lo espera alli (joinAt)
+		var a = joinAnchor(t);
+		var spot = a == null ? null : StaffSpot.find(inst.world, a.x, a.y, a.z);
+		if( spot != null ) {
+			s.send(SJoinSpot(spot.x, spot.y, spot.z, StaffSpot.yawTo(inst.world.size, spot.x, spot.y, a.x, a.y)));
+			server.cheat.joinAt(s, spot.x, spot.y);
+		}
+		s.joinWatch = { target : t.id, x : a == null ? -1. : a.x, y : a == null ? -1. : a.y, sent : spot != null };
 		s.send(planetData(s, inst));
-		server.files.log(s.display + " joins " + t.display + " on " + row.gkey + (s.rights & RVisitor != 0 ? " (look only)" : ""));
+		server.files.log(s.display + " joins " + t.display + " on " + row.gkey + (s.rights & RVisitor != 0 ? " (look only)" : "")
+			+ (spot != null ? " near them" : ""));
+	}
+
+	/** Rejoindre: el jugador se ha ido mas lejos que esto del sitio junto al que se buscaba el de s mientras s llegaba: otro sitio */
+	static inline var REJOIN = 6.;
+
+	/**
+	 * Rejoindre: junto a que se busca el sitio a pie de quien va a ver a t (StaffSpot): donde esta t a pie; en su nave o en el hangar
+	 * (al que se va desde ella), al pie del rayo de su nave, por donde baja (CShipOffset y la entrada de su nave; si no cuadra con
+	 * donde estaba a bordo, bajo ese sitio); sin estado aun (acaba de llegar: esta en su nave), donde aterrizan las naves del
+	 * planeta. null con el planeta aun sin terreno
+	 */
+	function joinAnchor( t : Session ) : { x : Float, y : Float, z : Float } {
+		var inst = t.instance;
+		if( inst == null || !inst.ready() ) return null;
+		var w = inst.world, size = w.size;
+		var p = t.pos;
+		if( p != null && t.clientPlace == WNone && p.z < WorldData.SHIP_Z - 1 ) return { x : p.x, y : p.y, z : p.z };
+		inline function wrap( v : Int ) return ((v % size) + size) % size;
+		var bx : Int, by : Int;
+		if( p != null ) {
+			bx = Math.floor(p.x);
+			by = Math.floor(p.y);
+			var e = t.record == null ? null : try ShipData.load(ShipData.current(t.record)).entry catch( err : Dynamic ) null;
+			if( e != null ) {
+				var ex = t.shipDX + e.x, ey = t.shipDY + e.y;
+				var dx = Math.abs(wrap(ex - bx)), dy = Math.abs(wrap(ey - by));
+				if( Math.min(dx, size - dx) <= 16 && Math.min(dy, size - dy) <= 16 ) {
+					bx = ex;
+					by = ey;
+				}
+			}
+		} else {
+			var at = readShipAt(inst.row.shipAt);
+			if( at == null ) at = w.shipPlace();
+			if( at == null ) return null;
+			bx = at.x;
+			by = at.y;
+		}
+		bx = wrap(bx);
+		by = wrap(by);
+		return { x : bx + 0.5, y : by + 0.5, z : w.topCollide(bx, by) };
+	}
+
+	/**
+	 * Rejoindre: el primer estado de s en el planeta (ya juega alli). Si el jugador al que ha ido a ver se ha ido lejos mientras
+	 * cargaba el planeta (o no habia sitio junto a el entonces), s va junto a donde esta ahora (SJoinSpot otra vez; el anti-triche
+	 * no lo cuenta, joinMoved). Si sigue sin sitio, se queda donde esta
+	 */
+	function joinArrived( s : Session ) {
+		var j = s.joinWatch;
+		s.joinWatch = null;
+		var t = server.sessionById(j.target);
+		var inst = s.instance;
+		if( t == null || t.hidden || inst == null || t.instance != inst || !inst.ready() ) return;
+		var a = joinAnchor(t);
+		if( a == null ) return;
+		if( j.sent ) {
+			var size = inst.world.size;
+			inline function d( u : Float, v : Float ) {
+				var r = Math.abs(u - v) % size;
+				return r > size * 0.5 ? size - r : r;
+			}
+			var dx = d(a.x, j.x), dy = d(a.y, j.y);
+			if( Math.sqrt(dx * dx + dy * dy) <= REJOIN ) return;
+		}
+		var spot = StaffSpot.find(inst.world, a.x, a.y, a.z);
+		if( spot == null ) return;
+		s.send(SJoinSpot(spot.x, spot.y, spot.z, StaffSpot.yawTo(inst.world.size, spot.x, spot.y, a.x, a.y)));
+		server.cheat.joinMoved(s, spot.x, spot.y, spot.z);
+		server.files.log(s.display + " joins " + t.display + " where they are now");
 	}
 
 	public function onLeave( s : Session ) {
@@ -1192,6 +1274,8 @@ class ServerWorlds {
 				s.pos = q;
 				moved(s, old, q);
 			}
+			// Rejoindre: ya juega en el planeta; el jugador puede haberse ido mientras cargaba
+			if( s.joinWatch != null && s.instance != null ) joinArrived(s);
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
 			blockChange(s, m);
 		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
