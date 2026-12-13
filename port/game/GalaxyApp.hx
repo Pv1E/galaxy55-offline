@@ -463,7 +463,8 @@ class GalaxyApp extends hxd.App {
 		liquidVeil = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
 		liquidVeil.visible = false;
 		dim = new h2d.Bitmap(h2d.Tile.fromColor(0x000000, W, H, 0.0), s2d);
-		snow = new Snow(s2d);
+		// nieve (Snow): en la escena 3D del mundo que nieva, por debajo de la interfaz y del casco
+		snow = new Snow();
 		// orden del original (Render.render): el mundo y el bloque en la mano, los fundidos (golpes, teletransporte y liquido, en
 		// Game.getEffects) y el casco con el brillo del jetpack, todo en la escena 3D; encima, la interfaz Flash (la barra de
 		// inventario, las barras, la mira) y sus menus. Antes el casco iba encima de los menus y los fundidos encima del casco.
@@ -5976,7 +5977,7 @@ class GalaxyApp extends hxd.App {
 		var w = engine.width, h = engine.height;
 		var tex = new h3d.mat.Texture(w, h, [Target]);
 		tex.depthBuffer = new h3d.mat.Texture(w, h, [Target], Depth24Stencil8);
-		var scene : Array<h2d.Object> = [liquidVeil, @:privateAccess snow.batch, fadeRect, hurtRect];
+		var scene : Array<h2d.Object> = [liquidVeil, fadeRect, hurtRect];
 		var hidden2d = [for( o in s2d ) if( o.visible && scene.indexOf(o) < 0 ) o];
 		var hidden3d = [for( o in game.screenShotHidden() ) if( o.visible ) o];
 		for( o in hidden2d ) o.visible = false;
@@ -6789,7 +6790,7 @@ class GalaxyApp extends hxd.App {
 			var ww = engine.width, wh = engine.height;
 			var scale = Math.min(ww / W, wh / H);
 			var visW = ww / scale, visH = wh / scale;
-			snow.update(dt, s3d.camera, snowWorld, (W - visW) * 0.5, (H - visH) * 0.5, visW, visH);
+			snow.update(dt, s3d.camera, snowWorld, visW, visH);
 		}
 
 		// cuenta atras de la cometa (añadido del port): con el resto del HUD; en rojo el ultimo medio minuto y al acabarse

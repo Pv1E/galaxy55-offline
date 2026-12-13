@@ -120,6 +120,8 @@ import EscorpUpgrades;
  *   date AAAA-MM-DD|MM-DD|off otro dia para los eventos del calendario desde ahora (como --date; off = el del reloj): el mundo
  *                           cargado no cambia, ni los planetas ya visitados (SaveInfo.events); lo que mira la fecha cada vez
  *                           si (la nieve sobre el Sapin de Noel) y los planetas que se pisan por primera vez
+ *   snowtime S|off          la nieve que cae (Snow) parada en el instante S (segundos): los copos no caen ni se mecen, asi dos
+ *                           capturas solo cambian por la camara (port/dev/nieve_vuelta.txt); off = sigue con el reloj
  *   seaflood [N]            dejar el contador de inundacion a N bloques (1) de la bajada del mar; seadrop la hace ya
  *   print sea|lightcheck    estado del mar; luz actual comparada con recalcular todo el planeta
  *   print prune             poda de los cambios (World.prune): pone una lampara en el suelo delante del jugador y lo vuelve a
@@ -1894,6 +1896,7 @@ class Dev {
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
 				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
 				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
+				case "snowtime": @:privateAccess app.snow.devTime = a[1] == "off" ? null : f(a[1]);
 				case "deliver":
 					// deliver i: da lo que llevas a la linea i del tablero; deliver a J: al contrato en curso J (con el panel abierto, como
 					// su boton)

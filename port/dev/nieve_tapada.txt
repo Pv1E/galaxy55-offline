@@ -1,0 +1,37 @@
+# copos de nieve detras de un bloque (Snow.update): un muro de un bloque de grueso, mitad bois Frimas y mitad touffes de
+# sapin, a 7 bloques delante del jugador, con un techo desde el jugador hasta el muro. Bajo el techo no nieva y en las columnas
+# del muro tampoco por debajo de lo alto del muro, asi que ningun copo puede estar entre el jugador y el muro: cada copo
+# dibujado sobre el muro viene de detras. Antes salian muchos (la vista solo se probaba en 7 puntos de la linea, a saltos de un
+# 14 % de la distancia); despues ninguno, y siguen cayendo en la franja de cielo entre lo alto del muro y el techo, sobre el
+# suelo de detras y a traves de la ventana de cristal del muro.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/nieve_tapada.txt -Extra "--bgbiome=BIWinterPeaks"
+# La nieve del fondo del menu (el mundo de fondo, no el de la partida):
+#   hl port/out/galaxy55.hl --shot=port/out/nieve_menu.png --bgbiome=BIWinterPeaks --frames=600
+wait 3
+planet
+winsize 1280 720
+wait 30
+creative
+helptext 0
+tap h
+filla 34 34 94 94 99 127 none
+filla 40 40 88 88 100 100 BWinterRock
+# muro en y = 66: bois Frimas a la izquierda (x > 64), touffes de sapin a la derecha, una ventana de cristal en medio
+filla 64 66 75 66 101 104 BWinterWood
+filla 53 66 63 66 101 104 BWinterLeaves
+filla 62 66 66 66 102 103 BGlass
+# techo de lo alto del jugador hasta el muro (sin nieve debajo)
+filla 52 52 76 65 107 107 BWinterRock
+wait 30
+tp 64.5 58.5 101 0 0
+wait 60
+lookat 64.5 66 103.3
+wait 40
+shot nieve_tapada_muro
+lookat 70.5 66 103.3
+wait 40
+shot nieve_tapada_madera
+lookat 58.5 66 103.3
+wait 40
+shot nieve_tapada_hojas
+quit
