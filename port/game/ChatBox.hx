@@ -8,9 +8,11 @@ import Msg;
  * historial, que sube con la rueda o con RePag/AvPag. Se escribe al canal del mundo o al del planeta (Tab mientras se escribe
  * cambia de uno a otro); "/m pseudo texto" es un mensaje privado, "/r texto" contesta al ultimo que te ha escrito en privado y
  * "/clear" vacia el chat (solo para ti, y lo de antes ya no vuelve al entrar) y "/help" lista todo esto (solo para ti; otra orden
- * con "/" tampoco se manda); las flechas arriba y abajo recuperan lo ya mandado. Las llegadas y salidas de los demas (de la
- * partida y del planeta donde estas, si el servidor las deja: ChatRules), tu propia entrada en la partida, las muertes y las
- * anomalias muy raras descubiertas (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las
+ * con "/" tampoco se manda). Los administradores tienen ademas "/join pseudo" (ir junto a ese jugador: GalaxyApp.joinCommand) y
+ * "/seed" (como generar otra vez el planeta donde estan, en una prueba: GalaxyApp.seedCommand); /help solo se las lista a ellos,
+ * y a los demas les contestan que no pueden. Las flechas arriba y abajo recuperan lo ya mandado. Las llegadas y salidas de los
+ * demas (de la partida y del planeta donde estas, si el servidor las deja: ChatRules), tu propia entrada en la partida, las
+ * muertes y las anomalias muy raras descubiertas (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las
  * llegadas, las salidas y las muertes (ChatKind, Settings), solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada
  * uno en su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
  * servidor (chat.log). En el espacio, el canal del planeta es el de los que estan en el espacio (GameServer.talk: a los que estan
@@ -90,6 +92,9 @@ class ChatBox extends h2d.Object {
 	 * su ayuda y los mensajes de ese canal que llegan entonces dicen Espacio en vez de Planeta
 	 */
 	public var inSpace(default, set) = false;
+	/** /join pseudo y /seed de un administrador (GalaxyApp): lo que hacen y lo que contestan (local) */
+	public var onJoin : String -> Void;
+	public var onSeed : Void -> Void;
 
 	public function new( parent : h2d.Object, mp : MultiSession ) {
 		super(parent);
@@ -242,6 +247,17 @@ class ChatBox extends h2d.Object {
 	function info( text : String ) {
 		addLine(span(COL_SYSTEM, text));
 	}
+
+	/**
+	 * una linea solo para ti de fuera del chat: lo que contesta una orden (/seed, y el servidor a /join: SNotice "cmd.*"), con la
+	 * hora; col: su color (el de las lineas del juego por defecto)
+	 */
+	public function local( text : String, ?col : Int ) {
+		addLine(span(COL_TIME, clock(Date.now().getTime())) + " " + span(col == null ? COL_SYSTEM : col, text));
+	}
+
+	/** las ordenes de los administradores (/join, /seed): /help solo se las lista a ellos */
+	function isAdmin() : Bool return mp.role == Owner;
 
 	/** una linea (de que es: kind) a la hora at (ms; por defecto ahora): al final, o en su sitio si es de antes */
 	function addLine( html : String, kind = KTalk, ?at : Float ) {
@@ -398,7 +414,12 @@ class ChatBox extends h2d.Object {
 	}
 
 	function send() {
-		var s = StringTools.trim(input.text);
+		submit(input.text);
+	}
+
+	/** lo escrito en la linea (Intro), o lo que manda un guion de pruebas (Dev "mp chat") */
+	public function submit( text : String ) {
+		var s = StringTools.trim(text);
 		if( s == "" || !mp.isPlaying() ) return;
 		if( sent.length == 0 || sent[sent.length - 1] != s ) sent.push(s);
 		if( sent.length > SENT ) sent.shift();
@@ -421,6 +442,14 @@ class ChatBox extends h2d.Object {
 			if( replyTo == null ) info(Lang.t("mp.chat.noreply"));
 			else if( arg == "" ) info(Lang.t("mp.chat.help.r"));
 			else whisper(replyTo, arg);
+		case "/join":
+			// "/join pseudo": ir junto a ese jugador (el servidor tambien mira que seas administrador)
+			if( !isAdmin() ) info(Lang.t("cmd.adminonly"));
+			else if( arg == "" ) info(Lang.t("mp.chat.help.join"));
+			else if( onJoin != null ) onJoin(arg);
+		case "/seed":
+			if( !isAdmin() ) info(Lang.t("cmd.adminonly"));
+			else if( onSeed != null ) onSeed();
 		case "/help", "/aide", "/ayuda", "/?":
 			help();
 		case "/clear":
@@ -435,7 +464,9 @@ class ChatBox extends h2d.Object {
 	/** /help: las ordenes y teclas del chat, solo para ti; cada una con lo que hace en gris */
 	function help() {
 		addLine(span(Theme.TEXT, Lang.t("mp.chat.help.title")));
-		for( k in ["tab", "m", "r", "clear", "up", "wheel", "help"] ) {
+		// las ordenes de los administradores, con las demas ordenes (antes de las teclas)
+		var keys = ["tab", "m", "r", "clear"].concat(isAdmin() ? ["join", "seed"] : []).concat(["up", "wheel", "help"]);
+		for( k in keys ) {
 			var l = Lang.t("mp.chat.help." + (k == "tab" && inSpace ? "tab.space" : k)), i = l.indexOf(":");
 			// "/m pseudo texto : ..." en frances, "/m pseudo texto: ..." en los demas: lo de antes de los dos puntos, en claro
 			if( i > 0 && l.charAt(i - 1) == " " ) i--;

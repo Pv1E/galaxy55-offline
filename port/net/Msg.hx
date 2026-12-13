@@ -441,6 +441,12 @@ enum ClientMsg {
 	CGiftSend( uid : String, gift : Array<Null<{ k : Int, n : Int }>>, inv : Array<Null<{ k : Int, n : Int }>> );
 	/** recoger el regalo id (Stockage del ordenador de a bordo): todo al inventario, o nada si no cabe (ServerGifts.claim) */
 	CGiftClaim( id : Int );
+	/**
+	 * /join pseudo en el chat (solo los administradores): el servidor busca al jugador conectado con ese pseudo (sin mayusculas ni
+	 * acentos) y, si se puede ir, lo pone junto a el si ya esta en su planeta (SJoinSpot) o le dice que vaya (SJoinGo: Rejoindre, como
+	 * desde la Administracion); si no, una linea en el chat (SNotice "cmd.*", ServerWorlds.joinByName)
+	 */
+	CJoinByName( name : String );
 }
 
 enum ServerMsg {
@@ -537,6 +543,8 @@ enum ServerMsg {
 	 * antes de SPlanetData; y otra vez al llegar si el jugador se ha ido lejos mientras cargaba el planeta (ServerWorlds.joinArrived)
 	 */
 	SJoinSpot( x : Float, y : Float, z : Float, yaw : Float );
+	/** /join (CJoinByName): el jugador target esta en otro planeta; el cliente va con Rejoindre (CStaffJoin), como desde la Administracion */
+	SJoinGo( target : Int );
 }
 
 /**
@@ -546,7 +554,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 26;
+	public static inline var PROTOCOL = 27;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -817,6 +825,8 @@ class Msg {
 			w.string(uid); writeSlots(w, gift); writeSlots(w, inv);
 		case CGiftClaim(id):
 			w.uint(id);
+		case CJoinByName(name):
+			text(w, name, NAME_MAX + 8);
 		}
 		return w.getBytes();
 	}
@@ -936,6 +946,7 @@ class Msg {
 			if( gift.length != GIFT_SLOTS ) throw new NetReader.NetError("gift slots " + gift.length);
 			CGiftSend(uid, gift, inv);
 		case 45: CGiftClaim(r.uint());
+		case 46: CJoinByName(r.string(NAME_MAX + 8));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
@@ -1093,6 +1104,8 @@ class Msg {
 			}
 		case SJoinSpot(x, y, z, yaw):
 			w.float(x); w.float(y); w.float(z); w.float(yaw);
+		case SJoinGo(target):
+			w.uint(target);
 		}
 		return w.getBytes();
 	}
@@ -1268,6 +1281,7 @@ class Msg {
 		case 46:
 			var x = r.floatIn(0, COORD_MAX); var y = r.floatIn(0, COORD_MAX); var z = r.floatIn(0, Z_MAX); var yaw = wrapAngle(r.float());
 			SJoinSpot(x, y, z, yaw);
+		case 47: SJoinGo(r.uint());
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

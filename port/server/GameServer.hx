@@ -397,6 +397,17 @@ class GameServer {
 	/** las sesiones dentro del juego */
 	public function playing() : Array<Session> return [for( o in sessions ) if( o.state == SPlay ) o];
 
+	/**
+	 * /join (ServerWorlds.joinByName): los jugadores dentro del juego con ese pseudo, sin mirar mayusculas ni acentos
+	 * (ServerStats.fold); si uno lo lleva tal cual, solo el (asi se elige entre "Elodie" y "Élodie")
+	 */
+	public function playersNamed( name : String ) : Array<Session> {
+		var f = ServerStats.fold(StringTools.trim(name));
+		var l = [for( o in sessions ) if( o.state == SPlay && ServerStats.fold(o.display) == f ) o];
+		for( o in l ) if( o.display == StringTools.trim(name) ) return [o];
+		return l;
+	}
+
 	public function playersOnline() : Int {
 		var n = 0;
 		for( s in sessions ) if( s.state == SPlay ) n++;
@@ -577,8 +588,8 @@ class GameServer {
 		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
 			CLeaveAccess(_, _), CSaveShip(_, _, _):
 			return s.heavyRate.take();
-		// ir al planeta de otro jugador (moderadores): como aterrizar
-		case CStaffJoin(_):
+		// ir al planeta de otro jugador (moderadores): como aterrizar; /join (administradores) busca un sitio junto a el
+		case CStaffJoin(_), CJoinByName(_):
 			return s.heavyRate.take();
 		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
 		case CWhere(_):

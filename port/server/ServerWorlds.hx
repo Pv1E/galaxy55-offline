@@ -622,6 +622,42 @@ class ServerWorlds {
 		server.files.log(s.display + " joins " + t.display + " where they are now");
 	}
 
+	/**
+	 * /join pseudo en el chat (CJoinByName, anadido del port): solo los administradores (los moderadores tienen Rejoindre en la
+	 * Administracion). El jugador conectado con ese pseudo (GameServer.playersNamed): si esta en el planeta de s, s va a pie junto a
+	 * el sin cargar nada (SJoinSpot, como joinArrived; el anti-triche no cuenta el salto, joinMoved); si esta en otro, el cliente va
+	 * con Rejoindre (SJoinGo, luego CStaffJoin: staffJoin). Si no se puede, una linea en el chat de s (SNotice "cmd.*"): varios con
+	 * ese pseudo, nadie conectado, el mismo, s en el hangar, la nodriza o el tutorial, o el otro en ningun planeta (el espacio, la
+	 * nodriza, una cometa o invisible: en la lista de jugadores esta en el espacio, placeFor)
+	 */
+	function joinByName( s : Session, name : String ) {
+		function no( key : String, ?arg : String ) s.send(SNotice(key, arg == null ? [] : [arg]));
+		if( s.role != Owner ) {
+			no("cmd.adminonly");
+			return;
+		}
+		var l = server.playersNamed(name);
+		var t = l.length == 1 ? l[0] : null;
+		if( l.length > 1 ) no("cmd.join.many", [for( o in l ) o.display].join(", "));
+		else if( t == null ) no("cmd.join.offline", SafeText.clean(name, Msg.NAME_MAX + 8));
+		else if( t == s ) no("cmd.join.self");
+		else if( s.clientPlace != WNone || s.record.tuto != null ) no("cmd.join.notnow");
+		else if( t.hidden || t.instance == null || t.clientPlace == WMother || isComet(t.instance) ) no("cmd.join.noplanet", t.display);
+		else if( t.instance != s.instance ) s.send(SJoinGo(t.id));
+		else {
+			var inst = s.instance;
+			var a = joinAnchor(t);
+			var spot = a == null ? null : StaffSpot.find(inst.world, a.x, a.y, a.z);
+			if( spot == null ) {
+				no("cmd.join.nospot", t.display);
+				return;
+			}
+			s.send(SJoinSpot(spot.x, spot.y, spot.z, StaffSpot.yawTo(inst.world.size, spot.x, spot.y, a.x, a.y)));
+			server.cheat.joinMoved(s, spot.x, spot.y, spot.z);
+			server.files.log(s.display + " joins " + t.display + " on the same planet (/join)");
+		}
+	}
+
 	public function onLeave( s : Session ) {
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
 		if( s.instance != null && s.instance.row.galaxy != s.uid && s.record != null && s.record.uni != null ) {
@@ -1265,6 +1301,8 @@ class ServerWorlds {
 			takeoff(s);
 		case CStaffJoin(target):
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
+		case CJoinByName(name):
+			if( s.record != null ) joinByName(s, name);
 		case CState(p):
 			p.id = s.id;
 			// anti-triche: el estado que vale (el de donde se le devuelve si era imposible), o ninguno

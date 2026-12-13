@@ -81,7 +81,10 @@ de Windows, Linux y macOS juegan juntos.
   administradores pueden regalar bloques a un jugador (Administración > Gestión de derechos > Regalo): sale un aviso arriba a
   la derecha y el regalo se recoge en el Almacén del ordenador de a bordo. Los moderadores y administradores también pueden
   Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso
-  solo mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador
+  solo mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En el chat, un administrador
+  también puede escribir `/join pseudo` para ir junto a ese jugador (sin volver a cargar el planeta si ya está en él), y `/seed`
+  para ver el seed, el tamaño y la versión del generador del planeta donde está, con las opciones de una partida de prueba que
+  lo genera igual (copiadas al portapapeles). En creativo, un administrador
   puede Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y
   la lista de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el
   creativo vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que
