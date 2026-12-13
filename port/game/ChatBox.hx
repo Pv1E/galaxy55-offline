@@ -80,9 +80,11 @@ class ChatBox extends h2d.Object {
 		input.textColor = Theme.TEXT;
 		input.y = BOTTOM + 8;
 		input.inputWidth = Std.int(700 / SCALE);
-		// por caracteres, como los cuenta el servidor, y sin medio emoji (SafeText): un texto pegado no se corta en mitad de un par
+		Theme.joinMarks(input);
+		// por caracteres, como los cuenta el servidor, y sin medio emoji (SafeText): un texto pegado no se corta en mitad de un par; con
+		// las letras y sus acentos por separado, junto (Accents.compose)
 		input.onChange = function() {
-			var t = SafeText.cut(input.text, Msg.CHAT_MAX);
+			var t = SafeText.cut(Accents.compose(input.text), Msg.CHAT_MAX);
 			if( t != input.text ) input.text = t;
 		};
 		input.onKeyDown = function( e : hxd.Event ) {

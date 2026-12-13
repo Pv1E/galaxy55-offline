@@ -20,14 +20,55 @@ class Theme {
 	public static function init() {
 		font = hxd.res.DefaultFont.get();
 		font.tile.getTexture().filter = Nearest;
+		similarLetters();
+	}
+
+	/**
+	 * cambio del port: la fuente (Pixel Operator) trae el latin de Europa occidental y nada mas. Cada letra con acento que no tiene
+	 * (la c con caron del checo, la l con barra del polaco, la o con doble agudo del hungaro, la s con cedilla del turco, las del
+	 * vietnamita...) se pinta con la mas parecida que tiene (Accents.base: la letra sin ese acento). h2d.TextInput no deja escribir
+	 * un caracter sin glifo: esos jugadores no podian escribir su nombre ni hablar en el chat, y su texto salia con "?". El texto no
+	 * cambia, se manda y se guarda con sus letras; solo se pintan asi
+	 */
+	static function similarLetters() {
+		var glyphs = @:privateAccess font.glyphs;
+		for( c in Accents.letters() ) {
+			if( glyphs.get(c) != null ) continue;
+			var b = Accents.base(c);
+			while( b >= 0 && glyphs.get(b) == null ) b = Accents.base(b);
+			if( b >= 0 ) glyphs.set(c, glyphs.get(b));
+		}
+	}
+
+	/**
+	 * cambio del port: un acento que llega solo despues de su letra (el teclado vietnamita de Windows, algunos IME, el juego web con
+	 * una letra y su marca en dos pulsaciones) se junta con la letra que hay antes del cursor (Accents.join). h2d.TextInput lo
+	 * tiraba, la fuente no tiene glifo para una marca, y la letra se quedaba sin el
+	 */
+	public static function joinMarks( t : h2d.TextInput ) {
+		var before = t.onTextInput;
+		t.onTextInput = function( e : hxd.Event ) {
+			before(e);
+			if( e.cancel || !Accents.isMark(e.charCode) || t.cursorIndex <= 0 || t.selectionRange != null || !t.canEdit ) return;
+			var at = t.cursorIndex - 1, j = Accents.join(StringTools.fastCodeAt(t.text, at), e.charCode);
+			if( j < 0 ) return;
+			// la letra con su acento en lugar de la de antes; handleKey ya no escribe la marca
+			e.cancel = true;
+			t.text = t.text.substr(0, at) + String.fromCharCode(j) + t.text.substr(at + 1);
+			t.cursorIndex = at + 1;
+			t.onChange();
+		};
 	}
 
 	/**
 	 * un texto para la fuente (la de Heaps, con lo que trae: latin y poco mas): cada emoji, con todas sus piezas, y cada caracter que
 	 * no tiene, un solo "?"; las marcas que se combinan, fuera (SafeText.shown). Antes un emoji salia "??" (una por unidad UTF-16) y
-	 * cada pieza de una familia o una bandera otra mas. Los textos del juego (Lang) no cambian
+	 * cada pieza de una familia o una bandera otra mas. Los textos del juego (Lang) no cambian. La o y la e unidas, que la fuente no
+	 * tiene, en dos letras (como en las descripciones de los kubes, KubDescTool): con una sola, "c" + oe + "ur" se leia "cour"
 	 */
 	public static function shown( s : String ) : String {
+		if( s != null && (s.indexOf("\u0153") >= 0 || s.indexOf("\u0152") >= 0) )
+			s = s.split("\u0153").join("oe").split("\u0152").join("OE");
 		return SafeText.shown(s, hasGlyph, 0xFFFD);
 	}
 
@@ -503,7 +544,9 @@ class TextField extends Widget {
 		input.x = w - 22 - inputW;
 		input.y = (h - Theme.font.lineHeight * 2.2) * 0.5;
 		input.inputWidth = Std.int(inputW / 2.2);
-		input.backgroundColor = 0x33000000;		input.onFocus = function(_) { typing = true; focused = true; }
+		input.backgroundColor = 0x33000000;
+		Theme.joinMarks(input);
+		input.onFocus = function(_) { typing = true; focused = true; }
 		input.onFocusLost = function(_) {
 			typing = false;
 			stoppedFrame = hxd.Timer.frameCount;
@@ -518,8 +561,9 @@ class TextField extends Widget {
 				if( s != input.text ) input.text = s;
 			}
 			// cambio del port: maxLen en caracteres y sin medio emoji (SafeText). Ctrl+V no pasa por el filtro de la fuente y
-			// Retroceso quita media pareja: un sustituto suelto en el pseudo cerraba el juego al mandarlo (Bytes.ofString)
-			var t = SafeText.cut(input.text, maxLen);
+			// Retroceso quita media pareja: un sustituto suelto en el pseudo cerraba el juego al mandarlo (Bytes.ofString). Lo
+			// pegado con las letras y sus acentos por separado, junto (Accents.compose)
+			var t = SafeText.cut(Accents.compose(input.text), maxLen);
 			if( t != input.text ) input.text = t;
 			if( onType != null ) onType(input.text);
 		};

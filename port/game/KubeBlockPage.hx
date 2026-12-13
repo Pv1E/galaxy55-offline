@@ -64,6 +64,7 @@ class KubeBlockPage extends h2d.Object {
 			t.x = X + 130;
 			t.y = y + 1;
 			t.inputWidth = Std.int((W - 140) / 1.6);
+			Theme.joinMarks(t);
 			t.onFocus = function(_) focused++;
 			t.onFocusLost = function(_) focused--;
 			t.onChange = function() {

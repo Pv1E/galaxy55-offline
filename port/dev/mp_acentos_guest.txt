@@ -1,0 +1,33 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_acentos_host.txt, Begoña Noël con las marcas por separado (n + U+0303,
+# e + U+0308): el servidor las junta en su pseudo
+waitfor planet
+pseudo Begon\u{303}a Noe\u{308}l
+wait 300
+mp join 55213
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+waitfor mpremotes1 6000
+wait 400
+tp 70 64 top 3.14 -0.12
+wait 60
+mp say lista
+# el anfitrion habla: su texto en el chat y en su bocadillo
+waitfor mpsaidFen 6000
+wait 10
+tpremote 5
+wait 10
+print chat
+shot mp_acentos_invitada
+tap t
+wait 2
+type ¿Y tú? ¡Aquí está el pingüino del niño! Él ganó
+tap enter
+wait 40
+print chat
+shot mp_acentos_invitada_contesta
+wait 120
+mp leave
+waitfor mpend 600
