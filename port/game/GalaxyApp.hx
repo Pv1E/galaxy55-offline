@@ -6726,7 +6726,9 @@ class GalaxyApp extends hxd.App {
 				autosaveTimer += dt;
 				if( autosaveTimer > 120 ) {
 					autosaveTimer = 0;
-					saveGame(true);
+					// en multijugador, sin aviso: el servidor guarda el inventario, los creditos y los bloques en cada accion, y de
+					// esta partida solo toma el sitio, la vida y lo visto (ServerWorlds.clientRecord). F5 sigue avisando
+					saveGame(mp == null);
 				}
 				var p = game;
 				// temblor del HUD (Interface.updateShake): sube o baja al azar hasta 10 px de la ventana * shake;

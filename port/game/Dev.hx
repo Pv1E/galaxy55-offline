@@ -112,6 +112,7 @@ import EscorpUpgrades;
  *   upgrade buy|on|off ID   comprar (pagando), encender o apagar, como los botones de su pantalla (sin confirmacion)
  *   buoys N                 deja N bouees de sauvetage (upgrade buoy N); print buoys: las de la partida y las de la barra
  *   savegame                guardar la partida (como F5, sin aviso)
+ *   autosave                la guardada automatica de cada 2 minutos, en la vuelta siguiente (print toast: su aviso)
  *   genversion N            el planeta actual pasa a ser de la version N del generador (SaveInfo.genVersion; se nota al volver a
  *                           el); print gen: la del mundo cargado, la actual, la de la partida y las de los planetas visitados,
  *                           los eventos del calendario de hoy, del mundo cargado y de la partida (CalendarEvents) y la zona en la
@@ -1957,6 +1958,7 @@ class Dev {
 					default:
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
+				case "autosave": @:privateAccess app.autosaveTimer = 120; // la guardada automatica, ya
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
 				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
 				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
