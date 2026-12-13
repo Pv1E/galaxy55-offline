@@ -1,4 +1,4 @@
-# trozos al romper las hierbas (rompibles en el port, PortRules.BREAKABLE): deben salir con los colores de la planta, sin
+# trozos al romper las hierbas (rompibles en el port, DataGen): deben salir con los colores de la planta, sin
 # trozos blancos. Losa de roca z=56 con un muro detras (x=70), ojos en z=58.5; cada bloque en 67,64,57 se rompe (la hierba roja
 # con el excavador y con breakp, los demas con breakp, como al jugar) y se captura durante los trozos
 wait 3

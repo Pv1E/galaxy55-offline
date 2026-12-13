@@ -52,11 +52,10 @@ class Palette extends h2d.Object {
 	public function new( parent : h2d.Object, atlas : h3d.mat.Texture ) {
 		super(parent);
 		this.atlas = atlas;
-		// los kubes van despues de los bloques de Galaxy 55, tambien de los anadidos tras ellos (colonne en rosh...). La cantina
-		// no tiene precio en los datos, pero ahora se fabrica (receta 62): tambien sale
+		// los kubes van despues de los bloques de Galaxy 55, tambien de los anadidos tras ellos (colonne en rosh...)
 		var kubes = [];
 		for( b in Block.all )
-			if( b.index > 0 && (b.basePrice != null || b.k == BChest) && b.charge == null && b.type != BTInvisible )
+			if( b.index > 0 && b.basePrice != null && b.charge == null && b.type != BTInvisible )
 				(KubeData.isKube(b.k) ? kubes : all).push(b);
 		for( b in kubes ) all.push(b);
 		// las escaleras (anadidas al final de los bloques) van junto a lo de su material: la dalle en bois, los muros, la dalle blindee

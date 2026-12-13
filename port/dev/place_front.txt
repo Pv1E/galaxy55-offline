@@ -59,7 +59,7 @@ wait 10
 unkey
 print block 66 64 57
 print block 67 64 57
-# 5) hierba de Marte (BFDetail): con la mano vacia se apunta a ella (se rompe, PortRules); con madera el rayo la atraviesa y la
+# 5) hierba de Marte (BFDetail): con la mano vacia se apunta a ella (se rompe, DataGen); con madera el rayo la atraviesa y la
 # madera la pisa (67)
 set 66 64 57 none
 set 67 64 57 BMarsHerb1

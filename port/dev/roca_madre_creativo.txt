@@ -1,4 +1,4 @@
-# Roca madre puesta en creativo (PortRules.operatorBreaks, cambio del port): en solo, el jugador en creativo (el operador) la
+# Roca madre puesta en creativo (WorldData.operatorBreaks, cambio del port): en solo, el jugador en creativo (el operador) la
 # rompe como cualquier bloque si no es del terreno (z >= 1); la capa 0 no se rompe nunca, y la puesta tampoco en supervivencia.
 #   powershell -File port/dev/devrun.ps1 -Script port/dev/roca_madre_creativo.txt -Timeout 300
 # en la salida:

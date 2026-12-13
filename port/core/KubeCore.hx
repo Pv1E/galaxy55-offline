@@ -317,8 +317,8 @@ class KubeCore {
 	}
 
 	/**
-	 * Los bloques del kube toman su nombre en el idioma del juego (Block.getName da el de un kube del editor, que no esta en
-	 * Names.NAMES) y lo cambian con el (Lang.setCode: relabel). names null: el principal en todos.
+	 * Los bloques del kube toman su nombre en el idioma del juego (Block.getName da el name de un kube del editor, que no
+	 * esta en DataGen) y lo cambian con el (Lang.setCode: relabel). names null: el principal en todos.
 	 */
 	public static function setNames( blocks : Array<Block>, main : String, names : Array<String> ) {
 		var l = [for( i in 0...LANGS.length ) localName(main, names, i)];

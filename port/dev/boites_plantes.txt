@@ -1,5 +1,5 @@
 # Cajas de plantas (anadido del port): la dryade urticante en caja (BAcidHerbBox, de hierro) hace 2 de dano y la calendula en
-# caja (BHealBox) cura 1, al pisarlas (como en el original) y tambien al tocarlas de lado (PortRules.sideContact,
+# caja (BHealBox) cura 1, al pisarlas (como en el original) y tambien al tocarlas de lado (BFSideContact,
 # GameView.touched); de pie en el centro de la celda de al lado no se tocan. Las plantas en cubo de cristal (BFInBox) ni curan ni
 # hacen dano. Zona de pruebas: suelo de roca en z=56. Capturas port/out/boites_*.png
 # Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/boites_plantes.txt -Extra "--lang=fr"

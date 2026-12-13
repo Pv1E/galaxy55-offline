@@ -54,9 +54,7 @@ class KubDescTool {
 			Sys.println("KubDescTool se lanza desde la raiz del repo (falta " + DATA + ")");
 			Sys.exit(1);
 		}
-		// los bloques como en el juego (las hierbas de decoracion se recogen: son fichas) y sus nombres, los de los planetas y los
-		// de las anomalias en frances
-		PortRules.apply();
+		// los nombres de los bloques, los de los planetas y los de las anomalias en frances
 		Lang.setCode("fr");
 		KubData.reload(DATA);
 		var ok = switch( args[0] ) {

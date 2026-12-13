@@ -1,4 +1,4 @@
-# hierbas rompibles (PortRules): se pone una hierba de Marte delante, se apunta y se excava. En una plataforma propia a z=99
+# hierbas rompibles (DataGen): se pone una hierba de Marte delante, se apunta y se excava. En una plataforma propia a z=99
 # (antes la hierba iba a z=85 fija y el jugador, en el suelo real, no la apuntaba). La hierba de Marte es baja: se apunta a
 # 0,2 de altura, donde tiene pixeles (las plantas se eligen por los pixeles de su textura, GameView.modelHit)
 wait 3

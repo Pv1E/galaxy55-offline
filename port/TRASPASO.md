@@ -43,7 +43,7 @@ quiere respuestas cortas y sin emojis, y que se **copie el original de Motion Tw
    - de momento se abre desde el ordenador → "Comerciar".
 2. **Luz:** las caras de bloques reducidos (hierro) que tocaban otro bloque opaco salían negras. Arreglado en `World.addQuadL`.
 3. **Bloques que no devolvían nada al romperlos** (BFNoDrop): turbo minero, tornillos, lámpara de minero, nitrógeno, hielo,
-   roca helada, tinte muerto. Ahora se recuperan (`PortRules.hx`).
+   roca helada, tinte muerto. Ahora se recuperan (sin `BFNoDrop` en `DataGen.hx`).
 4. **Cantina de ESCorp = cofre de 4 casillas**, copiado de `ent/Chest.hx` (`Chest.hx`):
    - clic coge/deja, Mayús la mitad, Ctrl una;
    - se guarda en la partida (`chests`); al romperla suelta lo que tenía;

@@ -49,58 +49,6 @@ class Market {
 	static inline var MAX_BUY = 2.;
 
 	/**
-	 * Precios propios del port (cambio respecto al original): en los datos casi todo vale 100. Se agrupan por lo comun
-	 * que es cada bloque; lo que no aparece aqui conserva su precio de los datos, y lo que aparece es mercancia aunque los
-	 * datos no le den precio (la cantina).
-	 */
-	static var PRICES : Map<String, Int> = {
-		var m = new Map();
-		inline function set( p : Int, l : String ) for( k in l.split(" ") ) m.set(k, p);
-		// suelo y roca: lo que sale al cavar
-		set(4, "BSoil BSoilCover BRock BMoonSoil BMoonSoilCover BMoonRock BMoonSand BAcidSoil BAcidRock BWinterSoil BWinterRock BMarsSoil BMarsSoil2 BMarsRock BMarsCraterRock BPlantSoil BPlantRock BMoonBrokenRock BMarsQuickSand");
-		set(8, "BHardRock BMarsHardRock BFrozenRock BLavaRock BIce BAcidWater BCoal");
-		// plantas
-		set(6, "BWood BGreenLeaves BPurpleLeaves BBrownLeaves BPinkLeaves BAcidLeaves BAcidLeaves2 BWinterLeaves BAutumnStraw BVines BCactus BCactusBase BAcidWood BWinterWood BMarsCactus BHighHerb1 BHighHerb2 BHighHerb3 BHighHerb4 BHighHerb5 BHighHerb6 BAcidHerb1 BAcidHerb2 BAcidHerbCeil BCavePlantCeil BMush BBigMushTrunk BBigMushHead BCoral1 BCoral2");
-		set(15, "BPinkFlower BCactusFlower BAcidWoodHole BAcidWoodBubble BAcidLeavesBubble BAcidLeaves2Bubble BAcidMush BAcidFruit BAcidTreeSap BLeavesCurtain BChampiLight BFreezerPlant BHealPlant BMoonLight BMoonLightDead BBlackIce");
-		// tintes en bruto y minerales
-		set(20, "BRaw BRawRed BRawPurple BRawWhite BRawOrange BRawGreen BCoalHot");
-		set(35, "BMinIron BMinAluminium BYellowCrystalDense BBlueCrystalDense");
-		set(60, "BLava");
-		// construccion (fabricado). Lo que sale de una receta con ingredientes que vende el robot no se revende por mas de lo
-		// que cuestan esos ingredientes (si no, comprar, fabricar y revender da dinero): un bois (6) da 4 planchas, un
-		// phosphomousse (15) 2 luminas, un sable 2 vidrios, un aluminio un blindaje...
-		set(3, "BWoodPlank BWoodPlate BWoodColumn");
-		set(4, "BGlass");
-		set(6, "BWoodWindow");
-		// la columna de roca sale 2 por 2 roshs (4): a 12 se revendia por mas de lo que cuestan
-		set(8, "BRockColumn");
-		set(12, "BRockWall BRockWallSquare BHardRockColumn BHardRockWall BHardRockWallSquare BMoonRockColumn BMoonLightColumn BVineColumn BMarsWall BWinterWall BWinterWallSquare BAcidWall BAcidWallSquare BLight BLamp");
-		set(15, "BShiningWoodPlank");
-		// escaleras: 3 bloques dan 2, a no mas de la mitad de lo que cuestan esos 3 (planchas a 3, roca a 4, rouge'rosh a 8, blindaje a 100)
-		set(4, "BWoodStairs");
-		set(6, "BRockStairs BWinterStairs BAcidStairs BMarsStairs");
-		set(12, "BHardRockStairs");
-		set(150, "BShipHullStairs");
-		set(22, "BIronLight");
-		set(25, "BStainEmpty BStainPurple BStainRed BStainWhite BStainOrange BStainGreen BWoodScrew");
-		set(50, "BIron BAluminium BIronFence BJumper BCascadeSource BFreezer BHeater");
-		// plantas en cubo de cristal (BFInBox): el precio de la planta y 10 (vidrio y montaje)
-		set(16, "BGlassBoxHighHerb1 BGlassBoxHighHerb3 BGlassBoxHighHerb5 BGlassBoxAcidHerb1 BGlassBoxAcidHerbCeil BGlassBoxCavePlantCeil");
-		set(25, "BGlassBoxHealPlant");
-		// nave y aparatos
-		set(80, "BShipPlate BShipWire BShipTubes BShipGlass2 BShipGlassBlack BShipLight");
-		set(100, "BShipHull BShipGlass BShipGlassRed BShipGlassBlue BShipGlassGreen BShipGlassPink");
-		set(150, "BShipDoor BCircuit BCamera BHealBox BAcidHerbBox");
-		set(400, "BCrafter BMiningGenerator BChest");
-		set(900, "BShipComputer BCrafterComputer BShipEntry BAlienTreasure");
-		set(1000, "BShipEngine");
-		// cargas
-		set(20, "BYellowCharge");
-		set(40, "BBlueCharge");
-		m;
-	};
-
-	/**
 	 * Lo que el robot ni vende ni compra aunque tenga precio (cambio del port). Lo especial del Kubindex tampoco, salvo
 	 * SPECIAL_TRADED: ver get_wares.
 	 */
@@ -118,7 +66,7 @@ class Market {
 	static var SPECIAL_TRADED = ["BShipEngine", "BChest"];
 
 	/**
-	 * Lo que el robot compra pero no vende (cambio del port): se le puede vender al precio de PRICES, pero no comprarselo.
+	 * Lo que el robot compra pero no vende (cambio del port): se le puede vender a su precio (DataGen.basePrice), pero no comprarselo.
 	 * Son las variantes (tierra cubierta, roca lunar rota), lo que en el Kubindex solo sale en anomalias, las columnas, las
 	 * piezas de la nave (queda el aluminio para fabricarlas), los minerales y cristales que se encuentran (bauxita, citronox,
 	 * eterio azul), lo que se fabrica con lo que se encuentra (vidrio, lumina) y otras cosas raras que hay que ir a buscar.
@@ -168,8 +116,8 @@ class Market {
 			byKey = new Map();
 			for( b in Block.all ) {
 				var key = Std.string(b.k);
-				// precio del port o, si no lo tiene, el de los datos; sin ninguno no es mercancia
-				var base : Null<Int> = PRICES.exists(key) ? PRICES.get(key) : b.basePrice;
+				// sin precio en los datos (DataGen.basePrice) no es mercancia
+				var base : Null<Int> = b.basePrice;
 				if( b.index <= 0 || base == null || base <= 0 || b.type == BTInvisible ) continue;
 				// los kubes no son mercancia de la ESCorp: el robot no los vende ni los compra
 				if( BlockNames.isKube(b.k) ) continue;

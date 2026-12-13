@@ -78,7 +78,6 @@ class RemoteTest {
 			Sys.exit(2);
 		}
 		var host = a[0], port = Std.parseInt(a[1]), mode = a[2], state = a[3];
-		PortRules.apply();
 		if( mode == "setup" ) setup(host, port, state) else check2(host, port, state);
 		for( c in clients ) c.client.close();
 		until(() -> false, 0.3);

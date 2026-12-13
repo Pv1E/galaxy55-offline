@@ -53,8 +53,6 @@ class NetTest {
 	static function main() {
 		// --triche: solo el anti-triche (ServerAnticheat)
 		if( Sys.args().indexOf("--triche") >= 0 ) {
-			// las reglas del port, como el servidor (ServerMain) y el juego: el radio del turbo minero, lo que sueltan los bloques
-			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			anticheatTest("port/out/net_test_triche");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
@@ -317,7 +315,6 @@ class NetTest {
 	static function world( dir : String ) {
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);
-		PortRules.apply();
 		server = new GameServer(dir);
 		server.genBudgetMs = 50;
 		server.listen("127.0.0.1", 55098);
@@ -1194,7 +1191,7 @@ class NetTest {
 	}
 
 	/**
-	 * Roca madre puesta por un jugador (PortRules.operatorBreaks, cambio del port): la rompe un operador en creativo (propietario o
+	 * Roca madre puesta por un jugador (WorldData.operatorBreaks, cambio del port): la rompe un operador en creativo (propietario o
 	 * gestionnaire) y no suelta nada; no la rompe nadie en supervivencia ni un jugador con solo el derecho al creativo. La capa 0,
 	 * nadie. Al acabar, todos como antes (Pia en supervivencia, Quim jugador sin derechos).
 	 */
@@ -2665,7 +2662,7 @@ class NetTest {
 		h.client.send(CBreak(1, bx, by, bz, w.block(bx, by, bz).index));
 		check("cometa: se rompe con tiempo", until(() -> h.has(m -> m.match(SSetResult(1, true, _)))));
 		// las 3 capas de roca madre de abajo son del terreno: la de z = 1 no la rompe ni un operador en creativo; la puesta encima,
-		// si (PortRules.operatorBreaks)
+		// si (WorldData.operatorBreaks)
 		var bed = Block.get(BBedrock), cy = (by + 1) % w.size;
 		h.client.send(CSetMode(true));
 		until(() -> hs.creative);

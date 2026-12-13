@@ -38,7 +38,7 @@ class NetGame {
 	public var onOpenChest : Protocol.BlockInventory -> Void;
 	public var onCloseChest : Void -> Void;
 	public var onToast : String -> Void;
-	/** el jugador es el propietario o un gestionnaire del servidor (operador: PortRules.operatorBreaks) */
+	/** el jugador es el propietario o un gestionnaire del servidor (operador: WorldData.operatorBreaks) */
 	public var manager(get, never) : Bool;
 
 	inline function get_manager() return mp.isManager();

@@ -1,8 +1,9 @@
 # Abre un SWF del juego original con el reproductor Flash del repositorio y guarda capturas SOLO de su ventana (PrintWindow),
 # sin tocar el resto de la pantalla. Pulsa "Continuar" en los avisos de error de ActionScript del reproductor de depuracion.
-# Uso: powershell -File port/dev/orig_flash_shot.ps1 [-Swf src\G55\fla\explore\swf\explore.swf] [-Out port\out\orig] [-Seconds 12]
+# Uso: powershell -File port/dev/orig_flash_shot.ps1 -Swf RUTA.swf [-Out port\out\orig] [-Seconds 12]
+#      los SWF del original estan en la rama flash (p. ej. src\G55\fla\explore\swf\explore.swf): sacarlos con git show
 #      [-Clicks "x,y;x,y"]  clics (coordenadas de la ventana de juego) cada 2 s, con captura despues de cada uno
-param([string]$Swf = "src\G55\fla\explore\swf\explore.swf", [string]$Out = "port\out\orig", [int]$Seconds = 10, [string]$Clicks = "")
+param([Parameter(Mandatory = $true)][string]$Swf, [string]$Out = "port\out\orig", [int]$Seconds = 10, [string]$Clicks = "")
 $src = @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Drawing;
 public class OrigShot {
