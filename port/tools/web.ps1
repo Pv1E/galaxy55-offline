@@ -25,21 +25,20 @@ if ($full -ne (Resolve-Path "port\out\web").Path) { Copy-Item "port\out\web\gala
 Copy-Item "port\web\vendor\fflate.LICENSE" $Out
 # el icono de las paginas (el de galaxy55.com), en la raiz: los navegadores tambien piden /favicon.ico
 Copy-Item "port\web\favicon.ico" $Out
-# el sitio: presentacion (index.html), la pagina del juego (play.html) y lo comun (site/: estilo, textos, imagenes, fuente);
+# el sitio: index.html (presentacion en /, el juego en /play), play.html (la misma pagina, para las direcciones de antes y los
+# servidores de ficheros sin mas) y lo comun (site/: estilo, textos, imagenes, fuente);
 # galaxy55.js, site.js y site.css con ?v= y el principio de su sha-256: tras una version nueva, el navegador no usa los de antes
 # (el servidor no deja entrar a un juego de otra version)
 $utf8 = New-Object Text.UTF8Encoding $false
 function Get-ShortHash([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash.Substring(0, 12).ToLower() }
 $vers = @{
-	'src="galaxy55.js"' = 'src="galaxy55.js?v=' + (Get-ShortHash "port\out\web\galaxy55.js") + '"'
-	'src="site/site.js"' = 'src="site/site.js?v=' + (Get-ShortHash "port\web\site\site.js") + '"'
-	'href="site/site.css"' = 'href="site/site.css?v=' + (Get-ShortHash "port\web\site\site.css") + '"'
+	'"/galaxy55.js"' = '"/galaxy55.js?v=' + (Get-ShortHash "port\out\web\galaxy55.js") + '"'
+	'"/site/site.js"' = '"/site/site.js?v=' + (Get-ShortHash "port\web\site\site.js") + '"'
+	'"/site/site.css"' = '"/site/site.css?v=' + (Get-ShortHash "port\web\site\site.css") + '"'
 }
-foreach ($page in "index.html", "play.html") {
-	$html = [IO.File]::ReadAllText((Resolve-Path "port\web\$page").Path)
-	foreach ($k in $vers.Keys) { $html = $html.Replace($k, $vers[$k]) }
-	[IO.File]::WriteAllText((Join-Path $full $page), $html, $utf8)
-}
+$html = [IO.File]::ReadAllText((Resolve-Path "port\web\index.html").Path)
+foreach ($k in $vers.Keys) { $html = $html.Replace($k, $vers[$k]) }
+foreach ($page in "index.html", "play.html") { [IO.File]::WriteAllText((Join-Path $full $page), $html, $utf8) }
 if (Test-Path "$Out\site") { Remove-Item -Recurse -Force "$Out\site" }
 Copy-Item -Recurse "port\web\site" "$Out\site"
 if (Test-Path "$Out\res") { Remove-Item -Recurse -Force "$Out\res" }

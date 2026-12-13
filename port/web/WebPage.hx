@@ -17,6 +17,27 @@ class WebPage {
 		}).catchError(function( _ ) done(null));
 	}
 
+	/**
+	 * las novedades del sitio (site/news.json, del repositorio: las mas nuevas primero), en el idioma lang ("es", "en", "fr"):
+	 * fecha (AAAA-MM-DD) y los grandes temas de cada actualizacion. null si no llegan
+	 */
+	public static function news( lang : String, done : Null<Array<{ date : String, lines : Array<String> }>> -> Void ) {
+		js.Browser.window.fetch("site/news.json", { credentials : SAME_ORIGIN, cache : NO_CACHE }).then(function( r ) {
+			if( !r.ok ) throw r.status;
+			return r.json();
+		}).then(function( o : Dynamic ) {
+			var out = [];
+			if( Std.isOfType(o, Array) )
+				for( e in (o : Array<Dynamic>) ) {
+					var l : Dynamic = Reflect.field(e, lang);
+					if( l == null ) l = Reflect.field(e, "en");
+					if( !Std.isOfType(e.date, String) || !Std.isOfType(l, Array) ) continue;
+					out.push({ date : SafeText.cut(e.date, 10), lines : [for( x in (l : Array<Dynamic>) ) if( Std.isOfType(x, String) ) SafeText.cut(x, 80)] });
+				}
+			done(out);
+		}).catchError(function( _ ) done(null));
+	}
+
 	/** el navegador descarga estos bytes con ese nombre (capturas, kubes del editor) */
 	public static function download( name : String, bytes : haxe.io.Bytes, mime : String ) {
 		var blob = new js.html.Blob([bytes.getData().slice(0, bytes.length)], { type : mime });
