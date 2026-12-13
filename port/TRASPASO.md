@@ -431,22 +431,22 @@ A tener en cuenta:
 - `build/server.js` y `build/web` solo se regeneran en `chore/eternaltwin-build`, desde fuentes con LF (un checkout con CRLF
   mete `\r\n` en las cadenas del juego).
 
-## Lote Eternaltwin para la v1.1 (2026-12-12, por fusionar)
-`fix/web-perlin-noise` ya está en upstream (PR 196). Después, `fix/options-save` (desde `upstream/main`: `settings.json` solo
-se escribe si algo ha cambiado) y 21 ramas de Cornor923 en este orden, cada una sin conflicto sobre las anteriores
-(`feat/kube-editor-discord`, `feat/chat-options` y `feat/admin-chat-log` llevan fusionada la anterior: la línea `var o` de
-`Settings` va en `Settings.json()`): `fix/map-click-freeze`, `fix/remote-players-display`, `fix/eternaltwin-playtest`,
-`feat/eternaltwin-admin`, `feat/site-nav-discord`, `feat/clean-urls`, `feat/web-news`, `feat/chat-kube`,
-`feat/death-messages`, `feat/planet-access-simple`, `feat/player-places`, `feat/staff-join`, `feat/admin-invisible`,
-`fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs`, `feat/kube-editor-discord`, `feat/chat-options`,
-`feat/admin-chat-log`, `feat/gifts`, `fix/toast-over-buttons` y `fix/chat-behind-screens`; después `fix/ui-fit` y, al final,
-`chore/eternaltwin-build` con `build/` reconstruido una sola vez. Lote C, ya terminado, en este orden (cada uno se fusiona
-sin conflicto sobre los anteriores): `fix/hangar-stair-turns` (escaleras, puertas y cuadros girados en el hangar; va en la
-pila como A23), `feat/anticheat`, `fix/chat-safety-pr` (los 3 commits de `fix/chat-safety` sobre `feat/anticheat`, con su
-última versión fusionada), `fix/solo-followups-pr` (los 15 commits de `fix/solo-followups` sobre la pila, con
-`fix/chat-safety-pr` fusionada: las barras del HUD) y `perf/loading-pr` (los 11 commits de `perf/loading` sobre la pila). Las
-ramas de origen se quedan como están. Después, `docs/release-v1.1` y `chore/eternaltwin-build-v1.1` (`build/` en 1.1). Los
-números de PR se ponen aquí, en RESUMEN y en los changelogs cuando existan.
+## Lote Eternaltwin para la v1.1 (PR 196-227, 2026-12-12 y 13)
+PR 196-227 de Pv1E, fusionadas en este orden el 2026-12-13 con commits de fusión; cada rama lleva fusionada la anterior, así
+GitHub solo ve una base común con `main`: `fix/web-perlin-noise` (196), `fix/map-click-freeze` (197),
+`fix/remote-players-display` (198), `fix/eternaltwin-playtest` (199), `feat/eternaltwin-admin` (200), `feat/site-nav-discord`
+(201), `feat/clean-urls` (202), `feat/web-news` (203), `feat/chat-kube` (204), `feat/death-messages` (205),
+`feat/planet-access-simple` (206), `feat/player-places` (207), `feat/staff-join` (208), `feat/admin-invisible` (209),
+`fix/kube-editor-no-boxed-plants` (210), `fix/kube-editor-stairs` (211), `fix/options-save` (227, cortada de `upstream/main`:
+`settings.json` solo se escribe si algo ha cambiado; las siguientes ponen sus campos en `Settings.json()`),
+`feat/kube-editor-discord` (212), `feat/chat-options` (213), `feat/admin-chat-log` (214), `feat/gifts` (215),
+`fix/toast-over-buttons` (216), `fix/chat-behind-screens` (217), `fix/hangar-stair-turns` (218: escaleras, puertas y cuadros
+girados en el hangar), `fix/ui-fit-pr` (219) y `chore/eternaltwin-build` (220, `build/` reconstruido una sola vez). Después
+el lote C: `feat/anticheat` (221), `fix/chat-safety-pr` (222: los 3 commits de `fix/chat-safety` sobre `feat/anticheat`),
+`fix/solo-followups-pr` (223: los 15 commits de `fix/solo-followups` sobre la pila, con las barras del HUD) y
+`perf/loading-pr` (224: los 11 commits de `perf/loading`). Al final, `docs/release-v1.1` (225) y
+`chore/eternaltwin-build-v1.1` (226, `build/` en 1.1). Las ramas de origen (`fix/ui-fit`, `fix/chat-safety`,
+`fix/solo-followups`, `perf/loading`) se quedan como están.
 A tener en cuenta:
 - Protocolo 22; 23 con `feat/anticheat` (servidor 44 `SCorrect`, 45 `SAdminCheats`, consulta `QCheats` 4) y 24 con
   `fix/chat-safety-pr` (`CHAT_MAX` 255). Cliente 37-45: `CAdminUid`, `CAdminQuery`, `CDied`, `CLeaveAccess`, `CWhere`,

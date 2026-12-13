@@ -28,12 +28,17 @@ Caída, lava, agua ácida, ahogamiento... cada muerte tiene su frase, 8 por caus
 - **Nombres de estrellas:** cada sector tiene los suyos (Capella, Epsilon Lyrae III, Thalassa...). Los universos que ya existen cambian de nombres.
 - **Acceso a los planetas más sencillo** en multijugador: un clic da o quita el acceso, y un invitado puede renunciar a un planeta.
 - **Lista de jugadores:** dice dónde está cada uno.
+- **Regalos:** los administradores pueden regalar bloques a un jugador, que se recogen en el Almacén del ordenador de a bordo.
 - **Editor de kubes:** página Bloque para dar a un kube su nombre en cada idioma y su receta del sintetizador, y forma Escalera.
 - **Nave:** las losas de ensamblaje tienen que estar juntas, con un cuadrado de 2x2.
 - **La Ciudad muerta,** que nunca se terminó, desaparece.
+- **Cargas más rápidas:** los planetas grandes cargan unas dos veces más rápido, y en el navegador el mapa de las estrellas ya no congela la pantalla de carga.
 
 #### Arreglos
 - El tutorial ya no se queda parado después de aterrizar en un servidor.
+- Una escalera, una puerta o un cuadro girados en el hangar ya no hacen que el servidor rechace la nave.
+- Los cofres de la nave tienen lo mismo en el hangar y en la nave nodriza.
+- Las opciones ya no se vuelven a guardar cuando nada ha cambiado.
 - Los avisos y los botones ya no se pisan ni se salen de sus paneles.
 - Los nombres de los sistemas ya no se pisan en el mapa del sector.
 - Una partida con un bioma desconocido ya no cierra el juego.
@@ -72,12 +77,17 @@ Fall, lava, acid water, drowning... every death has its line, 8 per cause.
 - **Star names:** each sector has its own (Capella, Epsilon Lyrae III, Thalassa...). Existing universes get new names.
 - **Simpler planet access** in multiplayer: one click gives or removes access, and a guest can give up a planet.
 - **Player list:** it says where everyone is.
+- **Gifts:** administrators can send blocks to a player, collected in Storage on the board computer.
 - **Kube editor:** a Block page to give a kube its name in each language and its synthesizer recipe, and the Stairs shape.
 - **Ship:** the assembly slabs must be together, with a 2x2 square.
 - **The Dead city,** never finished, is gone.
+- **Faster loading:** large planets load about twice as fast, and in the browser the star map no longer freezes the loading screen.
 
 #### Bug fixes
 - The tutorial no longer gets stuck after landing on a server.
+- A turned stair, door or painting in the hangar no longer gets the ship refused by the server.
+- The ship's chests hold the same things in the hangar and in the mothership.
+- The options are no longer saved again when nothing changed.
 - Notices and buttons no longer overlap or leave their panels.
 - System names no longer overlap on the sector map.
 - A save with an unknown biome no longer closes the game.
@@ -116,12 +126,17 @@ Chute, lave, eau acide, noyade... chaque mort a sa phrase, 8 par cause.
 - **Noms d'étoiles :** chaque secteur a les siens (Capella, Epsilon Lyrae III, Thalassa...). Les univers qui existent déjà changent de noms.
 - **Accès aux planètes plus simple** en multijoueur : un clic donne ou retire l'accès, et un invité peut renoncer à une planète.
 - **Liste des joueurs :** elle dit où est chacun.
+- **Cadeaux :** les administrateurs peuvent offrir des blocs à un joueur, à récupérer dans le Stockage de l'ordinateur de bord.
 - **Éditeur de Kubes :** une page Bloc pour donner à un kube son nom dans chaque langue et sa recette du synthétiseur, et la forme Escalier.
 - **Vaisseau :** les dalles d'assemblage doivent être groupées, avec un carré de 2x2.
 - **La Cité morte,** jamais finie, disparaît.
+- **Chargements plus rapides :** les grandes planètes se chargent environ deux fois plus vite, et dans le navigateur la carte des étoiles ne fige plus l'écran de chargement.
 
 #### Corrections
 - Le tutoriel ne reste plus bloqué après l'atterrissage sur un serveur.
+- Un escalier, une porte ou un tableau tourné au hangar ne fait plus refuser le vaisseau par le serveur.
+- Les coffres du vaisseau ont le même contenu au hangar et dans le vaisseau-mère.
+- Les options ne sont plus réenregistrées quand rien n'a changé.
 - Les avis et les boutons ne se chevauchent plus et ne sortent plus de leurs panneaux.
 - Les noms des systèmes ne se chevauchent plus sur la carte du secteur.
 - Une partie avec un biome inconnu ne ferme plus le jeu.
