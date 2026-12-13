@@ -79,8 +79,19 @@ private class Spot {
 	public function new() {}
 }
 
-/** Un sistema solar generado (Explorer.generateSystem): sus dos habitaciones y los pixeles de textura de sus capas, en su orden. */
-private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool };
+/**
+ * Lo que prepara el mapa al abrirlo (Explorer.mapSteps): parts = partes ya hechas (nave, fondo comun, sector y sistema de la nave);
+ * ship, common y sector = los pixeles de sus texturas; error = lo que fallo (se lanza en prepare)
+ */
+private typedef StartJob = { done : Bool, parts : Int, ship : Array<hxd.Pixels>, common : Array<hxd.Pixels>, sector : Array<hxd.Pixels>, error : Dynamic };
+
+/**
+ * Un sistema que se genera en segundo plano: sus habitaciones (la del sistema y su fondo de estrellas), los pixeles de textura de
+ * sus capas y, cuando ya esta hecho, sus texturas, que se suben poco a poco mientras la nave vuela hacia el (Explorer.pumpUploads;
+ * null hasta la primera)
+ */
+private typedef SystemJob = { room : ExpRoom, stars : ExpRoom, roomPx : Array<hxd.Pixels>, starsPx : Array<hxd.Pixels>, done : Bool,
+	roomTiles : Array<h2d.Tile>, starsTiles : Array<h2d.Tile> };
 
 /** Una escena del mapa: una habitacion (fondos con paralaje) y sus capas ya como imagenes. */
 private class View {
@@ -350,69 +361,100 @@ class Explorer extends h2d.Object {
 		visible = false;
 		startAt = shipStart;
 		shipStart = null;
-		var c = common.room, s = sector.room, w = infos.sector.width, h = infos.sector.height;
 		var si = startSystem();
 		var sysJob = newSystemJob();
 		if( si != null ) jobs.set(si.id, sysJob);
 		startParts = si != null ? 4 : 3;
 		var job = startJob;
-		var parts : Array<Void -> Void> = [
-			function() {
-				if( shipBmp != null ) {
-					if( finishFrame != null ) for( bd in frames ) finishFrame(bd);
-					job.ship = [for( bd in frames ) toPixels(bd)];
-				}
-				job.parts++;
-			},
-			function() {
-				c.generateCommon();
-				job.common = convertLayers(c);
-				job.parts++;
-			},
-			function() {
-				s.generateSectorBackground(w, h);
-				job.sector = convertLayers(s);
-				job.parts++;
-			},
-			function() {
-				if( si != null ) {
-					generateSystem(si, sysJob);
-					job.parts++;
-				}
-			},
-		];
+		var q = mapSteps(common.room, sector.room, infos.sector.width, infos.sector.height, si, sysJob, shipBmp != null ? frames : null, finishFrame, job);
 		#if web
-		// navegador: una parte por vuelta (la pantalla de carga avanza entre una y otra en vez de quedarse parada todo el rato)
-		function next( i : Int ) {
-			if( i >= parts.length ) {
-				job.done = true;
-				return;
-			}
-			var t0 = haxe.Timer.stamp();
-			try parts[i]() catch( e : Dynamic ) {
-				job.error = e;
-				job.done = true;
-				return;
-			}
-			if( Dev.trace ) Sys.println("web: fondo " + i + " del mapa en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms");
-			haxe.Timer.delay(next.bind(i + 1), 0);
-		}
-		haxe.Timer.delay(next.bind(0), 0);
+		// navegador: unos pasos en cada imagen de la pantalla de carga (prepare). Antes iba una parte entera por vuelta (el sistema
+		// de la nave, el fondo del sector...): la pantalla se quedaba parada hasta 1.2 s en cada una
+		webStart = { steps : q, start : haxe.Timer.stamp(), frames : 0, longest : 0. };
 		#else
 		background(function() {
-			try {
-				for( p in parts ) p();
-			} catch( e : Dynamic ) job.error = e;
+			try q.run() catch( e : Dynamic ) job.error = e;
 			job.done = true;
 		});
 		#end
 	}
 
-	/** el hilo que prepara el mapa al abrirlo: parts = partes ya hechas (nave, fondo comun, sector y sistema de la nave); ship,
-	    common y sector = los pixeles de sus texturas; error = lo que fallo alli (se lanza en este hilo) */
-	var startJob : { done : Bool, parts : Int, ship : Array<hxd.Pixels>, common : Array<hxd.Pixels>, sector : Array<hxd.Pixels>, error : Dynamic }
-		= { done : false, parts : 0, ship : null, common : null, sector : null, error : null };
+	/**
+	 * Los fondos del mapa al abrirlo, en pasos cortos (ExpSteps) y en el orden de antes: las imagenes de la nave (frames, si hay),
+	 * el fondo comun, el del sector y el sistema en el que esta la nave (si, null si esta en el sector), con los pixeles de las
+	 * texturas de sus capas. Solo calcula imagenes: en el PC se hace de una vez en otro hilo, en el navegador unos pasos por imagen
+	 * (prepare)
+	 */
+	static function mapSteps( c : ExpRoom, s : ExpRoom, w : Int, h : Int, si : ExpSystem, sysJob : SystemJob, frames : Array<flash.display.BitmapData>, finishFrame : flash.display.BitmapData -> Void, job : StartJob ) : ExpSteps {
+		var q = new ExpSteps();
+		if( frames != null ) {
+			job.ship = [];
+			for( bd in frames )
+				q.add(function() {
+					if( finishFrame != null ) finishFrame(bd);
+					job.ship.push(toPixels(bd));
+				});
+		}
+		q.add(function() job.parts++);
+		c.commonSteps(q);
+		q.add(function() layerPixels(c, q, function( px ) {
+			job.common = px;
+			job.parts++;
+		}));
+		s.sectorBackgroundSteps(w, h, q);
+		q.add(function() layerPixels(s, q, function( px ) {
+			job.sector = px;
+			job.parts++;
+		}));
+		if( si != null ) {
+			systemSteps(si, sysJob, q);
+			q.add(function() job.parts++);
+		}
+		return q;
+	}
+
+	/** los pixeles de textura de las capas de la habitacion, una en cada paso (despues del que llama); done los recibe en orden */
+	static function layerPixels( room : ExpRoom, q : ExpSteps, done : Array<hxd.Pixels> -> Void ) {
+		var px = [];
+		for( l in room.layers ) q.add(function() px.push(toPixels(l.bd, l.screen)));
+		q.add(function() done(px));
+	}
+
+	var startJob : StartJob = { done : false, parts : 0, ship : null, common : null, sector : null, error : null };
 	var startParts = 0;
+	#if web
+	/** navegador: los pasos de los fondos del mapa que quedan (mapSteps), y cuantas imagenes y el paso mas largo (Dev.trace) */
+	var webStart : { steps : ExpSteps, start : Float, frames : Int, longest : Float };
+
+	/** navegador: los pasos de los fondos que quepan en unos milisegundos (por lo menos uno) en esta imagen de la carga */
+	function pumpWebStart() {
+		var w = webStart;
+		if( w == null ) return;
+		var t0 = haxe.Timer.stamp();
+		w.frames++;
+		try {
+			do {
+				var ts = haxe.Timer.stamp();
+				w.steps.step();
+				var d = haxe.Timer.stamp() - ts;
+				if( d > w.longest ) w.longest = d;
+			} while( !w.steps.done() && haxe.Timer.stamp() - t0 < WEB_START_BUDGET );
+		} catch( e : Dynamic ) {
+			startJob.error = e;
+			startJob.done = true;
+			webStart = null;
+			return;
+		}
+		if( w.steps.done() ) {
+			if( Dev.trace ) Sys.println("tiempos: fondos del mapa en " + w.frames + " imagenes (" + w.steps.count() + " pasos, " + Std.int((haxe.Timer.stamp() - w.start) * 1000) + "ms), paso mas largo " + Std.int(w.longest * 1000) + "ms");
+			startJob.done = true;
+			webStart = null;
+		}
+	}
+
+	/** navegador: tiempo de los fondos por imagen de la pantalla de carga (s); con lo que se dibuja, cada imagen queda por debajo de unos 30 ms */
+	static inline var WEB_START_BUDGET = 0.012;
+	#end
 	/** lo que queda por hacer con los fondos ya generados, un paso por imagen (prepare) */
 	var startSteps : Array<Void -> Void>;
 	var startStepsTotal = 0;
@@ -444,6 +486,9 @@ class Explorer extends h2d.Object {
 	public function prepare() : Bool {
 		if( ready ) return true;
 		if( startSteps == null ) {
+			#if web
+			pumpWebStart();
+			#end
 			if( !startJob.done ) return false;
 			if( startJob.error != null ) throw startJob.error;
 			if( Dev.trace ) Sys.println("tiempos: fondos del mapa=" + Std.int((haxe.Timer.stamp() - startTime) * 1000) + "ms (en segundo plano)");
@@ -461,8 +506,15 @@ class Explorer extends h2d.Object {
 			startJob.common = startJob.sector = null;
 			for( k in 0...views.length ) {
 				var v = views[k], px = pixels[k];
-				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], px[i]));
+				for( i in 0...px.length ) startSteps.push(function() addLayer(v, v.room.layers[i], layerTile(v.room.layers[i], px[i])));
 				startSteps.push(function() sortLayers(v));
+			}
+			// las texturas del sistema en el que esta la nave, tambien una por imagen (start las usa): antes se subian todas en la
+			// imagen que muestra el mapa
+			var si = startSystem(), job = si == null ? null : jobs.get(si.id);
+			if( job != null && job.done ) {
+				uploadTarget = si.id;
+				for( _ in 0...job.starsPx.length + job.roomPx.length ) startSteps.push(function() uploadNext(job));
 			}
 			startSteps.push(start);
 			startStepsTotal = startSteps.length;
@@ -547,6 +599,14 @@ class Explorer extends h2d.Object {
 	/** la imagen como pixeles de textura; no toca la tarjeta grafica, asi que se puede hacer en otro hilo */
 	static function toPixels( bd : flash.display.BitmapData, premultiply = false ) : hxd.Pixels {
 		var px = hxd.Pixels.alloc(bd.width, bd.height, BGRA);
+		#if js
+		if( !premultiply ) {
+			// navegador: los mismos bytes por una vista de enteros (setInt32 de haxe.io.Bytes pasa por un DataView: mas lento)
+			var n = bd.width * bd.height, v = new js.lib.Int32Array(px.bytes.getData(), px.offset, n);
+			for( i in 0...n ) v[i] = bd.px[i];
+			return px;
+		}
+		#end
 		for( i in 0...bd.width * bd.height ) {
 			var c = bd.px[i];
 			if( premultiply ) {
@@ -566,9 +626,6 @@ class Explorer extends h2d.Object {
 		return h2d.Tile.fromTexture(tex);
 	}
 
-	/** los pixeles de las capas de una habitacion, en su orden (en el hilo que la genera: al crear la vista solo queda subirlos) */
-	static function convertLayers( room : ExpRoom ) : Array<hxd.Pixels> return [for( l in room.layers ) toPixels(l.bd, l.screen)];
-
 	function makeView( room : ExpRoom ) : View {
 		var v = new View();
 		v.room = room;
@@ -576,14 +633,23 @@ class Explorer extends h2d.Object {
 		return v;
 	}
 
-	/** px: los pixeles de las capas, si los hizo el hilo que genero la habitacion (convertLayers) */
-	function buildLayers( v : View, ?px : Array<hxd.Pixels> ) {
-		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], px == null ? null : px[i]);
+	/** las capas de la habitacion de la vista con sus texturas, en su orden (uploadNext) */
+	function buildLayers( v : View, tiles : Array<h2d.Tile> ) {
+		for( i in 0...v.room.layers.length ) addLayer(v, v.room.layers[i], tiles[i]);
 		sortLayers(v);
 	}
 
-	function addLayer( v : View, l : ExpLayer, ?px : hxd.Pixels ) {
-		var b = new h2d.Bitmap(pixelsTile(px != null ? px : toPixels(l.bd, l.screen)), v.root);
+	/** la textura de una capa con sus pixeles (px: los que hizo el trabajo que genero la habitacion, mapSteps o systemSteps) */
+	function layerTile( l : ExpLayer, ?px : hxd.Pixels ) : h2d.Tile {
+		var t = pixelsTile(px != null ? px : toPixels(l.bd, l.screen));
+		// la textura se repite en la capa (ExpLayer), del tamano del bitmap repetido del original
+		if( l.repeat ) t.setSize(l.texWid * l.repeatX, l.texHei * l.repeatY);
+		return t;
+	}
+
+	function addLayer( v : View, l : ExpLayer, t : h2d.Tile ) {
+		var b = new h2d.Bitmap(t, v.root);
+		b.tileWrap = l.repeat;
 		b.blendMode = l.screen ? Screen : (l.additive ? Add : Alpha);
 		v.layers.push({ l : l, b : b });
 	}
@@ -955,9 +1021,11 @@ class Explorer extends h2d.Object {
 			centerView();
 			return;
 		}
-		// si el sistema aun se esta generando en segundo plano, se espera (con el icono de carga girando)
+		// si el sistema aun se esta generando en segundo plano o le faltan texturas, se espera (con el icono de carga girando; las
+		// texturas van mas deprisa: pumpUploads)
 		var job = jobs.get(si.id);
-		if( job != null && !job.done ) {
+		if( job != null && (!job.done || !uploaded(job)) ) {
+			targetUploads(si.id);
 			loading(true);
 			tw.delay(50, function() gotoSolar(si, true));
 			return;
@@ -1091,13 +1159,16 @@ class Explorer extends h2d.Object {
 			if( Dev.trace ) Sys.println("tiempos: sistema y fondo=" + Std.int((haxe.Timer.stamp() - t0) * 1000) + "ms (sin segundo plano)");
 		}
 		jobs.remove(si.id);
-		var t1 = haxe.Timer.stamp();
+		if( uploadTarget == si.id ) uploadTarget = -1;
+		var t1 = haxe.Timer.stamp(), ready = job.starsTiles == null ? 0 : job.starsTiles.length + job.roomTiles.length;
+		// las texturas que no se han subido mientras la nave volaba hacia el sistema
+		while( uploadNext(job) ) {}
 		var room = job.room;
 		solar = makeView(room);
 		solarStars = makeView(job.stars);
-		buildLayers(solarStars, job.starsPx);
-		buildLayers(solar, job.roomPx);
-		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms");
+		buildLayers(solarStars, job.starsTiles);
+		buildLayers(solar, job.roomTiles);
+		if( Dev.trace ) Sys.println("tiempos: texturas del sistema=" + Std.int((haxe.Timer.stamp() - t1) * 1000) + "ms (" + ready + " de " + (job.starsTiles.length + job.roomTiles.length) + " ya subidas)");
 		content.addChildAt(solarStars.root, content.getChildIndex(sector.root) + 1);
 		content.addChildAt(solar.root, content.getChildIndex(solarStars.root) + 1);
 		worldSolar = new h2d.Object(content);
@@ -1130,8 +1201,8 @@ class Explorer extends h2d.Object {
 	 * generateSystem en pasos cortos (ExpSteps): el fondo de estrellas, cuando ya se sabe el color del sistema; las texturas, con
 	 * las capas ya hechas. En el navegador se reparten entre las imagenes (pumpWebJob)
 	 */
-	static function systemSteps( si : ExpSystem, job : SystemJob ) : ExpSteps {
-		var q = new ExpSteps();
+	static function systemSteps( si : ExpSystem, job : SystemJob, ?q : ExpSteps ) : ExpSteps {
+		if( q == null ) q = new ExpSteps();
 		var room = new ExpRoom(si.seed, VW, VH);
 		room.solarSystemSteps(si, q);
 		q.add(function() {
@@ -1154,6 +1225,20 @@ class Explorer extends h2d.Object {
 		return q;
 	}
 
+	/**
+	 * PC: algun fondo se esta generando en otro hilo (los del mapa al abrirlo o un sistema); mientras, GalaxyApp.limitFps no deja
+	 * que la pantalla vaya sin limite. En el navegador no hay hilos
+	 */
+	public function busy() : Bool {
+		#if web
+		return false;
+		#else
+		if( !startJob.done ) return true;
+		for( j in jobs ) if( !j.done ) return true;
+		return false;
+		#end
+	}
+
 	#if !web
 	/** trabajo de fondo: otro hilo (el navegador no tiene hilos que compartan memoria: alli los fondos van por partes) */
 	static function background( f : Void -> Void ) {
@@ -1161,10 +1246,60 @@ class Explorer extends h2d.Object {
 	}
 	#end
 
-	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false };
+	static function newSystemJob() : SystemJob return { room : null, stars : null, roomPx : null, starsPx : null, done : false, roomTiles : null, starsTiles : null };
+
+	/**
+	 * el sistema cuyas texturas se suben antes de llegar (pumpUploads): el ultimo hacia el que va la nave; -1 = ninguno. Las del
+	 * anterior se sueltan (sus pixeles se quedan: si se vuelve hacia el, se suben otra vez)
+	 */
+	var uploadTarget = -1;
+
+	function targetUploads( id : Int ) {
+		if( uploadTarget == id ) return;
+		var old = jobs.get(uploadTarget);
+		if( old != null && old.starsTiles != null ) {
+			for( t in old.starsTiles.concat(old.roomTiles) ) t.getTexture().dispose();
+			old.starsTiles = old.roomTiles = null;
+		}
+		uploadTarget = id;
+	}
+
+	/** sube la textura de la siguiente capa de un sistema ya generado (las estrellas y luego el sistema); false si ya estaban todas */
+	function uploadNext( job : SystemJob ) : Bool {
+		if( job.starsTiles == null ) {
+			job.starsTiles = [];
+			job.roomTiles = [];
+		}
+		var i = job.starsTiles.length;
+		if( i < job.starsPx.length ) {
+			job.starsTiles.push(layerTile(job.stars.layers[i], job.starsPx[i]));
+			return true;
+		}
+		i = job.roomTiles.length;
+		if( i < job.roomPx.length ) {
+			job.roomTiles.push(layerTile(job.room.layers[i], job.roomPx[i]));
+			return true;
+		}
+		return false;
+	}
+
+	inline function uploaded( job : SystemJob ) return job.starsTiles != null && job.starsTiles.length == job.starsPx.length && job.roomTiles.length == job.roomPx.length;
+
+	/**
+	 * Cambio del port: las texturas del sistema hacia el que va la nave se suben ya generado, unos milisegundos por imagen (por lo
+	 * menos una), mientras vuela. Antes se subian todas al llegar, en la imagen del salto (70-125 ms en este PC). Si ya ha llegado
+	 * y espera (el icono de carga gira), mas por imagen
+	 */
+	function pumpUploads() {
+		var job = jobs.get(uploadTarget);
+		if( job == null || !job.done ) return;
+		var budget = spinner.visible ? 0.012 : 0.003, t0 = haxe.Timer.stamp();
+		while( uploadNext(job) && haxe.Timer.stamp() - t0 < budget ) {}
+	}
 
 	/** empieza a generar un sistema en segundo plano (mientras la nave vuela hacia el) */
 	function pregen( si : ExpSystem ) {
+		targetUploads(si.id);
 		if( jobs.exists(si.id) ) return;
 		var job = newSystemJob();
 		jobs.set(si.id, job);
@@ -1989,6 +2124,7 @@ class Explorer extends h2d.Object {
 		#if web
 		pumpWebJob();
 		#end
+		pumpUploads();
 		tw.update(tmod);
 		ExpPart.updateAll(tmod);
 		if( spinner.visible && spinner.alpha > 0 ) spinner.rotation += 25 * Math.PI / 180 * tmod;
@@ -2197,6 +2333,7 @@ class Explorer extends h2d.Object {
 		#if web
 		webJob = null;
 		#end
+		targetUploads(-1);
 		tw.clear();
 		ExpPart.clearAll();
 		disposeView(common);

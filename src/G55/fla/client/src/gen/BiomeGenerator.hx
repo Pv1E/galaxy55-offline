@@ -892,6 +892,30 @@ class BiomeGenerator extends Generator {
 		var fruit = alloc(BStainGreen);
 		
 		var trees = new Array<{x:Int,y:Int,z:Int,h:Int}>();
+		// anadido del port: los arboles ya puestos tambien por casillas de 16 x 16: uno a menos de 15 solo puede estar en la casilla
+		// del sitio o en sus 8 vecinas (dando la vuelta al mapa). Mismo resultado que mirarlos todos (eran dos tercios del paso);
+		// con un tamano que no es multiplo de 16, todos como antes
+		var gn = size >> 4;
+		var grid = size % 16 == 0 ? [for( i in 0...gn * gn ) new Array<{x:Int,y:Int,z:Int,h:Int}>()] : null;
+		function near( list : Array<{x:Int,y:Int,z:Int,h:Int}>, x : Int, y : Int ) {
+			for( t in list ) {
+				var dx = realDist(t.x - x);
+				var dy = realDist(t.y - y);
+				var d = dx * dx + dy * dy;
+				if( d < 15 * 15 )
+					return true;
+			}
+			return false;
+		}
+		function found( x : Int, y : Int ) {
+			if( grid == null ) return near(trees, x, y);
+			var cx = x >> 4, cy = y >> 4;
+			for( j in -1...2 )
+				for( i in -1...2 )
+					if( near(grid[(cx + i + gn) % gn + ((cy + j + gn) % gn) * gn], x, y) )
+						return true;
+			return false;
+		}
 		for( i in 0...Math.ceil(size * size / 200) ) {
 			var ntry = 1000;
 			while( ntry-->0 ) {
@@ -903,19 +927,11 @@ class BiomeGenerator extends Generator {
 				var h = max(rnd.random(100 - z), rnd.random(100 - z));
 				if( h < 30 )
 					continue;
-				var found = false;
-				for( t in trees ) {
-					var dx = realDist(t.x - x);
-					var dy = realDist(t.y - y);
-					var d = dx * dx + dy * dy;
-					if( d < 15 * 15 ) {
-						found = true;
-						break;
-					}
-				}
-				if( found )
+				if( found(x, y) )
 					continue;
-				trees.push( { x:x, y:y, z : z, h:h } );
+				var t = { x:x, y:y, z : z, h:h };
+				trees.push(t);
+				if( grid != null ) grid[(x >> 4) + (y >> 4) * gn].push(t);
 				break;
 			}
 		}
