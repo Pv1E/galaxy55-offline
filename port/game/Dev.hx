@@ -223,7 +223,7 @@ class Dev {
 	/** el guion volvio al menu principal (orden `menu`): sigue ejecutandose en los menus de inicio */
 	public var inMenu = false;
 	/** la invitacion del Discord al entrar en el editor de kubes (GalaxyApp.askKubeInvite): los guiones entran sin ella, salvo
-	    despues de la orden `kubeinvite` (`kubeinvite 0` la quita otra vez) */
+	    despues de la orden `kubeinvite`, que la deja como la primera vez: sale al entrar y ya no (`kubeinvite 0` la quita) */
 	public var kubeInvite = false;
 	/** donde dejo el raton la ultima orden `mouse` (pixeles de la ventana), para `wheel` */
 	var mousePos : Array<Float>;
@@ -1504,7 +1504,10 @@ class Dev {
 						ks.setFocus(i);
 						ks.rows[i].slot = Std.parseInt(a[2]);
 					}
-				case "kubeinvite": kubeInvite = a[1] != "0";
+				case "kubeinvite":
+					// como la primera vez: la ventana sale al entrar en el editor (una vez, como en el juego)
+					kubeInvite = a[1] != "0";
+					if( kubeInvite ) Settings.kubeInvited = false;
 				case "kube":
 					var k = Std.downcast(@:privateAccess app.current, KubeEditor);
 					if( k == null ) Sys.println("kube: el editor de kubes no esta abierto");
