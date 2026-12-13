@@ -36,7 +36,7 @@ class KubText {
 		"kub.empty" => [
 			"Ningún kube en esta categoría. Apunta a un kube con el láser para identificarlo.",
 			"No kube in this category yet. Aim at a kube with your laser to identify it.",
-			"Aucun kube dans cette catégorie. Vise un kube avec ton laser pour l'identifier."],
+			"Aucun kube dans cette catégorie. Visez un kube avec votre laser pour l'identifier."],
 		"kub.unknown" => ["???", "???", "???"],
 		"kub.status.got" => ["Recuperado", "Collected", "Récupéré"],
 		"kub.status.seen" => ["Identificado", "Identified", "Identifié"],
@@ -58,8 +58,8 @@ class KubText {
 		"kub.locked" => [
 			"Recupera este kube para desbloquear sus recetas y sus estadísticas.",
 			"Collect this kube to unlock its recipes and statistics.",
-			"Récupère ce kube pour débloquer ses recettes et ses statistiques."],
-		"kub.choose" => ["Elige un kube.", "Choose a kube.", "Choisis un kube."],
+			"Récupérez ce kube pour débloquer ses recettes et ses statistiques."],
+		"kub.choose" => ["Elige un kube.", "Choose a kube.", "Choisissez un kube."],
 		// avisos en el juego
 		"kub.seen" => ["ESCorp · Kube identificado", "ESCorp · Kube identified", "ESCorp · Kube identifié"],
 		"kub.newanomaly" => ["ESCorp · Anomalía identificada", "ESCorp · Anomaly identified", "ESCorp · Anomalie identifiée"],
@@ -74,7 +74,7 @@ class KubText {
 		"pl.notexplored" => [
 			"Explora un planeta de este tipo para conocer sus kubes.",
 			"Explore a planet of this type to learn its kubes.",
-			"Explore une planète de ce type pour connaître ses kubes."],
+			"Explorez une planète de ce type pour connaître ses kubes."],
 		"pl.progress" => ["Kubes recuperados: %g% / %t%", "Kubes collected: %g% / %t%", "Kubes récupérés : %g% / %t%"],
 		"pl.terrain" => ["Terreno", "Terrain", "Terrain"],
 		"pl.blocks" => ["Kubes", "Kubes", "Kubes"],
@@ -91,7 +91,7 @@ class KubText {
 		"rc.empty" => [
 			"Recupera kubes para descubrir recetas.",
 			"Collect kubes to discover recipes.",
-			"Récupère des kubes pour découvrir des recettes."],
+			"Récupérez des kubes pour découvrir des recettes."],
 		"rc.square" => ["cuadrado %n%×%n%", "%n%×%n% square", "carré %n%×%n%"],
 		"rc.line" => ["línea de %n%", "line of %n%", "ligne de %n%"],
 		"rc.layer" => ["Niv. %n%", "Lvl %n%", "Niv. %n%"],

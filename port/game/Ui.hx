@@ -140,12 +140,13 @@ class Theme {
 /** Control con foco: se navega con teclado, mando o raton. */
 /**
  * Limite de un contador (anadido del port): "/ 24" o, sin limite (max < 0), "/ ∞". La fuente (DefaultFont, Pixel Operator) no
- * tiene el signo infinito: se dibuja en pixeles de la fuente (INFINITY, 9 x 5, a la altura del guion), del mismo color y a la
+ * tiene el signo infinito: se dibuja en pixeles de la fuente (INFINITY_PIXELS, 9 x 5, a la altura del guion), del mismo color y a la
  * misma escala, con el avance de una letra. Su ancho (con la escala) en `width`, para alinearlo a la derecha.
  */
 class LimitText extends h2d.Object {
 
-	static var INFINITY = [".##...##.", "#..#.#..#", "#...#...#", "#..#.#..#", ".##...##."];
+	// no INFINITY a secas: en HashLink/C el campo choca con la macro de math.h y el codigo C no compila (app de macOS)
+	static var INFINITY_PIXELS = [".##...##.", "#..#.#..#", "#...#...#", "#..#.#..#", ".##...##."];
 	static inline var INFINITY_CODE = 0x221E;
 
 	public var width(default, null) : Float;
@@ -160,11 +161,11 @@ class LimitText extends h2d.Object {
 		var g = new h2d.Graphics(this);
 		g.x = width;
 		g.beginFill(color);
-		for( row in 0...INFINITY.length )
-			for( col in 0...INFINITY[row].length )
-				if( INFINITY[row].charAt(col) == "#" ) g.drawRect((1 + col) * scale, (6 + row) * scale, scale, scale);
+		for( row in 0...INFINITY_PIXELS.length )
+			for( col in 0...INFINITY_PIXELS[row].length )
+				if( INFINITY_PIXELS[row].charAt(col) == "#" ) g.drawRect((1 + col) * scale, (6 + row) * scale, scale, scale);
 		g.endFill();
-		width += (INFINITY[0].length + 2) * scale;
+		width += (INFINITY_PIXELS[0].length + 2) * scale;
 	}
 }
 

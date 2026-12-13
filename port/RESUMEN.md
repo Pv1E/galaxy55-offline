@@ -503,8 +503,16 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
   - 194: licencias de bonificación (`UniInfo.licenseBonus`, `CAdmin ALicenseBonus`, `Licenses.BONUS_MAX`, `SPatch
     "licenseBonus"`, protocolo 15).
   - 195: `build/server.js` y `build/web` reconstruidos desde fuentes con LF.
-- Lote Eternaltwin de Cornor923 para la v1.1 (2026-12-11 y 12; ramas apiladas por fusionar, números de PR por poner;
-  protocolo 22):
+- Lote Eternaltwin de Cornor923 para la v1.1 (2026-12-11 a 13, PR 196-227; protocolo 22):
+  - PR de Pv1E, en el orden de fusión: 196 `fix/web-perlin-noise`, 197 `fix/map-click-freeze`,
+    198 `fix/remote-players-display`, 199 `fix/eternaltwin-playtest`, 200 `feat/eternaltwin-admin`,
+    201 `feat/site-nav-discord`, 202 `feat/clean-urls`, 203 `feat/web-news`, 204 `feat/chat-kube`, 205 `feat/death-messages`,
+    206 `feat/planet-access-simple`, 207 `feat/player-places`, 208 `feat/staff-join`, 209 `feat/admin-invisible`,
+    210 `fix/kube-editor-no-boxed-plants`, 211 `fix/kube-editor-stairs`, 227 `fix/options-save`,
+    212 `feat/kube-editor-discord`, 213 `feat/chat-options`, 214 `feat/admin-chat-log`, 215 `feat/gifts`,
+    216 `fix/toast-over-buttons`, 217 `fix/chat-behind-screens`, 218 `fix/hangar-stair-turns`, 219 `fix/ui-fit-pr`,
+    220 `chore/eternaltwin-build`, 221 `feat/anticheat`, 222 `fix/chat-safety-pr`, 223 `fix/solo-followups-pr`,
+    224 `perf/loading-pr`, 225 `docs/release-v1.1` y 226 `chore/eternaltwin-build-v1.1`.
   - `fix/web-perlin-noise` (el ruido Perlin de la web empieza en cero: el mapa salía negro), `fix/map-click-freeze`
     (`ExpSteps`: el sistema se genera a pasos, unos por fotograma en la web; Perlin con una tabla por octava) y
     `fix/remote-players-display` (los demás jugadores con el shader de niebla y su nombre a cualquier distancia; guion
@@ -526,7 +534,10 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
   - `feat/planet-access-simple` (`CLeaveAccess`, un solo papel de invitado) y `feat/player-places` (`CWhere`,
     `NetPlayer.place`; guiones `mp_lieux_*`).
   - `fix/kube-editor-no-boxed-plants`, `fix/kube-editor-stairs` (forma Escalera al final de `KubeCore.SHAPES`) y
-    `feat/kube-editor-discord` (ventana del Discord; dev `kubeinvite`).
+    `feat/kube-editor-discord` (ventana del Discord, una sola vez: `Settings.kubeInvited`; dev `kubeinvite`).
+  - `fix/options-save`: `Settings.save` solo escribe `settings.json` si `Settings.json()` ha cambiado desde lo leído o
+    escrito (`Settings.stored`); en la web ya no sale "Sauvegarde…" al salir de las opciones sin tocar nada. Guion
+    `port/dev/opciones_sin_cambios.ps1`.
   - `feat/gifts`: `GiftScreen`, `CGiftSend`, `CGiftClaim` y `SGifts`, guardados en `meta` (`gifts:<uid>`).
   - `fix/toast-over-buttons` (`placeToast`), `fix/chat-behind-screens` y `fix/ui-fit` (`UiFit`, `port/dev/ui_fit.ps1`).
   - `fix/chat-safety` (lote C, protocolo 24; PR desde `fix/chat-safety-pr`, sobre `feat/anticheat`): `Msg.CHAT_MAX` 200 ->
@@ -546,14 +557,18 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     en el aviso de bloques desconocidos, Abrir carpeta en macOS; `print gpu`/`find lake` en los guiones dev, BOM ignorado,
     `headless_dbg.hxml` compila.
   - `feat/anticheat` (lote C, sobre la pila; protocolo 23: `SCorrect` 44, `SAdminCheats` 45, `QCheats` 4): `ServerAnticheat`
-    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques, sin daño de caída, sin aire, cadencia del láser,
-    lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida, oxígeno,
-    láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman). Corrige en vez
-    de bloquear o expulsar (`ac.denied`, "Acción prohibida") y lo apunta en `ServerCheatLog` (tabla `meta` "cheatlog"), que
-    se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por defecto en el servidor de Node (0 lo apaga),
-    apagado en los demás salvo con 1. NetTest `--triche`, guiones `mp_triche_host/guest`. No se anuncia a los jugadores (ni
-    changelog ni README del juego).
-  - - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
+    en el servidor (teletransporte, velocidad, vuelo, atravesar bloques andando o cayendo, sin daño de caída, sin aire, más
+    daño que la vida (lava, ácido, caídas, bombas), cadencia del láser, turbo minero lejos de un turbo, bloque que el láser
+    no alcanza, lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida,
+    oxígeno, láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman).
+    Corrige en vez de bloquear o expulsar (`ac.denied`, "Acción prohibida"): vuelta al último sitio bueno, bloque sin romper
+    o muerte; si el juego no aplica una muerte, el servidor la aplica 5 s después (`ServerItems.forceDeath`, `SCorrect`
+    `KHurt`) y no deja tocar nada hasta la vuelta a la nave. Ante la duda no cuenta nada: el tiempo bajo el agua y en la lava
+    sale de las actualizaciones del juego, una puerta que se cierra o un solo bloque no visto no cuentan. Lo apunta en
+    `ServerCheatLog` (tabla `meta` "cheatlog"), que se ve en Administración > Antitrampas. `GALAXY55_ANTICHEAT`: activo por
+    defecto en el servidor de Node (0 lo apaga), apagado en los demás salvo con 1. NetTest `--triche`, guiones
+    `mp_triche_host/guest`. No se anuncia a los jugadores (ni changelog ni README del juego).
+  - `perf/loading` (lote C; PR desde `perf/loading-pr`: sus 11 commits sobre la pila): mapa por pasos cortos y texturas de
     un sistema subidas durante el vuelo, filtros de los fondos más rápidos (mismos píxeles), capas de estrellas y nubes en
     una sola baldosa, audio abierto en un hilo al arrancar, mallas de los trozos de un planeta en varios hilos (mismas
     mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y

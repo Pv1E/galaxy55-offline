@@ -39,7 +39,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Activate (on-board computer, doors, ancient bomb) | aim, press and release. Holding on until the block breaks digs it out instead: that is how an ancient bomb is picked up without setting it off (it needs an Etherium charge, like ancient rock). The synthesizer computer also works with a block in hand and with right click (port change) |
 | ESCorp canteen (chest) | aim, press and release. The game goes on: drag and drop between the canteen and the inventory (right click half or one, Shift/Ctrl + click half/one, double click gathers; or arrows and Enter, or d-pad, A and X), dragging outside the window looks around and walking away closes it (so do Esc and B) |
 | Return to the ship | Shift+K (leaves what you carry in a container, see below), or step into the landing light beam |
-| Pilot the ship (port addition) | on-board computer > Pilot the ship: WASD or left stick move it over the planet, mouse or right stick turn the camera, E, Esc, B or Start leave it where it is (it slows down, straightens up and lands by itself) |
+| Pilot the ship (port addition) | on-board computer > Ship > Pilot the ship: WASD or left stick move it over the planet, mouse or right stick turn the camera, E, Esc, B or Start leave it where it is (it slows down, straightens up and lands by itself) |
 | Inventory and palette | I: in adventure, the inventory screen (drag, split stacks, throw outside); in creative, the block palette (click = put the block in the selected slot, wheel = page) |
 | Pause | Esc |
 | Quick save | F5 |
@@ -72,14 +72,18 @@ and macOS play together.
 - In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
   give rights (only those they hold) and change the name, the password, the local network and the death drop (the host, the
   port too). In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
-  zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers. Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
-  craft) or visitors (they only visit). Moderators and administrators can also Join a player who is on a planet (Players
-  online or Rights): their ship lands there (a moderator without access only looks, an administrator can do everything) and
-  taking off goes straight back to their own sector. In creative, an administrator can Go invisible from the palette (I):
-  the others no longer see them at all (no cone, name, laser or jetpack) and the player list shows them in space; they still
-  see everyone, the planet chat and what they build. Leaving creative makes them visible again. In Administration > Chat,
-  moderators and administrators read back the public messages the server keeps (administrators the private ones too), and
-  administrators set the server's chat rules: death notices and the delay between two, players joining, planet arrivals.
+  zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers.
+  On-board computer > Planet access lists your guests and the connected players: one click gives or takes back access to your
+  planet, and handing it over is on the row; guests build, break and craft like the owner. A guest can give up a planet from
+  its window on the map or from the on-board computer. Administrators can send a player blocks as a gift (Administration >
+  Rights > Gift): a notice shows at the top right and the gift is collected in on-board computer > Storage. Moderators and
+  administrators can also Join a player who is on a planet (Players online or Rights): their ship lands there (a moderator
+  without access only looks, an administrator can do everything) and taking off goes straight back to their own sector. In
+  creative, an administrator can Go invisible from the palette (I): the others no longer see them at all (no cone, name,
+  laser or jetpack) and the player list shows them in space; they still see everyone, the planet chat and what they build.
+  Leaving creative makes them visible again. In Administration > Chat, moderators and administrators read back the public
+  messages the server keeps (administrators the private ones too), and administrators set the server's chat rules: death
+  notices and the delay between two, players joining, planet arrivals.
 
 ## Build
 

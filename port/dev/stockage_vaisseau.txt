@@ -1,4 +1,4 @@
-# stockage de la nave (ShipStorage, anadido del port): boton Stockage del ordenador de a bordo (despues de Modificar la nave) y
+# stockage de la nave (ShipStorage, anadido del port): boton Stockage del ordenador de a bordo (despues de Nave) y
 # panel con arrastrar y soltar (SlotGrid). Zonas de "slots": 0 = bloques guardados (4 casillas, las de un Conteneur ESCorp),
 # 1 = cargas guardadas (contadores: amarillas 24, azules 12, rosas 2, hexalita sin limite; debajo "/ 24"... y "/ ∞"),
 # 2 = el inventario, 3 = sus cargas.
@@ -17,11 +17,11 @@ storage invcharge blue 20
 storage invcharge pink 10
 storage invcharge hexalite 500
 print storage
-# 1) el ordenador de a bordo: Stockage despues de Modificar la nave (3 = el cuarto boton, con Pilotar); el panel sale vacio
+# 1) el ordenador de a bordo: Stockage despues de Nave (2 = el tercer boton); el panel sale vacio
 activatel 64 63 3
 wait 5
 shot stockage_menu
-button 3
+button 2
 wait 5
 print storage
 print slots
@@ -164,7 +164,7 @@ waitfor ready 6000
 wait 30
 print storage
 edkube clear
-# 16) tutorial: el boton Stockage sale desactivado y el stockage no se abre
+# 16) tutorial: el boton Stockage no sale (inactivo) y el stockage no se abre
 tuto new 4242
 waitfor map
 waitfor system

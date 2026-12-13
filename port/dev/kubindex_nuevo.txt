@@ -11,7 +11,9 @@ kub got BMarsRock
 print kub
 computer
 wait 5
-# Despegar, Pilotar la nave, Modificar la nave, Base de datos ESCorp
+# Despegar, Nave, Stockage, Contactar con la ESCorp, Base de datos ESCorp
+tap down
+wait 3
 tap down
 wait 3
 tap down

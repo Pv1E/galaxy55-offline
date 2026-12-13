@@ -38,7 +38,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Activar (ordenador de a bordo, puertas, bomba exótica) | apuntar y pulsar y soltar. Si se mantiene hasta que el bloque se rompe, se excava: así se recoge la bomba exótica sin que explote (hace falta una carga de eterium, como para la roca exótica). El ordenador del sintetizador también funciona con un bloque en la mano y con el clic derecho (cambio del port) |
 | Cantina de ESCorp (cofre) | apuntar y pulsar y soltar. El juego no se para: arrastrar y soltar entre la cantina y el inventario (clic derecho la mitad o una, Mayús/Ctrl + clic la mitad/una, doble clic junta; o flechas e Intro, o cruceta, A y X), arrastrar fuera de la ventana mira y alejarse la cierra (Esc y B también) |
 | Volver a la nave | Mayús+K (deja lo que llevas en un contenedor, ver más abajo), o entrar en el haz de luz del aterrizaje |
-| Pilotar la nave (añadido del port) | ordenador de a bordo > Pilotar la nave: WASD o palanca izquierda la mueven sobre el planeta, el ratón o la palanca derecha giran la cámara, E, Esc, B o Start la dejan donde está (frena, se endereza y aterriza sola) |
+| Pilotar la nave (añadido del port) | ordenador de a bordo > Nave > Pilotar la nave: WASD o palanca izquierda la mueven sobre el planeta, el ratón o la palanca derecha giran la cámara, E, Esc, B o Start la dejan donde está (frena, se endereza y aterriza sola) |
 | Inventario y paleta | I: en aventura, la pantalla de inventario (arrastrar, partir montones, tirar fuera); en creativo, la paleta de bloques (clic = poner el bloque en la casilla elegida, rueda = página) |
 | Pausa | Esc |
 | Guardado rápido | F5 |
@@ -69,19 +69,22 @@ de Windows, Linux y macOS juegan juntos.
 - Carpeta del servidor: `serveur.json` (opciones), `gestionnaires.txt` (propietario y gestores), `bannis.txt`, `droits.txt`
   (modo creativo y licencias sin límite de cada jugador), `monde.sqlite` (los mundos y las partidas de los jugadores),
   `kubes.json`, `serveur.log` y `chat.log`. `gestionnaires.txt` y `droits.txt` se pueden editar a mano: se vuelven a leer solos.
-- En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran gestores,
-  expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el equipo al suelo
-  (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran, y se las pueden
-  quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo los ven él y los
-  gestores. Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
-  exploradores (construyen, rompen y fabrican) o visitantes (solo visitan). Los moderadores y administradores también pueden
-  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso solo
-  mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador puede
-  Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y la lista
-  de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el creativo
-  vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que guarda el
-  servidor (los administradores también los privados) y los administradores ajustan el chat del servidor: avisos de muerte y
-  plazo entre dos, conexiones, llegadas a los planetas.
+- En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran
+  gestores, expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el
+  equipo al suelo (el anfitrión, también el puerto). En Derechos dan también a otro jugador las licencias extra que quieran,
+  y se las pueden quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo
+  los ven él y los gestores. Ordenador de a bordo > Acceso al planeta lista tus invitados y los jugadores conectados: un clic
+  da o quita el acceso a tu planeta, y cederlo está en la fila; los invitados construyen, rompen y fabrican como el
+  propietario. Un invitado puede renunciar a un planeta desde su ventana en el mapa o desde el ordenador de a bordo. Los
+  administradores pueden regalar bloques a un jugador (Administración > Gestión de derechos > Regalo): sale un aviso arriba a
+  la derecha y el regalo se recoge en el Almacén del ordenador de a bordo. Los moderadores y administradores también pueden
+  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso
+  solo mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador
+  puede Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y
+  la lista de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el
+  creativo vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que
+  guarda el servidor (los administradores también los privados) y los administradores ajustan el chat del servidor: avisos de
+  muerte y plazo entre dos, conexiones, llegadas a los planetas.
 
 ## Compilar
 

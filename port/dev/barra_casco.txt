@@ -1,0 +1,37 @@
+# La barra de inventario (casillas, numeros, seleccion) encima del casco y del brillo del jetpack, y debajo de los menus: capturas
+# en port/out (o -Shots). Juego, jetpack, golpe (fundido rojo debajo del casco y de la barra, como en el original), un bloque en
+# la mano, el ordenador de a bordo (los numeros de la barra no pisan el titulo del panel) y la pausa.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/barra_casco.txt -Extra "--lang=fr"
+wait 3
+planet
+wait 30
+give BWood 5
+give BRock 3
+give BIron 12
+give BGlass 64
+wait 20
+shot barra_casco_juego
+jet 1
+wait 15
+shot barra_casco_jetpack
+jet 0
+wait 10
+hurt 0.3
+wait 2
+shot barra_casco_golpe
+wait 40
+# el bloque en la mano es de la escena 3D: debajo del casco, como en el original (Render.render lo dibuja antes que el casco)
+hand BWood
+wait 10
+shot barra_casco_mano
+slot 0
+wait 5
+computer
+wait 10
+shot barra_casco_ordenador
+close
+wait 5
+pause
+wait 10
+shot barra_casco_pausa
+quit

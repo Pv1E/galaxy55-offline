@@ -334,6 +334,9 @@ class GalaxyApp extends hxd.App {
 	/** "Clic para jugar": el juego quiere el raton y el navegador no se lo ha dado (lockMissing: desde hace cuanto) */
 	var lockHint : h2d.Text;
 	var lockMissing = 0.;
+	/** hora (haxe.Timer.stamp) en que el navegador ha dado el raton (pointerlockchange) y si aun no ha llegado su primer
+	    movimiento: ver lookOk */
+	var lockedAt = -1.;
 	#end
 
 	// pruebas automaticas (captura de pantalla)
@@ -374,8 +377,9 @@ class GalaxyApp extends hxd.App {
 
 	override function init() {
 		var tInit = haxe.Timer.stamp();
-		#if hl
-		// el audio se abre ya, en otro hilo (Snd.open): al primer sonido ya no se para el juego
+		#if (hl || js)
+		// el audio se abre ya (Snd.open): en el PC en otro hilo, al primer sonido ya no se para el juego; en el navegador con el
+		// primer clic o la primera tecla, el primer sonido ya no espera a que se abra la salida de audio
 		Snd.open();
 		#end
 		GameRng.applyArgs();
@@ -425,22 +429,23 @@ class GalaxyApp extends hxd.App {
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
-			if( to == Absolute && captured && state == Playing ) haxe.Timer.delay(function() {
-				if( !captured || state != Playing ) return;
-				// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa; el raton vuelve con un clic
-				if( game != null && game.piloting ) {
-					game.stopPiloting();
-					return;
-				}
-				pause();
-			}, 0);
+			if( to != Absolute || !captured || state != Playing ) return null;
+			// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa, y el raton vuelve con un clic: el modo se queda
+			// en relativo. Heaps lo pasaba a absoluto, donde un clic no pide la captura: "Clique pour jouer" no se iba nunca
+			if( game != null && game.piloting ) {
+				game.stopPiloting();
+				return Relative(onMouse, true);
+			}
+			haxe.Timer.delay(function() if( captured && state == Playing ) pause(), 0);
 			return null;
 		};
-		// la captura llega cuando el juego ya no la quiere (pedida al volver al juego y un menu abierto antes de que el navegador
-		// contestara): el menu se quedaba sin puntero. Se suelta en cuanto llega
 		js.Browser.document.addEventListener("pointerlockchange", function( _ ) {
 			var d = js.Browser.document;
-			if( d.pointerLockElement != null && hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
+			if( d.pointerLockElement == null ) return;
+			// la captura llega cuando el juego ya no la quiere (pedida al volver al juego y un menu abierto antes de que el navegador
+			// contestara): el menu se quedaba sin puntero. Se suelta en cuanto llega
+			if( hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
+			else lockedAt = haxe.Timer.stamp();
 		});
 		#else
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
@@ -458,14 +463,25 @@ class GalaxyApp extends hxd.App {
 		liquidVeil.visible = false;
 		dim = new h2d.Bitmap(h2d.Tile.fromColor(0x000000, W, H, 0.0), s2d);
 		snow = new Snow(s2d);
-		ui = new h2d.Object(s2d);
-		// brillo del jetpack (hud_jetpack.png del original) y barra de combustible
+		// orden del original (Render.render): el mundo y el bloque en la mano, los fundidos (golpes, teletransporte y liquido, en
+		// Game.getEffects) y el casco con el brillo del jetpack, todo en la escena 3D; encima, la interfaz Flash (la barra de
+		// inventario, las barras, la mira) y sus menus. Antes el casco iba encima de los menus y los fundidos encima del casco.
+		// Fundido blanco del teletransporte (Hero.enteringShip -> fades)
+		fadeRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
+		fadeRect.alpha = 0;
+		fadeRect.visible = false;
+		// golpes, curacion y muerte (Game.fadeFX)
+		hurtRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
+		hurtRect.visible = false;
 		var ht = hxd.res.Any.fromBytes("hud.png", Res.bytes("hud.png")).toTile();
 		helmet = new h2d.Bitmap(ht, s2d);
 		helmet.visible = false;
+		// brillo del jetpack (hud_jetpack.png del original) y barra de combustible
 		var jt = hxd.res.Any.fromBytes("hud_jetpack.png", Res.bytes("hud_jetpack.png")).toTile();
 		jetGlow = new h2d.Bitmap(jt, s2d);
 		jetGlow.visible = false;
+		// los menus: la barra de inventario va justo debajo (startGame)
+		ui = new h2d.Object(s2d);
 		jetBar = new h2d.Graphics(s2d);
 		jetBar.x = Std.int(W * 0.5 - 175);
 		jetBar.y = H - 25;
@@ -484,14 +500,8 @@ class GalaxyApp extends hxd.App {
 		statusIcon.blendMode = Add;
 		statusIcon.filter = new h2d.filter.Glow(0x04E9FB, 0.8, 8, 2, 1, true);
 		statusIcon.visible = false;
-		// mira cian que aparece al excavar (Interface.cross: lineas de 7 px, alfa 0.4)
-		// fundido blanco del teletransporte (Hero.enteringShip -> fades)
-		fadeRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
-		fadeRect.alpha = 0;
-		fadeRect.visible = false;
-		hurtRect = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
-		hurtRect.visible = false;
 		for( b in [liquidVeil, dim, fadeRect, hurtRect] ) Theme.coverWindow(b);
+		// mira cian que aparece al excavar (Interface.cross: lineas de 7 px, alfa 0.4)
 		cross = new h2d.Graphics(s2d);
 		cross.lineStyle(1, 0x00FFFF, 1);
 		cross.moveTo(0, -7);
@@ -630,6 +640,7 @@ class GalaxyApp extends hxd.App {
 				case "licenses": buildLicenses();
 				case "release": buildRelease();
 				case "escorp": buildEscorp();
+				case "ship": buildShip();
 				case "upgrades": buildUpgrades();
 				case "kubes": buildKubes();
 				case "multi": buildMulti();
@@ -742,8 +753,8 @@ class GalaxyApp extends hxd.App {
 		WebPage.news(Lang.CODES[Lang.cur], function( l ) if( l != null && l.length > 0 ) webNews(box, l));
 	}
 
-	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (fecha y sus grandes temas) */
-	function webNews( box : h2d.Object, list : Array<{ date : String, lines : Array<String> }> ) {
+	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (version, fecha y sus grandes temas) */
+	function webNews( box : h2d.Object, list : Array<{ date : String, version : Null<String>, lines : Array<String> }> ) {
 		var w = 440, x = W - w - 60, y = 300., pad = 16;
 		// el recuadro acaba encima de la version (abajo a la derecha): lo que no cabe ya no se pone (news.json no tiene limite de
 		// lineas y cada una puede ocupar dos)
@@ -756,7 +767,8 @@ class GalaxyApp extends hxd.App {
 		for( i in 0...Std.int(Math.min(2, list.length)) ) {
 			var e = list[i], d = e.date.split("-");
 			if( y + 24 + 22 > bottom ) break;
-			Theme.text(box, d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date, 1.35, Theme.DIM, x + pad, y);
+			var day = d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date;
+			Theme.text(box, e.version != null ? "v" + e.version + "  ·  " + day : day, 1.35, Theme.DIM, x + pad, y);
 			y += 24;
 			for( line in e.lines ) {
 				var t = Theme.text(box, "·  " + line, 1.4, Theme.TEXT, x + pad, y);
@@ -2557,11 +2569,12 @@ class GalaxyApp extends hxd.App {
 	/** invitacion del Discord de Galaxy55 (askKubeInvite) */
 	static inline var DISCORD = "https://discord.gg/7GG3NT3bQz";
 
-	/** Menu principal > Editor de kubes: el editor y, encima, la invitacion a mandar los kubes al Discord. Los guiones de prueba
-	    (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la orden kubeinvite */
+	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord
+	    (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
+	    orden kubeinvite */
 	function openKubes() {
 		show("kubes");
-		if( dev == null || dev.kubeInvite ) askKubeInvite(current);
+		if( (dev == null || dev.kubeInvite) && !Settings.kubeInvited ) askKubeInvite(current);
 	}
 
 	/**
@@ -2572,6 +2585,9 @@ class GalaxyApp extends hxd.App {
 	 */
 	function askKubeInvite( parent : Screen ) {
 		if( modal != null && modal.parent != null ) return;
+		// una sola vez: al volver a entrar en el editor ya no sale
+		Settings.kubeInvited = true;
+		Settings.save();
 		// detras se ve el editor: su lienzo y su vista previa, que update no pinta mientras la ventana esta abierta
 		var k = Std.downcast(parent, KubeEditor);
 		if( k != null ) k.refreshView();
@@ -3263,19 +3279,22 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** Ordenador de a bordo (Game.openComputerMenu): despegar, modificar la nave, comerciar. Por ahora solo se puede cerrar. */
+	/**
+	 * Ordenador de a bordo (Game.openComputerMenu): Despegar, Nave (submenu con Pilotar la nave y Modificar la nave), Stockage,
+	 * Contactar con la ESCorp, Base de datos ESCorp, Licencias y, en multijugador, el boton del planeta. Durante el tutorial solo
+	 * salen los botones que ya se pueden usar (Despegar, Nave y los de los pasos alcanzados): los demas no se ven, en lugar de salir
+	 * desactivados. El menu se guarda y showComputer lo rehace cuando cambia lo que sale (computerLayout)
+	 */
 	function buildComputer() : Screen {
 		// visitar la nave nodriza solo se ofrece al editarla (editar_nodriza.bat); jugando se llega acoplandose al robot en el mapa
 		var mother = GameView.editMother;
-		// anadido del port: pilotar la nave sobre el planeta (solo en los planetas jugables, fuera del tutorial; en aventura, solo
-		// sobre el planeta principal: en los demas no sale)
-		var pilotOk = pilotOffered();
-		computerPilot = pilotOk;
 		// multijugador: Acceso al planeta en uno tuyo, Renunciar a este planeta en el de otro que te ha invitado
 		var planetBtn = planetButton();
-		computerPlanet = planetBtn;
+		computerKey = computerLayout();
+		var tuto = Tutorial.active(game.info);
 		// botones antes de Cerrar; con muchos se juntan para que el panel quepa, y con todos (solo al editar la nodriza) son mas bajos
-		var n = 6 + (pilotOk ? 1 : 0) + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
+		var shown = [!tuto, Tutorial.contractsAllowed(game.info), Tutorial.databaseAllowed(game.info), !tuto];
+		var n = 2 + shown.filter(v -> v).length + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
 		var step = n > 8 ? 44 : n > 7 ? 48 : n > 6 ? 56 : 62;
 		var bh = Std.int(Math.min(54, step - 2));
 		var h = 312 + n * step;
@@ -3283,36 +3302,32 @@ class GalaxyApp extends hxd.App {
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
 		var takeoff = new Button(s, Lang.t("computer.takeoff"), 460, bh);
-		var edit = new Button(s, Lang.t("computer.edit"), 460, bh);
-		// stockage de la nave (ShipStorage, anadido del port): tambien en creativo; en el tutorial, desactivado
+		// Nave (anadido del port): Pilotar la nave y Modificar la nave, que antes estaban aqui; el tutorial pasa por el
+		var ship = new Button(s, Lang.t("computer.ship"), 460, bh);
+		computerShip = ship;
+		// stockage de la nave (ShipStorage, anadido del port): tambien en creativo; en el tutorial no sale
 		var storageBtn = new Button(s, Lang.t("computer.storage"), 460, bh);
-		storageBtn.enabled = !Tutorial.active(game.info);
+		storageBtn.enabled = !tuto;
 		computerStorage = storageBtn;
 		// Contactar con la ESCorp (anadido del port), encima de la Base de datos ESCorp: submenu con Comerciar, los contratos y las
-		// mejoras. En el tutorial, como los contratos: se ve pero no se abre hasta su paso (se vuelve a mirar en openComputer: el
-		// menu se guarda)
+		// mejoras. En el tutorial sale desde el paso de los contratos
 		var escorp = new Button(s, Lang.t("computer.escorp"), 460, bh);
 		escorp.enabled = Tutorial.contractsAllowed(game.info);
 		computerEscorp = escorp;
-		// licencias de la ESCorp y planeta principal (Licenses, anadido del port): como los contratos
+		// licencias de la ESCorp y planeta principal (Licenses, anadido del port): no salen en el tutorial
 		var licenses = new Button(s, Lang.t("computer.licenses"), 460, bh);
-		licenses.enabled = !Tutorial.active(game.info);
+		licenses.enabled = !tuto;
 		computerLicenses = licenses;
-		// Base de datos ESCorp (Kubindex, anadido del port): tambien durante el tutorial, que la presenta
+		// Base de datos ESCorp (Kubindex, anadido del port): tambien durante el tutorial, desde el paso que la presenta
 		var database = new Button(s, KubText.get("computer.database"), 460, bh);
 		database.enabled = Tutorial.databaseAllowed(game.info);
 		computerDatabase = database;
 		var close = new Button(s, Lang.t("computer.close"));
-		var rows : Array<Button> = [takeoff];
-		if( pilotOk ) {
-			var pilot = new Button(s, Lang.t("computer.pilot"), 460, bh);
-			rows.push(pilot);
-			pilot.onActivate = function() {
-				resume();
-				game.startPiloting();
-			};
-		}
-		rows = rows.concat([edit, storageBtn, escorp, database, licenses]);
+		var rows : Array<Button> = [takeoff, ship];
+		// los que no salen se quitan (los botones siguen existiendo: markTutoButton y Dev los miran)
+		var optional = [storageBtn, escorp, database, licenses];
+		for( i in 0...optional.length )
+			if( shown[i] ) rows.push(optional[i]) else optional[i].remove();
 		if( planetBtn != null ) {
 			var pb = new Button(s, Lang.t("computer." + planetBtn), 460, bh);
 			rows.push(pb);
@@ -3346,15 +3361,59 @@ class GalaxyApp extends hxd.App {
 			s.add(skip, x, close.y + 62);
 			skip.onActivate = function() askSkip(s);
 		}
-		// tutorial: Modificar la nave se marca en su paso (markTutoButton)
-		computerEdit = edit;
-		edit.onActivate = startHangar;
+		ship.onActivate = openShip;
 		storageBtn.onActivate = openStorage;
 		escorp.onActivate = openEscorp;
 		licenses.onActivate = openLicenses;
 		database.onActivate = openDatabase;
 		close.onActivate = function() resume();
 		s.onBack = function() resume();
+		return s;
+	}
+
+	/** boton Nave del ordenador de a bordo (el tutorial lo marca en el paso de Modificar la nave) */
+	var computerShip : Button;
+	/** Nave desde el ordenador de a bordo: el submenu se rehace cada vez (Pilotar la nave sale o no segun el planeta) */
+	function openShip() {
+		if( game == null ) return;
+		var old = screens.get("ship");
+		if( old != null ) old.remove();
+		screens.remove("ship");
+		show("ship");
+	}
+
+	/**
+	 * Submenu Nave (anadido del port), como Contactar con la ESCorp: Pilotar la nave (solo donde se puede pilotar: pilotOffered,
+	 * fuera del tutorial y, en aventura, sobre el planeta principal) y Modificar la nave (el hangar). Volver o Esc vuelven al
+	 * ordenador, con el foco en Nave
+	 */
+	function buildShip() : Screen {
+		var pilotOk = pilotOffered();
+		var rows = pilotOk ? 2 : 1;
+		var h = 250 + rows * 62;
+		var s = panelFor(640, h, Lang.t("ship.title"));
+		var x = (W - 540) * 0.5;
+		var y = (H - h) * 0.5 + 135;
+		var pilot = new Button(s, Lang.t("computer.pilot"));
+		var edit = new Button(s, Lang.t("computer.edit"));
+		var back = new Button(s, Lang.t("back"));
+		if( pilotOk ) s.add(pilot, x, y) else pilot.remove();
+		var y0 = pilotOk ? y + 62 : y;
+		s.add(edit, x, y0);
+		s.add(back, x, y0 + 62 + 14);
+		pilot.onActivate = function() {
+			resume();
+			game.startPiloting();
+		};
+		edit.onActivate = startHangar;
+		// tutorial: en el paso de Modificar la nave se marca (Pilotar la nave no sale en el tutorial: show le da el foco)
+		if( Tutorial.active(game.info) && game.info.tuto.step == Tutorial.COMPUTER ) markTutoButton(s, edit);
+		var leave = function() {
+			showComputer();
+			current.setFocus(current.widgets.indexOf(computerShip));
+		};
+		back.onActivate = leave;
+		s.onBack = leave;
 		return s;
 	}
 
@@ -3596,34 +3655,36 @@ class GalaxyApp extends hxd.App {
 	/**
 	 * Submenu Contactar con la ESCorp (anadido del port), como el menu del ordenador de a bordo: Comerciar (la tienda, que antes
 	 * estaba en el ordenador), los Contratos ESCorp (ContractPanel, como antes desde el ordenador) y las Mejoras ESCorp
-	 * (EscorpUpgrades). En el tutorial no se comercia, los contratos se abren desde su paso (openEscorp ya lo mira) y las mejoras
-	 * no. Volver o Esc vuelven al ordenador, con el foco en Contactar con la ESCorp
+	 * (EscorpUpgrades). En el tutorial solo salen los contratos, desde su paso (openEscorp ya lo mira): Comerciar y las mejoras no
+	 * salen. Volver o Esc vuelven al ordenador, con el foco en Contactar con la ESCorp
 	 */
 	function buildEscorp() : Screen {
-		// el mundo de Eternaltwin (navegador, multijugador): desde la nave no se comercia, solo con el robot comerciante
-		var withTrade = #if web !(mp != null && mp.isPlaying()) #else true #end;
-		var rows = withTrade ? 3 : 2;
+		// el mundo de Eternaltwin (navegador, multijugador): desde la nave no se comercia, solo con el robot comerciante. En el
+		// tutorial no se comercia ni se mejora: esos botones no salen (los contratos si, desde su paso: openEscorp ya lo mira)
+		var tuto = Tutorial.active(game.info);
+		var withTrade = !tuto;
+		#if web if( mp != null && mp.isPlaying() ) withTrade = false; #end
+		var withUpgrades = Tutorial.upgradesAllowed(game.info);
+		var rows = 1 + (withTrade ? 1 : 0) + (withUpgrades ? 1 : 0);
 		var h = 250 + rows * 62;
 		var s = panelFor(640, h, Lang.t("escorp.title"));
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
 		var trade = new Button(s, Lang.t("computer.trade"));
-		trade.enabled = !Tutorial.active(game.info);
 		var contracts = new Button(s, Lang.t("escorp.contracts"));
 		contracts.enabled = Tutorial.contractsAllowed(game.info);
 		var upgrades = new Button(s, Lang.t("escorp.upgrades"));
-		upgrades.enabled = Tutorial.upgradesAllowed(game.info);
 		escorpUpgrades = upgrades;
 		var back = new Button(s, Lang.t("back"));
-		if( withTrade ) s.add(trade, x, y) else trade.remove();
-		var y0 = withTrade ? y + 62 : y;
-		s.add(contracts, x, y0);
-		s.add(upgrades, x, y0 + 62);
-		s.add(back, x, y0 + 2 * 62 + 14);
+		var list = [contracts];
+		if( withTrade ) list.unshift(trade) else trade.remove();
+		if( withUpgrades ) list.push(upgrades) else upgrades.remove();
+		for( i in 0...list.length ) s.add(list[i], x, y + i * 62);
+		s.add(back, x, y + rows * 62 + 14);
 		trade.onActivate = function() if( !Tutorial.active(game.info) ) openShop();
 		contracts.onActivate = openContracts;
 		upgrades.onActivate = function() openUpgrades();
-		// tutorial: en el paso de los contratos se marcan los Contratos ESCorp (Comerciar esta desactivado: show les da el foco)
+		// tutorial: en el paso de los contratos se marcan los Contratos ESCorp
 		if( Tutorial.active(game.info) && game.info.tuto.step == Tutorial.CONTRACTS ) markTutoButton(s, contracts);
 		var leave = function() {
 			showComputer();
@@ -3760,12 +3821,12 @@ class GalaxyApp extends hxd.App {
 
 	/** comprar una mejora: con confirmacion (y su precio); hecha, la pantalla se rehace con el foco en ella */
 	function askUpgrade( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
-		var name = Lang.t("upgrade." + u.id), p = EscorpUpgrades.price(game.info, u);
-		var ask = switch( u.kind ) {
-		case KLevels: Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(game.info, u.id) + 1));
-		case KCounter: Lang.t("upgrade." + u.id + ".ask");
-		default: Lang.t("upgrades.ask");
+		if( u.kind == KCounter ) {
+			askUpgradeCount(parent, u);
+			return;
 		}
+		var name = Lang.t("upgrade." + u.id), p = EscorpUpgrades.price(game.info, u);
+		var ask = u.kind == KLevels ? Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(game.info, u.id) + 1)) : Lang.t("upgrades.ask");
 		askConfirm(parent, ask.split("%name%").join(name), Lang.t("upgrades.ask.cost").split("%n%").join("" + p), Theme.ACCENT, function() {
 			if( !upgradeAction(u, UBuy) ) {
 				showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
@@ -3773,6 +3834,61 @@ class GalaxyApp extends hxd.App {
 			}
 			openUpgrades(u.id);
 		});
+	}
+
+	/**
+	 * comprar un contador (las bouees) de varios en varios: cuantos con un selector, de 1 a lo que paga la hexalita
+	 * (EscorpUpgrades.affordable), y el precio de todos. Si los compra uno a uno, como el boton repetido (en multijugador, un
+	 * CEcon cada uno); hechos, la pantalla se rehace con el foco en el
+	 */
+	function askUpgradeCount( parent : Screen, u : EscorpUpgrades.EscorpUpgrade ) {
+		if( modal != null && modal.parent != null ) return;
+		var p = EscorpUpgrades.price(game.info, u);
+		var max = EscorpUpgrades.affordable(game.info, game.inv, u, upgradeCtx());
+		if( max <= 0 ) {
+			showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
+			return;
+		}
+		parent.active = false;
+		var m = new Screen(ui);
+		var bg = new h2d.Graphics(m);
+		var h = 330, y0 = Std.int((H - h) * 0.5);
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 260, y0, 760, h, Theme.PANEL, 1);
+		Theme.rect(bg, 260, y0, 760, 4, Theme.ACCENT);
+		var t = Theme.text(m, Lang.t("upgrade." + u.id + ".ask"), 2.2, Theme.TEXT, 290, y0 + 26);
+		t.maxWidth = 700 / t.scaleX;
+		t.textAlign = Center;
+		var count = new Selector(m, Lang.t("upgrades.quantity"), [for( i in 1...max + 1 ) "" + i], 560, 54);
+		var cost = Theme.text(m, "", 1.7, Theme.ACCENT, 290, y0 + 166);
+		cost.maxWidth = 700 / cost.scaleX;
+		cost.textAlign = Center;
+		function showCost() cost.text = Lang.t("upgrades.ask.cost").split("%n%").join("" + p * (count.index + 1));
+		count.onChange = function( _ ) showCost();
+		showCost();
+		var no = new Button(m, Lang.t("no"), 210, 52);
+		var yes = new Button(m, Lang.t("yes"), 210, 52);
+		m.add(count, 360, y0 + 90);
+		m.add(no, 410, y0 + h - 80);
+		m.add(yes, 650, y0 + h - 80);
+		m.setFocus(0);
+		var close = function() {
+			m.remove();
+			parent.active = true;
+		};
+		no.onActivate = close;
+		m.onBack = close;
+		yes.onActivate = function() {
+			close();
+			var n = count.index + 1, bought = 0;
+			while( bought < n && upgradeAction(u, UBuy) ) bought++;
+			if( bought == 0 ) {
+				showToast(Lang.t("upgrades.missing").split("%n%").join("" + p), 4);
+				return;
+			}
+			openUpgrades(u.id);
+		};
+		modal = m;
 	}
 
 	/** un interruptor comprado: se enciende o se apaga al momento, sin confirmacion */
@@ -3797,8 +3913,9 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Tutorial: con un menu abierto no se ve el objetivo (updateTutorial), asi que el boton que toca se marca con un marco y la
-	 * flecha verdes del tutorial (TutoGuide) y se lleva el foco. Ordenador de a bordo (openComputer): tutoComputerButton;
-	 * Contactar con la ESCorp (buildEscorp): Contratos ESCorp. Quita la marca que hubiera en esa pantalla; b null: ninguna
+	 * flecha verdes del tutorial (TutoGuide) y se lleva el foco. Ordenador de a bordo (showComputer): tutoComputerButton;
+	 * Contactar con la ESCorp (buildEscorp): Contratos ESCorp; Nave (buildShip): Modificar la nave. Quita la marca que hubiera en
+	 * esa pantalla; b null: ninguna
 	 */
 	function markTutoButton( s : Screen, b : Button ) {
 		if( s == null ) return;
@@ -3829,13 +3946,14 @@ class GalaxyApp extends hxd.App {
 		s.setFocus(s.widgets.indexOf(b));
 	}
 
-	/** tutorial: el boton del ordenador de a bordo que toca: Base de datos ESCorp, Contactar con la ESCorp o Modificar la nave */
+	/** tutorial: el boton del ordenador de a bordo que toca: Base de datos ESCorp, Contactar con la ESCorp o Nave (y en su submenu,
+	    Modificar la nave: buildShip) */
 	function tutoComputerButton() : Button {
 		if( game == null || !Tutorial.active(game.info) ) return null;
 		return switch( game.info.tuto.step ) {
 			case Tutorial.DATABASE: computerDatabase;
 			case Tutorial.CONTRACTS: computerEscorp;
-			case Tutorial.COMPUTER: computerEdit;
+			case Tutorial.COMPUTER: computerShip;
 			default: null;
 		}
 	}
@@ -4628,15 +4746,10 @@ class GalaxyApp extends hxd.App {
 		hud.visible = false; msgText.visible = false;
 		showComputer();
 		centerMouse();
-		computerEscorp.enabled = Tutorial.contractsAllowed(game.info);
-		computerLicenses.enabled = !Tutorial.active(game.info);
-		computerStorage.enabled = !Tutorial.active(game.info);
-		computerDatabase.enabled = Tutorial.databaseAllowed(game.info);
-		markTutoButton(current, tutoComputerButton());
 	}
 
-	/** el ordenador de a bordo ofrece Pilotar la nave: donde se puede pilotar (GameView.canPilot) y, en aventura, solo sobre el
-	    planeta principal (GameView.pilotLicensed) */
+	/** el submenu Nave del ordenador de a bordo ofrece Pilotar la nave: donde se puede pilotar (GameView.canPilot) y, en aventura,
+	    solo sobre el planeta principal (GameView.pilotLicensed) */
 	function pilotOffered() return game != null && game.canPilot() && game.pilotLicensed();
 
 	/**
@@ -4651,9 +4764,6 @@ class GalaxyApp extends hxd.App {
 		return ForeignMap.guestOf(here, mp.foreign) != null ? "giveup" : null;
 	}
 
-	/** el boton del planeta del menu del ordenador guardado (planetButton) */
-	var computerPlanet : String = null;
-
 	/** Ordenador de a bordo > Acceso al planeta: el tuyo en el que estas */
 	function openPlanetAccess() {
 		if( game == null || game.info.uni == null ) return;
@@ -4662,14 +4772,26 @@ class GalaxyApp extends hxd.App {
 		openAccess(here, planets.exists(here) ? planets.get(here).name : "?");
 	}
 
-	/** el menu del ordenador guardado tiene Pilotar la nave */
-	var computerPilot = false;
+	/** lo que decidia los botones del menu del ordenador guardado (computerLayout) */
+	var computerKey : String = null;
 
-	/** el menu del ordenador se guarda (al volver de las licencias): si ya no toca Pilotar la nave, o ahora si (se ha cambiado de
-	    planeta principal), se rehace */
+	/**
+	 * lo que decide los botones del menu del ordenador: el boton del planeta (multijugador) y, en el tutorial, los que ya salen
+	 * (Stockage y Licencias no; Contactar con la ESCorp y la Base de datos desde sus pasos)
+	 */
+	function computerLayout() : String {
+		var info = game == null ? null : game.info;
+		return planetButton() + "|" + Tutorial.active(info) + "|" + Tutorial.contractsAllowed(info) + "|" + Tutorial.databaseAllowed(info);
+	}
+
+	/**
+	 * el menu del ordenador se guarda (al volver de las licencias o de un submenu): si ya no salen los mismos botones (otro boton
+	 * del planeta, un paso del tutorial que trae el suyo, el tutorial acabado), se rehace. Despues, el boton del paso del tutorial
+	 * se marca (tambien al volver de un submenu: el paso puede haber cambiado en el)
+	 */
 	function showComputer() {
 		var old = screens.get("computer");
-		var rebuild = old != null && (computerPilot != pilotOffered() || computerPlanet != planetButton());
+		var rebuild = old != null && computerKey != computerLayout();
 		if( rebuild ) {
 			old.remove();
 			screens.remove("computer");
@@ -4677,17 +4799,16 @@ class GalaxyApp extends hxd.App {
 		show("computer");
 		// como al abrirlo (centerMouse): el boton que queda bajo el puntero no se lleva el foco hasta que se mueva el raton
 		if( rebuild ) current.holdHover();
+		markTutoButton(current, tutoComputerButton());
 	}
 
 	/** boton de la Base de datos ESCorp del ordenador de a bordo (en el tutorial, desde su paso) */
 	var computerDatabase : Button;
-	/** boton Stockage del ordenador de a bordo (desactivado durante el tutorial) */
+	/** boton Stockage del ordenador de a bordo (no sale durante el tutorial) */
 	var computerStorage : Button;
 
 	/** boton Contactar con la ESCorp del ordenador de a bordo (en el tutorial, desde el paso de los contratos) */
 	var computerEscorp : Button;
-	/** boton Modificar la nave del ordenador de a bordo (el tutorial lo marca en su paso) */
-	var computerEdit : Button;
 
 	/** Esc en el mapa de estrellas: el mapa se para y se abre este menu */
 	function openMapPause() {
@@ -4734,7 +4855,7 @@ class GalaxyApp extends hxd.App {
 		}
 		res.onActivate = closeMapPause;
 		op.onActivate = function() show("options");
-		mm.onActivate = toMainMenu;
+		mm.onActivate = function() askMainMenu(s);
 		s.onBack = closeMapPause;
 		return s;
 	}
@@ -4787,7 +4908,7 @@ class GalaxyApp extends hxd.App {
 		res.onActivate = function() resume();
 		sv.onActivate = function() saveGame(true, true);
 		op.onActivate = function() show("options");
-		mm.onActivate = function() toMainMenu();
+		mm.onActivate = function() askMainMenu(s);
 		s.onBack = function() resume();
 		return s;
 	}
@@ -4979,7 +5100,8 @@ class GalaxyApp extends hxd.App {
 		}
 		invBar = new InvBar(s2d, game.inv, atlas, W);
 		// debajo de los menus (ui), como el resto del juego: encima, sus numeros pisaban el titulo de los paneles altos (Ordenador de
-		// a bordo, Liberar una licencia, la Administracion) y el oscurecido de los menus no la tapaba
+		// a bordo, Liberar una licencia, la Administracion) y el oscurecido de los menus no la tapaba. Y encima del casco y del brillo
+		// del jetpack, creados antes que ui: en el original eran de la escena 3D, debajo de la interfaz Flash
 		s2d.addChildAt(invBar, s2d.getChildIndex(ui));
 		// las bouees de sauvetage, si quedan y la partida pierde el equipo (si no, no sirven)
 		invBar.buoys = function() return game != null && DeathDrops.enabled(game.info) ? EscorpUpgrades.buoys(game.info) : 0;
@@ -5085,6 +5207,20 @@ class GalaxyApp extends hxd.App {
 		current.holdHover();
 	}
 
+	/**
+	 * Pausa > Menu principal (anadido del port): conectado a un servidor (el mundo de Eternaltwin del navegador o un servidor del
+	 * PC) se pregunta antes, porque desconecta; el anfitrion para ademas su servidor para todos (MultiSession.close). En solo,
+	 * directo como antes. Si la sesion se acaba con la pregunta abierta, mpCleanup la quita
+	 */
+	function askMainMenu( parent : Screen ) {
+		if( mp == null || !mp.isPlaying() ) {
+			toMainMenu();
+			return;
+		}
+		var host = mp.server != null;
+		askConfirm(parent, Lang.t("mainmenu.online.ask"), Lang.t(host ? "mainmenu.online.host" : "mainmenu.online.warn"), host ? Theme.DANGER : Theme.ACCENT, toMainMenu);
+	}
+
 	function toMainMenu() {
 		saveGame(false, true);
 		// multijugador: la sesion se acaba aqui, despues de mandar la partida (antes seguia viva: una partida en solo continuada
@@ -5104,6 +5240,8 @@ class GalaxyApp extends hxd.App {
 		bgStart();
 		hud.visible = false; msgText.visible = false;
 		state = Menu;
+		// pruebas: el guion sigue en los menus (como tras su orden menu), tambien tras el boton Menu principal
+		if( dev != null ) @:privateAccess dev.inMenu = true;
 		show("main");
 	}
 
@@ -5478,8 +5616,28 @@ class GalaxyApp extends hxd.App {
 	}
 
 	function onMouse( e : hxd.Event ) {
+		#if web
+		if( !lookOk(e) ) return;
+		#end
 		if( game != null && state == Playing ) game.look(e.relX, e.relY);
 	}
+
+	#if web
+	/**
+	 * navegador: Chrome cuenta a veces en el primer movimiento tras dar el raton el salto del puntero al centro, que el jugador no
+	 * ha hecho, y alguno suelto despues: al cerrar una pantalla (la Base de datos, con el raton movido al soltar Cerrar) la vista
+	 * daba media vuelta. Se ignoran el primer movimiento tras la captura, lo que llega en sus primeros 0.1 s y un salto que nadie
+	 * hace de una vez (400 px entre dos movimientos)
+	 */
+	function lookOk( e : hxd.Event ) : Bool {
+		if( lockedAt >= 0 ) {
+			var first = haxe.Timer.stamp() - lockedAt < 0.1;
+			if( !first ) lockedAt = -1;
+			return false;
+		}
+		return Math.abs(e.relX) < 400 && Math.abs(e.relY) < 400;
+	}
+	#end
 
 	// ---------------------------------------------------------------- guardado
 
@@ -6200,9 +6358,9 @@ class GalaxyApp extends hxd.App {
 			out += "; filas " + l.rows.length + ", a la vista " + [for( r in l.rows ) if( r.visible ) r.info.name].join(" | ");
 		} else if( s == current && currentName == "new" ) {
 			out += "; filas " + [for( w in s.widgets ) if( w.visible ) desc(w)].join(" | ") + "; panel " + Std.int(s.widgets[0].y - 120) + ".." + Std.int(s.widgets[s.widgets.length - 1].y + 88);
-		} else if( s == current && (currentName == "computer" || currentName == "escorp" || currentName == "upgrades") ) {
-			// ordenador de a bordo y Contactar con la ESCorp: los botones, entre corchetes los desactivados y con VERDE el que marca
-			// el tutorial (markTutoButton)
+		} else if( s == current && (currentName == "computer" || currentName == "ship" || currentName == "escorp" || currentName == "upgrades") ) {
+			// ordenador de a bordo, Nave y Contactar con la ESCorp: los botones, entre corchetes los desactivados y con VERDE el que
+			// marca el tutorial (markTutoButton)
 			out += "; botones " + [for( w in s.widgets ) (w.enabled ? desc(w) : "[" + desc(w) + "]") + (w.getObjectByName(TUTO_MARK) != null ? " VERDE" : "")].join(" | ");
 		} else if( s == current && currentName == "release" ) {
 			// Liberar una licencia: cada planeta con lo que dice su fila (quien esta en el) y si se ve
@@ -6534,7 +6692,7 @@ class GalaxyApp extends hxd.App {
 			// la pantalla de licencias sale del ordenador de a bordo y tampoco para el juego (aviso del PR 77)
 			// la conversacion con el robot tampoco: el se mueve y habla mientras la camara lo encuadra
 			// en multijugador la pausa no para el mundo (anadido del port): los demas siguen y lo que pasa llega igual
-			if( (current != null && (currentName == "computer" || currentName == "licenses" || currentName == "release" || currentName == "robot")) || mpLive() ) {
+			if( (current != null && (currentName == "computer" || currentName == "ship" || currentName == "licenses" || currentName == "release" || currentName == "robot")) || mpLive() ) {
 				if( currentName == "robot" ) updateRobotDialog(dt);
 				game.update(dt, false, pad);
 				if( game == null || state != Paused ) return;

@@ -86,6 +86,9 @@ class ServerDb {
 	/** meta de los regalos que esperan a un jugador: GIFTS_KEY + su uid (ServerGifts) */
 	public static inline var GIFTS_KEY = "gifts:";
 
+	/** meta de la bienvenida de un jugador nuevo: WELCOME_KEY + su uid, "1" la espera (en el tutorial) y "0" ya dada (ServerWorlds.welcomeNew) */
+	public static inline var WELCOME_KEY = "welcome:";
+
 	public function meta( k : String ) : Null<String> return store.meta(k);
 
 	public function setMeta( k : String, v : String ) store.setMeta(k, v);

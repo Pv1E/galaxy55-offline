@@ -1468,6 +1468,19 @@ class GameServer {
 		return "done";
 	}
 
+	/**
+	 * La bienvenida de un jugador nuevo en el servidor (anadido del port, ServerWorlds.welcomeNew: una vez, al acabar o pasar el
+	 * tutorial, o al empezar sin el): una linea del chat para todos los conectados, el tambien (STalk del canal CServer,
+	 * Msg.TALK_WELCOME), que cada uno esconde con las conexiones (Opciones > Chat). Nada para el jugador del anfitrion (su partida
+	 * en su propio servidor), un administrador invisible (no se le anuncia, pero el ve las de los demas) ni si un administrador ha
+	 * quitado las lineas de conexion (regla del chat ChatRules.JOINS)
+	 */
+	public function welcome( s : Session ) {
+		if( s.local || s.hidden || chatLog.rule(ChatRules.JOINS) == 0 ) return;
+		files.chat("--- " + s.display + " (" + s.uid + ") is welcomed");
+		for( o in sessions ) if( o.state == SPlay ) o.send(STalk(s.id, s.display, CServer, Msg.TALK_WELCOME));
+	}
+
 	/** un mensaje del servidor a todos (canal del mundo), apuntado en chat.log */
 	public function consoleSay( text : String ) {
 		text = clean(text);

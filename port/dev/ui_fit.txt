@@ -43,6 +43,11 @@ wait 5
 uifit ordenador
 close
 wait 5
+shipmenu
+wait 5
+uifit nave
+close
+wait 5
 licenses open
 wait 5
 uifit licencias

@@ -42,8 +42,8 @@ It was shut down and its server no longer exists. This project ports it to a **n
 **Galaxy55 in the browser**, on the Eternaltwin multiplayer server: play at
 [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org) with your Eternaltwin account, nothing to install. Also
 **stairs** in seven materials, a reworked **chat** (time, coloured names, bubbles, `/help`), **deaths by cause**, new
-**star names** in every sector, simpler planet access in multiplayer and a Block page in the kube editor (names and
-synthesizer recipe). Details in the [release notes](../../releases/tag/v1.1) and the
+**star names** in every sector, simpler planet access in multiplayer, a Block page in the kube editor (names and
+synthesizer recipe) and faster loading. Details in the [release notes](../../releases/tag/v1.1) and the
 [`CHANGELOG.en.md`](CHANGELOG.en.md).
 
 v1.0 brought multiplayer, the ESCorp upgrades, the Christmas tree, boxed plants and Solid Ember ([release

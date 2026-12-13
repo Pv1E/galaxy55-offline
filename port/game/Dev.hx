@@ -223,7 +223,7 @@ class Dev {
 	/** el guion volvio al menu principal (orden `menu`): sigue ejecutandose en los menus de inicio */
 	public var inMenu = false;
 	/** la invitacion del Discord al entrar en el editor de kubes (GalaxyApp.askKubeInvite): los guiones entran sin ella, salvo
-	    despues de la orden `kubeinvite` (`kubeinvite 0` la quita otra vez) */
+	    despues de la orden `kubeinvite`, que la deja como la primera vez: sale al entrar y ya no (`kubeinvite 0` la quita) */
 	public var kubeInvite = false;
 	/** donde dejo el raton la ultima orden `mouse` (pixeles de la ventana), para `wheel` */
 	var mousePos : Array<Float>;
@@ -1504,7 +1504,10 @@ class Dev {
 						ks.setFocus(i);
 						ks.rows[i].slot = Std.parseInt(a[2]);
 					}
-				case "kubeinvite": kubeInvite = a[1] != "0";
+				case "kubeinvite":
+					// como la primera vez: la ventana sale al entrar en el editor (una vez, como en el juego)
+					kubeInvite = a[1] != "0";
+					if( kubeInvite ) Settings.kubeInvited = false;
 				case "kube":
 					var k = Std.downcast(@:privateAccess app.current, KubeEditor);
 					if( k == null ) Sys.println("kube: el editor de kubes no esta abierto");
@@ -1684,7 +1687,7 @@ class Dev {
 				case "escorp":
 					// escorp [upgrades]: el submenu Contactar con la ESCorp abierto desde el ordenador de a bordo, como el jugador (y su
 					// pantalla de Mejoras ESCorp); el guion sigue, close lo cierra. escorp button: pulsa el boton Contactar con la ESCorp
-					// del ordenador abierto (su sitio cambia con Pilotar la nave). escorp hexalite N: deja N de hexalita (la carga CBonus)
+					// del ordenador abierto (su sitio cambia en el tutorial). escorp hexalite N: deja N de hexalita (la carga CBonus)
 					if( a[1] == "hexalite" ) {
 						var k = Type.enumIndex(CBonus), cs = g.inv.inv.charges;
 						for( c in cs.copy() ) if( c.c == k ) cs.remove(c);
@@ -1698,6 +1701,20 @@ class Dev {
 							app.openComputer();
 							app.openEscorp();
 							if( a[1] == "upgrades" ) app.openUpgrades();
+						}
+						inPause = true;
+					}
+				case "shipmenu":
+					// shipmenu: el submenu Nave (Pilotar la nave, Modificar la nave) abierto desde el ordenador de a bordo, como el
+					// jugador; el guion sigue, close lo cierra. shipmenu button: pulsa el boton Nave del ordenador abierto
+					if( a[1] == "button" ) {
+						var b = @:privateAccess app.computerShip;
+						if( b != null && @:privateAccess app.current != null && @:privateAccess app.current.widgets.indexOf(b) >= 0 ) b.activate();
+						else Sys.println("shipmenu button: el ordenador de a bordo no esta abierto");
+					} else {
+						@:privateAccess {
+							app.openComputer();
+							app.openShip();
 						}
 						inPause = true;
 					}

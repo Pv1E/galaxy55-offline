@@ -80,6 +80,7 @@ class ServerWorlds {
 		sendRecord(s);
 		items.sendInv(s);
 		sendForeign(s);
+		welcomeNew(s, tuto);
 	}
 
 
@@ -655,7 +656,37 @@ class ServerWorlds {
 		s.ship = null;
 		saveRecord(s);
 		sendRecord(s);
+		tutorialOver(s);
 		return true;
+	}
+
+	// ---------------------------------------------------------------- bienvenida
+
+	/**
+	 * Un jugador nuevo en el servidor empieza su partida (CNewGame): sin tutorial, su bienvenida publica ya (GameServer.welcome); con
+	 * el, al acabarlo o pasarlo (tutorialOver). Una sola vez por jugador: lo que queda se guarda en la base (meta
+	 * ServerDb.WELCOME_KEY + uid), y ni volver a entrar, ni volver a arrancar el servidor, ni otra partida nueva la repiten. Los que
+	 * ya jugaban antes de la bienvenida no tienen nada guardado: no se les da nunca, tampoco al acabar un tutorial empezado antes
+	 */
+	function welcomeNew( s : Session, tuto : Bool ) {
+		if( db.meta(ServerDb.WELCOME_KEY + s.uid) != null ) return;
+		if( tuto ) setWelcome(s, "1") else welcome(s);
+	}
+
+	/** s acaba el tutorial (ServerEcon, EEndTutorial) o lo pasa (skipTutorial): su bienvenida, si la espera */
+	public function tutorialOver( s : Session ) {
+		if( db.meta(ServerDb.WELCOME_KEY + s.uid) == "1" ) welcome(s);
+	}
+
+	function welcome( s : Session ) {
+		setWelcome(s, "0");
+		server.welcome(s);
+	}
+
+	function setWelcome( s : Session, v : String ) {
+		db.begin();
+		db.setMeta(ServerDb.WELCOME_KEY + s.uid, v);
+		db.commit();
 	}
 	// ---------------------------------------------------------------- accesos
 

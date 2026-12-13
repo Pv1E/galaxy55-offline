@@ -91,6 +91,7 @@ class NetTest {
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
+		welcomeTest(Sys.args().length > 0 ? Sys.args()[0] + "_bienvenida" : "port/out/net_test_bienvenida");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
@@ -2319,7 +2320,12 @@ class NetTest {
 		act(EscorpUpgrades.KEEP_MAIN, UBuy);
 		check("mejoras: sin planeta principal no se compra KEEP_MAIN", !EscorpUpgrades.has(info, EscorpUpgrades.KEEP_MAIN) && hex() == 19750);
 		act(EscorpUpgrades.BUOY, UBuy);
-		check("mejoras: una bouee", EscorpUpgrades.buoys(info) == 1 && hex() == 19700);
+		check("mejoras: una bouee", EscorpUpgrades.buoys(info) == 1 && hex() == 19720, hex() + "");
+		// varias de una vez (GalaxyApp.askUpgradeCount): una compra seguida de otra, sin esperar
+		for( i in 0...2 ) u.client.send(CEcon(++seq, EUpgrade, EscorpUpgrades.BUOY, UBuy));
+		act(EscorpUpgrades.BUOY, UBuy);
+		check("mejoras: tres bouees seguidas", EscorpUpgrades.buoys(info) == 4 && hex() == 19630, EscorpUpgrades.buoys(info) + " " + hex());
+		info.upgradeLevels.set(EscorpUpgrades.BUOY, 1);
 		// muertes: rocas en el inventario; cada CDeath termina con su SPatch "escorp"
 		function give() {
 			for( i in 0...info.inv.t.length ) info.inv.t[i] = null;
@@ -3557,6 +3563,141 @@ class NetTest {
 		until(() -> false, 0.3);
 		check("llegadas: invisible que se desconecta, sin linea", allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
 		check("llegadas: Sam, en el espacio, nada en todo el rato", allPlanetLines(sa) == 0);
+		server.stop();
+		clients = [];
+	}
+
+	/** bienvenidas (STalk del canal CServer, Msg.TALK_WELCOME) del jugador id que le han llegado a c */
+	static function welcomes( c : TestClient, id : Int ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case STalk(f, _, ch, t): f == id && ch == (CServer : Int) && t == Msg.TALK_WELCOME; default: false; });
+	}
+
+	/** todas las bienvenidas que le han llegado a c, de quien sea */
+	static function allWelcomes( c : TestClient ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case STalk(_, _, ch, t): ch == (CServer : Int) && t == Msg.TALK_WELCOME; default: false; });
+	}
+
+	/**
+	 * Bienvenida de los jugadores nuevos (ServerWorlds.welcomeNew, GameServer.welcome): una linea del chat para todos los conectados
+	 * (el tambien) cuando un jugador nuevo acaba el tutorial, lo pasa o empieza sin el; nada al empezarlo. Una sola vez: ni al
+	 * volver a entrar, ni tras volver a arrancar el servidor (la que espera en el tutorial sigue esperando). Nunca a uno que ya
+	 * jugaba antes (sin nada guardado), ni a un administrador invisible (que si ve las de los demas), ni al jugador del anfitrion,
+	 * ni con la regla del chat ChatRules.JOINS a 0
+	 */
+	static function welcomeTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55107);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function join( c : TestClient, port : Int ) {
+			c.tcp(port);
+			until(() -> c.welcome != null);
+		}
+		function newGame( c : TestClient, tuto : Bool ) {
+			c.client.send(CNewGame(tuto));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function meta( c : TestClient ) return server.db.meta(ServerDb.WELCOME_KEY + sess(c).uid);
+		// Ada (la primera: administradora, en creativo) empieza con el tutorial y se hace invisible: al acabarlo, nadie sabe nada
+		var ad = add(new TestClient("Ada", secret(150)));
+		join(ad, 55107);
+		var bo = add(new TestClient("Bob", secret(151)));
+		join(bo, 55107);
+		newGame(ad, true);
+		ad.client.send(CHide(true));
+		check("bienvenida: Ada invisible en el tutorial", until(() -> lastHidden(ad) == true) && sess(ad).record.tuto != null && meta(ad) == "1");
+		ad.client.send(CEcon(1, EEndTutorial, "", 0));
+		until(() -> ad.has(m -> m.match(SInventory(1, _))));
+		until(() -> false, 0.3);
+		check("bienvenida: invisible, al acabar el tutorial nadie la ve, y ya no la espera", sess(ad).record.tuto == null
+			&& allWelcomes(ad) == 0 && allWelcomes(bo) == 0 && meta(ad) == "0");
+		// Bob, sin tutorial: al empezar, para todos (el tambien; Ada, invisible, tambien la ve)
+		newGame(bo, false);
+		check("bienvenida: sin tutorial, al empezar, para todos (tambien el y la invisible)", until(() -> welcomes(bo, bo.id) == 1 && welcomes(ad, bo.id) == 1));
+		check("bienvenida: con su pseudo", bo.has(m -> switch( m ) { case STalk(f, n, _, t): f == bo.id && n == "Bob" && t == Msg.TALK_WELCOME; default: false; }));
+		// Ida, con el tutorial: nada al empezarlo; al acabarlo, una vez (otro EEndTutorial no da otra)
+		var ida = add(new TestClient("Ida", secret(152)));
+		join(ida, 55107);
+		newGame(ida, true);
+		until(() -> false, 0.3);
+		check("bienvenida: con el tutorial, nada al empezar", sess(ida).record.tuto != null && welcomes(bo, ida.id) == 0 && welcomes(ida, ida.id) == 0);
+		ida.client.send(CEcon(1, EEndTutorial, "", 0));
+		check("bienvenida: al acabar el tutorial, para todos", until(() -> welcomes(ad, ida.id) == 1 && welcomes(bo, ida.id) == 1 && welcomes(ida, ida.id) == 1));
+		ida.client.send(CEcon(2, EEndTutorial, "", 0));
+		until(() -> ida.has(m -> m.match(SInventory(2, _))));
+		until(() -> false, 0.3);
+		check("bienvenida: una sola vez", welcomes(bo, ida.id) == 1 && welcomes(ida, ida.id) == 1);
+		// Ugo pasa el tutorial
+		var ug = add(new TestClient("Ugo", secret(153)));
+		join(ug, 55107);
+		newGame(ug, true);
+		ug.client.send(CEcon(1, ESkipTutorial, "", 0));
+		check("bienvenida: al pasar el tutorial", until(() -> welcomes(bo, ug.id) == 1 && welcomes(ug, ug.id) == 1) && sess(ug).record.tuto == null);
+		// Ida vuelve a entrar (con su partida): nada, ni a ella ni a los demas
+		var seen = allWelcomes(bo);
+		ida.client.close();
+		clients.remove(ida);
+		until(() -> false, 0.2);
+		var ida2 = add(new TestClient("Ida", secret(152)));
+		join(ida2, 55107);
+		until(() -> ida2.has(m -> m.match(SRecord(_))));
+		ida2.client.send(CNewGame(false));
+		until(() -> false, 0.5);
+		check("bienvenida: al volver a entrar, nada (tampoco con otro CNewGame)", allWelcomes(bo) == seen && allWelcomes(ida2) == 0);
+		// Ola ya jugaba antes de la bienvenida (con el tutorial empezado, nada guardado): al acabarlo, nada
+		var ol = add(new TestClient("Ola", secret(154)));
+		join(ol, 55107);
+		newGame(ol, true);
+		@:privateAccess (cast server.db.store : SqliteStore).cnx.request("DELETE FROM meta WHERE k = '" + ServerDb.WELCOME_KEY + sess(ol).uid + "'");
+		ol.client.send(CEcon(1, EEndTutorial, "", 0));
+		until(() -> ol.has(m -> m.match(SInventory(1, _))));
+		until(() -> false, 0.3);
+		check("bienvenida: un jugador de antes, nunca", meta(ol) == null && sess(ol).record.tuto == null && welcomes(bo, ol.id) == 0 && welcomes(ol, ol.id) == 0);
+		// sin lineas de conexion (regla ChatRules.JOINS a 0): nada, y ya no la espera
+		ad.client.send(CAdmin(AChatRule, 0, "joins=0"));
+		until(() -> server.chatLog.rule(ChatRules.JOINS) == 0);
+		var lo = add(new TestClient("Lou", secret(155)));
+		join(lo, 55107);
+		newGame(lo, false);
+		until(() -> false, 0.3);
+		check("bienvenida: sin lineas de conexion, nada", welcomes(bo, lo.id) == 0 && welcomes(lo, lo.id) == 0 && meta(lo) == "0");
+		ad.client.send(CAdmin(AChatRule, 0, "joins=1"));
+		until(() -> server.chatLog.rule(ChatRules.JOINS) == 1);
+		// el jugador del anfitrion (en memoria): su partida en su propio servidor, nada
+		var ho = add(new TestClient("Hal", secret(156)));
+		ho.local(server.connectLocal());
+		until(() -> ho.welcome != null);
+		newGame(ho, false);
+		until(() -> false, 0.3);
+		check("bienvenida: el jugador del anfitrion, nada", welcomes(bo, ho.id) == 0 && welcomes(ho, ho.id) == 0);
+		// Kim empieza el tutorial y el servidor vuelve a arrancar: la sigue esperando, una vez; los demas no la tienen otra vez
+		var ki = add(new TestClient("Kim", secret(157)));
+		join(ki, 55107);
+		newGame(ki, true);
+		check("bienvenida: Kim la espera", meta(ki) == "1");
+		server.stop();
+		for( c in clients ) c.client.close();
+		clients = [];
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55117);
+		var bo2 = add(new TestClient("Bob", secret(151)));
+		join(bo2, 55117);
+		var ki2 = add(new TestClient("Kim", secret(157)));
+		join(ki2, 55117);
+		until(() -> ki2.has(m -> m.match(SRecord(_))));
+		var ug2 = add(new TestClient("Ugo", secret(153)));
+		join(ug2, 55117);
+		until(() -> false, 0.5);
+		check("bienvenida: tras volver a arrancar, nada al entrar", allWelcomes(bo2) == 0 && allWelcomes(ki2) == 0 && allWelcomes(ug2) == 0);
+		ki2.client.send(CEcon(1, EEndTutorial, "", 0));
+		check("bienvenida: tras volver a arrancar, la que esperaba al acabar el tutorial", until(() -> welcomes(bo2, ki2.id) == 1 && welcomes(ki2, ki2.id) == 1
+			&& welcomes(ug2, ki2.id) == 1));
+		until(() -> false, 0.3);
+		check("bienvenida: y solo esa", allWelcomes(bo2) == 1 && meta(ki2) == "0");
 		server.stop();
 		clients = [];
 	}

@@ -453,7 +453,7 @@ enum ServerMsg {
 	SUserLeave( id : Int );
 	/**
 	 * un mensaje del chat; en CServer, msg es Msg.TALK_ARRIVE o TALK_DEPART: el jugador from (name) llega al planeta donde estas o
-	 * se va de el (ServerWorlds.planetTalk)
+	 * se va de el (ServerWorlds.planetTalk); o Msg.TALK_WELCOME: la bienvenida de un jugador nuevo (GameServer.welcome)
 	 */
 	STalk( from : Int, name : String, chan : Int, msg : String );
 	/** aviso traducible: clave de Lang y sus valores */
@@ -566,6 +566,11 @@ class Msg {
 	/** STalk del canal CServer: alguien llega al planeta donde estas (aterriza, se conecta en el, Rejoindre) o se va de el */
 	public static inline var TALK_ARRIVE = "arrive";
 	public static inline var TALK_DEPART = "depart";
+	/**
+	 * STalk del canal CServer: un jugador nuevo en el servidor acaba o pasa el tutorial, o empieza sin el (GameServer.welcome). Un
+	 * cliente de antes no la conoce y no la pinta (ChatBox.addTalk): el mensaje no cambia, PROTOCOL tampoco
+	 */
+	public static inline var TALK_WELCOME = "welcome";
 	public static inline var PASSWORD_MAX = 64;
 	public static inline var SERVER_NAME_MAX = 48;
 	public static inline var PLAYERS_MAX = 4096;

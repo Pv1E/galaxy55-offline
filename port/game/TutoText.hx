@@ -13,7 +13,7 @@ class TutoText {
 		"space" => [
 			"¡Alerta! El casco de la nave está perforado. Aterriza de emergencia en el planeta que indica la flecha verde.",
 			"Alert! The ship's hull is breached. Make an emergency landing on the planet shown by the green arrow.",
-			"Alerte ! La coque du vaisseau est percée. Pose-toi en urgence sur la planète indiquée par la flèche verte."],
+			"Alerte ! La coque du vaisseau est percée. Posez-vous en urgence sur la planète indiquée par la flèche verte."],
 		"badplanet" => [
 			"Este planeta no sirve para un aterrizaje de emergencia.",
 			"This planet is not suitable for an emergency landing.",
@@ -25,39 +25,39 @@ class TutoText {
 		"notakeoff" => [
 			"La nave está demasiado dañada para despegar: repara primero el casco.",
 			"The ship is too damaged to take off: repair the hull first.",
-			"Le vaisseau est trop endommagé pour décoller : répare d'abord la coque."],
+			"Le vaisseau est trop endommagé pour décoller : réparez d'abord la coque."],
 		"exit" => [
 			"Ya has aterrizado. Para bajar al planeta, sal del teletransportador (en verde) y vuelve a subirte.",
 			"You have landed. To go down to the planet, step off the teleporter (in green), then step back on.",
-			"Te voilà posé. Pour descendre sur la planète, quitte le téléporteur (en vert) puis remonte dessus."],
+			"Vous voilà posé. Pour descendre sur la planète, quittez le téléporteur (en vert) puis remontez dessus."],
 		"hull" => [
 			"El techo de la nave tiene dos agujeros. Para taparlos necesitas %bauxite%. Se encuentra en la mayoría de los planetas, pero tu láser necesita cargas para extraerlo.",
 			"The ship's roof has two holes. To fill them you need %bauxite%. It is found on most planets, but your laser needs charges to mine it.",
-			"Le toit du vaisseau a deux trous. Pour les boucher, il te faut de la %bauxite%. On en trouve sur la plupart des planètes, mais ton laser a besoin de charges pour la miner."],
+			"Le toit du vaisseau a deux trous. Pour les boucher, il vous faut de la %bauxite%. On en trouve sur la plupart des planètes, mais votre laser a besoin de charges pour la miner."],
 		"citronox" => [
 			"Recoge %cit% (en verde): dan cargas amarillas, necesarias para picar %rock%.",
 			"Pick up %cit% (in green): they give yellow charges, needed to mine %rock%.",
-			"Ramasse des %cit% (en vert) : ils donnent des charges jaunes, nécessaires pour miner la %rock%."],
+			"Ramassez des %cit% (en vert) : ils donnent des charges jaunes, nécessaires pour miner la %rock%."],
 		"etherium" => [
 			"Pica %eth% con tus cargas amarillas: el etherium da cargas azules, necesarias para extraer %bauxite%.",
 			"Mine %eth% with your yellow charges: etherium gives blue charges, needed to mine %bauxite%.",
-			"Mine des %eth% avec tes charges jaunes : l'etherium donne les charges bleues, nécessaires pour miner la %bauxite%."],
+			"Minez des %eth% avec vos charges jaunes : l'etherium donne les charges bleues, nécessaires pour miner la %bauxite%."],
 		"bauxite" => [
 			"Extrae el %bauxite% (en verde) y recógelo.",
 			"Mine the %bauxite% (in green) and pick it up.",
-			"Mine la %bauxite% (en vert) et ramasse-la."],
+			"Minez la %bauxite% (en vert) et ramassez-la."],
 		"return" => [
 			"Vuelve a la nave: ponte en el rayo de luz.",
 			"Go back to the ship: step into the light beam.",
-			"Retourne au vaisseau : place-toi dans le rayon de lumière."],
+			"Retournez au vaisseau : placez-vous dans le rayon de lumière."],
 		"alu" => [
 			"Pon 1 %bauxite% en la zona del sintetizador (en verde), apunta al sintetizador con la mano vacía y %click% para fabricar %alu%. Recoge lo que salga.",
 			"Put 1 %bauxite% on the synthesis area (in green), then aim at the synthesizer with an empty hand and %click% to make %alu%. Pick up what comes out.",
-			"Pose 1 %bauxite% sur la zone de synthèse (en vert), puis vise le synthétiseur main vide et %click% pour fabriquer de l'%alu%. Ramasse ce qui en sort."],
+			"Posez 1 %bauxite% sur la zone de synthèse (en vert), puis visez le synthétiseur main vide et %click% pour fabriquer de l'%alu%. Ramassez ce qui en sort."],
 		"plates" => [
 			"Haz lo mismo con el %alu%: el sintetizador lo convierte en %hull%.",
 			"Do the same with the %alu%: the synthesizer turns it into %hull%.",
-			"Fais de même avec l'%alu% : le synthétiseur le transforme en %hull%."],
+			"Faites de même avec l'%alu% : le synthétiseur le transforme en %hull%."],
 		"craftonly" => [
 			"durante el tutorial, el sintetizador solo fabrica %alu% y %hull%",
 			"during the tutorial, the synthesizer only makes %alu% and %hull%",
@@ -69,40 +69,40 @@ class TutoText {
 		"database" => [
 			"Activa el ordenador de a bordo (en verde) y abre la \"Base de datos ESCorp\": allí quedan los kubes que has identificado con el láser y los que has recuperado, los planetas explorados y las recetas descubiertas.",
 			"Activate the on-board computer (in green) and open the \"ESCorp database\": it keeps the kubes you have identified with your laser and the ones you have collected, the planets you have explored and the recipes you have discovered.",
-			"Active l'ordinateur de bord (en vert) et ouvre la \"Base de données ESCorp\" : elle garde les kubes identifiés avec ton laser et ceux que tu as récupérés, les planètes explorées et les recettes découvertes."],
+			"Activez l'ordinateur de bord (en vert) et ouvrez la \"Base de données ESCorp\" : elle garde les kubes identifiés avec votre laser et ceux que vous avez récupérés, les planètes explorées et les recettes découvertes."],
 		"contracts" => [
 			"Activa el ordenador de a bordo (en verde), abre \"Contactar con la ESCorp\" y luego \"Contratos ESCorp\": son encargos de la ESCorp que te cambian bloques por créditos, y pagan mucho más que vendérselos al robot comerciante. El contrato especial no caduca y te da una %chest%.",
 			"Activate the on-board computer (in green), open \"Contact ESCorp\", then \"ESCorp contracts\": these are ESCorp missions that trade your blocks for credits, and they pay much more than selling them to the merchant robot. The special contract never expires and gives you an %chest%.",
-			"Active l'ordinateur de bord (en vert), ouvre \"Contacter l'ESCorp\" puis \"Contrats ESCorp\" : ce sont des missions de l'ESCorp qui échangent tes blocs contre des crédits, bien plus rentables que de les vendre au robot marchand. Le contrat spécial n'expire pas et te donne un %chest%."],
+			"Activez l'ordinateur de bord (en vert), ouvrez \"Contacter l'ESCorp\" puis \"Contrats ESCorp\" : ce sont des missions de l'ESCorp qui échangent vos blocs contre des crédits, bien plus rentables que de les vendre au robot marchand. Le contrat spécial n'expire pas et vous donne un %chest%."],
 		"computer" => [
-			"Activa el ordenador de a bordo (en verde) y elige \"Modificar la nave\".",
-			"Activate the on-board computer (in green) and choose \"Modify the ship\".",
-			"Active l'ordinateur de bord (en vert) et choisis \"Modifier le vaisseau\"."],
+			"Activa el ordenador de a bordo (en verde), abre \"Nave\" y luego \"Modificar la nave\".",
+			"Activate the on-board computer (in green), open \"Ship\", then \"Modify the ship\".",
+			"Activez l'ordinateur de bord (en vert), ouvrez \"Vaisseau\" puis \"Modifier le vaisseau\"."],
 		"hangar" => [
 			"Apunta a la puerta de la nave y %click% una vez para abrirla. Luego tapa los agujeros del techo (en verde) con tu %hull%: la nave tiene que ser estanca.",
 			"Aim at the ship's door and %click% once to open it. Then fill the holes in the roof (in green) with your %hull%: the ship must be airtight.",
-			"Vise la porte du vaisseau et %click% une fois pour l'ouvrir. Bouche ensuite les trous du toit (en vert) avec ton %hull% : le vaisseau doit être étanche."],
+			"Visez la porte du vaisseau et %click% une fois pour l'ouvrir. Bouchez ensuite les trous du toit (en vert) avec votre %hull% : le vaisseau doit être étanche."],
 		"hangarearly" => [
 			"Primero necesitas %hull%: sal del hangar y usa el sintetizador.",
 			"You need %hull% first: leave the hangar and use the synthesizer.",
-			"Il te faut d'abord du %hull% : sors du hangar et utilise le synthétiseur."],
+			"Il vous faut d'abord du %hull% : sortez du hangar et utilisez le synthétiseur."],
 		"leave" => [
 			"¡La nave es estanca! Sal del hangar por la salida grande o por el teletransportador de la nave.",
 			"The ship is airtight! Leave the hangar through the big exit or the ship's teleporter.",
-			"Le vaisseau est étanche ! Sors du hangar par la grande sortie ou par le téléporteur du vaisseau."],
+			"Le vaisseau est étanche ! Sortez du hangar par la grande sortie ou par le téléporteur du vaisseau."],
 		"done" => [
 			"¡Bien hecho! La ESCorp te envía %gift% cargas azules, %gift% cargas amarillas y %credits% créditos. Ya puedes salir del sistema y explorar otros planetas, vender tus recursos al robot comerciante y cumplir los contratos de la ESCorp desde el ordenador de a bordo.",
 			"Well done! ESCorp sends you %gift% blue charges, %gift% yellow charges and %credits% credits. You can now leave the system and explore other planets, sell your resources to the merchant robot and fulfil ESCorp contracts from the on-board computer.",
-			"Bravo ! L'ESCorp t'envoie %gift% charges bleues, %gift% charges jaunes et %credits% crédits. Tu peux maintenant quitter le système et explorer d'autres planètes, vendre tes ressources au robot marchand et remplir les contrats de l'ESCorp depuis l'ordinateur de bord."],
+			"Bravo ! L'ESCorp vous envoie %gift% charges bleues, %gift% charges jaunes et %credits% crédits. Vous pouvez maintenant quitter le système et explorer d'autres planètes, vendre vos ressources au robot marchand et remplir les contrats de l'ESCorp depuis l'ordinateur de bord."],
 		// tras "done" (Licenses): %expl% = licencias de exploracion
 		"main" => [
 			"Este es tu planeta principal: solo aquí puedes pilotar la nave. Tienes %expl% licencias más para escanear otros planetas.",
 			"This is your main planet: only here can you pilot the ship. You have %expl% more licenses to scan other planets.",
-			"Voici ta planète principale : c'est la seule où tu peux piloter le vaisseau. Tu as %expl% autres licences pour scanner d'autres planètes."],
+			"Voici votre planète principale : c'est la seule où vous pouvez piloter le vaisseau. Vous avez %expl% autres licences pour scanner d'autres planètes."],
 		"nobreak" => [
 			"No rompas nada en el hangar: solo tapa los agujeros.",
 			"Don't break anything in the hangar: just fill the holes.",
-			"Ne casse rien dans le hangar : bouche seulement les trous."],
+			"Ne cassez rien dans le hangar : bouchez seulement les trous."],
 		"onlyhull" => [
 			"Este agujero se tapa con %hull%.",
 			"This hole is filled with %hull%.",
@@ -110,17 +110,17 @@ class TutoText {
 		"onlyholes" => [
 			"Pon el %hull% solo en los agujeros del techo (en verde).",
 			"Only put %hull% in the holes in the roof (in green).",
-			"Pose le %hull% seulement dans les trous du toit (en vert)."],
+			"Posez le %hull% seulement dans les trous du toit (en vert)."],
 		"skip" => ["Saltar el tutorial", "Skip the tutorial", "Passer le tutoriel"],
 		"skip.ask" => ["¿Saltar el tutorial?", "Skip the tutorial?", "Passer le tutoriel ?"],
 		"skip.warn" => [
 			"Tu inventario, tu nave y el planeta volverán a su estado inicial.",
 			"Your inventory, your ship and the planet will be reset.",
-			"Ton inventaire, ton vaisseau et la planète seront réinitialisés."],
+			"Votre inventaire, votre vaisseau et la planète seront réinitialisés."],
 		"skipped" => [
 			"Tutorial saltado: la ESCorp te envía %gift% cargas azules, %gift% amarillas y %credits% créditos.",
 			"Tutorial skipped: ESCorp sends you %gift% blue and %gift% yellow charges and %credits% credits.",
-			"Tutoriel passé : l'ESCorp t'envoie %gift% charges bleues, %gift% jaunes et %credits% crédits."],
+			"Tutoriel passé : l'ESCorp vous envoie %gift% charges bleues, %gift% jaunes et %credits% crédits."],
 	];
 
 	static var NAMES = [

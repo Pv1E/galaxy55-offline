@@ -6,10 +6,10 @@
 # su descripcion; ameliorations_escorp.txt prueba las compras). Esc vuelve de las mejoras al submenu (foco en Ameliorations
 # ESCorp) y del submenu al ordenador (foco en Contacter l'ESCorp); Retour (el septimo boton) hace lo mismo. Sin tutorial no hay
 # ningun boton VERDE.
-# Despues, el tutorial: en el paso de la Base de datos (13) Contacter l'ESCorp sale desactivado, el submenu no se abre y la Base
+# Despues, el tutorial: en el paso de la Base de datos (13) Contacter l'ESCorp no sale, el submenu no se abre y la Base
 # de donnees esta marcada (VERDE, con el foco); en el de los contratos (14) se marca Contacter l'ESCorp y, en el submenu, Contrats
-# ESCorp, con Commercer y las mejoras desactivados (la orden tampoco abre las mejoras); abrir los contratos desde el submenu pasa
-# al paso del ordenador (9), en el que se marca Modifier le vaisseau. Con -Extra "--lang=fr". Unos 2 minutos: -Timeout 300
+# ESCorp, sin Commercer ni las mejoras (la orden tampoco abre las mejoras); abrir los contratos desde el submenu pasa al paso del
+# ordenador (9), en el que se marca Vaisseau y, en su submenu, Modifier le vaisseau. Con -Extra "--lang=fr". Unos 2 minutos: -Timeout 300
 wait 3
 ship
 wait 10
@@ -19,7 +19,7 @@ activatel 64 63 3
 wait 5
 print menu
 shot escorp_ordenador
-# el boton Contacter l'ESCorp del ordenador (con Piloter le vaisseau es el cuarto)
+# el boton Contacter l'ESCorp del ordenador (el cuarto: Decoller, Vaisseau, Stockage, Contacter l'ESCorp)
 escorp button
 wait 5
 print menu
@@ -115,12 +115,8 @@ escorp button
 wait 5
 print menu
 shot escorp_tuto_submenu
-# Commercer desactivado: el boton no hace nada
-button 0
-wait 3
-print menu
-# Retour: al ordenador, que sigue marcado
-button 3
+# Retour (sin Commercer ni las mejoras, el segundo): al ordenador, que sigue marcado
+button 1
 wait 5
 print menu
 close
@@ -133,7 +129,7 @@ print upgrades
 escorp upgrades
 wait 5
 print menu
-button 1
+button 0
 wait 5
 print contracts
 print tuto
@@ -144,5 +140,10 @@ computer
 wait 5
 print menu
 shot escorp_tuto_modificar
+# Vaisseau: Modifier le vaisseau marcado
+shipmenu button
+wait 5
+print menu
+shot escorp_tuto_nave
 close
 quit
