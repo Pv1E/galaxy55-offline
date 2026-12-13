@@ -1,0 +1,63 @@
+# Jugador pegado en un rincon de hojas (Feuilles d'Automne, BKubeAutumnTree2, BTTransp) que anda sin poder avanzar. Entre dos
+# bloques de hojas cada uno tiene su cara, en el mismo plano, y las dos se dibujaban (sin culling): a traves de los huecos de la
+# cara de delante se pisaban (z-fighting), peines y rayas en el rincon, en el suelo y en las aristas, que se movian con el
+# vaiven de la camara (GameView: ojos a viewZ + sin(walkBobbing) * 0.05, tambien andando contra la pared). Suelo y paredes de
+# 3 bloques de grueso, 1920x1080. Capturas port/out/hojas_*.png:
+# - hojas_andar_a..d: en el rincon, andando contra el, varias imagenes seguidas (la camara sube y baja);
+# - hojas_pared_a, b: andando contra la pared de x = 61 mirando a lo largo de ella (de refilon, donde los peines se ven mas);
+# - camara quieta (iguales antes y despues salvo el dibujo): hojas_rincon, hojas_lado, hojas_medio, cada una dos veces
+#   (_1, _2) con 0.0005 rad de diferencia: el z-fighting cambia de un pixel a otro con eso, el resto casi nada.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/hojas_rincon.txt
+# (antes/despues: -HlFile port/out/base.hl, upstream/main compilado aparte, con -Shots en otra carpeta)
+wait 3
+helptext 0
+planet
+wait 30
+winsize 1920 1080
+filla 36 36 80 80 54 90 none
+filla 36 36 80 80 54 56 BKubeAutumnTree2
+filla 61 36 63 63 57 61 BKubeAutumnTree2
+filla 36 61 63 63 57 61 BKubeAutumnTree2
+wait 20
+# 1) en el rincon, mirando hacia el, un poco hacia abajo, andando contra el
+tp 60.55 60.55 57.01 0.7854 -0.4864
+walk 1
+wait 30
+print pos
+shot hojas_andar_a
+wait 1
+shot hojas_andar_b
+wait 1
+shot hojas_andar_c
+wait 2
+shot hojas_andar_d
+walk 0
+# 2) andando contra la pared de x = 61, mirando a lo largo de ella
+tp 60.55 45 57.01 1.5408 -0.1
+walk 1 -1
+wait 30
+print pos
+shot hojas_pared_a
+wait 1
+shot hojas_pared_b
+walk 0
+# 3) camara quieta: el rincon de cerca, la pared de refilon y el rincon a 3 bloques
+tp 60.55 60.55 57.01 0.7854 -0.4864
+wait 30
+shot hojas_rincon_1
+look 0.7854 -0.4859
+wait 2
+shot hojas_rincon_2
+tp 60.55 45 57.01 1.5408 -0.1
+wait 30
+shot hojas_lado_1
+look 1.5408 -0.0995
+wait 2
+shot hojas_lado_2
+tp 58.5 58.5 57.01 0.7854 -0.25
+wait 30
+shot hojas_medio_1
+look 0.7854 -0.2495
+wait 2
+shot hojas_medio_2
+quit

@@ -214,6 +214,8 @@ class MeshCtx {
 class ChunkMeshes {
 	public var solid = new ChunkBuf();
 	public var alpha = new ChunkBuf();
+	/** caras de los cubos calados (BTTransp: hojas, hierbas, sintetizador), sin la cara de atras (emitMesh, tipo 7) */
+	public var transp = new ChunkBuf();
 	public var water = new ChunkBuf();
 	public var waterTouch = new ChunkBuf();
 	public var blend = new ChunkBuf();
@@ -1829,10 +1831,16 @@ class World extends WorldData {
 		}
 		mat.mainPass.addShader(sky.fog);
 		if( ts != null ) mat.mainPass.addShader(ts);
-		if( kind == 1 ) {
+		if( kind == 1 || kind == 7 ) {
 			// bloques con alfa (hojas): se descartan los pixeles transparentes
 			mat.textureShader.killAlpha = true;
 			mat.textureShader.killAlphaThreshold = 0.5;
+			// los cubos calados (BTTransp) sin la cara de atras, como el original (Render.hx: su material no cambia el culling por
+			// defecto; solo BTModel2Side lo quita). Entre dos bloques de hojas cada uno tiene su cara, en el mismo plano: con las
+			// dos dibujadas se pisaban a traves de los huecos (peines en los rincones, el suelo y las aristas, que se movian con la
+			// camara); ahora de cada lado solo se ve la que mira hacia la camara. Por los huecos se ve lo que hay detras del bloque, no
+			// su cara del fondo (como en el original). Los modelos, las plantas y los bloques parciales (tipo 1) siguen con las dos caras
+			if( kind == 7 ) mat.mainPass.culling = Back;
 		} else if( kind == 3 ) {
 			// hielo, cristal, liquidos con alfa: mezcla con el alfa de la propia textura (el original usa AlphaShader)
 			// orden del original (Render.hx: BTWater antes que BTAlpha): se dibujan despues del agua, asi el hielo sumergido queda detras de ella
@@ -2205,6 +2213,7 @@ class World extends WorldData {
 		var te = haxe.Timer.stamp();
 		emitMesh(r.solid, 0);
 		emitMesh(r.alpha, 1);
+		emitMesh(r.transp, 7);
 		emitMesh(r.water, 2);
 		emitMesh(r.waterTouch, 6);
 		emitMesh(r.blend, 3);
@@ -2220,7 +2229,7 @@ class World extends WorldData {
 	 */
 	function fillChunk( c : MeshCtx, cx : Int, cy : Int ) : ChunkMeshes {
 		var r = new ChunkMeshes();
-		var solidBuf = r.solid, alphaBuf = r.alpha, waterBuf = r.water, waterTouchBuf = r.waterTouch, blendBuf = r.blend;
+		var solidBuf = r.solid, alphaBuf = r.alpha, transpBuf = r.transp, waterBuf = r.water, waterTouchBuf = r.waterTouch, blendBuf = r.blend;
 		var invisBuf = r.invis, markBuf = r.mark;
 		var scrollBufs = r.scrolls;
 		function scrollBuf( kind : Int, speed : Float ) : ChunkBuf {
@@ -2253,9 +2262,9 @@ class World extends WorldData {
 						// cascada: cada paso de Fall..Fall4 un poco mas bajo, superficie inclinada
 						addLiquid(c, blendBuf, b, 2, x, y, z, openCascade, su, sd, sx, sy, neg);
 					case BTFull, BTAlpha, BTTransp:
-						var m = b.type == BTFull ? solidBuf : (b.type == BTAlpha ? blendBuf : alphaBuf);
+						var m = b.type == BTFull ? solidBuf : (b.type == BTAlpha ? blendBuf : transpBuf);
 						var sp = scrollOf(b);
-						if( sp != 0 ) m = scrollBuf(b.type == BTFull ? 0 : (b.type == BTAlpha ? 3 : 1), sp);
+						if( sp != 0 ) m = scrollBuf(b.type == BTFull ? 0 : (b.type == BTAlpha ? 3 : 7), sp);
 						// el Kube invisible pinta el cielo (emitInvisible), con caras tambien contra el cristal y el agua (open: todo lo que no es
 						// un bloque lleno ni otro Kube invisible)
 						if( role == INV_KUBE ) m = invisBuf;
@@ -2315,7 +2324,7 @@ class World extends WorldData {
 				}
 
 		// las normales de longitud 1 (antes en emitMesh): tambien en este hilo
-		for( m in [solidBuf, alphaBuf, waterBuf, waterTouchBuf, blendBuf, invisBuf, markBuf] ) m.finish();
+		for( m in [solidBuf, alphaBuf, transpBuf, waterBuf, waterTouchBuf, blendBuf, invisBuf, markBuf] ) m.finish();
 		for( s in scrollBufs ) s.buf.finish();
 		r.faces = c.faces;
 		return r;
