@@ -1100,8 +1100,8 @@ class Lang {
 	public static function setCode( code : String ) {
 		var i = CODES.indexOf(code);
 		cur = i < 0 ? 0 : i;
-		// nombres de los bloques: el original los elegia al compilar (lang_en/lang_fr); aqui siguen al idioma elegido
-		Names.NAMES = BlockNames.table(cur);
+		// nombres de los bloques (Block.getName): el original los elegia al compilar (lang_en/lang_fr); aqui siguen al idioma elegido
+		Names.lang = cur;
 		// los kubes del editor no estan en la tabla: cada uno toma su nombre en este idioma (KubeCore.setNames)
 		KubeCore.relabel();
 	}

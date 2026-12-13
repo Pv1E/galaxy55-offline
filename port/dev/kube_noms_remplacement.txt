@@ -1,7 +1,7 @@
-# Nombres de los kubes del editor tras un bloque de remplazo (BlockNames.table). La tabla de nombres de un idioma se hace la
-# primera vez que se elige; antes llegaba hasta el ultimo bloque de Block.all, y si ya habia un bloque de remplazo (un kube del
-# editor cuyo archivo ya no esta) los kubes del editor de antes salian "-" en ese idioma: la busqueda de la paleta no los
-# encontraba. Ahora la tabla es solo la de los bloques de BlockKind y cada kube del editor da su nombre (Block.getName).
+# Nombres de los kubes del editor tras un bloque de remplazo. Antes la tabla de nombres de un idioma llegaba hasta el ultimo
+# bloque de Block.all, y si ya habia un bloque de remplazo (un kube del editor cuyo archivo ya no esta) los kubes del editor de
+# antes salian "-" en ese idioma: la busqueda de la paleta no los encontraba. Ahora los nombres de DataGen son solo los de los
+# bloques de BlockKind y cada kube del editor da el suyo (Block.getName).
 # Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/kube_noms_remplacement.txt -Timeout 300 -Extra "--lang=fr"
 # Debe salir "paleta: Pierre A" dos veces (en frances y, tras setlang es, en espanol).
 wait 3

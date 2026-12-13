@@ -553,7 +553,11 @@ typedef BlockData = {
 	@:sep("+")
 	var flags : Array<BlockFlag>;
 	var matter : Null<BlockKind>;
+	/** nombre en frances (el del juego original); "-" = sin nombre propio (interno, variante) */
 	var name : Null<String>;
+	/** anadido del port: nombre en ingles y en espanol, como name */
+	var nameEn : Null<String>;
+	var nameEs : Null<String>;
 	var basePrice : Null<Int>;
 }
 
