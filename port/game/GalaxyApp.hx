@@ -4797,7 +4797,7 @@ class GalaxyApp extends hxd.App {
 		}
 		res.onActivate = closeMapPause;
 		op.onActivate = function() show("options");
-		mm.onActivate = toMainMenu;
+		mm.onActivate = function() askMainMenu(s);
 		s.onBack = closeMapPause;
 		return s;
 	}
@@ -4850,7 +4850,7 @@ class GalaxyApp extends hxd.App {
 		res.onActivate = function() resume();
 		sv.onActivate = function() saveGame(true, true);
 		op.onActivate = function() show("options");
-		mm.onActivate = function() toMainMenu();
+		mm.onActivate = function() askMainMenu(s);
 		s.onBack = function() resume();
 		return s;
 	}
@@ -5149,6 +5149,20 @@ class GalaxyApp extends hxd.App {
 		current.holdHover();
 	}
 
+	/**
+	 * Pausa > Menu principal (anadido del port): conectado a un servidor (el mundo de Eternaltwin del navegador o un servidor del
+	 * PC) se pregunta antes, porque desconecta; el anfitrion para ademas su servidor para todos (MultiSession.close). En solo,
+	 * directo como antes. Si la sesion se acaba con la pregunta abierta, mpCleanup la quita
+	 */
+	function askMainMenu( parent : Screen ) {
+		if( mp == null || !mp.isPlaying() ) {
+			toMainMenu();
+			return;
+		}
+		var host = mp.server != null;
+		askConfirm(parent, Lang.t("mainmenu.online.ask"), Lang.t(host ? "mainmenu.online.host" : "mainmenu.online.warn"), host ? Theme.DANGER : Theme.ACCENT, toMainMenu);
+	}
+
 	function toMainMenu() {
 		saveGame(false, true);
 		// multijugador: la sesion se acaba aqui, despues de mandar la partida (antes seguia viva: una partida en solo continuada
@@ -5168,6 +5182,8 @@ class GalaxyApp extends hxd.App {
 		bgStart();
 		hud.visible = false; msgText.visible = false;
 		state = Menu;
+		// pruebas: el guion sigue en los menus (como tras su orden menu), tambien tras el boton Menu principal
+		if( dev != null ) @:privateAccess dev.inMenu = true;
 		show("main");
 	}
 

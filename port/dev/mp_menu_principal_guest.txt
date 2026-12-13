@@ -1,0 +1,20 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_menu_principal_host.txt, en el mapa: Pausa > Menu principal
+# pregunta antes de desconectar
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55197
+waitfor map 9000
+wait 200
+exppause
+wait 5
+print menu
+buttonk mainmenu
+wait 5
+print menu
+shot mp_menu_principal_guest
+button 1
+wait 120
+print menu
+quit
