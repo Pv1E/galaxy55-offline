@@ -3805,6 +3805,25 @@ class NetTest {
 			&& until(() -> ms.pos != null && planeDist(size, ms.pos.x, ms.pos.y, s2.x, s2.y) < 0.01)
 			&& Lambda.count([for( v in server.cheat.counts ) v], v -> v > 0) == 0 && !mo.has(m -> m.match(SCorrect(_, _, _, _))) && !mo.notice("ac.denied"),
 			[for( k => v in server.cheat.counts ) k + " " + v].join(", ") + " " + Std.string(ms.pos));
+		// el juego lo aplica tarde: pasado RESEND vale donde estaba (junto a B), y despues salta alli (junto a A): no cuenta (LATE)
+		mo.client.send(CTakeoff);
+		until(() -> ms.instance == null);
+		r = staffJoins(mo, pl.id);
+		var s3 = r.spot;
+		piaAt(ax + 0.5, ay + 0.5, az);
+		from = mo.msgs.length;
+		if( s3 != null ) mo.client.send(CState(st(s3.x, s3.y, s3.z)));
+		var moved = until(() -> joinSpotSince(mo, from) != null);
+		var s4 = joinSpotSince(mo, from);
+		for( _ in 0...10 ) {
+			if( s3 != null ) mo.client.send(CState(st(s3.x, s3.y, s3.z)));
+			until(() -> false, 0.2);
+		}
+		if( s4 != null ) mo.client.send(CState(st(s4.x, s4.y, s4.z)));
+		check("sitio: lo aplica pasado RESEND (vale donde estaba) y salta despues alli: el anti-triche no cuenta nada", moved && s3 != null
+			&& s4 != null && until(() -> ms.pos != null && planeDist(size, ms.pos.x, ms.pos.y, s4.x, s4.y) < 0.01)
+			&& Lambda.count([for( v in server.cheat.counts ) v], v -> v > 0) == 0 && !mo.has(m -> m.match(SCorrect(_, _, _, _))),
+			[for( k => v in server.cheat.counts ) k + " " + v].join(", ") + " " + Std.string(ms.pos));
 		// Pia no se mueve: al llegar, nada mas
 		mo.client.send(CTakeoff);
 		until(() -> ms.instance == null);

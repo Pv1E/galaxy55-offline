@@ -878,7 +878,7 @@ class ServerAnticheat {
 	/**
 	 * Rejoindre (ServerWorlds.joinArrived): el servidor lo lleva a (x, y, z) junto al jugador, que se ha ido mientras llegaba
 	 * (SJoinSpot otra vez). No es trampa: hasta que el juego lo aplica lo que manda no cuenta, como tras una correccion pero sin
-	 * contarla ni avisar ("Accion prohibida"); si tarda mas de RESEND, vale donde este
+	 * contarla ni avisar ("Accion prohibida"); si tarda mas de RESEND, vale donde este, y saltar alli despues tampoco cuenta (LATE)
 	 */
 	public function joinMoved( s : Session, x : Float, y : Float, z : Float ) {
 		var tr = track(s);
@@ -892,6 +892,9 @@ class ServerAnticheat {
 		tr.correctAt = now;
 		tr.fixCheck = "";
 		tr.fixPoints = 0;
+		tr.backX = x;
+		tr.backY = y;
+		tr.backZ = z;
 	}
 
 	/** otro planeta (enterRow, leaveInstance): todo de nuevo */
