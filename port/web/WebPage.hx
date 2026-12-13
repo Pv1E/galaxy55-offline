@@ -95,7 +95,12 @@ class WebPage {
 		var el = d.getElementById("game");
 		(el != null ? el : d.documentElement).requestFullscreen().then(function( _ ) {
 			var kb : Dynamic = (js.Browser.navigator : Dynamic).keyboard;
-			if( kb != null && kb.lock != null ) kb.lock().catchError(function( _ ) {});
+			// solo las teclas del juego: Echap y F11 siguen siendo del navegador (salir del plein ecran); como en index.html
+			var keys = ["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+			for( i in 0...26 ) keys.push("Key" + String.fromCharCode(65 + i));
+			for( i in 0...10 ) keys.push("Digit" + i);
+			for( i in 1...8 ) keys.push("F" + i);
+			if( kb != null && kb.lock != null ) kb.lock(keys).catchError(function( _ ) {});
 		}).catchError(function( _ ) {});
 	}
 
