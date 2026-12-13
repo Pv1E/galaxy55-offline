@@ -838,6 +838,13 @@ class Lang {
 		// editor de kubes (anadido del port, KubeEditor)
 		"kubes" => ["Editor de kubes", "Kube editor", "Éditeur de Kubes"],
 		"kube.title" => ["EDITOR DE KUBES", "KUBE EDITOR", "ÉDITEUR DE KUBES"],
+		// ventana al entrar en el editor (GalaxyApp.askKubeInvite)
+		"kube.invite.title" => ["¡Crea muchos kubes!", "Make lots of kubes!", "Crée plein de kubes !"],
+		"kube.invite.text" => ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!",
+			"Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!",
+			"Envoie-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"],
+		"kube.invite.go" => ["¡A dibujar!", "Let's draw!", "À mes pinceaux !"],
+		"kube.invite.join" => ["Ir al Discord", "Join the Discord", "Rejoindre le Discord"],
 		"kube.help" => ["B lápiz  ·  E goma  ·  G rellenar  ·  I cuentagotas  ·  L línea  ·  R selección  ·  M espejo  ·  Izq./Der.: cara  ·  Ctrl+Z deshacer  ·  Ctrl+C/X/V copiar, cortar, pegar  ·  Ctrl+S guardar  ·  Esc: volver",
 			"B pencil  ·  E eraser  ·  G fill  ·  I picker  ·  L line  ·  R select  ·  M mirror  ·  Left/Right: face  ·  Ctrl+Z undo  ·  Ctrl+C/X/V copy, cut, paste  ·  Ctrl+S save  ·  Esc: back",
 			"B crayon  ·  E gomme  ·  G remplir  ·  I pipette  ·  L ligne  ·  R sélection  ·  M miroir  ·  Flèches : face  ·  Ctrl+Z annuler  ·  Ctrl+C/X/V copier, couper, coller  ·  Ctrl+S enregistrer  ·  Échap : retour"],

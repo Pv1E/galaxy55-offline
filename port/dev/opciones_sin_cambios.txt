@@ -1,0 +1,8 @@
+# Opciones: settings.json solo se escribe si algun ajuste ha cambiado (antes, salir de cada seccion y de la lista lo escribia
+# siempre; en el navegador, cada vez subia a la cuenta con el aviso "sauvegarde..."). Dos pasadas con la misma carpeta de datos
+# nueva (-Data), ver opciones_sin_cambios.ps1:
+#   1) settings.json escrito (setlang fr) y cambiado por fuera (helptext old: showHelp true, sin helpText); entrar en Opciones y
+#      salir sin tocar nada (menu principal y Pausa) lo deja como estaba; activar la ayuda en Interfaz lo escribe (helpText true)
+#   2) la ayuda sigue activada al volver a abrir el juego; entrar y salir de las cuatro secciones no escribe el archivo (el .ps1
+#      compara su fecha y su contenido antes y despues)
+# Las ordenes de cada pasada las pone el .ps1 despues de estas lineas
