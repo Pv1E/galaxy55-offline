@@ -1,0 +1,121 @@
+# avisos al morir (DeathCause, anadido del port): cada causa con lo que mata de verdad, en un banco de pruebas plano (roca de
+# z=50 a 56, aire encima). Tras cada muerte, el aviso (print toast): una de las 8 frases de la causa; la primera, con lo del
+# equipo debajo (el inventario va al suelo; despues ya no queda nada que dejar). Con la vida baja (life 5) lo lento va deprisa:
+# es la misma causa. Tras cada muerte se espera a que acabe el fundido (con --fixeddt dura mas imagenes: si no, la orden
+# siguiente llega aun muerto y no cuenta). devrun.ps1 -Script port/dev/muertes.txt -Extra "--lang=fr"
+wait 3
+planet
+wait 30
+filla 40 40 90 90 57 110 none
+filla 40 40 90 90 50 56 BRock
+# lava (BLava, dano 15), en el suelo
+filla 44 44 46 46 56 56 BLava
+# agua acida de 1 de hondo (dano 1, los ojos fuera: no se ahoga)
+filla 50 44 52 46 56 56 BAcidWater
+# agua de 3 de hondo (sin oxigeno: se ahoga)
+filla 56 44 58 46 54 56 BWater
+# arena movediza de 3 de hondo
+filla 62 44 64 46 54 56 BMarsQuickSand
+# escombros incandescentes (dano 1)
+filla 68 44 70 46 56 56 BCoalHot
+# dryade urticante (dano 2)
+set 75 45 57 BAcidHerb1
+# bomba antigua
+set 81 45 57 BArtiBomb
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+wait 20
+# 1) lava, con el inventario: la frase y debajo "L'equipement est tombe a terre."
+tp 45.5 45.5 57.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 70
+shot muerte_lava
+wait 190
+planet
+wait 30
+life 100 100
+# 2) agua acida
+life 5
+tp 51.5 45.5 56.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 3) ahogado
+life 5 0
+tp 57.5 45.5 54.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 4) arena movediza (sin oxigeno en la arena: tambien es la arena)
+life 5 0
+tp 63.5 45.5 54.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 5) escombros incandescentes
+life 5 100
+tp 69.5 45.5 57.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 6) dryade urticante
+life 5 100
+tp 75.5 45.5 57.01 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 7) bomba antigua, a su lado
+life 100 100
+tp 82.5 45.5 57.01 0 0
+waitfor ground
+activate 81 45 57
+until fade 0.9
+wait 5
+print toast
+wait 70
+shot muerte_bomba
+wait 190
+planet
+wait 30
+# 8) caida de 40 bloques
+life 100 100
+tp 64.5 64.5 97 0 0
+until fade 0.9
+wait 5
+print toast
+wait 260
+planet
+wait 30
+# 9) la orden die: cada causa por su nombre, sin causa (other) y una que no existe
+life 100 100
+tp 60.5 60.5 57.01 0 0
+waitfor ground
+die lava
+wait 5
+print toast
+wait 300
+planet
+wait 30
+die
+wait 5
+print toast
+wait 300
+die nada
+quit

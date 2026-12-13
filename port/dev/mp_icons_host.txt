@@ -8,10 +8,9 @@ expplanet 0
 waitfor window
 expbutton
 waitfor planet 6000
-mp access 0 1
 waitfor mpplayers2 9000
 wait 60
-mp invite 0 2 0
+mp invite 0 2
 wait 12000
 mp leave
 waitfor mpend 600

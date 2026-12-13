@@ -1,0 +1,58 @@
+# multijugador (anadido del port), con port/dev/mp_invisible_guest.txt: el administrador invisible. Va desde el mapa al planeta
+# del invitado (Rejoindre) y se pone delante de el; se hace invisible con la paleta (Devenir invisible) y se mueve con el laser y
+# el jetpack; vuelve a ser visible; invisible otra vez, pasa a supervivencia (deja de serlo). Las capturas del invitado dicen lo
+# que ve; las del anfitrion, su paleta y su HUD.
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_invisible_host.txt,port/dev/mp_invisible_guest.txt -Extra "--rngseed=1 --creative" -Timeout 900
+setlang fr
+waitfor planet
+mp host 55251
+waitfor map 6000
+waitfor mapready 6000
+waitfor mpplayers2 20000
+waitfor mpsaidpret 40000
+print mp
+exppause
+mp adminopen mpoptions
+wait 10
+rowact 1 goto
+button 1
+waitfor planet 9000
+bench 90 64 40 60
+tp 56 64 top 0 -0.12
+waitfor mpremotes1 6000
+wait 60
+mp say visible
+wait 300
+palette
+wait 20
+shot mp_invisible_palette
+hidebutton
+waitfor mphidden1 600
+wait 20
+shot mp_invisible_palette_apres
+close
+tp 58 64 top 0 0
+slot 0
+key dig
+jet 1
+wait 30
+print mp
+shot mp_invisible_hud
+wait 500
+unkey
+jet 0
+palette
+wait 10
+hidebutton
+waitfor mphidden0 600
+close
+wait 400
+mp hide 1
+waitfor mphidden1 600
+wait 300
+mp mode 0
+waitfor mphidden0 600
+print mp
+wait 400
+mp leave
+waitfor mpend 600

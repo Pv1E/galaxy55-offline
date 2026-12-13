@@ -1,6 +1,7 @@
 import Common;
 import SaveData.SaveInfo;
 import DeathDrops;
+import DeathCause;
 
 /** Bloque apuntado: (x,y,z) el bloque que se golpea, (tx,ty,tz) la celda libre delante de el, (hx,hy,hz) el punto de impacto. */
 typedef Select = {
@@ -719,15 +720,16 @@ class GameView {
 
 	// ---------------------------------------------------------------- vida (Hero.hit, Hero.heal, Hero.update)
 
-	/** Hero.hit: quita vida y aturde; a 0, fundido rojo y vuelta a la nave con la vida y el oxigeno llenos (Game.returnToShip, modo local) */
-	public function hit( dmg : Float ) {
+	/** Hero.hit: quita vida y aturde; a 0, fundido rojo y vuelta a la nave con la vida y el oxigeno llenos (Game.returnToShip, modo local).
+	    cause (anadido del port): lo que hace el dano, para el aviso si mata (die) */
+	public function hit( dmg : Float, cause : DeathCause = DOther ) {
 		// en el hangar no se recibe dano (EditShip.init: hero.invincible = true)
 		if( creative || hangar != null || (fadeFX != null && fadeFX.lock) ) return;
 		life -= dmg;
 		stun = 10;
 		if( life <= 0 ) {
 			life = 0;
-			returnToShip(false);
+			die(cause);
 		} else if( fadeFX == null ) {
 			var pow = dmg / 100;
 			fadeFX = { t : 0., col : 0xFF0000, speed : 3 + 10 * (1 - pow), alpha : t -> (1 - t) * (0.5 + pow * 0.5), lock : false, dz : 0.1, done : function() {} };
@@ -759,6 +761,19 @@ class GameView {
 			if( left != null ) DeathDropsPlay.spawn(this, left);
 		} };
 	}
+
+	/**
+	 * Anadido del port: la vida ha llegado a 0 por cause. Vuelta a la nave (returnToShip, que avisa de lo del equipo) y el aviso
+	 * de la muerte (onDeath, solo en solo); en multijugador el servidor lo cuenta a todos en el chat (CDied)
+	 */
+	function die( cause : DeathCause ) {
+		returnToShip(false);
+		onDeath(cause);
+		if( net != null ) net.sentDied(cause);
+	}
+
+	/** la vida ha llegado a 0 (die), despues de onEquipmentLeft u onEquipmentKept si los ha habido */
+	public dynamic function onDeath( cause : DeathCause ) {}
 
 	/** el equipo se acaba de quedar en el sitio (DeathDrops.leave), al empezar el fundido */
 	public dynamic function onEquipmentLeft() {}
@@ -865,12 +880,14 @@ class GameView {
 			maxHit = damageOf(at(pz + viewZ + 0.15), maxHit);
 			for( b in side ) maxHit = damageOf(b, maxHit);
 			if( maxHit > 0 ) {
-				hit(maxHit);
+				hit(maxHit, damageCause(maxHit, side));
 				damageRecover = 10.;
 			}
 			if( swimming && oxygen <= 0 ) {
 				damageRecover = 4;
-				hit(1);
+				// sin aire en la arena movediza (tambien es BFLiquid): es la arena
+				var eyes = at(pz + viewZ);
+				hit(1, eyes != null && eyes.k == BMarsQuickSand ? DSand : DDrown);
 			}
 		}
 		if( healRecover > 0 )
@@ -891,6 +908,26 @@ class GameView {
 				default:
 				}
 		return max;
+	}
+
+	/** anadido del port: la causa (para el aviso si mata) del bloque que hace el dano dmg en updateLife, el primero en su orden */
+	function damageCause( dmg : Float, side : Array<Block> ) : DeathCause {
+		var feet = world.block(Math.floor(px), Math.floor(py), Std.int(pz + 0.1));
+		var head = world.block(Math.floor(px), Math.floor(py), Std.int(pz + viewZ + 0.15));
+		for( b in [standingBlock, feet, head] ) if( damageOf(b, 0.) == dmg ) return blockCause(b);
+		for( b in side ) if( damageOf(b, 0.) == dmg ) return blockCause(b);
+		return DOther;
+	}
+
+	/** lo que mata un bloque que hace dano (BFDamage) */
+	static function blockCause( b : Block ) : DeathCause {
+		if( b.hasFlag(BFIsLava) ) return DLava;
+		return switch( b.k ) {
+		case BAcidWater: DAcid;
+		case BCoalHot: DEmbers;
+		case BAcidHerb1, BAcidHerbCeil, BAcidHerbBox: DDryad;
+		default: DOther;
+		}
 	}
 
 	/** las curas de b (BFHeal), cada una con la suya, para updateLife */
@@ -984,7 +1021,7 @@ class GameView {
 			shake += 0.4 * hitPow;
 			var dmg = 1 + Math.pow(hitPow * 15, 2);
 			if( dmg > life ) dmg = life;
-			hit(dmg);
+			hit(dmg, DFall);
 			return dmg;
 		}
 		// cambio del port: en creativo una caida fuerte tiembla como la caida suave mas fuerte (g = 0.4: 0.112). Si no,
@@ -1034,7 +1071,7 @@ class GameView {
 			}
 			// hundido hasta los ojos: se ahoga poco a poco. Es del original y se queda a proposito
 			if( world.block(Math.floor(px), Math.floor(py), Std.int(pz + viewZ)) == waterBlock && Std.random(20) == 0 )
-				hit(dt * 5);
+				hit(dt * 5, DSand);
 			dt *= SAND_SLOW;
 			speed *= 0.6;
 			strafe *= 0.6;
@@ -1633,7 +1670,7 @@ class GameView {
 		if( dmg <= 0 ) return;
 		var prev = fadeFX != null && fadeFX == bombFade ? fadeFX : null;
 		var dying = fadeFX != null && fadeFX.lock;
-		hit(dmg);
+		hit(dmg, DBomb);
 		var pow = Math.max(0, Math.min(1, (dmg - 20) / 130));
 		if( !dying ) bombFlash(pow, prev);
 	}
@@ -1648,7 +1685,7 @@ class GameView {
 			var prev = fadeFX != null && fadeFX == bombFade ? fadeFX : null;
 			// cambio del port: si ya se esta volviendo a la nave (muerto), el fundido de la muerte sigue sin relanzarse
 			var dying = fadeFX != null && fadeFX.lock;
-			hit(dmg);
+			hit(dmg, DBomb);
 			if( !dying ) bombFlash(pow, prev);
 		}
 		shake = 1;

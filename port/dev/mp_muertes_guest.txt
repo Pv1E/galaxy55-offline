@@ -1,0 +1,31 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_muertes_host.txt (los avisos al morir)
+waitfor planet
+wait 300
+mp join 55231
+waitfor map 9000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+die lava
+wait 10
+print toast
+print chat
+wait 120
+print chat
+wait 120
+print chat
+wait 120
+print chat
+wait 120
+print chat
+wait 120
+print chat
+wait 120
+print chat
+wait 120
+print chat
+shot mp_muertes_invitado
+waitfor mpend 6000

@@ -52,7 +52,40 @@ enum abstract AdminOp(Int) to Int from Int {
 	var ALicenses = 9;
 	/** licencias de mas del jugador target (Licenses.bonus): arg = cuantas, de 0 a Licenses.BONUS_MAX */
 	var ALicenseBonus = 10;
-	public static inline var MAX = 10;
+	/** readmitir al jugador prohibido arg (su uid, de la lista de SServerInfo) */
+	var AUnban = 11;
+	/** una regla del chat de todo el servidor (ChatRules): arg "clave=valor"; solo los administradores */
+	var AChatRule = 12;
+	public static inline var MAX = 12;
+}
+
+/**
+ * Reglas del chat de todo el servidor (anadido del port): las pone un administrador (CAdmin AChatRule "clave=valor", Administracion >
+ * Chat) y el servidor las guarda (ServerChatLog) y las manda a todos (SChatRules): avisos de muerte (1/0), minutos entre dos avisos
+ * de muerte del mismo jugador (0: todas), lineas de entrada y salida de los jugadores (1/0; las pinta cada cliente con SUserJoin y
+ * SUserLeave) y de llegada y salida de un planeta (1/0: ServerWorlds.planetTalk). Van como lista de claves y valores: una regla
+ * nueva no cambia los mensajes
+ */
+class ChatRules {
+	public static inline var DEATHS = "deaths";
+	public static inline var DEATH_GAP = "deathgap";
+	public static inline var JOINS = "joins";
+	public static inline var PLANET = "planet";
+	/** las reglas, en el orden de la pantalla */
+	public static var KEYS = [DEATHS, DEATH_GAP, JOINS, PLANET];
+	/** los minutos que se pueden elegir entre dos avisos de muerte del mismo jugador */
+	public static var GAPS = [0, 1, 2, 5, 10, 15];
+
+	public static function defaultOf( k : String ) : Int return k == DEATH_GAP ? 5 : 1;
+
+	/** los valores que puede tener la regla k (vacio: no existe) */
+	public static function values( k : String ) : Array<Int> return k == DEATH_GAP ? GAPS : KEYS.indexOf(k) >= 0 ? [1, 0] : [];
+
+	/** el valor de la regla k en una lista (SChatRules), o el de por defecto */
+	public static function get( l : Array<NetStat>, k : String ) : Int {
+		if( l != null ) for( r in l ) if( r.k == k ) return Std.int(r.v);
+		return defaultOf(k);
+	}
 }
 
 /**
@@ -113,30 +146,118 @@ enum abstract NetFlags(Int) to Int {
 /** derechos de un jugador en un planeta (SPlanetData.rights) */
 enum abstract Rights(Int) to Int from Int {
 	var REnter = 1;
-	/** romper y poner (propietario e invitados exploradores) */
+	/** romper y poner (propietario e invitados) */
 	var RBuild = 2;
 	var RChests = 4;
 	var RActivate = 8;
 	var RPickup = 16;
 	/** propietario: accesos, mover la nave, ceder, abandonar */
 	var ROwner = 32;
-	/** visitante: no pierde el equipo al morir aqui */
+	/** visitante (visita de todo el servidor): solo mira; no pierde el equipo al morir aqui */
 	var RVisitor = 64;
 	public static inline var ALL = 1 | 2 | 4 | 8 | 16 | 32;
 	public static inline var EXPLORER = 1 | 2 | 4 | 8 | 16;
 }
 
-/** papel de un invitado en un planeta */
-enum abstract GuestRole(Int) to Int from Int {
-	var GExplorer = 0;
-	var GVisitor = 1;
+/** invitado de un planeta (id publico del jugador, su ultimo pseudo y su id de sesion si esta conectado, 0 si no) */
+typedef NetGuest = { pub : String, name : String, id : Int };
+
+/** un jugador prohibido en el servidor (SServerInfo, para los gestionnaires): su uid y su nombre */
+typedef NetBanned = { uid : String, name : String };
+
+/**
+ * Administracion, Gestion de derechos (SAdminPlayers): un jugador que ha entrado alguna vez, conectado o no. last = su ultima
+ * entrada (segundos desde 1970)
+ */
+typedef NetAdminPlayer = { uid : String, name : String, role : Int, grants : Int, bonus : Int, banned : Bool, online : Bool, last : Float };
+
+/** Administracion, Estadisticas (SAdminStats): una cifra; k dice cual (ServerStats.report) */
+typedef NetStat = { k : String, v : Float };
+
+/** Administracion, Historial (SAdminHistory): la primera entrada de un jugador en una anomalia (t: segundos desde 1970) */
+typedef NetFind = { t : Float, name : String, anomaly : String, biome : String };
+
+/**
+ * Administracion, Chat (SAdminChat): un mensaje del chat (t: segundos desde 1970). chan: CWorld, CPlanet o CPrivate; role: el papel
+ * del que habla al decirlo; place: el bioma del planeta en CPlanet ("" = el espacio); to y toRole: a quien va un privado
+ */
+typedef NetChatLine = { t : Float, chan : Int, name : String, role : Int, place : String, to : String, toRole : Int, msg : String };
+
+/** lo que pide la Administracion (CAdminQuery) */
+enum abstract AdminQuery(Int) to Int from Int {
+	/** arg "f=<r|t|b>|s=<busqueda>": recientes, equipo (administradores y moderadores) o prohibidos, por nombre */
+	var QPlayers = 0;
+	var QStats = 1;
+	/** arg "a=<anomalia>|b=<bioma>|d=<dias>|p=<jugador>" (vacio = todo) */
+	var QHistory = 2;
+	/**
+	 * arg "c=<p|v>|o=<d|p>|p=<jugador>|s=<texto>": publicos (mundo y planeta; moderadores y administradores) o privados (solo los
+	 * administradores), de un jugador (el que habla o, en los privados, al que va) y con un texto; por fecha (d, del mas nuevo) o
+	 * por jugador (p). El filtro y el orden valen para todo lo guardado, no solo para lo que se manda (ServerChatLog.query)
+	 */
+	var QChat = 3;
+	public static inline var MAX = 3;
 }
 
-/** invitado de un planeta (id publico del jugador, su ultimo pseudo, su papel) */
-typedef NetGuest = { pub : String, name : String, role : Int };
+/**
+ * El argumento de CAdminQuery (anadido del port): "clave=valor" separados por "|". En los valores, "%" y "|" van como "%25" y
+ * "%7C" (value): un pseudo o un texto buscado con "|" llega entero, y el orden de las claves da igual
+ */
+class AdminArgs {
 
-/** planeta de otra galaxia al que el jugador tiene acceso y su estado para el (ExpData: PInvited, PVisit, PForbidden...) */
-typedef NetForeignPlanet = { pid : Int, status : Int };
+	/** un valor, para ponerlo despues de "clave=" */
+	public static function value( v : String ) : String {
+		return v.split("%").join("%25").split("|").join("%7C");
+	}
+
+	/** las claves y sus valores como eran (un "%" que no es "%25" ni "%7C" se queda tal cual) */
+	public static function parse( arg : String ) : Map<String, String> {
+		var f = new Map<String, String>();
+		for( part in arg.split("|") ) {
+			var i = part.indexOf("=");
+			if( i > 0 ) f.set(part.substr(0, i), decode(part.substr(i + 1)));
+		}
+		return f;
+	}
+
+	static function decode( v : String ) : String {
+		var out = new StringBuf(), i = 0;
+		while( true ) {
+			var j = v.indexOf("%", i);
+			if( j < 0 ) break;
+			var e = v.substr(j + 1, 2);
+			var c = e == "25" ? "%" : e == "7C" ? "|" : null;
+			if( c == null ) {
+				out.addSub(v, i, j + 1 - i);
+				i = j + 1;
+				continue;
+			}
+			out.addSub(v, i, j - i);
+			out.add(c);
+			i = j + 3;
+		}
+		out.addSub(v, i, v.length - i);
+		return out.toString();
+	}
+}
+
+/** planeta de otra galaxia al que el jugador tiene acceso y su estado para el (ExpData: PInvited, PVisit, PForbidden...); guest: esta
+    invitado (CInvite) y puede renunciar al acceso (CLeaveAccess), no solo entrar con la visita de todo el servidor */
+typedef NetForeignPlanet = { pid : Int, status : Int, guest : Bool };
+
+/**
+ * Lo que el jugador juega en su cliente y el servidor no lleva (CWhere, anadido del port): el hangar y la nave nodriza. Solo para
+ * la lista de jugadores, donde van como "H" y "M" (code)
+ */
+enum abstract ClientPlace(Int) to Int from Int {
+	var WNone = 0;
+	var WHangar = 1;
+	/** la nave nodriza, la del robot comerciante */
+	var WMother = 2;
+	public static inline var MAX = 2;
+
+	public static function code( w : ClientPlace ) : String return w == WHangar ? "H" : w == WMother ? "M" : "";
+}
 
 /** galaxia de otro jugador con planetas a los que el jugador tiene acceso: lo que hace falta para dibujar su sistema */
 typedef NetForeign = { pub : String, owner : String, seed : Int, startSeed : Int, startBiome : String, startSize : Int, gone : Array<Int>, planets : Array<NetForeignPlanet> };
@@ -150,9 +271,18 @@ typedef NetInv = { t : Array<Null<{ k : Int, n : Int }>>, charges : Array<{ c : 
  */
 typedef NetLoot = { id : Int, x : Float, y : Float, z : Float, vx : Float, vy : Float, vz : Float, gi : Int, n : Int, delay : Float, container : Bool };
 
-/** Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta */
+/**
+ * Jugador en la lista (Tab, Opciones multijugador): id de la sesion (no la identidad), pseudo, papel, derechos (Grant) y donde esta
+ * (place, GameServer.placeFor: "" espacio, ClientPlace.code, o el bioma del planeta; con "|planeta" en los de tu galaxia)
+ */
 /** bonus: sus licencias de mas (Licenses.bonus) */
 typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, bonus : Int, place : String };
+
+/**
+ * Un regalo que espera a su destinatario (SGifts, ServerGifts; anadido del port): su numero, quien lo manda (pseudo), cuando
+ * (segundos desde 1970) y los bloques (Msg.GIFT_SLOTS casillas, null = vacia)
+ */
+typedef NetGift = { id : Int, from : String, t : Float, items : Array<Null<{ k : Int, n : Int }>> };
 
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
@@ -178,13 +308,12 @@ enum ClientMsg {
 	CPlace( seq : Int, x : Int, y : Int, z : Int, gi : Int, level : Int, slot : Int );
 	/** partida del jugador (JSON comprimido): provisional, hasta que el servidor lleve el inventario y la economia */
 	CSaveRecord( data : Bytes );
-	/** propietario: abrir o cerrar su planeta pid, todos los invitados visitantes, visita para todo el servidor (gestionnaires) y
-	    lo que pueden hacer los visitantes (Rights: RChests, RActivate, RPickup) */
-	CAccess( pid : Int, open : Bool, allVisitors : Bool, serverVisit : Bool, visitorRights : Int );
-	/** propietario: invitar a un jugador conectado (id de sesion) con un papel (GuestRole) */
-	CInvite( pid : Int, target : Int, role : Int );
-	/** propietario: cambiar el papel de un invitado (role) o quitarlo (role = -1) */
-	CGuest( pid : Int, pub : String, role : Int );
+	/** propietario gestionnaire: su planeta pid visitable (solo mirar) por todo el servidor, o ya no */
+	CAccess( pid : Int, serverVisit : Bool );
+	/** propietario: dar acceso a su planeta pid a un jugador conectado (id de sesion): construye, rompe y fabrica, como el */
+	CInvite( pid : Int, target : Int );
+	/** propietario: quitar el acceso a un invitado (id publico) */
+	CRemoveGuest( pid : Int, pub : String );
 	/** propietario: ceder el titulo a un jugador conectado */
 	CTransfer( pid : Int, target : Int );
 	/** propietario: abandonar el planeta (liberar su licencia). Con otros jugadores dentro, SNotice "mp.abandon.occupied" y nada
@@ -225,6 +354,33 @@ enum ClientMsg {
 	CSaveShip( seq : Int, ship : haxe.io.Bytes, inv : NetInv );
 	/** el propietario ha aterrizado su nave en (x, y) de su planeta: el punto de aterrizaje de todos */
 	CShipMove( x : Int, y : Int );
+	/** Administracion: AdminOp sobre el jugador uid, conectado o no (los de jugador: nombrar, destituir, expulsar, prohibir...) */
+	CAdminUid( op : Int, uid : String, arg : String );
+	/** Administracion: pedir una lista (AdminQuery); contesta SAdminPlayers, SAdminStats o SAdminHistory */
+	CAdminQuery( q : Int, arg : String );
+	/** ha muerto de cause (DeathCause): el servidor lo cuenta a todos (SNotice "death.<causa>.otherN") */
+	CDied( cause : Int );
+	/** invitado: renuncia al acceso al planeta pid de la galaxia de otro (id publico); si esta en el, vuelve al espacio */
+	CLeaveAccess( galaxy : String, pid : Int );
+	/** entra en el hangar o en la nave nodriza (ClientPlace), o sale (WNone): lo ve la lista de jugadores de todos */
+	CWhere( w : Int );
+	/**
+	 * moderadores y administradores: ir al planeta donde esta el jugador target (id de sesion), con la nave. El cliente ya ha dejado
+	 * donde estaba (pantalla de carga): SPlanetData como al aterrizar, o SPlanetLost y al espacio (ServerWorlds.staffJoin)
+	 */
+	CStaffJoin( target : Int );
+	/**
+	 * administradores en creativo: invisible para los demas (on) o visible otra vez. Nada de el les llega en el planeta y lo ven en
+	 * el espacio en la lista de jugadores; el servidor contesta SHidden (GameServer.setHidden)
+	 */
+	CHide( on : Bool );
+	/**
+	 * mandar un regalo al jugador uid (conectado o no): las GIFT_SLOTS casillas de gift y el inventario tal como queda sin ellas
+	 * (los totales de los dos deben ser los del inventario de antes: ServerGifts.send). Por ahora solo los administradores
+	 */
+	CGiftSend( uid : String, gift : Array<Null<{ k : Int, n : Int }>>, inv : Array<Null<{ k : Int, n : Int }>> );
+	/** recoger el regalo id (Stockage del ordenador de a bordo): todo al inventario, o nada si no cabe (ServerGifts.claim) */
+	CGiftClaim( id : Int );
 }
 
 enum ServerMsg {
@@ -236,6 +392,10 @@ enum ServerMsg {
 	SPlayers( list : Array<NetPlayer> );
 	SUserJoin( p : NetPlayer );
 	SUserLeave( id : Int );
+	/**
+	 * un mensaje del chat; en CServer, msg es Msg.TALK_ARRIVE o TALK_DEPART: el jugador from (name) llega al planeta donde estas o
+	 * se va de el (ServerWorlds.planetTalk)
+	 */
 	STalk( from : Int, name : String, chan : Int, msg : String );
 	/** aviso traducible: clave de Lang y sus valores */
 	SNotice( key : String, args : Array<String> );
@@ -255,8 +415,8 @@ enum ServerMsg {
 	SGone( id : Int );
 	/** el mar ha bajado una capa en este planeta */
 	SReduceWater;
-	/** accesos de un planeta propio (para su pantalla) */
-	SAccess( pid : Int, open : Bool, allVisitors : Bool, serverVisit : Bool, visitorRights : Int, guests : Array<NetGuest> );
+	/** accesos de un planeta propio (para su pantalla): visitable por todo el servidor y sus invitados */
+	SAccess( pid : Int, serverVisit : Bool, guests : Array<NetGuest> );
 	/** galaxias de otros con planetas accesibles para el jugador (se anaden a su mapa) */
 	SForeign( list : Array<NetForeign> );
 	/** el jugador ya no puede estar en el planeta donde esta (cerrado, abandonado, retirado): vuelve al espacio */
@@ -281,14 +441,32 @@ enum ServerMsg {
 	SPatch( key : String, json : String );
 	/** su nave: celdas cambiadas por el servidor (clave de la nave, como SChanges) */
 	SShipCells( list : Array<NetChange> );
-	/** a los gestionnaires: las opciones del servidor (para Pausa > Opciones multijugador) */
-	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool );
+	/** a los gestionnaires: las opciones del servidor y los jugadores prohibidos (para Pausa > Opciones multijugador) */
+	SServerInfo( name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> );
 	/** el propietario ha llevado su nave a (x, y): cada uno lleva alli la suya */
 	SShipMove( x : Int, y : Int );
 	/** al entrar: el kube del editor numero i del servidor, en bruto (KubeCore.NetKube: nada que descomprimir ni guardar) */
 	SKubeDef( i : Int, k : KubeCore.NetKube );
 	/** fin de los kubes del servidor: hay n numeros (los que no han llegado no tienen kube) */
 	SKubesEnd( n : Int );
+	/** Administracion, Gestion de derechos: los que cumplen el filtro (total) y los primeros (ADMIN_PLAYERS) */
+	SAdminPlayers( total : Int, list : Array<NetAdminPlayer> );
+	SAdminStats( list : Array<NetStat> );
+	/** Administracion, Historial: los descubrimientos que cumplen el filtro (total) y los ultimos (ADMIN_FINDS), del mas nuevo */
+	SAdminHistory( total : Int, list : Array<NetFind> );
+	/** el jugador es invisible para los demas (CHide) o ya no (lo ha pedido, ha dejado el creativo o de ser administrador) */
+	SHidden( on : Bool );
+	/** Administracion, Chat: los mensajes que cumplen el filtro (total) y los primeros (ADMIN_CHAT) en el orden pedido (QChat) */
+	SAdminChat( total : Int, list : Array<NetChatLine> );
+	/** las reglas del chat del servidor (ChatRules): al entrar y cuando un administrador cambia una */
+	SChatRules( rules : Array<NetStat> );
+	/**
+	 * mensajes del chat de antes (ServerChatLog.replay): al entrar, los ultimos del mundo y sus privados (los que ha mandado y
+	 * recibido); al llegar a un planeta, los ultimos del chat de ese planeta. Del mas viejo
+	 */
+	SChatReplay( list : Array<NetChatLine> );
+	/** los regalos que esperan al jugador (al entrar, al llegarle uno y al recoger uno), del mas viejo al mas nuevo */
+	SGifts( list : Array<NetGift> );
 }
 
 /**
@@ -298,7 +476,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 15;
+	public static inline var PROTOCOL = 22;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -319,9 +497,43 @@ class Msg {
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
 	public static inline var CHAT_MAX = 200;
+	/** STalk del canal CServer: alguien llega al planeta donde estas (aterriza, se conecta en el, Rejoindre) o se va de el */
+	public static inline var TALK_ARRIVE = "arrive";
+	public static inline var TALK_DEPART = "depart";
 	public static inline var PASSWORD_MAX = 64;
 	public static inline var SERVER_NAME_MAX = 48;
 	public static inline var PLAYERS_MAX = 4096;
+	/** Administracion: jugadores de una respuesta de Gestion de derechos, cifras de las Estadisticas, filas del Historial */
+	public static inline var ADMIN_PLAYERS = 50;
+	public static inline var ADMIN_STATS = 400;
+	public static inline var ADMIN_FINDS = 100;
+	/** Administracion, Chat: mensajes de una respuesta */
+	public static inline var ADMIN_CHAT = 100;
+	/**
+	 * el argumento de CAdminQuery, en caracteres: el mas largo (QChat, un pseudo de NAME_MAX y un texto de ADMIN_SEARCH) con cada
+	 * caracter de los valores escapado (AdminArgs: "|" y "%" ocupan 3)
+	 */
+	public static inline var ADMIN_ARG_MAX = 240;
+	/** el texto buscado en el Chat de la Administracion */
+	public static inline var ADMIN_SEARCH = 40;
+	/** SChatRules: reglas de una lista; SChatReplay: mensajes de una lista */
+	public static inline var CHAT_RULES = 32;
+	public static inline var CHAT_REPLAY = 100;
+
+	static function writeChatLine( w : NetWriter, l : NetChatLine ) {
+		w.double(l.t); w.uint(l.chan); w.string(l.name); w.uint(l.role); w.string(l.place); w.string(l.to); w.uint(l.toRole); w.string(l.msg);
+	}
+
+	/** un mensaje del chat guardado (SAdminChat, SChatReplay): solo del mundo, de un planeta o privado */
+	static function readChatLine( r : NetReader ) : NetChatLine {
+		var t = r.double(); var chan = r.uintIn(0, CPrivate); var name = r.string(NAME_MAX + 8); var role = r.uintIn(0, Role.MAX);
+		var place = r.string(32); var to = r.string(NAME_MAX + 8); var toRole = r.uintIn(0, Role.MAX); var msg = r.string(CHAT_MAX);
+		return { t : t, chan : chan, name : name, role : role, place : place, to : to, toRole : toRole, msg : msg };
+	}
+
+	/** casillas de un regalo (CGiftSend) y regalos que pueden esperar a un jugador (ServerGifts) */
+	public static inline var GIFT_SLOTS = 4;
+	public static inline var GIFTS_MAX = 20;
 
 	static function writeState( w : NetWriter, s : NetState ) {
 		w.uint(s.id); w.float(s.x); w.float(s.y); w.float(s.z); w.float(s.yaw); w.float(s.pitch);
@@ -454,12 +666,12 @@ class Msg {
 			w.uint(seq); w.uint(x); w.uint(y); w.uint(z); w.uint(gi); w.uint(level); w.uint(slot);
 		case CSaveRecord(data):
 			w.bytes(data);
-		case CAccess(pid, open, allVisitors, serverVisit, vr):
-			w.uint(pid); w.bool(open); w.bool(allVisitors); w.bool(serverVisit); w.uint(vr);
-		case CInvite(pid, target, role):
-			w.uint(pid); w.uint(target); w.uint(role);
-		case CGuest(pid, pub, role):
-			w.uint(pid); w.string(pub); w.int(role);
+		case CAccess(pid, serverVisit):
+			w.uint(pid); w.bool(serverVisit);
+		case CInvite(pid, target):
+			w.uint(pid); w.uint(target);
+		case CRemoveGuest(pid, pub):
+			w.uint(pid); w.string(pub);
 		case CTransfer(pid, target):
 			w.uint(pid); w.uint(target);
 		case CAbandon(pid):
@@ -499,6 +711,24 @@ class Msg {
 			w.uint(seq); w.bytes(ship); writeInv(w, inv);
 		case CShipMove(x, y):
 			w.uint(x); w.uint(y);
+		case CAdminUid(op, uid, arg):
+			w.uint(op); w.string(uid); w.string(arg);
+		case CAdminQuery(q, arg):
+			w.uint(q); w.string(arg);
+		case CDied(cause):
+			w.uint(cause);
+		case CLeaveAccess(galaxy, pid):
+			w.string(galaxy); w.uint(pid);
+		case CWhere(where):
+			w.uint(where);
+		case CStaffJoin(target):
+			w.uint(target);
+		case CHide(on):
+			w.bool(on);
+		case CGiftSend(uid, gift, inv):
+			w.string(uid); writeSlots(w, gift); writeSlots(w, inv);
+		case CGiftClaim(id):
+			w.uint(id);
 		}
 		return w.getBytes();
 	}
@@ -538,14 +768,14 @@ class Msg {
 			CPlace(seq, x, y, z, gi, level, slot);
 		case 13: CSaveRecord(r.bytes(RECORD_ZIP_MAX));
 		case 14:
-			var pid = r.uintIn(0, 1 << 20); var open = r.bool(); var av = r.bool(); var sv = r.bool(); var vr = r.uintIn(0, 0xFF);
-			CAccess(pid, open, av, sv, vr);
+			var pid = r.uintIn(0, 1 << 20); var sv = r.bool();
+			CAccess(pid, sv);
 		case 15:
-			var pid = r.uintIn(0, 1 << 20); var t = r.uint(); var role = r.uintIn(0, 1);
-			CInvite(pid, t, role);
+			var pid = r.uintIn(0, 1 << 20); var t = r.uint();
+			CInvite(pid, t);
 		case 16:
-			var pid = r.uintIn(0, 1 << 20); var pub = r.string(16); var role = r.intIn(-1, 1);
-			CGuest(pid, pub, role);
+			var pid = r.uintIn(0, 1 << 20); var pub = r.string(16);
+			CRemoveGuest(pid, pub);
 		case 17:
 			var pid = r.uintIn(0, 1 << 20); var t = r.uint();
 			CTransfer(pid, t);
@@ -600,6 +830,24 @@ class Msg {
 		case 36:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX);
 			CShipMove(x, y);
+		case 37:
+			var op = r.uintIn(0, AdminOp.MAX); var uid = r.string(16); var arg = r.string(64);
+			CAdminUid(op, uid, arg);
+		case 38:
+			var q = r.uintIn(0, AdminQuery.MAX); var arg = r.string(ADMIN_ARG_MAX);
+			CAdminQuery(q, arg);
+		case 39: CDied(r.uintIn(0, DeathCause.MAX));
+		case 40:
+			var g = r.string(16); var pid = r.uintIn(0, 1 << 20);
+			CLeaveAccess(g, pid);
+		case 41: CWhere(r.uintIn(0, ClientPlace.MAX));
+		case 42: CStaffJoin(r.uint());
+		case 43: CHide(r.bool());
+		case 44:
+			var uid = r.string(16); var gift = readSlots(r); var inv = readSlots(r);
+			if( gift.length != GIFT_SLOTS ) throw new NetReader.NetError("gift slots " + gift.length);
+			CGiftSend(uid, gift, inv);
+		case 45: CGiftClaim(r.uint());
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
@@ -633,10 +881,10 @@ class Msg {
 		case SGone(id):
 			w.uint(id);
 		case SReduceWater:
-		case SAccess(pid, open, allVisitors, serverVisit, vr, guests):
-			w.uint(pid); w.bool(open); w.bool(allVisitors); w.bool(serverVisit); w.uint(vr);
+		case SAccess(pid, serverVisit, guests):
+			w.uint(pid); w.bool(serverVisit);
 			w.uint(guests.length);
-			for( g in guests ) { w.string(g.pub); w.string(g.name); w.uint(g.role); }
+			for( g in guests ) { w.string(g.pub); w.string(g.name); w.uint(g.id); }
 		case SForeign(list):
 			w.uint(list.length);
 			for( f in list ) {
@@ -644,7 +892,7 @@ class Msg {
 				w.uint(f.gone.length);
 				for( g in f.gone ) w.uint(g);
 				w.uint(f.planets.length);
-				for( p in f.planets ) { w.uint(p.pid); w.uint(p.status); }
+				for( p in f.planets ) { w.uint(p.pid); w.uint(p.status); w.bool(p.guest); }
 			}
 		case SRights(r):
 			w.uint(r);
@@ -669,8 +917,10 @@ class Msg {
 		case SShipCells(list):
 			w.uint(list.length);
 			for( c in list ) { w.uint(c.key); w.uint(c.v); }
-		case SServerInfo(name, lan, deathDrop, password):
+		case SServerInfo(name, lan, deathDrop, password, banned):
 			w.string(name); w.bool(lan); w.bool(deathDrop); w.bool(password);
+			w.uint(banned.length);
+			for( b in banned ) { w.string(b.uid); w.string(b.name); }
 		case SShipMove(x, y):
 			w.uint(x); w.uint(y);
 		case SKubeDef(i, k):
@@ -708,6 +958,36 @@ class Msg {
 			w.bool(creative);
 		case SKicked(reason, detail):
 			w.uint(reason); w.string(detail);
+		case SAdminPlayers(total, list):
+			w.uint(total);
+			w.uint(list.length);
+			for( p in list ) {
+				w.string(p.uid); w.string(p.name); w.uint(p.role); w.uint(p.grants); w.uint(p.bonus); w.bool(p.banned); w.bool(p.online); w.double(p.last);
+			}
+		case SAdminStats(list):
+			w.uint(list.length);
+			for( st in list ) { w.string(st.k); w.double(st.v); }
+		case SAdminHistory(total, list):
+			w.uint(total);
+			w.uint(list.length);
+			for( f in list ) { w.double(f.t); w.string(f.name); w.string(f.anomaly); w.string(f.biome); }
+		case SHidden(on):
+			w.bool(on);
+		case SAdminChat(total, list):
+			w.uint(total);
+			w.uint(list.length);
+			for( l in list ) {
+				writeChatLine(w, l);
+			}
+		case SChatRules(rules):
+			w.uint(rules.length);
+			for( r in rules ) { w.string(r.k); w.double(r.v); }
+		case SChatReplay(list):
+			w.uint(list.length);
+			for( l in list ) writeChatLine(w, l);
+		case SGifts(list):
+			w.uint(list.length);
+			for( g in list ) { w.uint(g.id); w.string(g.from); w.double(g.t); writeSlots(w, g.items); }
 		}
 		return w.getBytes();
 	}
@@ -762,10 +1042,10 @@ class Msg {
 		case 16: SGone(r.uint());
 		case 17: SReduceWater;
 		case 18:
-			var pid = r.uintIn(0, 1 << 20); var open = r.bool(); var av = r.bool(); var sv = r.bool(); var vr = r.uintIn(0, 0xFF);
+			var pid = r.uintIn(0, 1 << 20); var sv = r.bool();
 			var n = r.count(PLAYERS_MAX, 3);
-			var guests = [for( _ in 0...n ) { var pub = r.string(16); var name = r.string(NAME_MAX + 8); var role = r.uintIn(0, 1); { pub : pub, name : name, role : role }; }];
-			SAccess(pid, open, av, sv, vr, guests);
+			var guests = [for( _ in 0...n ) { var pub = r.string(16); var name = r.string(NAME_MAX + 8); var id = r.uint(); { pub : pub, name : name, id : id }; }];
+			SAccess(pid, sv, guests);
 		case 19:
 			var n = r.count(PLAYERS_MAX, 8);
 			var list = [for( _ in 0...n ) {
@@ -773,8 +1053,8 @@ class Msg {
 				var sz = r.uintIn(0, 8);
 				var ng = r.count(1024, 1);
 				var gone = [for( _ in 0...ng ) r.uint()];
-				var np = r.count(1024, 2);
-				var planets = [for( _ in 0...np ) { var pid = r.uint(); var st = r.uintIn(0, 15); { pid : pid, status : st }; }];
+				var np = r.count(1024, 3);
+				var planets = [for( _ in 0...np ) { var pid = r.uint(); var st = r.uintIn(0, 15); var guest = r.bool(); { pid : pid, status : st, guest : guest }; }];
 				{ pub : pub, owner : owner, seed : seed, startSeed : ss, startBiome : sb, startSize : sz, gone : gone, planets : planets };
 			}];
 			SForeign(list);
@@ -807,7 +1087,9 @@ class Msg {
 			SShipCells([for( _ in 0...n ) { var k = r.uint(); var v = r.uint(); { key : k, v : v }; }]);
 		case 32:
 			var name = r.string(SERVER_NAME_MAX); var lan = r.bool(); var dd = r.bool(); var pw = r.bool();
-			SServerInfo(name, lan, dd, pw);
+			var n = r.count(PLAYERS_MAX, 2);
+			var banned = [for( _ in 0...n ) { var uid = r.string(16); var bn = r.string(NAME_MAX + 8); { uid : uid, name : bn }; }];
+			SServerInfo(name, lan, dd, pw, banned);
 		case 33:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX);
 			SShipMove(x, y);
@@ -831,6 +1113,42 @@ class Msg {
 			if( !KubeCore.valid(k) ) throw new NetReader.NetError("invalid kube");
 			SKubeDef(i, k);
 		case 35: SKubesEnd(r.uintIn(0, KubeCore.MAX));
+		case 36:
+			var total = r.uint();
+			var n = r.count(ADMIN_PLAYERS, 12);
+			SAdminPlayers(total, [for( _ in 0...n ) {
+				var uid = r.string(16); var name = r.string(NAME_MAX + 8); var role = r.uintIn(0, Role.MAX); var grants = r.uintIn(0, Grant.ALL);
+				var bonus = r.uintIn(0, Licenses.BONUS_MAX); var banned = r.bool(); var online = r.bool(); var last = r.double();
+				{ uid : uid, name : name, role : role, grants : grants, bonus : bonus, banned : banned, online : online, last : last };
+			}]);
+		case 37:
+			var n = r.count(ADMIN_STATS, 9);
+			SAdminStats([for( _ in 0...n ) { var k = r.string(80); var v = r.double(); { k : k, v : v }; }]);
+		case 38:
+			var total = r.uint();
+			var n = r.count(ADMIN_FINDS, 11);
+			SAdminHistory(total, [for( _ in 0...n ) {
+				var t = r.double(); var name = r.string(NAME_MAX + 8); var a = r.string(32); var b = r.string(32);
+				{ t : t, name : name, anomaly : a, biome : b };
+			}]);
+		case 39: SHidden(r.bool());
+		case 40:
+			var total = r.uint();
+			var n = r.count(ADMIN_CHAT, 15);
+			SAdminChat(total, [for( _ in 0...n ) readChatLine(r)]);
+		case 41:
+			var n = r.count(CHAT_RULES, 9);
+			SChatRules([for( _ in 0...n ) { var k = r.string(32); var v = r.double(); { k : k, v : v }; }]);
+		case 42:
+			var n = r.count(CHAT_REPLAY, 15);
+			SChatReplay([for( _ in 0...n ) readChatLine(r)]);
+		case 43:
+			var n = r.count(GIFTS_MAX, 5);
+			SGifts([for( _ in 0...n ) {
+				var id = r.uint(); var from = r.string(NAME_MAX + 8); var t = r.double(); var items = readSlots(r);
+				if( items.length != GIFT_SLOTS ) throw new NetReader.NetError("gift slots " + items.length);
+				{ id : id, from : from, t : t, items : items };
+			}]);
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

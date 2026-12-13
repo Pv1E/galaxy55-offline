@@ -111,6 +111,8 @@ class KubeCore {
 		{ id : "cage", type : BTModel, model : MCrossBox, faces : [SIDE, UP], box : false },
 		// anadido del port: tableau colgado de una pared (Painting, BFOnWall); su caja va en pixeles de la imagen vista de frente
 		{ id : "painting", type : BTModel, model : null, faces : [SIDE], box : true },
+		// anadido del port: escalera (Stair, BFStair), como las del juego: una dalle abajo y la mitad alta del lado del respaldo
+		{ id : "stairs", type : BTReduced, model : null, faces : [SIDE, UP, DOWN], box : false },
 	];
 	/** rendu del cubo: opaco (BTFull), calado como las hojas (BTTransp) o translucido como el cristal (BTAlpha) */
 	public static var RENDERS = [BTFull, BTTransp, BTAlpha];
@@ -165,6 +167,7 @@ class KubeCore {
 		b.anchors = 0;
 		b.magnets = 7;
 		b.wall = -1;
+		b.stair = -1;
 		b.props = new haxe.EnumFlags<Block.BlockProp>();
 		b.props.set(PCanPick);
 		b.props.set(PCollide);
@@ -262,6 +265,17 @@ class KubeCore {
 				c.size = z;
 				c.wall = t;
 				common(c, [BFOnWall(t), BFSize(z.x1, z.y1, z.z1, z.x2, z.y2, z.z2), BFMagnet(None)]);
+			}
+		case "stairs":
+			// 4 bloques seguidos, uno por giro (Stair, BFStair), como las escaleras del juego: el primero con el respaldo en +y
+			for( t in 0...PER ) {
+				var c = blocks[t];
+				c.type = BTReduced;
+				c.tlr = b.tlr;
+				c.tu = b.tu;
+				c.td = b.td;
+				c.stair = t;
+				common(c, [BFStair(t)]);
 			}
 		case "plane":
 			// como BWoodWindow: la X gira a la Y con BFFlip
