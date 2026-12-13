@@ -1,0 +1,62 @@
+# multijugador (anadido del port), con port/dev/mp_hangar_refus_guest.txt: lo que se ve de la nave al salir del hangar.
+# El anfitrion (propietario, en creativo) pone en su nave un casco de la paleta: el servidor la acepta (en creativo no se cuenta
+# nada) y a bordo, en el servidor y al volver al hangar es la misma.
+# Despues mira lo que el servidor tiene del invitado, cuya nave rechaza (mp servership 2, mp serverinv 2), y le da un casco de
+# verdad (mp give) con el que su nave nueva si vale.
+# Uso: powershell -File port/dev/multirun.ps1 -ScriptList "port/dev/mp_hangar_refus_host.txt,port/dev/mp_hangar_refus_guest.txt" -Timeout 900
+waitfor planet
+mp host 55263
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+# el invitado ya en el mapa antes de que este vaya y vuelva de su hangar (lo espera para ir al suyo)
+waitfor mpplayers2 20000
+wait 1200
+print mode
+ship
+wait 10
+print shipsig
+mp servership 1
+hangar
+waitfor ready 3000
+wait 30
+print mode
+slot 3
+hand BShipHull
+settop 14 10 BShipHull
+wait 20
+print inv
+mp serverinv 1
+print hangar
+hangarexit
+waitfor planet 6000
+wait 60
+print toast
+print inv
+mp serverinv 1
+print shipsig
+mp servership 1
+# el invitado en su hangar y de vuelta: lo que tiene el servidor de el
+waitfor mpatH 20000
+waitfor mpatP 20000
+wait 120
+mp servership 2
+mp serverinv 2
+waitfor mpatH 20000
+waitfor mpatP 20000
+wait 120
+mp servership 2
+mp serverinv 2
+# un casco de verdad para el invitado: con el, su nave nueva vale
+mp give 2 BShipHull 1
+waitfor mpatH 20000
+waitfor mpatP 20000
+wait 120
+mp servership 2
+mp serverinv 2
+wait 200
+mp leave
+waitfor mpend 600

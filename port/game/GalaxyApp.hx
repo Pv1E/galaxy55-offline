@@ -4174,6 +4174,8 @@ class GalaxyApp extends hxd.App {
 		closeDatabase();
 		closeChest();
 		motherChests = null;
+		// una nave del hangar sin respuesta (la partida se ha cerrado antes): no se espera mas
+		hangarSave = null;
 		game.dispose();
 		if( invBar != null ) {
 			invBar.remove();
@@ -4223,6 +4225,8 @@ class GalaxyApp extends hxd.App {
 
 	/** EditShip.returnToShip: con cambios validos se guarda la nave (y el inventario); si no son validos, se pregunta */
 	function exitHangar() {
+		// ya mandada al servidor: se espera su respuesta (hangarSaved)
+		if( hangarSave != null ) return;
 		var b64 = haxe.crypto.Base64.encode(game.hangarShip());
 		if( b64 == hangarOrig ) {
 			// la nave no ha cambiado: el inventario de antes (las cantinas no se han tocado)
@@ -4230,16 +4234,16 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		if( game.hangarValid ) {
-			// multijugador: el servidor mira la nave y el inventario (ServerShip.saveShip); si no cuadran, se queda con los suyos
-			if( mp != null && mp.isPlaying() ) mp.client.send(CSaveShip(0, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
-			hangarReturn.shipData = b64;
+			// multijugador: el servidor mira la nave y el inventario (ServerShip.saveShip) y se sale con lo que el diga
+			// (hangarSaved), como en el original (EditShip.returnToShip: lock). Antes se volvia en el acto con esta nave: si el
+			// servidor no la aceptaba, se seguia viendo a bordo hasta volver a cargarla, sin ser la suya
+			if( mp != null && mp.isPlaying() ) {
+				hangarSave = { seq : ++hangarSeq, ship : b64, refused : false, serverShip : null };
+				mp.client.send(CSaveShip(hangarSave.seq, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
+				return;
+			}
 			hangarReturn.inv = Inv.copy(game.inv.inv);
-			// las cantinas siguen como a bordo; las vacias que la nave nueva ya no tiene se borran (como ServerShip.saveShip)
-			var after = ShipChests.containers(ShipData.load(game.hangarShip()));
-			ShipChests.prune(hangarReturn.chests, k -> after.exists(k));
-			hangarReturn.shipEdits = [];
-			hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
-			Tutorial.repaired(hangarReturn);
+			useHangarShip(b64);
 			backFromHangar();
 			return;
 		}
@@ -4272,6 +4276,49 @@ class GalaxyApp extends hxd.App {
 		// el modal se actualiza desde update(): antes no estaba ni en modal ni en current y la ventana no hacia caso al teclado ni
 		// al mando (Esc no la cerraba, las flechas no movian el foco)
 		modal = m;
+	}
+
+	/** la nave nueva del hangar (b64) pasa a la partida a la que se vuelve */
+	function useHangarShip( b64 : String ) {
+		hangarReturn.shipData = b64;
+		// las cantinas siguen como a bordo; las vacias que la nave nueva ya no tiene se borran (como ServerShip.saveShip)
+		var after = ShipChests.containers(ShipData.load(haxe.crypto.Base64.decode(b64)));
+		ShipChests.prune(hangarReturn.chests, k -> after.exists(k));
+		hangarReturn.shipEdits = [];
+		hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
+		Tutorial.repaired(hangarReturn);
+	}
+
+	/**
+	 * multijugador: la nave mandada al salir del hangar (CSaveShip) mientras el servidor no contesta; el jugador espera en las
+	 * casillas de salida. seq fuera de los de NetGame (cuentan desde 0 en cada planeta) y de CCreative (0): su SInventory es la
+	 * respuesta, con SPatch "ship" delante si no la acepta
+	 */
+	var hangarSave : { seq : Int, ship : String, refused : Bool, serverShip : String };
+	static var hangarSeq = 1 << 24;
+
+	/**
+	 * respuesta del servidor a la nave del hangar: se sale con su inventario y, si no la acepto, con su nave (la de antes, con lo
+	 * puesto a bordo en las zonas del sintetizador, que el servidor no ha tocado)
+	 */
+	function hangarSaved( inv : NetInv ) {
+		var save = hangarSave;
+		hangarSave = null;
+		if( game == null || game.hangar == null || hangarReturn == null ) return;
+		netToInv(hangarReturn.inv, inv);
+		if( save.refused ) {
+			hangarReturn.shipData = save.serverShip;
+			loadToast = Lang.t("mp.ship.refused");
+		} else useHangarShip(save.ship);
+		backFromHangar();
+	}
+
+	/** el inventario como lo manda el servidor, sin bloques ni cargas que no existan aqui (NetSanitize.netSlot: un servidor roto u hostil) */
+	static function netToInv( live : Protocol.InventoryInfos, inv : NetInv ) {
+		var t = live.t;
+		for( k in 0...t.length ) t[k] = k < inv.t.length ? NetSanitize.netSlot(inv.t[k]) : null;
+		live.charges.splice(0, live.charges.length);
+		for( c in inv.charges ) if( NetSanitize.netCharge(c.c) ) live.charges.push({ c : c.c, n : c.n });
 	}
 
 	/** vuelta de la nave nodriza: lo comprado y vendido al robot (inventario, creditos, mercado) se lleva a la partida */
@@ -5852,6 +5899,15 @@ class GalaxyApp extends hxd.App {
 			if( pid != accessPid ) return;
 			accessState = { pid : pid, serverVisit : serverV, guests : guests };
 			reopenAccess();
+		case SPatch("ship", json) if( hangarSave != null ):
+			// la nave del hangar no cuadra (ServerShip.saveShip): se sale con la que tiene el servidor (hangarSaved); una que no
+			// tiene la forma de una nave (NetSanitize.netShipData) no se toma: la de antes
+			var v : Dynamic = try haxe.Json.parse(json) catch( e : Dynamic ) null;
+			var ship = Std.isOfType(v, String) ? NetSanitize.netShipData(v) : null;
+			hangarSave.refused = true;
+			hangarSave.serverShip = v == null ? null : ship != null ? ship : hangarReturn != null ? hangarReturn.shipData : null;
+		case SInventory(ack, inv) if( hangarSave != null && ack == hangarSave.seq ):
+			hangarSaved(inv);
 		case SPatch(key, json):
 			// un campo de la partida como lo tiene el servidor, tras una compra, un contrato...
 			var info = game != null ? game.info : spaceInfo != null ? spaceInfo : pendingLand != null ? pendingLand : loadInfo;
@@ -5896,11 +5952,7 @@ class GalaxyApp extends hxd.App {
 			// cambiaba la partida y el juego seguia con el de antes (un regalo recogido alli no aparecia)
 			var live = game != null ? game.inv.inv : info != null ? info.inv : null;
 			if( live != null ) {
-				// sin bloques ni cargas que no existan aqui (NetSanitize.netSlot: un servidor roto u hostil)
-				var t = live.t;
-				for( k in 0...t.length ) t[k] = k < inv.t.length ? NetSanitize.netSlot(inv.t[k]) : null;
-				live.charges.splice(0, live.charges.length);
-				for( c in inv.charges ) if( NetSanitize.netCharge(c.c) ) live.charges.push({ c : c.c, n : c.n });
+				netToInv(live, inv);
 				if( game != null ) game.inv.display();
 			}
 		default:
@@ -6714,7 +6766,8 @@ class GalaxyApp extends hxd.App {
 					updateChestDrag();
 					chest.update(dt, pad);
 				}
-				game.update(dt, true, pad);
+				// multijugador: en las casillas de salida del hangar hasta que el servidor contesta (hangarSave)
+				game.update(dt, hangarSave == null, pad);
 				// salir de la nodriza o del hangar (ordenador, teletransporte) cambia de mundo dentro de update
 				if( game == null || state != Playing ) return;
 				tutorial.update(dt, game);
