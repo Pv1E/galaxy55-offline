@@ -1,6 +1,19 @@
 import Common;
 
 /**
+ * Profundidad de la mano como el depthScale 0.01 del original (Shaders.hx, DummyShader: tpos.z *= depthScale): la profundidad
+ * queda entre 0 y 0.01, delante de todo el mundo, y las caras de la mano se tapan entre ellas como deben
+ */
+class HandDepth extends hxsl.Shader {
+	static var SRC = {
+		var projectedPosition : Vec4;
+		function vertex() {
+			projectedPosition.z *= 0.01;
+		}
+	};
+}
+
+/**
  * El bloque elegido, en la mano (Render.render del original, "in-hand block"): se dibuja con una camara propia en el origen
  * que mira a +x, en (1, 0.8, -0.8), girado 120 grados, delante de todo (depthScale 0.01). Se mueve con el vaiven del
  * casco (bobbing / 50) y su luz sigue a la del jugador con suavizado (curLight * 0.7 + luz * 0.3).
@@ -32,7 +45,11 @@ class Hand {
 		mat.blendMode = None;
 		mat.mainPass.enableLights = false;
 		mat.mainPass.culling = None;
-		mat.mainPass.depth(true, Always);
+		// con Always (sin prueba de profundidad) cada cara pisaba a las anteriores: en un modelo en caja (Citronox colgado,
+		// columnas), dibujado sin recorte por sus modelos de dos caras, las de atras y la de abajo tapaban las de delante y la
+		// de arriba, y se veia la caja por dentro. Con HandDepth la mano sigue delante de todo
+		mat.mainPass.depth(true, Less);
+		mat.mainPass.addShader(new HandDepth());
 		mat.mainPass.setPassName("additive");
 		mat.mainPass.addShader(new h3d.shader.VertexColor());
 		mat.textureShader.killAlpha = true;
@@ -53,10 +70,10 @@ class Hand {
 			var clear = b != null && IconMesh.seeThrough(b);
 			// un tableau: de frente y con su placa en el centro (Painting.inHand), no por detras en el borde de la celda
 			var shown = b == null ? null : Painting.inHand(b);
-			// un cubo de cristal con una planta (BFInBox): sin profundidad (depth Always) se pinta por orden, las caras de atras,
-			// la planta y las de delante
+			// un cubo de cristal con una planta (BFInBox): con sus caras de atras, que se ven a traves del cristal
 			var boxed = shown != null && shown.inBox != null;
-			var poly = shown == null ? null : IconMesh.polygon(shown, true, 1.0, clear || boxed);
+			// los translucidos no escriben profundidad: se pintan por orden, primero las caras de atras
+			var poly = shown == null ? null : IconMesh.polygon(shown, true, 1.0, clear);
 			if( poly != null ) {
 				mesh = new h3d.scene.Mesh(poly, mat, turn);
 				// de frente, un tableau entero tapaba la esquina de la pantalla: mas pequeno que un cubo
@@ -64,7 +81,7 @@ class Hand {
 				var c = Painting.center(shown), s = shown.wall >= 0 ? PAINTING_SCALE : 1.;
 				mesh.setScale(s);
 				mesh.setPosition(-c.x * s, -c.y * s, -c.z * s + (shown.wall >= 0 ? PAINTING_RISE : 0));
-				// los cubos son convexos: sin profundidad basta con no dibujar las caras de atras
+				// los cubos sin sus caras de atras, que no se ven; los modelos tienen caras de dos lados
 				mat.mainPass.culling = clear || boxed || b.type == BTModel || b.type == BTModel2Side || b.type == BTSprite ? None : Back;
 				// en la misma pasada (additive, delante de todo): mainPass.setBlendMode no la cambia, Material.blendMode si
 				mat.mainPass.setBlendMode(clear ? Alpha : None);
