@@ -47,7 +47,8 @@ import EscorpUpgrades;
  *   activate x y z          activar el bloque de esa celda (puertas, ordenadores); activatel = local; si abre un menu, el guion sigue en el
  *   synth N                 usar el ordenador del sintetizador N
  *   jet 1|0                 mantener Espacio (salto y jetpack)
- *   press|release TECLA...  pulsar o soltar teclas de verdad (shift, mouseright o una letra), p. ej. press shift k = Mayus+K
+ *   press|release TECLA...  pulsar o soltar teclas de verdad (shift, mouseright o una letra), p. ej. press shift k = Mayus+K;
+ *                           mousemiddle = el boton del medio (copiar el bloque apuntado), como lo manda la ventana
  *   explore                 abrir el mapa de estrellas (explorador); expsys N / expgo x y / expinfo lo manejan; expbutton [N]
  *                           pulsa el boton N (0) de la ventana del planeta (1 = Abandonar)
  *   explabels [DESDE N]     nombres de los sistemas del sector (SectorLabels): en cuantos de N sectores (1000) desde la semilla
@@ -922,6 +923,7 @@ class Dev {
 			case "pgup": K.PGUP;
 			case "pgdown": K.PGDOWN;
 			case "mouseright": K.MOUSE_RIGHT; // boton derecho del raton
+			case "mousemiddle": K.MOUSE_MIDDLE; // boton del medio (copiar el bloque apuntado): llega como el raton de verdad (keyEvent)
 			case "numpad+": K.NUMPAD_ADD;
 			case "numpad-": K.NUMPAD_SUB;
 			default: n.toUpperCase().charCodeAt(0);
@@ -929,6 +931,14 @@ class Dev {
 	}
 
 	static function keyEvent( down : Bool, code : Int ) {
+		// el boton del medio, como lo manda la ventana (SDL o el navegador): EPush / ERelease del boton 2 donde esta el puntero
+		if( code == hxd.Key.MOUSE_MIDDLE ) {
+			var win = hxd.Window.getInstance();
+			var e = new hxd.Event(down ? EPush : ERelease, win.mouseX, win.mouseY);
+			e.button = code;
+			win.event(e);
+			return;
+		}
 		var e = new hxd.Event(down ? EKeyDown : EKeyUp);
 		e.keyCode = code;
 		hxd.Window.getInstance().event(e);
@@ -2115,7 +2125,8 @@ class Dev {
 	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
 	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
 	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
-	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0)
+	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
+	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -2178,6 +2189,16 @@ class Dev {
 			@:privateAccess app.openAdmin("adminstats", false);
 		case "mode":
 			app.mp.client.send(CSetMode(a[2] == "1"));
+		case "creative":
+			// mp creative CASILLA Bloque N: pedir al servidor lo que pide la paleta creativa (CCreative), sin pasar por el juego (como
+			// un cliente trucado); el servidor solo lo hace a quien esta en creativo
+			app.mp.client.send(CCreative(0, Std.parseInt(a[2]), bk(a[3]).index, Std.parseInt(a[4])));
+		case "serverinv":
+			// mp serverinv ID: solo el anfitrion, el inventario y el modo del jugador ID como los tiene su servidor
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null ) Sys.println("mp serverinv: no hospeda o no hay jugador " + a[2]);
+			else Sys.println("servidor, jugador " + a[2] + ": " + (s.creative ? "creativo" : "supervivencia") + " inv: "
+				+ [for( x in s.record.inv.t ) x == null ? "-" : Block.all[x.k].k + "x" + x.n].join(" "));
 		case "hide":
 			// mp hide 1|0: invisible para los demas o no (CHide, sin la paleta)
 			app.mp.client.send(CHide(a[2] == "1"));

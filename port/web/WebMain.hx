@@ -69,6 +69,10 @@ class WebMain {
 			js.Browser.window.addEventListener("scroll", function() @:privateAccess hxd.Window.getInstance().checkResize(), { passive : true });
 			// la rueda pasa por WheelSteps antes que por Heaps (captura en window: llega antes que al canvas)
 			js.Browser.window.addEventListener("wheel", wheel, { capture : true, passive : false });
+			// el boton del medio (copiar el bloque apuntado): sin preventDefault, el navegador (Chrome, Edge, Firefox en Windows) empieza
+			// a desplazar la pagina solo (desplazamiento automatico) y la tecla siguiente solo lo para: el juego no la veia
+			var canvas : js.html.CanvasElement = @:privateAccess hxd.Window.getInstance().canvas;
+			canvas.addEventListener("mousedown", function( e : js.html.MouseEvent ) if( e.button == 1 ) e.preventDefault());
 			// pruebas en localhost: galaxy55Frames(n) hace n vueltas del juego ya (una pagina oculta casi no recibe imagenes)
 			if( localhost() ) js.Lib.global.galaxy55Frames = function( n : Int ) {
 				var f = hxd.System.getCurrentLoop();

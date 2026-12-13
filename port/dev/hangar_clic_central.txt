@@ -1,0 +1,82 @@
+# Clic central (Keys "copy": copiar el bloque apuntado en la casilla elegida) en el hangar, en solitario. Partida de aventura
+# (supervivencia): no copia nada y la tecla siguiente va. Partida creada en creativo: copia el bloque apuntado como fuera del
+# hangar, la tecla siguiente va, y la paleta y la bascula siguen. En multijugador: port/dev/mp_hangar_creatif_host.txt
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/hangar_clic_central.txt -Timeout 900
+wait 3
+planet
+wait 30
+# 1) partida de aventura, en supervivencia: el clic central sobre el ordenador del sintetizador no copia nada; 4 elige la casilla 4
+ship
+wait 10
+hangar
+waitfor ready 3000
+wait 30
+print mode
+find BCrafterComputer 30
+tp fx+0.5 fy+2.5 fz
+lookat fx+0.5 fy+0.5 fz+0.5
+slot 2
+wait 5
+print inv
+press mousemiddle
+wait 3
+release mousemiddle
+wait 3
+print inv
+tap 4
+wait 3
+print inv
+hangarexit
+waitfor planet 6000
+wait 30
+# 2) partida creada en creativo: en el hangar sigue en creativo con la bascula
+newgame 4242
+waitfor planet 6000
+wait 30
+ship
+wait 10
+hangar
+waitfor ready 3000
+wait 30
+print mode
+# el clic central copia el ordenador del sintetizador en la casilla 2; despues 4 elige la casilla 4 y otro clic central copia
+# una placa del casco (el tableau y las escaleras dan el bloque de la paleta, GameView.copyTarget)
+find BCrafterComputer 30
+tp fx+0.5 fy+2.5 fz
+lookat fx+0.5 fy+0.5 fz+0.5
+slot 2
+wait 5
+print inv
+press mousemiddle
+wait 3
+release mousemiddle
+wait 3
+print inv
+tap 4
+wait 3
+print inv
+lookat fx+0.5 fy+2.5 fz-0.5
+wait 3
+press mousemiddle
+wait 3
+release mousemiddle
+wait 3
+print inv
+shot hangar_clic_central
+# la paleta (I) se abre y la bascula pasa a supervivencia y vuelve
+palette
+wait 5
+print mode
+modebutton
+wait 5
+print mode
+palette
+wait 5
+modebutton
+wait 5
+print mode
+hangarexit
+waitfor planet 6000
+wait 30
+print mode
+quit

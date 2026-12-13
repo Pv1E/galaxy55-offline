@@ -1,0 +1,87 @@
+# multijugador (anadido del port), con port/dev/mp_hangar_creatif_guest.txt: el hangar se juega en el cliente (sin NetGame) y el
+# modo, la bascula y lo que da la paleta son del servidor, como en el planeta. Antes el hangar tomaba el modo de la partida
+# (info.creative, la del mundo compartido): un jugador en creativo pasaba a supervivencia en el hangar, el clic central no
+# copiaba nada y no tenia ni la paleta ni la bascula.
+# El anfitrion (propietario, con el creativo): en el hangar sigue en creativo; el clic central copia el bloque apuntado (el servidor
+# lo pone en su inventario, CCreative) y la tecla siguiente va; la paleta y la bascula (el servidor contesta SMode); en
+# supervivencia el clic central no copia. Despues mira lo que el servidor tiene del invitado (mp serverinv 2).
+# Uso: powershell -File port/dev/multirun.ps1 -ScriptList "port/dev/mp_hangar_creatif_host.txt,port/dev/mp_hangar_creatif_guest.txt" -Timeout 900
+waitfor planet
+mp host 55245
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+# el invitado ya conectado (espera a que el anfitrion entre en el hangar y salga de el antes de ir al suyo)
+waitfor mpplayers2 20000
+wait 30
+print mode
+ship
+wait 10
+hangar
+waitfor ready 3000
+wait 30
+print mode
+# 1) creativo: el clic central copia el ordenador del sintetizador en la casilla 2, tambien en el servidor; 4 elige la casilla 4
+find BCrafterComputer 30
+tp fx+0.5 fy+2.5 fz
+lookat fx+0.5 fy+0.5 fz+0.5
+slot 2
+wait 5
+print inv
+mp serverinv 1
+press mousemiddle
+wait 3
+release mousemiddle
+wait 20
+print inv
+mp serverinv 1
+tap 4
+wait 3
+print inv
+# 2) la paleta se abre; su bascula pasa a supervivencia (lo dice el servidor)
+palette
+wait 5
+print mode
+modebutton
+wait 40
+print mode
+mp serverinv 1
+# 3) en supervivencia el clic central no copia (casilla 4: sigue el aluminio)
+lookat fx+0.5 fy+2.5 fz-0.5
+wait 3
+press mousemiddle
+wait 3
+release mousemiddle
+wait 20
+print inv
+mp serverinv 1
+# 4) la bascula de la pantalla de inventario vuelve a creativo
+palette
+wait 5
+print mode
+modebutton
+wait 40
+print mode
+shot mp_hangar_creatif_host
+# la nave no ha cambiado: se vuelve con el ordenador copiado, como lo tiene el servidor
+hangarexit
+waitfor planet 6000
+wait 30
+print mode
+print inv
+mp serverinv 1
+# 5) el invitado en su hangar: lo que el servidor tiene de el antes y despues de lo que pide a mano
+waitfor mpatH 20000
+wait 200
+mp serverinv 2
+wait 400
+mp serverinv 2
+waitfor mpatP 20000
+wait 60
+mp serverinv 2
+wait 200
+mp leave
+waitfor mpend 600
