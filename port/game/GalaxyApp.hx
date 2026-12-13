@@ -374,8 +374,9 @@ class GalaxyApp extends hxd.App {
 
 	override function init() {
 		var tInit = haxe.Timer.stamp();
-		#if hl
-		// el audio se abre ya, en otro hilo (Snd.open): al primer sonido ya no se para el juego
+		#if (hl || js)
+		// el audio se abre ya (Snd.open): en el PC en otro hilo, al primer sonido ya no se para el juego; en el navegador con el
+		// primer clic o la primera tecla, el primer sonido ya no espera a que se abra la salida de audio
 		Snd.open();
 		#end
 		GameRng.applyArgs();

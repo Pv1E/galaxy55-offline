@@ -27,7 +27,13 @@ class Snd {
 		if( s == null ) return null;
 		try {
 			applyVolume();
-			return s.play(loop, vol * VOLUME);
+			var c = s.play(loop, vol * VOLUME);
+			// Cambio del port: el sonido arranca ya. Heaps solo crea el canal; lo une a una fuente y la arranca en Manager.update, que
+			// va en haxe.MainLoop, al principio de la vuelta siguiente: en el navegador en su propio requestAnimationFrame, antes del
+			// juego, y en el PC antes del juego, despues de dibujar y de la VSync. Cada sonido salia una imagen tarde (16,7 ms a 60 Hz,
+			// mas si el juego va a menos imagenes). Una llamada mas cuesta poco: 0,02 ms (25 sonidos en la misma imagen)
+			hxd.snd.Manager.get().update();
+			return c;
 		} catch( e : Dynamic ) {
 			broken = true;
 			return null;
@@ -78,5 +84,23 @@ class Snd {
 	}
 	#else
 	static inline function ready() return true;
+	#end
+
+	#if js
+	/**
+	 * Cambio del port (navegador): el AudioContext se crea con el primer clic o la primera tecla de la pagina y no con el primer
+	 * sonido. Abrir la salida de audio tarda (de 70 a 280 ms con Chromium en Windows) y ese primer sonido salia con ese retraso.
+	 * Se espera al clic o a la tecla porque antes el navegador lo dejaria en pausa (reproduccion automatica)
+	 */
+	public static function open() {
+		var d = js.Browser.document;
+		function start( _ ) {
+			d.removeEventListener("pointerdown", start, true);
+			d.removeEventListener("keydown", start, true);
+			if( !broken ) try hxd.snd.Manager.get() catch( e : Dynamic ) broken = true;
+		}
+		d.addEventListener("pointerdown", start, true);
+		d.addEventListener("keydown", start, true);
+	}
 	#end
 }
