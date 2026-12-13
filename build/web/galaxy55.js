@@ -3968,6 +3968,11 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 	}
 	,addTalk: function(c) {
 		var time = ChatBox.span(8819635,ChatBox.clock(c.at)) + " ";
+		if(c.chan == 3 && c.msg == "welcome") {
+			var p = Lang.t("mp.welcome").split("%n%");
+			this.addLine(time + ChatBox.span(8819635,p[0]) + ChatBox.span(this.playerColor(c.from),c.name) + ChatBox.span(8819635,p.length > 1 ? p[1] : ""),3,c.at);
+			return;
+		}
 		if(c.chan == 3) {
 			var kind = c.msg == "join" || c.msg == "leave" ? 3 : c.msg == "arrive" || c.msg == "depart" ? 4 : 0;
 			if(kind != 0 && c.name != this.mp.myName) {
@@ -36131,6 +36136,20 @@ Dev.prototype = {
 				case "ship":
 					g.gotoShip(true);
 					break;
+				case "shipmenu":
+					if(a[1] == "button") {
+						var b6 = app.computerShip;
+						if(b6 != null && app.current != null && app.current.widgets.indexOf(b6) >= 0) {
+							b6.activate();
+						} else {
+							Sys.println("shipmenu button: el ordenador de a bordo no esta abierto");
+						}
+					} else {
+						app.openComputer();
+						app.openShip();
+						this.inPause = true;
+					}
+					break;
 				case "shop":
 					app.openShop();
 					break;
@@ -36155,8 +36174,8 @@ Dev.prototype = {
 						var _g84 = w[0].size;
 						while(_g83 < _g84) {
 							var x14 = _g83++;
-							var b6 = w[0].block(x14,y11,wl - 1);
-							if(b6 == null || b6.type != BlockType.BTWater) {
+							var b7 = w[0].block(x14,y11,wl - 1);
+							if(b7 == null || b7.type != BlockType.BTWater) {
 								continue;
 							}
 							var s8 = w[0].block(x14 + 1,y11,wl - 1);
@@ -36192,8 +36211,8 @@ Dev.prototype = {
 								var _g89 = 1;
 								while(_g89 < 128) {
 									var z8 = _g89++;
-									var b7 = w[0].block(x15,y12,z8);
-									if(b7 != null && b7.type == BlockType.BTWater) {
+									var b8 = w[0].block(x15,y12,z8);
+									if(b8 != null && b8.type == BlockType.BTWater) {
 										var c7 = hist.h[z8];
 										hist.h[z8] = c7 == null ? 1 : c7 + 1;
 									}
@@ -36218,8 +36237,8 @@ Dev.prototype = {
 						var i8 = _g91++;
 						var _g93 = 1;
 						while(_g93 < 128) {
-							var b8 = w[0].block(Dev.shoreX + i8,Dev.shoreY,_g93++);
-							if(b8 != null && b8.type == BlockType.BTWater) {
+							var b9 = w[0].block(Dev.shoreX + i8,Dev.shoreY,_g93++);
+							if(b9 != null && b9.type == BlockType.BTWater) {
 								++n4;
 							}
 						}
@@ -36254,8 +36273,8 @@ Dev.prototype = {
 						var _g99 = w[0].waterLevel() + 1;
 						while(_g98 < _g99) {
 							var z10 = _g98++;
-							var b9 = w[0].block(Dev.shoreX + i9,Dev.shoreY,z10);
-							if(b9 == null || b9.type != BlockType.BTWater) {
+							var b10 = w[0].block(Dev.shoreX + i9,Dev.shoreY,z10);
+							if(b10 == null || b10.type != BlockType.BTWater) {
 								col.push(".");
 								continue;
 							}
@@ -36330,13 +36349,13 @@ Dev.prototype = {
 					}
 					break;
 				case "tploose":
-					var b10 = Dev.bk(a[1]);
+					var b11 = Dev.bk(a[1]);
 					var _g100 = 0;
 					var _g101 = g.drops.list;
 					while(_g100 < _g101.length) {
 						var d5 = _g101[_g100];
 						++_g100;
-						if(d5.block == b10) {
+						if(d5.block == b11) {
 							g.px = d5.x - 1;
 							g.py = d5.y;
 							g.pz = d5.z + 0.01;
@@ -36540,8 +36559,8 @@ Dev.prototype = {
 							var _g109 = 1;
 							while(_g109 < 128) {
 								var z11 = _g109++;
-								var b11 = w[0].block(x17,y14,z11);
-								if(b11 == null || b11.type != BlockType.BTWater) {
+								var b12 = w[0].block(x17,y14,z11);
+								if(b12 == null || b12.type != BlockType.BTWater) {
 									continue;
 								}
 								var k7 = "z" + z11 + "/n" + w[0].waterLevelAt(x17,y14,z11);
@@ -39778,6 +39797,12 @@ EscorpUpgrades.price = function(info,u) {
 	case 3:
 		return u.cost;
 	}
+};
+EscorpUpgrades.affordable = function(info,inv,u,ctx) {
+	if(u.kind != 3 || !EscorpUpgrades.canBuy(info,inv,u,ctx)) {
+		return 0;
+	}
+	return Math.min(20,EscorpUpgrades.hexalite(inv) / EscorpUpgrades.price(info,u) | 0) | 0;
 };
 EscorpUpgrades.canBuy = function(info,inv,u,ctx) {
 	var p = EscorpUpgrades.price(info,u);
@@ -47511,8 +47536,7 @@ var GalaxyApp = function() {
 	this.loadFrames = 0;
 	this.loadStarted = 0.;
 	this.loadSteps = [];
-	this.computerPilot = false;
-	this.computerPlanet = null;
+	this.computerKey = null;
 	this.takeoffSave = 0.;
 	this.foreignStale = false;
 	this.mapForeign = "";
@@ -47567,6 +47591,7 @@ var GalaxyApp = function() {
 	this.shotScreen = "main";
 	this.shotSeed = 1234;
 	this.shotPath = null;
+	this.lockedAt = -1.;
 	this.lockMissing = 0.;
 	this.lockAfterEsc = -1.;
 	this.captured = false;
@@ -47862,6 +47887,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,init: function() {
 		var _gthis = this;
 		var tInit = HxOverrides.now() / 1000;
+		Snd.open();
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();
@@ -47951,24 +47977,29 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 		};
 		win.onMouseModeChange = function(from,to) {
-			if(to == hxd_impl_MouseMode.Absolute && _gthis.captured && _gthis.state == State.Playing) {
-				haxe_Timer.delay(function() {
-					if(!_gthis.captured || _gthis.state != State.Playing) {
-						return;
-					}
-					if(_gthis.game != null && _gthis.game.piloting) {
-						_gthis.game.stopPiloting();
-						return;
-					}
-					_gthis.pause();
-				},0);
+			if(to != hxd_impl_MouseMode.Absolute || !_gthis.captured || _gthis.state != State.Playing) {
+				return null;
 			}
+			if(_gthis.game != null && _gthis.game.piloting) {
+				_gthis.game.stopPiloting();
+				return hxd_impl_MouseMode.Relative($bind(_gthis,_gthis.onMouse),true);
+			}
+			haxe_Timer.delay(function() {
+				if(_gthis.captured && _gthis.state == State.Playing) {
+					_gthis.pause();
+				}
+			},0);
 			return null;
 		};
 		window.document.addEventListener("pointerlockchange",function(_) {
 			var d = window.document;
-			if(d.pointerLockElement != null && hxd_Window.getInstance().mouseMode._hx_index == 0) {
+			if(d.pointerLockElement == null) {
+				return;
+			}
+			if(hxd_Window.getInstance().mouseMode._hx_index == 0) {
 				d.exitPointerLock();
+			} else {
+				_gthis.lockedAt = HxOverrides.now() / 1000;
 			}
 		});
 		this.s2d.set_scaleMode(h2d_ScaleMode.LetterBox(1280,720));
@@ -47978,11 +48009,16 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.liquidVeil.set_visible(false);
 		this.dim = new h2d_Bitmap(h2d_Tile.fromColor(0,1280,720,0.0),this.s2d);
 		this.snow = new Snow(this.s2d);
-		this.ui = new h2d_Object(this.s2d);
+		this.fadeRect = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
+		this.fadeRect.alpha = 0;
+		this.fadeRect.set_visible(false);
+		this.hurtRect = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
+		this.hurtRect.set_visible(false);
 		this.helmet = new h2d_Bitmap(hxd_res_Any.fromBytes("hud.png",Res.bytes("hud.png")).toTile(),this.s2d);
 		this.helmet.set_visible(false);
 		this.jetGlow = new h2d_Bitmap(hxd_res_Any.fromBytes("hud_jetpack.png",Res.bytes("hud_jetpack.png")).toTile(),this.s2d);
 		this.jetGlow.set_visible(false);
+		this.ui = new h2d_Object(this.s2d);
 		this.jetBar = new h2d_Graphics(this.s2d);
 		var _this = this.jetBar;
 		_this.posChanged = true;
@@ -48003,11 +48039,6 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.statusIcon.blendMode = h2d_BlendMode.Add;
 		this.statusIcon.set_filter(new h2d_filter_Glow(322043,0.8,8,2,1,true));
 		this.statusIcon.set_visible(false);
-		this.fadeRect = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
-		this.fadeRect.alpha = 0;
-		this.fadeRect.set_visible(false);
-		this.hurtRect = new h2d_Bitmap(h2d_Tile.fromColor(16777215,1280,720),this.s2d);
-		this.hurtRect.set_visible(false);
 		Theme.coverWindow(this.liquidVeil);
 		Theme.coverWindow(this.dim);
 		Theme.coverWindow(this.fadeRect);
@@ -48217,6 +48248,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				break;
 			case "release":
 				s = this.buildRelease();
+				break;
+			case "ship":
+				s = this.buildShip();
 				break;
 			case "upgrades":
 				s = this.buildUpgrades();
@@ -51477,43 +51511,57 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,buildComputer: function() {
 		var _gthis = this;
 		var mother = GameView.editMother;
-		var pilotOk = this.pilotOffered();
-		this.computerPilot = pilotOk;
 		var planetBtn = this.planetButton();
-		this.computerPlanet = planetBtn;
-		var n = 6 + (pilotOk ? 1 : 0) + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
+		this.computerKey = this.computerLayout();
+		var info = this.game.info;
+		var tuto = info != null && info.tuto != null;
+		var shown = [!tuto,Tutorial.contractsAllowed(this.game.info),Tutorial.databaseAllowed(this.game.info),!tuto];
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < shown.length) {
+			var v = shown[_g1];
+			++_g1;
+			if(v) {
+				_g.push(v);
+			}
+		}
+		var n = 2 + _g.length + (mother ? 1 : 0) + (planetBtn != null ? 1 : 0);
 		var step = n > 8 ? 44 : n > 7 ? 48 : n > 6 ? 56 : 62;
 		var bh = Math.min(54,step - 2) | 0;
 		var h = 312 + n * step;
 		var s = this.panelFor(640,h,Lang.t("computer.title"));
 		var y = (720 - h) * 0.5 + 135;
 		var takeoff = new Button(s,Lang.t("computer.takeoff"),460,bh);
-		var edit = new Button(s,Lang.t("computer.edit"),460,bh);
+		var ship = new Button(s,Lang.t("computer.ship"),460,bh);
+		this.computerShip = ship;
 		var storageBtn = new Button(s,Lang.t("computer.storage"),460,bh);
-		var info = this.game.info;
-		storageBtn.set_enabled(!(info != null && info.tuto != null));
+		storageBtn.set_enabled(!tuto);
 		this.computerStorage = storageBtn;
 		var escorp = new Button(s,Lang.t("computer.escorp"),460,bh);
 		escorp.set_enabled(Tutorial.contractsAllowed(this.game.info));
 		this.computerEscorp = escorp;
 		var licenses = new Button(s,Lang.t("computer.licenses"),460,bh);
-		var info = this.game.info;
-		licenses.set_enabled(!(info != null && info.tuto != null));
+		licenses.set_enabled(!tuto);
 		this.computerLicenses = licenses;
 		var database = new Button(s,KubText.get("computer.database"),460,bh);
 		database.set_enabled(Tutorial.databaseAllowed(this.game.info));
 		this.computerDatabase = database;
 		var close = new Button(s,Lang.t("computer.close"));
-		var rows = [takeoff];
-		if(pilotOk) {
-			var pilot = new Button(s,Lang.t("computer.pilot"),460,bh);
-			rows.push(pilot);
-			pilot.onActivate = function() {
-				_gthis.resume();
-				_gthis.game.startPiloting();
-			};
+		var rows = [takeoff,ship];
+		var optional = [storageBtn,escorp,database,licenses];
+		var _g = 0;
+		var _g1 = optional.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(shown[i]) {
+				rows.push(optional[i]);
+			} else {
+				var _this = optional[i];
+				if(_this != null && _this.parent != null) {
+					_this.parent.removeChild(_this);
+				}
+			}
 		}
-		rows = rows.concat([edit,storageBtn,escorp,database,licenses]);
 		if(planetBtn != null) {
 			var pb = new Button(s,Lang.t("computer." + planetBtn),460,bh);
 			rows.push(pb);
@@ -51551,8 +51599,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				_gthis.askSkip(s);
 			};
 		}
-		this.computerEdit = edit;
-		edit.onActivate = $bind(this,this.startHangar);
+		ship.onActivate = $bind(this,this.openShip);
 		storageBtn.onActivate = $bind(this,this.openStorage);
 		escorp.onActivate = $bind(this,this.openEscorp);
 		licenses.onActivate = $bind(this,this.openLicenses);
@@ -51563,6 +51610,56 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		s.onBack = function() {
 			_gthis.resume();
 		};
+		return s;
+	}
+	,openShip: function() {
+		if(this.game == null) {
+			return;
+		}
+		var old = this.screens.h["ship"];
+		if(old != null) {
+			if(old != null && old.parent != null) {
+				old.parent.removeChild(old);
+			}
+		}
+		var _this = this.screens;
+		if(Object.prototype.hasOwnProperty.call(_this.h,"ship")) {
+			delete(_this.h["ship"]);
+		}
+		this.show("ship");
+	}
+	,buildShip: function() {
+		var _gthis = this;
+		var pilotOk = this.pilotOffered();
+		var h = 250 + (pilotOk ? 2 : 1) * 62;
+		var s = this.panelFor(640,h,Lang.t("ship.title"));
+		var y = (720 - h) * 0.5 + 135;
+		var pilot = new Button(s,Lang.t("computer.pilot"));
+		var edit = new Button(s,Lang.t("computer.edit"));
+		var back = new Button(s,Lang.t("back"));
+		if(pilotOk) {
+			s.add(pilot,370.,y);
+		} else if(pilot != null && pilot.parent != null) {
+			pilot.parent.removeChild(pilot);
+		}
+		var y0 = pilotOk ? y + 62 : y;
+		s.add(edit,370.,y0);
+		s.add(back,370.,y0 + 62 + 14);
+		pilot.onActivate = function() {
+			_gthis.resume();
+			_gthis.game.startPiloting();
+		};
+		edit.onActivate = $bind(this,this.startHangar);
+		var info = this.game.info;
+		if(info != null && info.tuto != null && this.game.info.tuto.step == 9) {
+			this.markTutoButton(s,edit);
+		}
+		var leave = function() {
+			_gthis.showComputer();
+			_gthis.current.setFocus(_gthis.current.widgets.indexOf(_gthis.computerShip));
+		};
+		back.onActivate = leave;
+		s.onBack = leave;
 		return s;
 	}
 	,buildMotherComputer: function() {
@@ -51877,35 +51974,47 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,buildEscorp: function() {
 		var _gthis = this;
-		var withTrade;
+		var info = this.game.info;
+		var withTrade = !(info != null && info.tuto != null);
+		var tmp;
 		if(this.mp != null) {
 			var _this = this.mp;
-			withTrade = _this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying;
+			tmp = _this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying;
 		} else {
+			tmp = false;
+		}
+		if(tmp) {
 			withTrade = false;
 		}
-		var withTrade1 = !withTrade;
-		var h = 250 + (withTrade1 ? 3 : 2) * 62;
+		var withUpgrades = Tutorial.upgradesAllowed(this.game.info);
+		var rows = 1 + (withTrade ? 1 : 0) + (withUpgrades ? 1 : 0);
+		var h = 250 + rows * 62;
 		var s = this.panelFor(640,h,Lang.t("escorp.title"));
 		var y = (720 - h) * 0.5 + 135;
 		var trade = new Button(s,Lang.t("computer.trade"));
-		var info = this.game.info;
-		trade.set_enabled(!(info != null && info.tuto != null));
 		var contracts = new Button(s,Lang.t("escorp.contracts"));
 		contracts.set_enabled(Tutorial.contractsAllowed(this.game.info));
 		var upgrades = new Button(s,Lang.t("escorp.upgrades"));
-		upgrades.set_enabled(Tutorial.upgradesAllowed(this.game.info));
 		this.escorpUpgrades = upgrades;
 		var back = new Button(s,Lang.t("back"));
-		if(withTrade1) {
-			s.add(trade,370.,y);
+		var list = [contracts];
+		if(withTrade) {
+			list.unshift(trade);
 		} else if(trade != null && trade.parent != null) {
 			trade.parent.removeChild(trade);
 		}
-		var y0 = withTrade1 ? y + 62 : y;
-		s.add(contracts,370.,y0);
-		s.add(upgrades,370.,y0 + 62);
-		s.add(back,370.,y0 + 124 + 14);
+		if(withUpgrades) {
+			list.push(upgrades);
+		} else if(upgrades != null && upgrades.parent != null) {
+			upgrades.parent.removeChild(upgrades);
+		}
+		var _g = 0;
+		var _g1 = list.length;
+		while(_g < _g1) {
+			var i = _g++;
+			s.add(list[i],370.,y + i * 62);
+		}
+		s.add(back,370.,y + rows * 62 + 14);
 		trade.onActivate = function() {
 			var info = _gthis.game.info;
 			if(!(info != null && info.tuto != null)) {
@@ -52098,26 +52207,84 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,askUpgrade: function(parent,u) {
 		var _gthis = this;
+		if(u.kind == 3) {
+			this.askUpgradeCount(parent,u);
+			return;
+		}
 		var name = Lang.t("upgrade." + u.id);
 		var p = EscorpUpgrades.price(this.game.info,u);
-		var ask;
-		switch(u.kind) {
-		case 1:
-			ask = Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(this.game.info,u.id) + 1));
-			break;
-		case 3:
-			ask = Lang.t("upgrade." + u.id + ".ask");
-			break;
-		default:
-			ask = Lang.t("upgrades.ask");
-		}
-		this.askConfirm(parent,ask.split("%name%").join(name),Lang.t("upgrades.ask.cost").split("%n%").join("" + p),16751135,function() {
+		this.askConfirm(parent,(u.kind == 1 ? Lang.t("upgrades.ask.level").split("%n%").join("" + (EscorpUpgrades.level(this.game.info,u.id) + 1)) : Lang.t("upgrades.ask")).split("%name%").join(name),Lang.t("upgrades.ask.cost").split("%n%").join("" + p),16751135,function() {
 			if(!_gthis.upgradeAction(u,0)) {
 				_gthis.showToast(Lang.t("upgrades.missing").split("%n%").join("" + p),4);
 				return;
 			}
 			_gthis.openUpgrades(u.id);
 		});
+	}
+	,askUpgradeCount: function(parent,u) {
+		var _gthis = this;
+		if(this.modal != null && this.modal.parent != null) {
+			return;
+		}
+		var p = EscorpUpgrades.price(this.game.info,u);
+		var max = EscorpUpgrades.affordable(this.game.info,this.game.inv,u,this.upgradeCtx());
+		if(max <= 0) {
+			this.showToast(Lang.t("upgrades.missing").split("%n%").join("" + p),4);
+			return;
+		}
+		parent.set_active(false);
+		var m = new Screen(this.ui);
+		var bg = new h2d_Graphics(m);
+		var y0 = 195. | 0;
+		Theme.fullRect(bg,0,0.55);
+		Theme.rect(bg,260,y0,760,330,922918,1);
+		Theme.rect(bg,260,y0,760,4,16751135);
+		var t = Theme.text(m,Lang.t("upgrade." + u.id + ".ask"),2.2,15265529,290,y0 + 26);
+		t.set_maxWidth(700 / t.scaleX);
+		t.set_textAlign(h2d_Align.Center);
+		var m1 = m;
+		var count = Lang.t("upgrades.quantity");
+		var _g = [];
+		var _g1 = 1;
+		var _g2 = max + 1;
+		while(_g1 < _g2) _g.push("" + _g1++);
+		var count1 = new Selector(m1,count,_g,560,54);
+		var cost = Theme.text(m,"",1.7,16751135,290,y0 + 166);
+		cost.set_maxWidth(700 / cost.scaleX);
+		cost.set_textAlign(h2d_Align.Center);
+		var showCost = function() {
+			cost.set_text(Lang.t("upgrades.ask.cost").split("%n%").join("" + p * (count1.index + 1)));
+		};
+		count1.onChange = function(_) {
+			showCost();
+		};
+		showCost();
+		var no = new Button(m,Lang.t("no"),210,52);
+		var yes = new Button(m,Lang.t("yes"),210,52);
+		m.add(count1,360,y0 + 90);
+		m.add(no,410,y0 + 330 - 80);
+		m.add(yes,650,y0 + 330 - 80);
+		m.setFocus(0);
+		var close = function() {
+			if(m != null && m.parent != null) {
+				m.parent.removeChild(m);
+			}
+			parent.set_active(true);
+		};
+		no.onActivate = close;
+		m.onBack = close;
+		yes.onActivate = function() {
+			close();
+			var n = count1.index + 1;
+			var bought = 0;
+			while(bought < n && _gthis.upgradeAction(u,0)) ++bought;
+			if(bought == 0) {
+				_gthis.showToast(Lang.t("upgrades.missing").split("%n%").join("" + p),4);
+				return;
+			}
+			_gthis.openUpgrades(u.id);
+		};
+		this.modal = m;
 	}
 	,switchUpgrade: function(u) {
 		if(this.upgradeAction(u,EscorpUpgrades.isOn(this.game.info,u.id) ? 2 : 1)) {
@@ -52189,7 +52356,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		switch(this.game.info.tuto.step) {
 		case 9:
-			return this.computerEdit;
+			return this.computerShip;
 		case 13:
 			return this.computerDatabase;
 		case 14:
@@ -53033,13 +53200,6 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.msgText.set_visible(false);
 		this.showComputer();
 		this.centerMouse();
-		this.computerEscorp.set_enabled(Tutorial.contractsAllowed(this.game.info));
-		var info = this.game.info;
-		this.computerLicenses.set_enabled(!(info != null && info.tuto != null));
-		var info = this.game.info;
-		this.computerStorage.set_enabled(!(info != null && info.tuto != null));
-		this.computerDatabase.set_enabled(Tutorial.databaseAllowed(this.game.info));
-		this.markTutoButton(this.current,this.tutoComputerButton());
 	}
 	,pilotOffered: function() {
 		if(this.game != null && this.game.canPilot()) {
@@ -53084,9 +53244,13 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var planets = Licenses.planets(this.game.info.uni);
 		this.openAccess(here,planets.h.hasOwnProperty(here) ? planets.h[here].name : "?");
 	}
+	,computerLayout: function() {
+		var info = this.game == null ? null : this.game.info;
+		return this.planetButton() + "|" + Std.string(info != null && info.tuto != null) + "|" + Std.string(Tutorial.contractsAllowed(info)) + "|" + Std.string(Tutorial.databaseAllowed(info));
+	}
 	,showComputer: function() {
 		var old = this.screens.h["computer"];
-		var rebuild = old != null && (this.computerPilot != this.pilotOffered() || this.computerPlanet != this.planetButton());
+		var rebuild = old != null && this.computerKey != this.computerLayout();
 		if(rebuild) {
 			if(old != null && old.parent != null) {
 				old.parent.removeChild(old);
@@ -53100,6 +53264,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(rebuild) {
 			this.current.holdHover();
 		}
+		this.markTutoButton(this.current,this.tutoComputerButton());
 	}
 	,openMapPause: function() {
 		if(this.explorer == null) {
@@ -53159,7 +53324,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		op.onActivate = function() {
 			_gthis.show("options");
 		};
-		mm.onActivate = $bind(this,this.toMainMenu);
+		mm.onActivate = function() {
+			_gthis.askMainMenu(s);
+		};
 		s.onBack = $bind(this,this.closeMapPause);
 		return s;
 	}
@@ -53227,7 +53394,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			_gthis.show("options");
 		};
 		mm.onActivate = function() {
-			_gthis.toMainMenu();
+			_gthis.askMainMenu(s);
 		};
 		s.onBack = function() {
 			_gthis.resume();
@@ -53526,6 +53693,21 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		win.curMouseY = win.get_height() >> 1;
 		this.current.holdHover();
 	}
+	,askMainMenu: function(parent) {
+		var tmp;
+		if(this.mp != null) {
+			var _this = this.mp;
+			tmp = !(_this.client != null && _this.client.state == _$NetClient_ClientState.CPlaying);
+		} else {
+			tmp = true;
+		}
+		if(tmp) {
+			this.toMainMenu();
+			return;
+		}
+		var host = this.mp.server != null;
+		this.askConfirm(parent,Lang.t("mainmenu.online.ask"),Lang.t(host ? "mainmenu.online.host" : "mainmenu.online.warn"),host ? 16735324 : 16751135,$bind(this,this.toMainMenu));
+	}
 	,toMainMenu: function() {
 		this.saveGame(false,true);
 		this.closeMulti();
@@ -53546,6 +53728,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.hud.set_visible(false);
 		this.msgText.set_visible(false);
 		this.state = State.Menu;
+		if(this.dev != null) {
+			this.dev.inMenu = true;
+		}
 		this.show("main");
 	}
 	,quit: function() {
@@ -54039,8 +54224,24 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 	}
 	,onMouse: function(e) {
+		if(!this.lookOk(e)) {
+			return;
+		}
 		if(this.game != null && this.state == State.Playing) {
 			this.game.look(e.relX,e.relY);
+		}
+	}
+	,lookOk: function(e) {
+		if(this.lockedAt >= 0) {
+			if(!(HxOverrides.now() / 1000 - this.lockedAt < 0.1)) {
+				this.lockedAt = -1;
+			}
+			return false;
+		}
+		if(Math.abs(e.relX) < 400) {
+			return Math.abs(e.relY) < 400;
+		} else {
+			return false;
 		}
 	}
 	,captureThumb: function() {
@@ -55036,7 +55237,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				}
 			}
 			out += "; filas " + _g.join(" | ") + "; panel " + (s.widgets[0].y - 120 | 0) + ".." + (s.widgets[s.widgets.length - 1].y + 88 | 0);
-		} else if(s == this.current && (this.currentName == "computer" || this.currentName == "escorp" || this.currentName == "upgrades")) {
+		} else if(s == this.current && (this.currentName == "computer" || this.currentName == "ship" || this.currentName == "escorp" || this.currentName == "upgrades")) {
 			var _g = [];
 			var _g1 = 0;
 			var _g2 = s.widgets;
@@ -55376,7 +55577,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				_this.y = _this1.y = 360 + this.hudShake;
 			}
 		} else if(this.state == State.Paused && this.game != null) {
-			if(this.current != null && (this.currentName == "computer" || this.currentName == "licenses" || this.currentName == "release" || this.currentName == "robot") || this.mpLive()) {
+			if(this.current != null && (this.currentName == "computer" || this.currentName == "ship" || this.currentName == "licenses" || this.currentName == "release" || this.currentName == "robot") || this.mpLive()) {
 				if(this.currentName == "robot") {
 					this.updateRobotDialog(dt);
 				}
@@ -58062,6 +58263,21 @@ GameServer.prototype = {
 			}
 		}
 		return "done";
+	}
+	,welcome: function(s) {
+		if(s.local || s.hidden || this.chatLog.rule("joins") == 0) {
+			return;
+		}
+		this.files.chat("--- " + s.display + " (" + s.uid + ") is welcomed");
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay) {
+				o.send(ServerMsg.STalk(s.id,s.display,3,"welcome"));
+			}
+		}
 	}
 	,consoleSay: function(text) {
 		text = this.clean(text);
@@ -65688,7 +65904,7 @@ Keys.build = function() {
 	l.push({ id : "slot" + 8, group : "slots", where : 1, def : [48 + 8 % 10]});
 	l.push({ id : "slot" + 9, group : "slots", where : 1, def : [48 + 9 % 10]});
 	l.push({ id : "slot" + 10, group : "slots", where : 1, def : [48 + 10 % 10]});
-	l = l.concat([{ id : "helmet", group : "interface", where : 3, def : [72]},{ id : "fps", group : "interface", where : 3, def : [70]},{ id : "palette", group : "interface", where : 1, def : [73]},{ id : "save", group : "interface", where : 3, def : [116]},{ id : "screenshot", group : "interface", where : 3, def : [113]},{ id : "leave", group : "pilot", where : 2, def : [69]}]);
+	l = l.concat([{ id : "helmet", group : "interface", where : 3, def : [72]},{ id : "fps", group : "interface", where : 3, def : [70]},{ id : "palette", group : "interface", where : 1, def : [73]},{ id : "save", group : "interface", where : 3, def : [116]},{ id : "screenshot", group : "interface", where : 3, def : [113]},{ id : "leave", group : "pilot", where : 2, def : [32,13,69,108]}]);
 	var _g = new haxe_ds_StringMap();
 	var _g1 = 0;
 	while(_g1 < l.length) {
@@ -93705,6 +93921,7 @@ ServerEcon.prototype = {
 				if(info.uni != null) {
 					Licenses.tutorialDone(info);
 				}
+				this.worlds.tutorialOver(s);
 				ok = true;
 			}
 			break;
@@ -97110,6 +97327,7 @@ ServerWorlds.prototype = {
 		this.sendRecord(s);
 		this.items.sendInv(s);
 		this.sendForeign(s);
+		this.welcomeNew(s,tuto);
 	}
 	,importHost: function(s,save) {
 		var _gthis = this;
@@ -97774,7 +97992,32 @@ ServerWorlds.prototype = {
 		s.ship = null;
 		this.saveRecord(s);
 		this.sendRecord(s);
+		this.tutorialOver(s);
 		return true;
+	}
+	,welcomeNew: function(s,tuto) {
+		if(this.db.meta("welcome:" + s.uid) != null) {
+			return;
+		}
+		if(tuto) {
+			this.setWelcome(s,"1");
+		} else {
+			this.welcome(s);
+		}
+	}
+	,tutorialOver: function(s) {
+		if(this.db.meta("welcome:" + s.uid) == "1") {
+			this.welcome(s);
+		}
+	}
+	,welcome: function(s) {
+		this.setWelcome(s,"0");
+		this.server.welcome(s);
+	}
+	,setWelcome: function(s,v) {
+		this.db.begin();
+		this.db.setMeta("welcome:" + s.uid,v);
+		this.db.commit();
 	}
 	,rightsFor: function(uid,row) {
 		if(row.owner == uid) {
@@ -103012,7 +103255,10 @@ Snd.play = function(name,vol,loop) {
 	}
 	try {
 		Snd.applyVolume();
-		return s.play(loop,vol * Snd.VOLUME);
+		Snd.keepAwake();
+		var c = s.play(loop,vol * Snd.VOLUME);
+		hxd_snd_Manager.get().update();
+		return c;
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 		Snd.broken = true;
@@ -103032,6 +103278,40 @@ Snd.applyVolume = function() {
 };
 Snd.ready = function() {
 	return true;
+};
+Snd.open = function() {
+	var d = window.document;
+	var start = null;
+	start = function(_) {
+		d.removeEventListener("pointerdown",start,true);
+		d.removeEventListener("keydown",start,true);
+		if(!Snd.broken) {
+			try {
+				hxd_snd_Manager.get();
+				Snd.keepAwake();
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				Snd.broken = true;
+			}
+		}
+	};
+	d.addEventListener("pointerdown",start,true);
+	d.addEventListener("keydown",start,true);
+};
+Snd.keepAwake = function() {
+	if(Snd.awake) {
+		return;
+	}
+	Snd.awake = true;
+	try {
+		var ctx = hxd_snd_webaudio_Context.get();
+		var n = ctx.createConstantSource();
+		n.offset.value = 0.000001;
+		n.connect(ctx.destination);
+		n.start();
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+	}
 };
 var Snow = function(parent) {
 	this.roofAge = 0.;
@@ -105970,20 +106250,20 @@ var LimitText = function(parent,max,scale,color) {
 	g.x = this.width;
 	g.beginFill(color);
 	var _g = 0;
-	var _g1 = LimitText.INFINITY.length;
+	var _g1 = LimitText.INFINITY_PIXELS.length;
 	while(_g < _g1) {
 		var row = _g++;
 		var _g2 = 0;
-		var _g3 = LimitText.INFINITY[row].length;
+		var _g3 = LimitText.INFINITY_PIXELS[row].length;
 		while(_g2 < _g3) {
 			var col = _g2++;
-			if(LimitText.INFINITY[row].charAt(col) == "#") {
+			if(LimitText.INFINITY_PIXELS[row].charAt(col) == "#") {
 				g.drawRect((1 + col) * scale,(6 + row) * scale,scale,scale);
 			}
 		}
 	}
 	g.endFill();
-	this.width += (LimitText.INFINITY[0].length + 2) * scale;
+	this.width += (LimitText.INFINITY_PIXELS[0].length + 2) * scale;
 };
 $hxClasses["LimitText"] = LimitText;
 LimitText.__name__ = "LimitText";
@@ -246530,7 +246810,8 @@ EscorpUpgrades.LICENSES = "licenses";
 EscorpUpgrades.KEEP_COMET = "keep_comet";
 EscorpUpgrades.KEEP_MAIN = "keep_main";
 EscorpUpgrades.BUOY = "buoy";
-EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 50}];
+EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 30}];
+EscorpUpgrades.COUNTER_BATCH = 20;
 ExpOffline.BIOMES = ["BIAutumn","BIWinterPeaks","BIMars","BIMoon","BIAcidForest"];
 ExpOffline.BWEIGHTS = [100,100,80,80,50];
 ExpOffline.SYSTEMS = 10;
@@ -246812,7 +247093,7 @@ KubText.T = (function($this) {
 	_g.h["kub.tag.craft"] = ["Fabricable","Craftable","Fabricable"];
 	_g.h["kub.tag.special"] = ["Especial","Special","Spécial"];
 	_g.h["kub.count"] = ["%g% recuperados · %s% identificados","%g% collected · %s% identified","%g% récupérés · %s% identifiés"];
-	_g.h["kub.empty"] = ["Ningún kube en esta categoría. Apunta a un kube con el láser para identificarlo.","No kube in this category yet. Aim at a kube with your laser to identify it.","Aucun kube dans cette catégorie. Vise un kube avec ton laser pour l'identifier."];
+	_g.h["kub.empty"] = ["Ningún kube en esta categoría. Apunta a un kube con el láser para identificarlo.","No kube in this category yet. Aim at a kube with your laser to identify it.","Aucun kube dans cette catégorie. Visez un kube avec votre laser pour l'identifier."];
 	_g.h["kub.unknown"] = ["???","???","???"];
 	_g.h["kub.status.got"] = ["Recuperado","Collected","Récupéré"];
 	_g.h["kub.status.seen"] = ["Identificado","Identified","Identifié"];
@@ -246830,8 +247111,8 @@ KubText.T = (function($this) {
 	_g.h["kub.broken"] = ["Se produce al romperlo","Produced when broken","Produit en cassant"];
 	_g.h["kub.made"] = ["Fabricación","Crafting","Fabrication"];
 	_g.h["kub.uses"] = ["Se usa en","Used in","Utilisé dans"];
-	_g.h["kub.locked"] = ["Recupera este kube para desbloquear sus recetas y sus estadísticas.","Collect this kube to unlock its recipes and statistics.","Récupère ce kube pour débloquer ses recettes et ses statistiques."];
-	_g.h["kub.choose"] = ["Elige un kube.","Choose a kube.","Choisis un kube."];
+	_g.h["kub.locked"] = ["Recupera este kube para desbloquear sus recetas y sus estadísticas.","Collect this kube to unlock its recipes and statistics.","Récupérez ce kube pour débloquer ses recettes et ses statistiques."];
+	_g.h["kub.choose"] = ["Elige un kube.","Choose a kube.","Choisissez un kube."];
 	_g.h["kub.seen"] = ["ESCorp · Kube identificado","ESCorp · Kube identified","ESCorp · Kube identifié"];
 	_g.h["kub.newanomaly"] = ["ESCorp · Anomalía identificada","ESCorp · Anomaly identified","ESCorp · Anomalie identifiée"];
 	_g.h["kub.got"] = ["ESCorp · Nuevo kube","ESCorp · New kube","ESCorp · Nouveau kube"];
@@ -246841,7 +247122,7 @@ KubText.T = (function($this) {
 	_g.h["pl.comets"] = ["Tipos de cometa","Comet types","Types de comètes"];
 	_g.h["pl.explored"] = ["Explorados: %n%","Explored: %n%","Explorées : %n%"];
 	_g.h["pl.unknown"] = ["Tipo desconocido","Unknown type","Type inconnu"];
-	_g.h["pl.notexplored"] = ["Explora un planeta de este tipo para conocer sus kubes.","Explore a planet of this type to learn its kubes.","Explore une planète de ce type pour connaître ses kubes."];
+	_g.h["pl.notexplored"] = ["Explora un planeta de este tipo para conocer sus kubes.","Explore a planet of this type to learn its kubes.","Explorez une planète de ce type pour connaître ses kubes."];
 	_g.h["pl.progress"] = ["Kubes recuperados: %g% / %t%","Kubes collected: %g% / %t%","Kubes récupérés : %g% / %t%"];
 	_g.h["pl.terrain"] = ["Terreno","Terrain","Terrain"];
 	_g.h["pl.blocks"] = ["Kubes","Kubes","Kubes"];
@@ -246854,7 +247135,7 @@ KubText.T = (function($this) {
 	_g.h["pl.caves"] = ["(cuevas)","(caves)","(grottes)"];
 	_g.h["pl.found"] = ["Kubes identificados: %g% / %t%","Kubes identified: %g% / %t%","Kubes identifiés : %g% / %t%"];
 	_g.h["rc.count"] = ["Recetas descubiertas: %n% / %t%","Recipes discovered: %n% / %t%","Recettes découvertes : %n% / %t%"];
-	_g.h["rc.empty"] = ["Recupera kubes para descubrir recetas.","Collect kubes to discover recipes.","Récupère des kubes pour découvrir des recettes."];
+	_g.h["rc.empty"] = ["Recupera kubes para descubrir recetas.","Collect kubes to discover recipes.","Récupérez des kubes pour découvrir des recettes."];
 	_g.h["rc.square"] = ["cuadrado %n%×%n%","%n%×%n% square","carré %n%×%n%"];
 	_g.h["rc.line"] = ["línea de %n%","line of %n%","ligne de %n%"];
 	_g.h["rc.layer"] = ["Niv. %n%","Lvl %n%","Niv. %n%"];
@@ -246994,22 +247275,24 @@ Lang.T = (function($this) {
 	_g.h["computer.takeoff"] = ["Despegar","Take off","Décoller"];
 	_g.h["computer.edit"] = ["Modificar la nave","Modify the ship","Modifier le vaisseau"];
 	_g.h["computer.pilot"] = ["Pilotar la nave","Pilot the ship","Piloter le vaisseau"];
+	_g.h["computer.ship"] = ["Nave","Ship","Vaisseau"];
+	_g.h["ship.title"] = ["NAVE","SHIP","VAISSEAU"];
 	_g.h["computer.trade"] = ["Comerciar","Trade","Commercer"];
 	_g.h["robot.opt.trade"] = ["Quiero comerciar.","I want to trade.","Je veux commercer."];
 	_g.h["robot.opt.chat"] = ["¿Qué cuentas?","What's new?","Quoi de neuf ?"];
 	_g.h["robot.opt.bye"] = ["Adiós.","Goodbye.","Au revoir."];
-	_g.h["robot.hello1"] = ["¡Bienvenido a la tienda de la ESCorp! ¿Qué necesitas hoy?","Welcome to the ESCorp shop! What do you need today?","Bienvenue à la boutique de l'ESCorp ! De quoi as-tu besoin aujourd'hui ?"];
-	_g.h["robot.hello2"] = ["Ah, un cliente. Mis circuitos se alegran de verte.","Ah, a customer. My circuits are glad to see you.","Ah, un client. Mes circuits sont ravis de te voir."];
+	_g.h["robot.hello1"] = ["¡Bienvenido a la tienda de la ESCorp! ¿Qué necesitas hoy?","Welcome to the ESCorp shop! What do you need today?","Bienvenue à la boutique de l'ESCorp ! De quoi avez-vous besoin aujourd'hui ?"];
+	_g.h["robot.hello2"] = ["Ah, un cliente. Mis circuitos se alegran de verte.","Ah, a customer. My circuits are glad to see you.","Ah, un client. Mes circuits sont ravis de vous voir."];
 	_g.h["robot.hello3"] = ["Bip bup. Tienda abierta, precios justos... casi siempre.","Beep boop. Shop open, fair prices... almost always.","Bip boup. Boutique ouverte, prix honnêtes... presque toujours."];
-	_g.h["robot.chat1"] = ["Los precios suben cuando todos compran lo mismo. Vende lo que nadie trae.","Prices go up when everyone buys the same thing. Sell what nobody brings.","Les prix montent quand tout le monde achète la même chose. Vends ce que personne n'apporte."];
+	_g.h["robot.chat1"] = ["Los precios suben cuando todos compran lo mismo. Vende lo que nadie trae.","Prices go up when everyone buys the same thing. Sell what nobody brings.","Les prix montent quand tout le monde achète la même chose. Vendez ce que personne n'apporte."];
 	_g.h["robot.chat2"] = ["Dicen que en los cometas hay cosas que no se encuentran en ningún planeta.","They say comets hold things you won't find on any planet.","On dit que les comètes cachent des choses introuvables sur les planètes."];
 	_g.h["robot.chat3"] = ["Un cofre de kubes en el sintetizador da una gema al azar. Yo siempre espero rubíes.","A Kube chest in the synthesizer gives a random gem. I always hope for rubies.","Un coffre de kubes dans le synthétiseur donne une gemme au hasard. Moi, j'espère toujours des rubis."];
-	_g.h["robot.chat4"] = ["Los contratos de la ESCorp pagan bien. Míralos en el ordenador de tu nave.","ESCorp contracts pay well. Check them on your ship's computer.","Les contrats de l'ESCorp paient bien. Regarde-les sur l'ordinateur de ton vaisseau."];
+	_g.h["robot.chat4"] = ["Los contratos de la ESCorp pagan bien. Míralos en el ordenador de tu nave.","ESCorp contracts pay well. Check them on your ship's computer.","Les contrats de l'ESCorp paient bien. Regardez-les sur l'ordinateur de votre vaisseau."];
 	_g.h["robot.chat5"] = ["Llevo tres mil ciclos detrás de este mostrador. Nunca me han dado vacaciones.","I've been behind this counter for three thousand cycles. Never had a holiday.","Trois mille cycles derrière ce comptoir. Jamais eu de vacances."];
-	_g.h["robot.chat6"] = ["No intentes saltar el mostrador. Hay una pared que no se ve. Créeme, lo sé.","Don't try to jump the counter. There's a wall you can't see. Trust me, I know.","N'essaie pas de sauter le comptoir. Il y a un mur invisible. Crois-moi, je sais."];
-	_g.h["robot.chat7"] = ["Si te quedas sin oxígeno, vuelve a la nave. Los clientes sin aire no compran nada.","If you run low on oxygen, go back to your ship. Customers without air don't buy anything.","Si tu manques d'oxygène, retourne au vaisseau. Les clients sans air n'achètent rien."];
+	_g.h["robot.chat6"] = ["No intentes saltar el mostrador. Hay una pared que no se ve. Créeme, lo sé.","Don't try to jump the counter. There's a wall you can't see. Trust me, I know.","N'essayez pas de sauter le comptoir. Il y a un mur invisible. Croyez-moi, je sais."];
+	_g.h["robot.chat7"] = ["Si te quedas sin oxígeno, vuelve a la nave. Los clientes sin aire no compran nada.","If you run low on oxygen, go back to your ship. Customers without air don't buy anything.","Si vous manquez d'oxygène, retournez au vaisseau. Les clients sans air n'achètent rien."];
 	_g.h["robot.chat8"] = ["El dron de ahí arriba es mi primo. Habla poco y vuela mucho.","The drone up there is my cousin. Talks little, flies a lot.","Le drone là-haut, c'est mon cousin. Il parle peu et vole beaucoup."];
-	_g.h["robot.chat9"] = ["Mantel nuevo. ¿Te gusta? Lo eligió el jefe.","New tablecloth. Do you like it? The boss picked it.","Nouvelle nappe. Tu aimes ? C'est le patron qui l'a choisie."];
+	_g.h["robot.chat9"] = ["Mantel nuevo. ¿Te gusta? Lo eligió el jefe.","New tablecloth. Do you like it? The boss picked it.","Nouvelle nappe. Vous aimez ? C'est le patron qui l'a choisie."];
 	_g.h["robot.chat10"] = ["Con 8 gemas iguales el sintetizador hace una Sombra. Con 8 Sombras... algo mejor.","8 matching gems make a Shade in the synthesizer. 8 Shades make... something better.","8 gemmes identiques font une Ombre au synthétiseur. 8 Ombres font... mieux encore."];
 	_g.h["computer.contracts"] = ["Contratos","Contracts","Contrats"];
 	_g.h["computer.storage"] = ["Almacén","Storage","Stockage"];
@@ -247017,7 +247300,7 @@ Lang.T = (function($this) {
 	_g.h["storage.title"] = ["Almacén de la nave","Ship storage","Stockage du vaisseau"];
 	_g.h["storage.blocks"] = ["Bloques guardados","Stored blocks","Blocs stockés"];
 	_g.h["storage.charges"] = ["Cargas guardadas","Stored charges","Charges stockées"];
-	_g.h["storage.yourcharges"] = ["Tus cargas","Your charges","Tes charges"];
+	_g.h["storage.yourcharges"] = ["Tus cargas","Your charges","Vos charges"];
 	_g.h["storage.hint"] = ["Las cargas van siempre a las de su color","Charges always go to their own color","Les charges vont toujours dans leur couleur"];
 	_g.h["charge.got.CYellow"] = ["+1 carga de citronox","+1 Citronox charge","+1 charge de Citronox"];
 	_g.h["charges.got.CYellow"] = ["+%n% cargas de citronox","+%n% Citronox charges","+%n% charges de Citronox"];
@@ -247042,23 +247325,23 @@ Lang.T = (function($this) {
 	_g.h["contracts.abandon"] = ["Abandonar","Abandon","Abandonner"];
 	_g.h["contracts.abandoned"] = ["Abandonado","Abandoned","Abandonné"];
 	_g.h["contracts.abandon.ask"] = ["¿Abandonar el contrato de %name%?","Abandon the %name% contract?","Abandonner le contrat de %name% ?"];
-	_g.h["contracts.abandon.warn"] = ["Los %n% bloques ya dados se pierden y no cobras nada.","The %n% blocks already given are lost and you get nothing.","Les %n% blocs déjà donnés sont perdus et tu ne touches rien."];
-	_g.h["contracts.full"] = ["Tablero lleno: termina o abandona un contrato en curso.","Board full: finish or abandon a contract in progress.","Tableau plein : termine ou abandonne un contrat en cours."];
+	_g.h["contracts.abandon.warn"] = ["Los %n% bloques ya dados se pierden y no cobras nada.","The %n% blocks already given are lost and you get nothing.","Les %n% blocs déjà donnés sont perdus et vous ne touchez rien."];
+	_g.h["contracts.full"] = ["Tablero lleno: termina o abandona un contrato en curso.","Board full: finish or abandon a contract in progress.","Tableau plein : terminez ou abandonnez un contrat en cours."];
 	_g.h["contracts.special"] = ["Contrato especial","Special contract","Contrat spécial"];
 	_g.h["contracts.special.tag"] = ["Especial","Special","Spécial"];
 	_g.h["contracts.special.reward"] = ["Recompensa: 1 %name%","Reward: 1 %name%","Récompense : 1 %name%"];
 	_g.h["contracts.invfull"] = ["Inventario lleno","Inventory full","Inventaire plein"];
 	_g.h["contracts.special.got"] = ["Contrato especial cumplido","Special contract complete","Contrat spécial rempli"];
-	_g.h["contracts.special.info"] = ["Sirve para guardar objetos. Se fabrica con 8 de hierro en el sintetizador: ¡te será útil!","Use it to store items. It is crafted from 8 iron in the synthesizer: it will come in handy!","Il sert à stocker des objets. Il se fabrique avec 8 fer au synthétiseur : il te sera utile !"];
+	_g.h["contracts.special.info"] = ["Sirve para guardar objetos. Se fabrica con 8 de hierro en el sintetizador: ¡te será útil!","Use it to store items. It is crafted from 8 iron in the synthesizer: it will come in handy!","Il sert à stocker des objets. Il se fabrique avec 8 fer au synthétiseur : il vous sera utile !"];
 	_g.h["shop.title"] = ["Robot comerciante","Merchant robot","Robot marchand"];
-	_g.h["shop.yours"] = ["Lo que llevas (clic: vender)","Your items (click: sell)","Ton inventaire (clic : vendre)"];
+	_g.h["shop.yours"] = ["Lo que llevas (clic: vender)","Your items (click: sell)","Votre inventaire (clic : vendre)"];
 	_g.h["shop.robot"] = ["Lo que vende el robot (clic: comprar)","Robot's stock (click: buy)","Stock du robot (clic : acheter)"];
 	_g.h["shop.hint"] = ["Mayús + clic: 10 unidades. Rueda: página. Mando: A 1, X 10, LB/RB página, B cerrar. Los precios cambian según lo que se compra y se vende.","Shift + click: 10 units. Wheel: page. Gamepad: A 1, X 10, LB/RB page, B close. Prices change with what is bought and sold.","Maj + clic : 10 unités. Molette : page. Manette : A 1, X 10, LB/RB page, B fermer. Les prix changent selon ce qui est acheté et vendu."];
 	_g.h["shop.close"] = ["Cerrar","Close","Fermer"];
 	_g.h["shop.credits"] = ["Créditos:","Credits:","Crédits :"];
 	_g.h["shop.buy"] = ["comprar","buy","acheter"];
 	_g.h["shop.sell"] = ["vender","sell","vendre"];
-	_g.h["chest.yours"] = ["Tu inventario","Your inventory","Ton inventaire"];
+	_g.h["chest.yours"] = ["Tu inventario","Your inventory","Votre inventaire"];
 	_g.h["slots.hint"] = ["Arrastrar: mover, juntar o cambiar   Clic derecho: la mitad, o dejar una   Mayús / Ctrl + clic: la mitad / una   Doble clic: juntar   Mando: A, X mitad/una, B soltar o cerrar   Esc: cerrar","Drag: move, merge or swap   Right click: take half, or put one   Shift / Ctrl + click: half / one   Double click: gather   Gamepad: A, X half/one, B release or close   Esc: close","Glisser : déplacer, regrouper ou échanger   Clic droit : la moitié, ou poser un   Maj / Ctrl + clic : la moitié / un   Double-clic : regrouper   Manette : A, X moitié/un, B lâcher ou fermer   Échap : fermer"];
 	_g.h["hangar.ship_valid"] = ["Nave válida - velocidad: %speed% PC/s","Valid ship - speed: %speed% PC/s","Vaisseau valide - vitesse : %speed% PC/s"];
 	_g.h["hangar.hull_hole"] = ["La nave no es estanca: hay un agujero en el casco.","The ship is not airtight: there is a hole in the hull.","Le vaisseau n'est pas étanche : il y a un trou dans la coque."];
@@ -247068,7 +247351,7 @@ Lang.T = (function($this) {
 	_g.h["hangar.craft_isolated"] = ["Todas las losas de ensamblaje deben tocarse por un lado: ninguna puede quedar aislada.","All assembly slabs must touch side by side: none can be isolated.","Toutes les dalles d'assemblage doivent se toucher par un côté : aucune ne peut être isolée."];
 	_g.h["hangar.multiple_spawn"] = ["Solo puede haber un teletransportador.","There can be only one teleporter.","Il ne peut y avoir qu'un seul téléporteur."];
 	_g.h["hangar.no_spawn"] = ["Falta el teletransportador.","The teleporter is missing.","Il manque le téléporteur."];
-	_g.h["hangar.no_spawn_air"] = ["Deja 2 bloques completamente vacíos sobre el teletransportador.","Leave 2 completely empty blocks above the teleporter.","Laisse 2 kubes complètement vides au-dessus du téléporteur."];
+	_g.h["hangar.no_spawn_air"] = ["Deja 2 bloques completamente vacíos sobre el teletransportador.","Leave 2 completely empty blocks above the teleporter.","Laissez 2 kubes complètement vides au-dessus du téléporteur."];
 	_g.h["hangar.no_spawn_light"] = ["No hay luz sobre el teletransportador.","There is no light above the teleporter.","Il n'y a pas de lumière au-dessus du téléporteur."];
 	_g.h["hangar.need_computer"] = ["Falta el ordenador de a bordo.","The board computer is missing.","Il manque l'ordinateur de bord."];
 	_g.h["hangar.need_craft"] = ["Se necesitan 4 losas de ensamblaje juntas, en un cuadrado de 2×2.","4 assembly slabs are needed side by side, in a 2×2 square.","Il faut 4 dalles d'assemblage côte à côte, en carré de 2×2."];
@@ -247076,14 +247359,14 @@ Lang.T = (function($this) {
 	_g.h["hangar.need_engine"] = ["Falta un motor.","An engine is missing.","Il manque un moteur."];
 	_g.h["hangar.need_engine_out"] = ["Ningún motor da al exterior: su cara trasera debe quedar libre.","No engine faces the outside: its rear face must be free.","Aucun moteur ne donne sur l'extérieur : sa face arrière doit être libre."];
 	_g.h["hangar.need_engines_min2"] = ["Se necesitan al menos 2 motores bien colocados.","At least 2 well-placed engines are needed.","Il faut au moins 2 moteurs bien placés."];
-	_g.h["hangar.need_engines"] = ["Demasiados bloques para tus motores: añade motores o quita bloques.","Too many blocks for your engines: add engines or remove blocks.","Trop de kubes pour tes moteurs : ajoute des moteurs ou retire des kubes."];
+	_g.h["hangar.need_engines"] = ["Demasiados bloques para tus motores: añade motores o quita bloques.","Too many blocks for your engines: add engines or remove blocks.","Trop de kubes pour vos moteurs : ajoutez des moteurs ou retirez des kubes."];
 	_g.h["hangar.separate_part"] = ["Hay partes separadas: todos los bloques deben estar unidos.","There are separate parts: all blocks must be connected.","Il y a des parties séparées : tous les kubes doivent être reliés."];
 	_g.h["hangar.no_liquid"] = ["Los líquidos no están permitidos a bordo de la nave.","Liquids are not allowed on board the ship.","Les liquides ne sont pas autorisés à bord du vaisseau."];
 	_g.h["place.heat_water"] = ["El calor de la Brasa solidificada no deja entrar el agua aquí.","The Solid Ember's heat keeps water out of here.","La chaleur de la Braise solidifiée empêche l'eau d'entrer ici."];
 	_g.h["hangar.no_bomb"] = ["La bomba exótica no está permitida a bordo de la nave.","The Ancient Bomb is not allowed on board the ship.","La bombe antique n'est pas autorisée à bord du vaisseau."];
 	_g.h["hangar.no_editor_kube"] = ["Los kubes del editor de kubes no se ponen en la nave.","Kube editor kubes can't be placed on the ship.","Les kubes de l'Éditeur de Kubes ne se posent pas dans le vaisseau."];
 	_g.h["hangar.exit_ship_no_save"] = ["La nave no es válida: los cambios no se guardarán. ¿Salir?","The ship is not valid: changes will not be saved. Leave?","Le vaisseau n'est pas valide : les modifications ne seront pas sauvegardées. Quitter ?"];
-	_g.h["hangar.help"] = ["HANGAR - rompe y coloca bloques para rehacer tu nave. Sal por las casillas de teletransporte para guardar.","HANGAR - break/place blocks to rebuild your ship. Leave through the teleporter tiles to save.","HANGAR - retire et pose des kubes pour refaire ton vaisseau. Sors par les téléporteurs pour sauvegarder."];
+	_g.h["hangar.help"] = ["HANGAR - rompe y coloca bloques para rehacer tu nave. Sal por las casillas de teletransporte para guardar.","HANGAR - break/place blocks to rebuild your ship. Leave through the teleporter tiles to save.","HANGAR - retirez et posez des kubes pour refaire votre vaisseau. Sortez par les téléporteurs pour sauvegarder."];
 	_g.h["helptext"] = ["Ayuda en pantalla","On-screen help","Aide à l'écran"];
 	_g.h["placepreview"] = ["Sombra del bloque al poner","Shadow of the block to place","Ombre du bloc à poser"];
 	_g.h["selectbox"] = ["Marco de selección","Selection frame","Cadre de sélection"];
@@ -247094,7 +247377,7 @@ Lang.T = (function($this) {
 	_g.h["maxfps.none"] = ["Sin límite","Unlimited","Illimité"];
 	_g.h["computer.mothership"] = ["Visitar la nave nodriza (prueba)","Visit the mothership (test)","Visiter le vaisseau-mère (test)"];
 	_g.h["shop.nosale"] = ["el robot no compra esto","the robot does not buy this","le robot n'achete pas ca"];
-	_g.h["shop.full"] = ["el robot ya tiene demasiado de esto, vuelve mas tarde","the robot has too much of this, come back later","le robot en a trop, reviens plus tard"];
+	_g.h["shop.full"] = ["el robot ya tiene demasiado de esto, vuelve mas tarde","the robot has too much of this, come back later","le robot en a trop, revenez plus tard"];
 	_g.h["computer.close"] = ["Cerrar","Close","Fermer"];
 	_g.h["explore.loading"] = ["Generando el mapa de estrellas...","Generating the star map...","Génération de la carte stellaire..."];
 	_g.h["computer.soon"] = ["Todavia no esta disponible en esta version","Not available in this version yet","Pas encore disponible dans cette version"];
@@ -247139,9 +247422,9 @@ Lang.T = (function($this) {
 	_g.h["save.unreadable"] = ["Partida ilegible","Unreadable save","Partie illisible"];
 	_g.h["save.old"] = ["Partida antigua","Old save","Ancienne partie"];
 	_g.h["old.ask"] = ["Esta partida es de una versión anterior del generador de planetas","This save comes from an older version of the planet generator","Cette partie vient d'une version précédente du générateur de planètes"];
-	_g.h["old.warn"] = ["Sus planetas se generan ahora de otra forma: lo que construiste sigue ahí, pero el terreno de alrededor puede haber cambiado (agujeros, bloques que flotan o quedan enterrados).","Its planets are now generated differently: what you built is still there, but the terrain around it may have changed (holes, blocks floating or buried).","Ses planètes sont maintenant générées autrement : ce que tu as construit est toujours là, mais le terrain autour peut avoir changé (trous, blocs qui flottent ou se retrouvent enterrés)."];
+	_g.h["old.warn"] = ["Sus planetas se generan ahora de otra forma: lo que construiste sigue ahí, pero el terreno de alrededor puede haber cambiado (agujeros, bloques que flotan o quedan enterrados).","Its planets are now generated differently: what you built is still there, but the terrain around it may have changed (holes, blocks floating or buried).","Ses planètes sont maintenant générées autrement : ce que vous avez construit est toujours là, mais le terrain autour peut avoir changé (trous, blocs qui flottent ou se retrouvent enterrés)."];
 	_g.h["newgen.ask"] = ["Esta partida es de una versión más reciente del generador de planetas","This save comes from a newer version of the planet generator","Cette partie vient d'une version plus récente du générateur de planètes"];
-	_g.h["newgen.warn"] = ["Este juego genera sus planetas con su propia versión: lo que construiste sigue ahí, pero el terreno de alrededor puede no coincidir. Para jugarla tal cual, ábrela con la versión que la guardó.","This game generates its planets with its own version: what you built is still there, but the terrain around it may not match. To play it as it was, open it with the version that saved it.","Ce jeu génère ses planètes avec sa propre version : ce que tu as construit est toujours là, mais le terrain autour peut ne pas correspondre. Pour la jouer telle quelle, ouvre-la avec la version qui l'a sauvegardée."];
+	_g.h["newgen.warn"] = ["Este juego genera sus planetas con su propia versión: lo que construiste sigue ahí, pero el terreno de alrededor puede no coincidir. Para jugarla tal cual, ábrela con la versión que la guardó.","This game generates its planets with its own version: what you built is still there, but the terrain around it may not match. To play it as it was, open it with the version that saved it.","Ce jeu génère ses planètes avec sa propre version : ce que vous avez construit est toujours là, mais le terrain autour peut ne pas correspondre. Pour la jouer telle quelle, ouvrez-la avec la version qui l'a sauvegardée."];
 	_g.h["save.version"] = ["Versión %v%","Version %v%","Version %v%"];
 	_g.h["save.versions"] = ["Versiones %c% a %v%","Versions %c% to %v%","Versions %c% à %v%"];
 	_g.h["nosaves"] = ["No hay partidas guardadas","No saved games","Aucune partie sauvegardée"];
@@ -247177,11 +247460,11 @@ Lang.T = (function($this) {
 	_g.h["options.keys"] = ["Configurar las teclas","Customize keys","Personnaliser les touches"];
 	_g.h["keys.title"] = ["TECLAS","KEYS","TOUCHES"];
 	_g.h["keys.hint"] = ["Intro o clic: cambiar la tecla   Supr: borrarla   Esc: volver","Enter or click: change the key   Delete: clear it   Esc: back","Entrée ou clic : changer la touche   Suppr : l'effacer   Échap : retour"];
-	_g.h["keys.press"] = ["Pulsa una tecla o un botón del ratón para \"%a%\"   (Esc: cancelar)","Press a key or a mouse button for \"%a%\"   (Esc: cancel)","Appuie sur une touche ou un bouton de la souris pour \"%a%\"   (Échap : annuler)"];
+	_g.h["keys.press"] = ["Pulsa una tecla o un botón del ratón para \"%a%\"   (Esc: cancelar)","Press a key or a mouse button for \"%a%\"   (Esc: cancel)","Appuyez sur une touche ou un bouton de la souris pour \"%a%\"   (Échap : annuler)"];
 	_g.h["keys.conflict"] = ["Esta tecla también la usa: %a%","This key is also used by: %a%","Cette touche est aussi utilisée par : %a%"];
 	_g.h["keys.reset"] = ["Restablecer las teclas por defecto","Restore the default keys","Rétablir les touches par défaut"];
 	_g.h["keys.reset.ask"] = ["¿Restablecer todas las teclas por defecto?","Restore all the default keys?","Rétablir toutes les touches par défaut ?"];
-	_g.h["keys.reset.warn"] = ["Se perderán los cambios que hayas hecho.","The changes you have made will be lost.","Les changements que tu as faits seront perdus."];
+	_g.h["keys.reset.warn"] = ["Se perderán los cambios que hayas hecho.","The changes you have made will be lost.","Vos changements seront perdus."];
 	_g.h["keys.reset.done"] = ["Teclas por defecto restablecidas","Default keys restored","Touches par défaut rétablies"];
 	_g.h["keys.group.move"] = ["DESPLAZAMIENTO","MOVEMENT","DÉPLACEMENT"];
 	_g.h["keys.group.action"] = ["ACCIONES","ACTIONS","ACTIONS"];
@@ -247207,10 +247490,10 @@ Lang.T = (function($this) {
 	_g.h["key.save"] = ["Guardar la partida","Save the game","Sauvegarder la partie"];
 	_g.h["key.screenshot"] = ["Captura de pantalla","Screenshot","Capture d'écran"];
 	_g.h["key.leave"] = ["Dejar la nave aquí","Leave the ship here","Laisser le vaisseau ici"];
-	_g.h["key.click"] = ["haz clic","click","clique"];
-	_g.h["key.click.right"] = ["haz clic derecho","right-click","fais un clic droit"];
-	_g.h["key.click.middle"] = ["haz clic con la rueda","middle-click","fais un clic milieu"];
-	_g.h["key.press"] = ["pulsa %k%","press %k%","appuie sur %k%"];
+	_g.h["key.click"] = ["haz clic","click","cliquez"];
+	_g.h["key.click.right"] = ["haz clic derecho","right-click","faites un clic droit"];
+	_g.h["key.click.middle"] = ["haz clic con la rueda","middle-click","faites un clic milieu"];
+	_g.h["key.press"] = ["pulsa %k%","press %k%","appuyez sur %k%"];
 	_g.h["keyname.mouse1"] = ["Clic izquierdo","Left click","Clic gauche"];
 	_g.h["keyname.mouse1.short"] = ["Clic","Click","Clic"];
 	_g.h["keyname.mouse2"] = ["Clic derecho","Right click","Clic droit"];
@@ -247247,9 +247530,9 @@ Lang.T = (function($this) {
 	_g.h["shot.downloaded"] = ["Captura descargada","Screenshot downloaded","Capture d'écran téléchargée"];
 	_g.h["web.play"] = ["Jugar","Play","Jouer"];
 	_g.h["web.mp.online"] = ["Mundo de Eternaltwin  ·  %n% conectados","Eternaltwin world  ·  %n% online","Monde Eternaltwin  ·  %n% connectés"];
-	_g.h["web.clicktoplay"] = ["Haz clic para jugar","Click to play","Clique pour jouer"];
+	_g.h["web.clicktoplay"] = ["Haz clic para jugar","Click to play","Cliquez pour jouer"];
 	_g.h["web.news"] = ["Novedades","What's new","Nouveautés"];
-	_g.h["web.restart"] = ["El servidor se reinicia. Vuelve en un momento.","The server is restarting. Come back in a moment.","Le serveur redémarre. Reviens dans un instant."];
+	_g.h["web.restart"] = ["El servidor se reinicia. Vuelve en un momento.","The server is restarting. Come back in a moment.","Le serveur redémarre. Revenez dans un instant."];
 	_g.h["web.closed"] = ["Conexión perdida: puede que el servidor se esté reiniciando.","Connection lost: the server may be restarting.","Connexion perdue : le serveur redémarre peut-être."];
 	_g.h["web.solo"] = ["Mundo solitario","Solo world","Monde solitaire"];
 	_g.h["web.solo.title"] = ["MUNDOS SOLITARIOS","SOLO WORLDS","MONDES SOLITAIRES"];
@@ -247257,10 +247540,13 @@ Lang.T = (function($this) {
 	_g.h["web.solo.name"] = ["Mundo %n%","World %n%","Monde %n%"];
 	_g.h["web.solo.create"] = ["Crear el mundo","Create the world","Créer le monde"];
 	_g.h["web.solo.none"] = ["Aún no tienes ningún mundo solitario","No solo world yet","Aucun monde solitaire pour l'instant"];
-	_g.h["web.solo.note"] = ["Este mundo será solo tuyo: nadie podrá unirse nunca.","This world will be yours alone: no one will ever be able to join you.","Ce monde sera rien qu'à toi : personne ne pourra jamais t'y rejoindre."];
-	_g.h["web.solo.listnote"] = ["Nadie más puede entrar en tus mundos solitarios.","No one else can enter your solo worlds.","Personne d'autre ne peut entrer dans tes mondes solitaires."];
-	_g.h["web.savelimit"] = ["Ya tienes %n% mundos solitarios. Borra uno para crear otro.","You already have %n% solo worlds. Delete one to make a new one.","Tu as déjà %n% mondes solitaires. Supprimes-en un pour en créer un nouveau."];
+	_g.h["web.solo.note"] = ["Este mundo será solo tuyo: nadie podrá unirse nunca.","This world will be yours alone: no one will ever be able to join you.","Ce monde sera rien qu'à vous : personne ne pourra jamais vous y rejoindre."];
+	_g.h["web.solo.listnote"] = ["Nadie más puede entrar en tus mundos solitarios.","No one else can enter your solo worlds.","Personne d'autre ne peut entrer dans vos mondes solitaires."];
+	_g.h["web.savelimit"] = ["Ya tienes %n% mundos solitarios. Borra uno para crear otro.","You already have %n% solo worlds. Delete one to make a new one.","Vous avez déjà %n% mondes solitaires. Supprimez-en un pour en créer un nouveau."];
 	_g.h["mainmenu"] = ["Menú principal","Main menu","Menu principal"];
+	_g.h["mainmenu.online.ask"] = ["¿Volver al menú principal?","Back to the main menu?","Revenir au menu principal ?"];
+	_g.h["mainmenu.online.warn"] = ["Se cerrará la conexión con el servidor.","This disconnects you from the server.","La connexion au serveur sera coupée."];
+	_g.h["mainmenu.online.host"] = ["El servidor se detendrá para todos los jugadores.","The server will stop for every player.","Le serveur s'arrêtera pour tous les joueurs."];
 	_g.h["loading"] = ["Generando el planeta...","Generating the planet...","Génération de la planète..."];
 	_g.h["hud.help"] = ["%move% mover   %jump% saltar y jetpack   %slow% caminar despacio   %helmet% casco   Esc pausa\n%action% excavar o colocar   %slots% / rueda elegir casilla   %digger% excavador   %drop% tirar   %ship% volver a la nave","%move% move   %jump% jump and jetpack   %slow% walk slowly   %helmet% helmet   Esc pause\n%action% dig or place   %slots% / wheel pick slot   %digger% digger   %drop% drop   %ship% back to ship","%move% bouger   %jump% sauter et jetpack   %slow% marcher lentement   %helmet% casque   Échap pause\n%action% creuser ou poser   %slots% / molette choisir   %digger% pelle   %drop% jeter   %ship% retour au vaisseau"];
 	_g.h["craft.norecipe"] = ["Sin resultado :-(","No result :-(","Aucun résultat :-("];
@@ -247295,35 +247581,35 @@ Lang.T = (function($this) {
 	_g.h["licenses.unlimited"] = ["Licencias en uso: %n% (sin límite en creativo)","Licenses in use: %n% (unlimited in creative)","Licences utilisées : %n% (illimitées en créatif)"];
 	_g.h["licenses.unlimited.grant"] = ["Licencias en uso: %n% (sin límite, derecho del servidor)","Licenses in use: %n% (unlimited, server right)","Licences utilisées : %n% (illimitées, droit du serveur)"];
 	_g.h["licenses.main"] = ["Planeta principal: %name%","Main planet: %name%","Planète principale : %name%"];
-	_g.h["licenses.here"] = ["Este es tu planeta principal.","This is your main planet.","Cette planète est ta planète principale."];
-	_g.h["licenses.nomain"] = ["Aún no tienes planeta principal: lo será el primero que escanees.","You have no main planet yet: the first planet you scan will be.","Tu n'as pas encore de planète principale : ce sera la première que tu scanneras."];
+	_g.h["licenses.here"] = ["Este es tu planeta principal.","This is your main planet.","Cette planète est votre planète principale."];
+	_g.h["licenses.nomain"] = ["Aún no tienes planeta principal: lo será el primero que escanees.","You have no main planet yet: the first planet you scan will be.","Vous n'avez pas encore de planète principale : ce sera la première que vous scannerez."];
 	_g.h["licenses.setmain"] = ["Hacer de este planeta mi principal","Make this planet my main one","Faire de cette planète ma principale"];
 	_g.h["licenses.free"] = ["Gratis","Free","Gratuit"];
 	_g.h["licenses.cost"] = ["%n% créditos","%n% credits","%n% crédits"];
-	_g.h["licenses.wait"] = ["Podrás volver a cambiar de planeta principal dentro de %t%.","You can change your main planet again in %t%.","Tu pourras de nouveau changer de planète principale dans %t%."];
-	_g.h["licenses.ask"] = ["¿Hacer de %name% tu planeta principal?","Make %name% your main planet?","Faire de %name% ta planète principale ?"];
+	_g.h["licenses.wait"] = ["Podrás volver a cambiar de planeta principal dentro de %t%.","You can change your main planet again in %t%.","Vous pourrez de nouveau changer de planète principale dans %t%."];
+	_g.h["licenses.ask"] = ["¿Hacer de %name% tu planeta principal?","Make %name% your main planet?","Faire de %name% votre planète principale ?"];
 	_g.h["licenses.ask.free"] = ["Es gratis. Próximo cambio posible dentro de 24 h.","It is free. Next change possible in 24 h.","C'est gratuit. Prochain changement possible dans 24 h."];
 	_g.h["licenses.ask.paid"] = ["Cuesta %n% créditos. Próximo cambio posible dentro de 24 h.","It costs %n% credits. Next change possible in 24 h.","Coût : %n% crédits. Prochain changement possible dans 24 h."];
-	_g.h["licenses.ask.keepmain"] = ["Perderás tu salvaguarda del equipo del planeta principal.","Your main planet equipment backup will be lost.","Ta sauvegarde d'équipement de planète principale sera perdue."];
+	_g.h["licenses.ask.keepmain"] = ["Perderás tu salvaguarda del equipo del planeta principal.","Your main planet equipment backup will be lost.","Votre sauvegarde d'équipement de planète principale sera perdue."];
 	_g.h["licenses.nocredits"] = ["Te faltan créditos: el cambio cuesta %n%.","Not enough credits: the change costs %n%.","Pas assez de crédits : le changement coûte %n%."];
-	_g.h["licenses.notyours"] = ["Ese planeta no puede ser tu planeta principal.","That planet cannot be your main planet.","Cette planète ne peut pas devenir ta planète principale."];
+	_g.h["licenses.notyours"] = ["Ese planeta no puede ser tu planeta principal.","That planet cannot be your main planet.","Cette planète ne peut pas devenir votre planète principale."];
 	_g.h["licenses.release"] = ["Liberar una licencia","Release a license","Libérer une licence"];
 	_g.h["release.title"] = ["LIBERAR UNA LICENCIA","RELEASE A LICENSE","LIBÉRER UNE LICENCE"];
-	_g.h["release.help"] = ["Pierdes la licencia del planeta y todo lo que hayas cambiado en él, y no podrás volver nunca. Tu planeta principal y aquel en el que estás no se pueden liberar.","You lose the planet's license and everything you changed there, and you can never go back. Your main planet and the one you are on cannot be released.","Tu perds la licence de la planète et tout ce que tu y as modifié, et tu ne pourras plus jamais y retourner. Ta planète principale et celle où tu te trouves ne peuvent pas être libérées."];
-	_g.h["release.none"] = ["No tienes ninguna otra licencia que liberar.","You have no other license to release.","Tu n'as aucune autre licence à libérer."];
+	_g.h["release.help"] = ["Pierdes la licencia del planeta y todo lo que hayas cambiado en él, y no podrás volver nunca. Tu planeta principal y aquel en el que estás no se pueden liberar.","You lose the planet's license and everything you changed there, and you can never go back. Your main planet and the one you are on cannot be released.","Vous perdez la licence de la planète et tout ce que vous y avez modifié, et vous ne pourrez plus jamais y retourner. Votre planète principale et celle où vous êtes ne peuvent pas être libérées."];
+	_g.h["release.none"] = ["No tienes ninguna otra licencia que liberar.","You have no other license to release.","Vous n'avez aucune autre licence à libérer."];
 	_g.h["release.nobody"] = ["Nadie en el planeta","Nobody on the planet","Personne sur la planète"];
-	_g.h["release.players"] = ["En el planeta: %n%  ·  quita el acceso para expulsar","On the planet: %n%  ·  remove access to expel","Sur la planète : %n%  ·  retire l'accès pour expulser"];
+	_g.h["release.players"] = ["En el planeta: %n%  ·  quita el acceso para expulsar","On the planet: %n%  ·  remove access to expel","Sur la planète : %n%  ·  retirez l'accès pour expulser"];
 	_g.h["release.ask"] = ["¿Liberar la licencia de %name%?","Release the license of %name%?","Libérer la licence de %name% ?"];
-	_g.h["license.full"] = ["No te queda ninguna licencia libre.\nAbandona uno de tus planetas para liberar una.","You have no free license left.\nAbandon one of your planets to free one.","Tu n'as plus de licence libre.\nAbandonne une de tes planètes pour en libérer une."];
-	_g.h["license.keepmain"] = ["No puedes abandonar tu planeta principal.","You cannot abandon your main planet.","Tu ne peux pas abandonner ta planète principale."];
-	_g.h["license.keephere"] = ["No puedes abandonar el planeta en el que estás.","You cannot abandon the planet you are on.","Tu ne peux pas abandonner la planète où tu te trouves."];
+	_g.h["license.full"] = ["No te queda ninguna licencia libre.\nAbandona uno de tus planetas para liberar una.","You have no free license left.\nAbandon one of your planets to free one.","Vous n'avez plus de licence libre.\nAbandonnez une de vos planètes pour en libérer une."];
+	_g.h["license.keepmain"] = ["No puedes abandonar tu planeta principal.","You cannot abandon your main planet.","Vous ne pouvez pas abandonner votre planète principale."];
+	_g.h["license.keephere"] = ["No puedes abandonar el planeta en el que estás.","You cannot abandon the planet you are on.","Vous ne pouvez pas abandonner la planète où vous êtes."];
 	_g.h["computer.escorp"] = ["Contactar con la ESCorp","Contact ESCorp","Contacter l'ESCorp"];
 	_g.h["escorp.title"] = ["CONTACTAR CON LA ESCORP","CONTACT ESCORP","CONTACTER L'ESCORP"];
 	_g.h["escorp.contracts"] = ["Contratos ESCorp","ESCorp contracts","Contrats ESCorp"];
 	_g.h["escorp.upgrades"] = ["Mejoras ESCorp","ESCorp upgrades","Améliorations ESCorp"];
 	_g.h["upgrades.title"] = ["MEJORAS ESCORP","ESCORP UPGRADES","AMÉLIORATIONS ESCORP"];
-	_g.h["upgrades.info"] = ["Compra mejoras para tu exploración a cambio de hexalita.","Buy upgrades for your exploration with hexalite.","Achète des améliorations pour ton exploration contre de l'hexalite."];
-	_g.h["upgrades.balance"] = ["Tu hexalita: %n%","Your hexalite: %n%","Ton hexalite : %n%"];
+	_g.h["upgrades.info"] = ["Compra mejoras para tu exploración a cambio de hexalita.","Buy upgrades for your exploration with hexalite.","Achetez des améliorations pour votre exploration contre de l'hexalite."];
+	_g.h["upgrades.balance"] = ["Tu hexalita: %n%","Your hexalite: %n%","Votre hexalite : %n%"];
 	_g.h["upgrades.none"] = ["No hay ninguna mejora ESCorp disponible.","No ESCorp upgrades available.","Aucune amélioration ESCorp disponible."];
 	_g.h["upgrades.cost"] = ["%n% hexalita","%n% hexalite","%n% hexalite"];
 	_g.h["upgrades.bought"] = ["Desbloqueada","Unlocked","Débloquée"];
@@ -247333,22 +247619,23 @@ Lang.T = (function($this) {
 	_g.h["upgrades.on"] = ["Activada","On","Activée"];
 	_g.h["upgrades.off"] = ["Desactivada","Off","Désactivée"];
 	_g.h["upgrades.count"] = ["%name%: %n%","%name%: %n%","%name% : %n%"];
+	_g.h["upgrades.quantity"] = ["Cantidad","Quantity","Quantité"];
 	_g.h["upgrades.ask"] = ["¿Desbloquear %name%?","Unlock %name%?","Débloquer %name% ?"];
 	_g.h["upgrades.ask.level"] = ["¿Comprar %name%, nivel %n%?","Buy %name%, level %n%?","Acheter %name%, niveau %n% ?"];
 	_g.h["upgrade.storage_slots"] = ["Ampliación del almacén","Storage expansion","Agrandissement du stockage"];
-	_g.h["upgrade.storage_slots.desc"] = ["+2 casillas de bloques en el almacén de la nave por nivel, hasta 20 (dos filas).","+2 block slots in the ship storage per level, up to 20 (two rows).","+2 cases de blocs dans le stockage du vaisseau par niveau, jusqu'à 20 (deux lignes)."];
+	_g.h["upgrade.storage_slots.desc"] = ["+2 casillas de bloques en el almacén de la nave por nivel.","+2 block slots in the ship storage per level.","+2 cases de blocs dans le stockage du vaisseau par niveau."];
 	_g.h["upgrade.storage_charges"] = ["Depósitos del almacén","Storage tanks","Réservoirs du stockage"];
 	_g.h["upgrade.storage_charges.desc"] = ["Por nivel, +24 cargas de citronox, +12 de eterium y +2 rosas en el almacén de la nave.","Per level, +24 Citronox, +12 Etherium and +2 pink charges in the ship storage.","Par niveau, +24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage du vaisseau."];
 	_g.h["upgrade.licenses"] = ["Licencia de exploración adicional","Extra exploration license","Licence d'exploration supplémentaire"];
-	_g.h["upgrade.licenses.desc"] = ["Una licencia de exploración más por nivel, hasta 10 además de tu planeta principal.","One more exploration license per level, up to 10 besides your main planet.","Une licence d'exploration de plus par niveau, jusqu'à 10 en plus de ta planète principale."];
+	_g.h["upgrade.licenses.desc"] = ["Una licencia de exploración más por nivel, hasta 10 además de tu planeta principal.","One more exploration license per level, up to 10 besides your main planet.","Une licence d'exploration de plus par niveau, jusqu'à 10 en plus de votre planète principale."];
 	_g.h["upgrade.keep_comet"] = ["Salvaguarda del equipo: cometas","Equipment backup: comets","Sauvegarde d'équipement : comètes"];
-	_g.h["upgrade.keep_comet.desc"] = ["En un cometa conservas todo tu inventario al morir o con Mayús+K. Vale para todos los cometas.","On a comet, you keep your whole inventory when you die or press Shift+K. Works on every comet.","Sur une comète, tu gardes tout ton inventaire à la mort ou avec Maj+K. Vaut pour toutes les comètes."];
+	_g.h["upgrade.keep_comet.desc"] = ["En un cometa conservas todo tu inventario al morir o en una vuelta de emergencia. Vale para todos los cometas.","On a comet, you keep your whole inventory when you die or on an emergency return. Works on every comet.","Sur une comète, vous gardez tout votre inventaire à la mort ou lors d'un rapatriement d'urgence. Vaut pour toutes les comètes."];
 	_g.h["upgrade.keep_main"] = ["Salvaguarda del equipo: planeta principal","Equipment backup: main planet","Sauvegarde d'équipement : planète principale"];
-	_g.h["upgrade.keep_main.desc"] = ["En tu planeta principal conservas tu inventario al morir o con Mayús+K. Ligada a tu planeta principal actual: se pierde si lo cambias.","On your main planet, you keep your inventory when you die or press Shift+K. Tied to your current main planet: lost if you change it.","Sur ta planète principale, tu gardes ton inventaire à la mort ou avec Maj+K. Liée à ta planète principale actuelle : perdue si tu en changes."];
-	_g.h["upgrade.keep_main.nomain"] = ["Antes necesitas un planeta principal.","You need a main planet first.","Il te faut d'abord une planète principale."];
+	_g.h["upgrade.keep_main.desc"] = ["En tu planeta principal conservas tu inventario al morir o en una vuelta de emergencia. Ligada a tu planeta principal actual.","On your main planet, you keep your inventory when you die or on an emergency return. Tied to your current main planet.","Sur votre planète principale, vous gardez votre inventaire à la mort ou lors d'un rapatriement d'urgence. Liée à votre planète principale actuelle."];
+	_g.h["upgrade.keep_main.nomain"] = ["Antes necesitas un planeta principal.","You need a main planet first.","Il vous faut d'abord une planète principale."];
 	_g.h["upgrade.buoy"] = ["Salvavidas","Life buoys","Bouées de sauvetage"];
-	_g.h["upgrade.buoy.desc"] = ["Al morir o con Mayús+K se gasta un salvavidas y conservas tu inventario, si nada más lo protege.","When you die or press Shift+K, a buoy is used up and you keep your inventory, unless something else protects it.","À la mort ou avec Maj+K, une bouée est consommée et tu gardes ton inventaire, si rien d'autre ne le protège."];
-	_g.h["upgrade.buoy.ask"] = ["¿Comprar un salvavidas?","Buy a life buoy?","Acheter une bouée de sauvetage ?"];
+	_g.h["upgrade.buoy.desc"] = ["Al morir o en una vuelta de emergencia se gasta un salvavidas y conservas tu inventario.","When you die or on an emergency return, a buoy is used up and you keep your inventory.","À la mort ou lors d'un rapatriement d'urgence, une bouée est consommée et vous gardez votre inventaire."];
+	_g.h["upgrade.buoy.ask"] = ["¿Comprar salvavidas?","Buy life buoys?","Acheter des bouées de sauvetage ?"];
 	_g.h["upgrades.ask.cost"] = ["Cuesta %n% hexalita.","It costs %n% hexalite.","Coût : %n% hexalite."];
 	_g.h["upgrades.missing"] = ["Te falta hexalita: la mejora cuesta %n%.","Not enough hexalite: the upgrade costs %n%.","Pas assez d'hexalite : l'amélioration en coûte %n%."];
 	_g.h["exp.comet"] = ["Cometa","Comet","Comète"];
@@ -247359,13 +247646,13 @@ Lang.T = (function($this) {
 	_g.h["deathdrop.left"] = ["El equipo ha caído al suelo.","The equipment fell to the ground.","L'équipement est tombé à terre."];
 	_g.h["deathdrop.kept.comet"] = ["Equipo conservado (cometa)","Equipment kept (comet)","Équipement conservé (comète)"];
 	_g.h["deathdrop.kept.main"] = ["Equipo conservado (planeta principal)","Equipment kept (main planet)","Équipement conservé (planète principale)"];
-	_g.h["deathdrop.kept.buoy"] = ["Salvavidas usado: te quedan %n%","Life buoy used: %n% left","Bouée utilisée : il t'en reste %n%"];
+	_g.h["deathdrop.kept.buoy"] = ["Salvavidas usado: te quedan %n%","Life buoy used: %n% left","Bouée utilisée : il vous en reste %n%"];
 	_g.h["death.other.you1"] = ["Ay. De vuelta a la nave.","Ouch. Back to the ship.","Aïe. Retour au vaisseau."];
 	_g.h["death.other.you2"] = ["Mala suerte esta vez.","No luck this time.","Pas de chance cette fois."];
 	_g.h["death.other.you3"] = ["Eso no ha salido como esperabas.","That didn't go as planned.","Ça ne s'est pas passé comme prévu."];
 	_g.h["death.other.you4"] = ["La ESCorp no cubre esto.","ESCorp doesn't cover that.","L'ESCorp ne rembourse pas ça."];
 	_g.h["death.other.you5"] = ["Bueno, la nave sigue ahí.","Well, the ship's still there.","Bon, le vaisseau est toujours là."];
-	_g.h["death.other.you6"] = ["Hoy no era tu día.","Not your day.","Pas ton jour."];
+	_g.h["death.other.you6"] = ["Hoy no era tu día.","Not your day.","Pas votre jour."];
 	_g.h["death.other.you7"] = ["Ni el robot comerciante lo habría visto venir.","Even the merchant robot didn't see that coming.","Même le robot marchand ne l'a pas vu venir."];
 	_g.h["death.other.you8"] = ["Ni por una hexalita valía la pena.","Not worth it, even for a hexalite.","Même pour une hexalite, ça ne valait pas le coup."];
 	_g.h["death.other.other1"] = ["%n% no ha sobrevivido.","%n% didn't make it.","%n% n'a pas survécu."];
@@ -247377,12 +247664,12 @@ Lang.T = (function($this) {
 	_g.h["death.other.other7"] = ["La ESCorp ha perdido a %n%. Por un rato.","ESCorp lost %n%. For a while.","L'ESCorp a perdu %n%. Pour un moment."];
 	_g.h["death.other.other8"] = ["%n% ha descubierto un nuevo peligro.","%n% found a new danger.","%n% a découvert un nouveau danger."];
 	_g.h["death.fall.you1"] = ["El suelo estaba más duro de lo que parecía.","The ground was harder than it looked.","Le sol était plus dur que prévu."];
-	_g.h["death.fall.you2"] = ["Se te olvidó encender el jetpack.","You forgot to turn on the jetpack.","Tu as oublié d'allumer le jetpack."];
-	_g.h["death.fall.you3"] = ["Gravedad: 1. Tú: 0.","Gravity: 1. You: 0.","Gravité : 1. Toi : 0."];
+	_g.h["death.fall.you2"] = ["Se te olvidó encender el jetpack.","You forgot to turn on the jetpack.","Vous avez oublié d'allumer le jetpack."];
+	_g.h["death.fall.you3"] = ["Gravedad: 1. Tú: 0.","Gravity: 1. You: 0.","Gravité : 1. Vous : 0."];
 	_g.h["death.fall.you4"] = ["Aterrizaje: 0/10.","Landing: 0/10.","Atterrissage : 0/10."];
 	_g.h["death.fall.you5"] = ["Volar no venía con el traje.","Flying wasn't included with the suit.","Voler, ce n'était pas fourni avec la combinaison."];
 	_g.h["death.fall.you6"] = ["Cuanto más alto, más duele.","The higher you go, the harder you land.","Plus c'est haut, plus ça fait mal."];
-	_g.h["death.fall.you7"] = ["Has encontrado el suelo. Enhorabuena.","You found the ground. Well done.","Tu as trouvé le sol. Bravo."];
+	_g.h["death.fall.you7"] = ["Has encontrado el suelo. Enhorabuena.","You found the ground. Well done.","Vous avez trouvé le sol. Bravo."];
 	_g.h["death.fall.you8"] = ["Bajar excavando también vale.","Digging your way down works too.","Descendre en creusant, ça marche aussi."];
 	_g.h["death.fall.other1"] = ["%n% ha llegado al suelo demasiado deprisa.","%n% reached the ground a bit too fast.","%n% a trouvé le sol un peu trop vite."];
 	_g.h["death.fall.other2"] = ["%n% ha saltado sin jetpack.","%n% jumped without a jetpack.","%n% a sauté sans jetpack."];
@@ -247392,11 +247679,11 @@ Lang.T = (function($this) {
 	_g.h["death.fall.other6"] = ["%n% ha besado el suelo. Fuerte.","%n% kissed the ground. Hard.","%n% a embrassé le sol. Fort."];
 	_g.h["death.fall.other7"] = ["%n% ha medido la altura. De cabeza.","%n% measured the drop. Head first.","%n% a mesuré la hauteur, tête la première."];
 	_g.h["death.fall.other8"] = ["%n% creía que podía flotar.","%n% thought they could float.","%n% pensait pouvoir flotter."];
-	_g.h["death.lava.you1"] = ["La lava quema. Ahora ya lo sabes.","Lava is hot. Now you know.","La lave, ça brûle. Maintenant, tu sais."];
+	_g.h["death.lava.you1"] = ["La lava quema. Ahora ya lo sabes.","Lava is hot. Now you know.","La lave, ça brûle. Maintenant, vous savez."];
 	_g.h["death.lava.you2"] = ["¿Un bañito caliente? Mala idea.","A nice hot bath? Bad idea.","Un petit bain chaud ? Mauvaise idée."];
-	_g.h["death.lava.you3"] = ["Querías probar la lava. Ella te ha probado antes.","You wanted a taste of the lava. It tasted you first.","Tu voulais goûter la lave. Elle t'a goûté avant."];
+	_g.h["death.lava.you3"] = ["Querías probar la lava. Ella te ha probado antes.","You wanted a taste of the lava. It tasted you first.","Vous vouliez goûter la lave. Elle vous a goûté avant."];
 	_g.h["death.lava.you4"] = ["La lava gana siempre.","Lava always wins.","La lave gagne toujours."];
-	_g.h["death.lava.you5"] = ["Tu traje se ha fundido. Y tú con él.","Your suit melted. So did you.","Ta combinaison a fondu. Toi aussi."];
+	_g.h["death.lava.you5"] = ["Tu traje se ha fundido. Y tú con él.","Your suit melted. So did you.","Votre combinaison a fondu. Vous aussi."];
 	_g.h["death.lava.you6"] = ["La lava no se recoge con el excavador.","Lava doesn't go in the digger.","La lave, ça ne se ramasse pas à la pelle."];
 	_g.h["death.lava.you7"] = ["Calentito. Demasiado.","Toasty. Too toasty.","Ça chauffe. Un peu trop."];
 	_g.h["death.lava.you8"] = ["Ese brillo naranja era un aviso.","That orange glow was a warning.","Cette lueur orange, c'était un avertissement."];
@@ -247410,10 +247697,10 @@ Lang.T = (function($this) {
 	_g.h["death.lava.other8"] = ["%n% ya no tiene frío.","%n% isn't cold anymore.","%n% n'a plus froid."];
 	_g.h["death.acid.you1"] = ["El agua ácida pica. Mucho.","Acid water stings. A lot.","L'eau acide, ça pique. Beaucoup."];
 	_g.h["death.acid.you2"] = ["Eso no era una piscina.","That wasn't a swimming pool.","Ce n'était pas une piscine."];
-	_g.h["death.acid.you3"] = ["Tu traje no era a prueba de ácido.","Your suit wasn't acid-proof.","Ta combinaison ne résiste pas à l'acide."];
+	_g.h["death.acid.you3"] = ["Tu traje no era a prueba de ácido.","Your suit wasn't acid-proof.","Votre combinaison ne résiste pas à l'acide."];
 	_g.h["death.acid.you4"] = ["Verde no quiere decir sano.","Green doesn't mean healthy.","Vert ne veut pas dire sain."];
 	_g.h["death.acid.you5"] = ["El ácido no se bebe.","Acid is not a drink.","L'acide, ça ne se boit pas."];
-	_g.h["death.acid.you6"] = ["Tu traje está lleno de agujeros.","Your suit is now mostly holes.","Ta combinaison est pleine de trous."];
+	_g.h["death.acid.you6"] = ["Tu traje está lleno de agujeros.","Your suit is now mostly holes.","Votre combinaison est pleine de trous."];
 	_g.h["death.acid.you7"] = ["Un baño muy, muy ácido.","A very, very sour bath.","Un bain très, très acide."];
 	_g.h["death.acid.you8"] = ["Ese verde fosforito no era una invitación.","That glowing green wasn't an invitation.","Ce vert fluo n'était pas une invitation."];
 	_g.h["death.acid.other1"] = ["%n% ha confundido el ácido con una piscina.","%n% mistook the acid for a pool.","%n% a pris l'acide pour une piscine."];
@@ -247424,14 +247711,14 @@ Lang.T = (function($this) {
 	_g.h["death.acid.other6"] = ["%n% ha probado el agua verde.","%n% tried the green water.","%n% a goûté l'eau verte."];
 	_g.h["death.acid.other7"] = ["%n% ya no tiene traje.","%n% no longer has a suit.","%n% n'a plus de combinaison."];
 	_g.h["death.acid.other8"] = ["%n% ha hecho un largo en ácido.","%n% did a lap in acid.","%n% a fait une longueur dans l'acide."];
-	_g.h["death.drown.you1"] = ["Se te olvidó subir a respirar.","You forgot to come up for air.","Tu as oublié de remonter respirer."];
-	_g.h["death.drown.you2"] = ["Los peces tienen branquias. Tú no.","Fish have gills. You don't.","Les poissons ont des branchies. Pas toi."];
+	_g.h["death.drown.you1"] = ["Se te olvidó subir a respirar.","You forgot to come up for air.","Vous avez oublié de remonter respirer."];
+	_g.h["death.drown.you2"] = ["Los peces tienen branquias. Tú no.","Fish have gills. You don't.","Les poissons ont des branchies. Pas vous."];
 	_g.h["death.drown.you3"] = ["Un poco demasiado tiempo bajo el agua.","A little too long underwater.","Un peu trop longtemps sous l'eau."];
 	_g.h["death.drown.you4"] = ["Glu, glu.","Glug glug.","Glouglou."];
-	_g.h["death.drown.you5"] = ["El casco no lleva tubo.","Your helmet has no snorkel.","Ton casque n'a pas de tuba."];
+	_g.h["death.drown.you5"] = ["El casco no lleva tubo.","Your helmet has no snorkel.","Votre casque n'a pas de tuba."];
 	_g.h["death.drown.you6"] = ["El oxígeno se acaba.","Oxygen runs out.","L'oxygène, ça s'épuise."];
 	_g.h["death.drown.you7"] = ["El fondo era bonito. El aire, mejor.","The view down there was nice. Air is nicer.","Le fond était joli. L'air, c'est mieux."];
-	_g.h["death.drown.you8"] = ["Los peces se ríen de ti.","The fish are laughing at you.","Les poissons se moquent de toi."];
+	_g.h["death.drown.you8"] = ["Los peces se ríen de ti.","The fish are laughing at you.","Les poissons se moquent de vous."];
 	_g.h["death.drown.other1"] = ["A %n% se le olvidó subir a respirar.","%n% forgot to come up for air.","%n% a oublié de remonter respirer."];
 	_g.h["death.drown.other2"] = ["%n% ha intentado respirar bajo el agua.","%n% tried to breathe underwater.","%n% a essayé de respirer sous l'eau."];
 	_g.h["death.drown.other3"] = ["%n% se ha quedado sin aire.","%n% ran out of air.","%n% a manqué d'air."];
@@ -247441,7 +247728,7 @@ Lang.T = (function($this) {
 	_g.h["death.drown.other7"] = ["%n% se ha olvidado del oxígeno.","%n% forgot to check the oxygen.","%n% a oublié de surveiller son oxygène."];
 	_g.h["death.drown.other8"] = ["%n% ha bebido demasiada agua.","%n% drank too much water.","%n% a bu trop d'eau."];
 	_g.h["death.sand.you1"] = ["Las arenas movedizas han ganado.","The quicksand won.","Les sables mouvants ont gagné."];
-	_g.h["death.sand.you2"] = ["Has visto la arena muy, muy de cerca.","You got a very close look at the sand.","Tu as vu le sable de très, très près."];
+	_g.h["death.sand.you2"] = ["Has visto la arena muy, muy de cerca.","You got a very close look at the sand.","Vous avez vu le sable de très, très près."];
 	_g.h["death.sand.you3"] = ["Cuanto más te mueves, más te hundes.","The more you struggle, the deeper you sink.","Plus on se débat, plus on s'enfonce."];
 	_g.h["death.sand.you4"] = ["En la arena no se nada.","You can't swim in sand.","Le sable, ça ne se nage pas."];
 	_g.h["death.sand.you5"] = ["El suelo se ha movido. Hacia arriba.","The ground moved. Upward.","Le sol a bougé. Vers le haut."];
@@ -247457,11 +247744,11 @@ Lang.T = (function($this) {
 	_g.h["death.sand.other7"] = ["%n% ha hecho un castillo de arena. Desde dentro.","%n% built a sandcastle. From the inside.","%n% a fait un château de sable. De l'intérieur."];
 	_g.h["death.sand.other8"] = ["%n% ha jugado al avestruz. De verdad.","%n% played ostrich. For real.","%n% a joué à l'autruche. Pour de vrai."];
 	_g.h["death.embers.you1"] = ["Las brasas no se pisan.","Don't walk on hot embers.","Les braises, on ne marche pas dessus."];
-	_g.h["death.embers.you2"] = ["Querías calentarte los pies. Lo has conseguido.","You wanted warm feet. Mission accomplished.","Tu voulais te réchauffer les pieds. C'est réussi."];
+	_g.h["death.embers.you2"] = ["Querías calentarte los pies. Lo has conseguido.","You wanted warm feet. Mission accomplished.","Vous vouliez vous réchauffer les pieds. C'est réussi."];
 	_g.h["death.embers.you3"] = ["Punto de cocción: muy hecho.","Cooked: well done.","Cuisson : à point."];
 	_g.h["death.embers.you4"] = ["Brillaba bonito. Quemaba más.","It glowed nicely. It burned more.","Ça brillait joliment. Ça brûlait surtout."];
-	_g.h["death.embers.you5"] = ["Tus botas no eran ignífugas.","Your boots weren't fireproof.","Tes bottes n'étaient pas ignifugées."];
-	_g.h["death.embers.you6"] = ["Barbacoa en el menú. El menú eras tú.","Barbecue on the menu. You were the menu.","Barbecue au menu. Le menu, c'était toi."];
+	_g.h["death.embers.you5"] = ["Tus botas no eran ignífugas.","Your boots weren't fireproof.","Vos bottes n'étaient pas ignifugées."];
+	_g.h["death.embers.you6"] = ["Barbacoa en el menú. El menú eras tú.","Barbecue on the menu. You were the menu.","Barbecue au menu. Le menu, c'était vous."];
 	_g.h["death.embers.you7"] = ["Ay, ay, ay, que quema.","Hot, hot, hot!","Aïe, aïe, aïe, ça brûle."];
 	_g.h["death.embers.you8"] = ["Los escombros incandescentes, mejor de lejos.","Glowing debris: best admired from afar.","Les débris incandescents, ça s'admire de loin."];
 	_g.h["death.embers.other1"] = ["%n% ha caminado sobre las brasas.","%n% walked on hot embers.","%n% a marché sur des braises."];
@@ -247473,12 +247760,12 @@ Lang.T = (function($this) {
 	_g.h["death.embers.other7"] = ["Los escombros incandescentes han tostado a %n%.","The glowing debris toasted %n%.","Les débris incandescents ont toasté %n%."];
 	_g.h["death.embers.other8"] = ["%n% tenía los pies fríos. Ya no.","%n% had cold feet. Not anymore.","%n% avait froid aux pieds. Plus maintenant."];
 	_g.h["death.dryad.you1"] = ["Las dryadias urticantes no dan abrazos.","Stinging Dryads don't do hugs.","Les dryades urticantes ne font pas de câlins."];
-	_g.h["death.dryad.you2"] = ["Una planta ha podido contigo. Mejor no contarlo.","Beaten by a plant. Let's not talk about it.","Une plante a eu ta peau. On n'en parlera pas."];
+	_g.h["death.dryad.you2"] = ["Una planta ha podido contigo. Mejor no contarlo.","Beaten by a plant. Let's not talk about it.","Une plante a eu votre peau. On n'en parlera pas."];
 	_g.h["death.dryad.you3"] = ["Esa planta no parecía tan mala.","That plant didn't look so mean.","Cette plante n'avait pas l'air si méchante."];
 	_g.h["death.dryad.you4"] = ["Las plantas también se defienden.","Plants fight back too.","Les plantes aussi, ça se défend."];
 	_g.h["death.dryad.you5"] = ["Pica, pica, pica... y se acabó.","Sting, sting, sting... and that's it.","Ça pique, ça pique, ça pique... et c'est fini."];
 	_g.h["death.dryad.you6"] = ["Urticante. Lo pone en el nombre.","Stinging. It's right there in the name.","Urticante. C'est écrit dans le nom."];
-	_g.h["death.dryad.you7"] = ["La próxima vez, usa el excavador primero.","Next time, dig it up first.","La prochaine fois, passe-la à la pelle d'abord."];
+	_g.h["death.dryad.you7"] = ["La próxima vez, usa el excavador primero.","Next time, dig it up first.","La prochaine fois, passez-la à la pelle d'abord."];
 	_g.h["death.dryad.you8"] = ["Ni con guantes.","Not even with gloves.","Même avec des gants, non."];
 	_g.h["death.dryad.other1"] = ["A %n% le ha picado una dryadia.","%n% got stung by a dryad.","%n% s'est fait piquer par une dryade."];
 	_g.h["death.dryad.other2"] = ["Una planta ha podido con %n%.","A plant got the better of %n%.","Une plante a eu la peau de %n%."];
@@ -247489,12 +247776,12 @@ Lang.T = (function($this) {
 	_g.h["death.dryad.other7"] = ["%n% ha querido oler una dryadia.","%n% tried to smell a dryad.","%n% a voulu sentir une dryade."];
 	_g.h["death.dryad.other8"] = ["%n% no ha leído el nombre de la planta.","%n% didn't read the plant's name.","%n% n'a pas lu le nom de la plante."];
 	_g.h["death.bomb.you1"] = ["¡Bum!","Boom!","Boum !"];
-	_g.h["death.bomb.you2"] = ["Estabas un poco cerca de la bomba.","You were a bit close to the bomb.","Tu étais un peu près de la bombe."];
+	_g.h["death.bomb.you2"] = ["Estabas un poco cerca de la bomba.","You were a bit close to the bomb.","Vous étiez un peu près de la bombe."];
 	_g.h["death.bomb.you3"] = ["La bomba funciona. Prueba superada.","The bomb works. Test passed.","La bombe marche. Test réussi."];
 	_g.h["death.bomb.you4"] = ["Esa bomba era antigua, pero funcionaba.","That bomb was ancient, but it worked.","Cette bombe était antique, mais elle marchait."];
 	_g.h["death.bomb.you5"] = ["Demasiado cerca para la foto de recuerdo.","Too close for a souvenir photo.","Trop près pour la photo souvenir."];
 	_g.h["death.bomb.you6"] = ["Ka-bum.","Ka-boom.","Badaboum."];
-	_g.h["death.bomb.you7"] = ["La próxima vez, échate atrás.","Next time, step back.","La prochaine fois, recule."];
+	_g.h["death.bomb.you7"] = ["La próxima vez, échate atrás.","Next time, step back.","La prochaine fois, reculez."];
 	_g.h["death.bomb.you8"] = ["Has visto la explosión desde primera fila.","Front-row seat for the explosion.","Aux premières loges pour l'explosion."];
 	_g.h["death.bomb.other1"] = ["%n% ha hecho ¡bum!","%n% went boom.","%n% a fait boum."];
 	_g.h["death.bomb.other2"] = ["%n% estaba demasiado cerca de la bomba.","%n% was too close to the bomb.","%n% était trop près de la bombe."];
@@ -247507,17 +247794,17 @@ Lang.T = (function($this) {
 	_g.h["comet.over"] = ["Se acabó el tiempo: el cometa se aleja, vuelta de emergencia automática a la nave.","Time's up: the comet is drifting away, automatic emergency return to the ship.","Temps écoulé : la comète s'éloigne, rapatriement d'urgence automatique au vaisseau."];
 	_g.h["comet.beamoff"] = ["El cometa se aleja: el teletransportador no funciona","The comet is drifting away: the teleporter does not work","La comète s'éloigne : le téléporteur ne fonctionne pas"];
 	_g.h["abandon.ask"] = ["¿Abandonar %name%?","Abandon %name%?","Abandonner %name% ?"];
-	_g.h["abandon.warn"] = ["Perderás su licencia y todo lo que hayas cambiado en él, y no podrás volver nunca.","You will lose its license and everything you changed there, and you will never be able to go back.","Tu perdras sa licence et tout ce que tu y as modifié, et tu ne pourras plus jamais y retourner."];
+	_g.h["abandon.warn"] = ["Perderás su licencia y todo lo que hayas cambiado en él, y no podrás volver nunca.","You will lose its license and everything you changed there, and you will never be able to go back.","Vous perdrez sa licence et tout ce que vous y avez modifié, et vous ne pourrez plus jamais y retourner."];
 	_g.h["abandon.freed"] = ["Planeta abandonado: licencia liberada.","Planet abandoned: license freed.","Planète abandonnée : licence libérée."];
-	_g.h["abandon.gone"] = ["Has abandonado todos los planetas de este sistema: va a desaparecer del mapa y aparecerá otro sistema no muy lejos.","You have abandoned every planet in this system: it will vanish from the map, and a new system will appear not far away.","Tu as abandonné toutes les planètes de ce système : il va disparaître de la carte, et un nouveau système apparaîtra non loin."];
+	_g.h["abandon.gone"] = ["Has abandonado todos los planetas de este sistema: va a desaparecer del mapa y aparecerá otro sistema no muy lejos.","You have abandoned every planet in this system: it will vanish from the map, and a new system will appear not far away.","Vous avez abandonné toutes les planètes de ce système : il va disparaître de la carte, et un nouveau système apparaîtra non loin."];
 	_g.h["mp.title"] = ["Multijugador","Multiplayer","Multijoueur"];
 	_g.h["mp.add"] = ["Añadir un servidor","Add a server","Ajouter un serveur"];
 	_g.h["mp.create"] = ["Crear una partida","Create a game","Créer une partie"];
 	_g.h["mp.pseudo"] = ["Pseudo","Nickname","Pseudo"];
-	_g.h["mp.none"] = ["Ningún servidor todavía: añade uno o crea tu partida.","No server yet: add one or create your own game.","Aucun serveur pour l'instant : ajoutes-en un ou crée ta partie."];
-	_g.h["mp.identity"] = ["Tu identidad es el archivo identite.g55 de la carpeta del juego: cópialo para llevártela a otro PC y no se lo des a nadie.","Your identity is the identite.g55 file in the game folder: copy it to take it to another PC, and never give it to anyone.","Ton identité est le fichier identite.g55 du dossier du jeu : copie-le pour l'emporter sur un autre PC, et ne le donne à personne."];
-	_g.h["mp.identity.unreadable"] = ["No se ha podido leer tu identidad (identite.g55): quizá la bloquea un antivirus o OneDrive aún no la ha descargado. No se ha tocado: inténtalo de nuevo.","Your identity (identite.g55) could not be read: an antivirus may be locking it, or OneDrive has not downloaded it yet. It was left untouched: try again.","Impossible de lire ton identité (identite.g55) : un antivirus la bloque peut-être, ou OneDrive ne l'a pas encore téléchargée. Elle n'a pas été modifiée : réessaie."];
-	_g.h["mp.weakrandom"] = ["No se ha podido usar el azar seguro del sistema (en Windows, ¿PowerShell bloqueado?): tu nueva identidad multijugador o la clave de tu servidor sale solo de los tiempos del PC, lo que es menos seguro.","The system's secure randomness could not be used (on Windows, is PowerShell blocked?): your new multiplayer identity or server key comes only from the PC's timings, which is less safe.","Impossible d'utiliser l'aléa sûr du système (sous Windows, PowerShell est-il bloqué ?) : ta nouvelle identité multijoueur ou la clé de ton serveur ne vient que des temps du PC, ce qui est moins sûr."];
+	_g.h["mp.none"] = ["Ningún servidor todavía: añade uno o crea tu partida.","No server yet: add one or create your own game.","Aucun serveur pour l'instant : ajoutez-en un ou créez votre partie."];
+	_g.h["mp.identity"] = ["Tu identidad es el archivo identite.g55 de la carpeta del juego: cópialo para llevártela a otro PC y no se lo des a nadie.","Your identity is the identite.g55 file in the game folder: copy it to take it to another PC, and never give it to anyone.","Votre identité est le fichier identite.g55 du dossier du jeu : copiez-le pour jouer sur un autre PC et ne le donnez à personne."];
+	_g.h["mp.identity.unreadable"] = ["No se ha podido leer tu identidad (identite.g55): quizá la bloquea un antivirus o OneDrive aún no la ha descargado. No se ha tocado: inténtalo de nuevo.","Your identity (identite.g55) could not be read: an antivirus may be locking it, or OneDrive has not downloaded it yet. It was left untouched: try again.","Impossible de lire votre identité (identite.g55) : un antivirus la bloque peut-être, ou OneDrive ne l'a pas encore téléchargée. Elle n'a pas été modifiée : réessayez."];
+	_g.h["mp.weakrandom"] = ["No se ha podido usar el azar seguro del sistema (en Windows, ¿PowerShell bloqueado?): tu nueva identidad multijugador o la clave de tu servidor sale solo de los tiempos del PC, lo que es menos seguro.","The system's secure randomness could not be used (on Windows, is PowerShell blocked?): your new multiplayer identity or server key comes only from the PC's timings, which is less safe.","Impossible d'utiliser l'aléa sûr du système (sous Windows, PowerShell est-il bloqué ?) : votre nouvelle identité multijoueur ou la clé de votre serveur ne vient que des temps du PC, ce qui est moins sûr."];
 	_g.h["mp.lan"] = ["Red local","Local network","Réseau local"];
 	_g.h["mp.act.join"] = ["Unirse","Join","Rejoindre"];
 	_g.h["mp.act.edit"] = ["Modificar","Edit","Modifier"];
@@ -247540,7 +247827,7 @@ Lang.T = (function($this) {
 	_g.h["mp.password.title"] = ["%name% pide una contraseña","%name% asks for a password","%name% demande un mot de passe"];
 	_g.h["mp.password"] = ["Contraseña","Password","Mot de passe"];
 	_g.h["mp.tuto.ask"] = ["¿Hacer el tutorial?","Play the tutorial?","Faire le tutoriel ?"];
-	_g.h["mp.tuto.warn"] = ["Es tu primera vez en este servidor: empiezas en tu propia galaxia.","It is your first time on this server: you start in your own galaxy.","C'est ta première fois sur ce serveur : tu commences dans ta propre galaxie."];
+	_g.h["mp.tuto.warn"] = ["Es tu primera vez aquí. No es largo y te explicará lo básico del juego.","This is your first time here. It's short and covers the basics of the game.","C'est votre première fois ici. Il n'est pas long et vous expliquera les bases du jeu."];
 	_g.h["mp.create.title"] = ["Crear una partida multijugador","Create a multiplayer game","Créer une partie multijoueur"];
 	_g.h["mp.create.from"] = ["Partida","Game","Partie"];
 	_g.h["mp.create.newgame"] = ["Partida nueva","New game","Nouvelle partie"];
@@ -247556,29 +247843,29 @@ Lang.T = (function($this) {
 	_g.h["mp.port.changed"] = ["La partida escucha ahora en el puerto %n%","The game now listens on port %n%","La partie écoute maintenant sur le port %n%"];
 	_g.h["mp.port.fail"] = ["No se puede usar el puerto %n%: %e%","Port %n% cannot be used: %e%","Impossible d'utiliser le port %n% : %e%"];
 	_g.h["mp.closed"] = ["Conexión cerrada","Connection closed","Connexion fermée"];
-	_g.h["mp.keychanged"] = ["La clave de este servidor ha cambiado: puede ser otro servidor que se hace pasar por él. Bórralo de la lista y añádelo de nuevo si confías en él.","This server's key has changed: it may be another server pretending to be it. Remove it from the list and add it again if you trust it.","La clé de ce serveur a changé : ce peut être un autre serveur qui se fait passer pour lui. Retire-le de la liste et ajoute-le de nouveau si tu lui fais confiance."];
-	_g.h["mp.refuse.0"] = ["Versión distinta: el servidor y tu juego deben tener la misma versión.","Different version: the server and your game must have the same version.","Version différente : le serveur et ton jeu doivent avoir la même version."];
-	_g.h["mp.refuse.1"] = ["Estás vetado en este servidor.","You are banned from this server.","Tu es banni de ce serveur."];
+	_g.h["mp.keychanged"] = ["La clave de este servidor ha cambiado: puede ser otro servidor que se hace pasar por él. Bórralo de la lista y añádelo de nuevo si confías en él.","This server's key has changed: it may be another server pretending to be it. Remove it from the list and add it again if you trust it.","La clé de ce serveur a changé : ce peut être un autre serveur qui se fait passer pour lui. Retirez-le de la liste et ajoutez-le de nouveau si vous lui faites confiance."];
+	_g.h["mp.refuse.0"] = ["Versión distinta: el servidor y tu juego deben tener la misma versión.","Different version: the server and your game must have the same version.","Version différente : le serveur et votre jeu doivent avoir la même version."];
+	_g.h["mp.refuse.1"] = ["Estás vetado en este servidor.","You are banned from this server.","Vous êtes banni de ce serveur."];
 	_g.h["mp.refuse.2"] = ["Contraseña incorrecta.","Wrong password.","Mot de passe incorrect."];
 	_g.h["mp.refuse.3"] = ["El servidor está lleno.","The server is full.","Le serveur est plein."];
-	_g.h["mp.refuse.4"] = ["El servidor no ha aceptado tu identidad.","The server did not accept your identity.","Le serveur n'a pas accepté ton identité."];
-	_g.h["mp.refuse.5"] = ["Te han expulsado del servidor.","You were kicked from the server.","Tu as été expulsé du serveur."];
-	_g.h["mp.refuse.6"] = ["Tu identidad se ha conectado desde otro sitio.","Your identity connected from somewhere else.","Ton identité s'est connectée depuis un autre endroit."];
+	_g.h["mp.refuse.4"] = ["El servidor no ha aceptado tu identidad.","The server did not accept your identity.","Le serveur n'a pas accepté votre identité."];
+	_g.h["mp.refuse.5"] = ["Te han expulsado del servidor.","You were kicked from the server.","Vous avez été expulsé du serveur."];
+	_g.h["mp.refuse.6"] = ["Tu identidad se ha conectado desde otro sitio.","Your identity connected from somewhere else.","Votre identité s'est connectée depuis un autre endroit."];
 	_g.h["mp.refuse.7"] = ["El servidor se ha parado.","The server has stopped.","Le serveur s'est arrêté."];
 	_g.h["mp.refuse.8"] = ["Demasiados mensajes: desconectado.","Too many messages: disconnected.","Trop de messages : déconnecté."];
 	_g.h["mp.refuse.9"] = ["Error de comunicación con el servidor.","Communication error with the server.","Erreur de communication avec le serveur."];
 	_g.h["mp.refuse.10"] = ["Esta identidad es la del anfitrión y ya está jugando en este servidor.","This identity is the host's and is already playing on this server.","Cette identité est celle de l'hôte et joue déjà sur ce serveur."];
 	_g.h["mp.badrecord"] = ["La partida que ha mandado el servidor no se puede leer.","The game sent by the server cannot be read.","La partie envoyée par le serveur est illisible."];
-	_g.h["mp.land.denied"] = ["No puedes aterrizar en este planeta.","You cannot land on this planet.","Tu ne peux pas atterrir sur cette planète."];
-	_g.h["mp.planet.removed"] = ["Te han quitado el acceso a este planeta.","Your access to this planet has been removed.","Ton accès à cette planète a été retiré."];
-	_g.h["mp.abandon.occupied"] = ["Planeta ocupado (%n%): quita el acceso para expulsar y luego libera la licencia.","Planet occupied (%n%): remove access to expel, then release the license.","Planète occupée (%n%) : retire l'accès pour expulser, puis libère la licence."];
+	_g.h["mp.land.denied"] = ["No puedes aterrizar en este planeta.","You cannot land on this planet.","Vous ne pouvez pas atterrir sur cette planète."];
+	_g.h["mp.planet.removed"] = ["Te han quitado el acceso a este planeta.","Your access to this planet has been removed.","Votre accès à cette planète a été retiré."];
+	_g.h["mp.abandon.occupied"] = ["Planeta ocupado (%n%): quita el acceso para expulsar y luego libera la licencia.","Planet occupied (%n%): remove access to expel, then release the license.","Planète occupée (%n%) : retirez l'accès pour expulser, puis libérez la licence."];
 	_g.h["mp.giveup.ask"] = ["¿Renunciar a %name%?","Give up %name%?","Renoncer à %name% ?"];
-	_g.h["mp.giveup.done"] = ["Has renunciado a este planeta.","You gave up this planet.","Tu as renoncé à cette planète."];
-	_g.h["mp.invited"] = ["%n% te invita a su planeta: ya está en tu mapa.","%n% invites you to their planet: it is now on your map.","%n% t'invite sur sa planète : elle est maintenant sur ta carte."];
+	_g.h["mp.giveup.done"] = ["Has renunciado a este planeta.","You gave up this planet.","Vous avez renoncé à cette planète."];
+	_g.h["mp.invited"] = ["%n% te invita a su planeta: ya está en tu mapa.","%n% invites you to their planet: it is now on your map.","%n% vous invite sur sa planète : elle est maintenant sur votre carte."];
 	_g.h["mp.transfer.full"] = ["%n% no tiene licencia libre.","%n% has no free license.","%n% n'a pas de licence libre."];
-	_g.h["mp.transfer.got"] = ["%n% te cede su planeta.","%n% hands you their planet.","%n% te cède sa planète."];
+	_g.h["mp.transfer.got"] = ["%n% te cede su planeta.","%n% hands you their planet.","%n% vous cède sa planète."];
 	_g.h["mp.transfer.done"] = ["Planeta cedido a %n%.","Planet handed over to %n%.","Planète cédée à %n%."];
-	_g.h["mp.transfer.main"] = ["No puedes ceder tu planeta principal.","You cannot hand over your main planet.","Tu ne peux pas céder ta planète principale."];
+	_g.h["mp.transfer.main"] = ["No puedes ceder tu planeta principal.","You cannot hand over your main planet.","Vous ne pouvez pas céder votre planète principale."];
 	_g.h["mp.system.of"] = ["Sistema de %n%","%n%'s system","Système de %n%"];
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
@@ -247625,15 +247912,15 @@ Lang.T = (function($this) {
 	_g.h["mp.chat.help.tab"] = ["Tab: hablar al mundo o al planeta","Tab: talk to the world or the planet","Tab : parler au monde ou à la planète"];
 	_g.h["mp.chat.help.m"] = ["/m pseudo texto: mensaje privado","/m nickname text: private message","/m pseudo texte : message privé"];
 	_g.h["mp.chat.help.r"] = ["/r texto: responder al último privado","/r text: reply to the last private message","/r texte : répondre au dernier message privé"];
-	_g.h["mp.chat.help.up"] = ["Flecha arriba: tus últimos mensajes","Up arrow: your last messages","Flèche haut : tes derniers messages"];
+	_g.h["mp.chat.help.up"] = ["Flecha arriba: tus últimos mensajes","Up arrow: your last messages","Flèche haut : vos derniers messages"];
 	_g.h["mp.chat.help.wheel"] = ["Rueda o RePág: mensajes anteriores","Mouse wheel or Page Up: older messages","Molette ou Page préc. : messages plus anciens"];
 	_g.h["mp.chat.help.clear"] = ["/clear: vaciar el chat","/clear: clear the chat","/clear : vider le chat"];
 	_g.h["mp.chat.help.help"] = ["/help: esta lista","/help: this list","/help : cette liste"];
 	_g.h["mp.chat.unknown"] = ["Comando desconocido. /help para ver la lista.","Unknown command. /help for the list.","Commande inconnue. /help pour la liste."];
 	_g.h["mp.chat.to"] = ["a %n%","to %n%","à %n%"];
-	_g.h["mp.chat.noreply"] = ["Nadie te ha escrito en privado.","Nobody has messaged you privately.","Personne ne t'a écrit en privé."];
+	_g.h["mp.chat.noreply"] = ["Nadie te ha escrito en privado.","Nobody has messaged you privately.","Personne ne vous a écrit en privé."];
 	_g.h["mp.players"] = ["Jugadores (%n%)","Players (%n%)","Joueurs (%n%)"];
-	_g.h["mp.you"] = ["(tú)","(you)","(toi)"];
+	_g.h["mp.you"] = ["(tú)","(you)","(vous)"];
 	_g.h["mp.role.owner"] = ["Administrador","Administrator","Administrateur"];
 	_g.h["mp.role.manager"] = ["Moderador","Moderator","Modérateur"];
 	_g.h["mp.role.banned"] = ["Prohibido","Banned","Banni"];
@@ -247654,8 +247941,8 @@ Lang.T = (function($this) {
 	_g.h["mp.goto.notnow"] = ["Desde aquí no.","Not from here.","Pas d'ici."];
 	_g.h["admin.hide.on"] = ["Hacerse invisible","Go invisible","Devenir invisible"];
 	_g.h["admin.hide.off"] = ["Volver a ser visible","Be visible again","Redevenir visible"];
-	_g.h["admin.hidden.on"] = ["Eres invisible para los demás.","You are invisible to others.","Tu es invisible pour les autres."];
-	_g.h["admin.hidden.off"] = ["Vuelves a ser visible.","You are visible again.","Tu es de nouveau visible."];
+	_g.h["admin.hidden.on"] = ["Eres invisible para los demás.","You are invisible to others.","Vous êtes invisible pour les autres."];
+	_g.h["admin.hidden.off"] = ["Vuelves a ser visible.","You are visible again.","Vous êtes de nouveau visible."];
 	_g.h["admin.hidden.hud"] = ["Invisible","Invisible","Invisible"];
 	_g.h["mp.act.gift"] = ["Regalo","Gift","Cadeau"];
 	_g.h["gift.title"] = ["Regalo para %n%","Gift for %n%","Cadeau pour %n%"];
@@ -247687,9 +247974,9 @@ Lang.T = (function($this) {
 	_g.h["mp.grant.licenses"] = ["Licencias sin límite","Unlimited licenses","Licences illimitées"];
 	_g.h["mp.bonus.label"] = ["Licencias extra","Bonus licenses","Licences bonus"];
 	_g.h["mp.bonus.tag"] = ["+%b% licencias","+%b% licenses","+%b% licences"];
-	_g.h["mp.bonus.got"] = ["%n% te ha dado licencias extra: ahora tienes %b%.","%n% gave you bonus licenses: you now have %b%.","%n% t'a donné des licences bonus : tu en as maintenant %b%."];
-	_g.h["mp.bonus.lost"] = ["%n% te ha quitado licencias extra: te quedan %b%.","%n% took back bonus licenses: you have %b% left.","%n% t'a retiré des licences bonus : il t'en reste %b%."];
-	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Tu ne peux pas te donner de licences."];
+	_g.h["mp.bonus.got"] = ["%n% te ha dado licencias extra: ahora tienes %b%.","%n% gave you bonus licenses: you now have %b%.","%n% vous a donné des licences bonus : vous en avez maintenant %b%."];
+	_g.h["mp.bonus.lost"] = ["%n% te ha quitado licencias extra: te quedan %b%.","%n% took back bonus licenses: you have %b% left.","%n% vous a retiré des licences bonus : il vous en reste %b%."];
+	_g.h["mp.bonus.self"] = ["No puedes darte licencias a ti mismo.","You cannot give yourself licenses.","Vous ne pouvez pas vous donner de licences."];
 	_g.h["mp.bonus.nogame"] = ["%n% aún no tiene partida en este servidor.","%n% has no game on this server yet.","%n% n'a pas encore de partie sur ce serveur."];
 	_g.h["mp.admin.kick.ask"] = ["¿Expulsar a %n%?","Kick %n%?","Expulser %n% ?"];
 	_g.h["mp.admin.adminonly"] = ["Solo los administradores pueden hacerlo.","Only administrators can do that.","Seuls les administrateurs peuvent le faire."];
@@ -247805,15 +248092,16 @@ Lang.T = (function($this) {
 	_g.h["mp.act.release"] = ["Liberar","Release","Libérer"];
 	_g.h["mp.act.access"] = ["Accesos","Access","Accès"];
 	_g.h["mp.upnp.ok"] = ["Partida abierta en Internet: los demás pueden unirse con la dirección %n%","Game open to the Internet: others can join with the address %n%","Partie ouverte sur Internet : les autres peuvent rejoindre avec l'adresse %n%"];
-	_g.h["mp.upnp.fail"] = ["UPnP no disponible: para abrir la partida en Internet, redirige el puerto %n% (TCP y UDP) en tu router.","UPnP unavailable: to open the game to the Internet, forward port %n% (TCP and UDP) on your router.","UPnP indisponible : pour ouvrir la partie sur Internet, redirige le port %n% (TCP et UDP) sur ta box."];
+	_g.h["mp.upnp.fail"] = ["UPnP no disponible: para abrir la partida en Internet, redirige el puerto %n% (TCP y UDP) en tu router.","UPnP unavailable: to open the game to the Internet, forward port %n% (TCP and UDP) on your router.","UPnP indisponible : pour ouvrir la partie sur Internet, redirigez le port %n% (TCP et UDP) sur votre box."];
 	_g.h["mp.join"] = ["%n% ha entrado.","%n% joined.","%n% a rejoint la partie."];
 	_g.h["mp.leave"] = ["%n% se ha ido.","%n% left.","%n% est parti."];
 	_g.h["mp.arrive"] = ["%n% ha llegado al planeta.","%n% arrived on the planet.","%n% arrive sur la planète."];
 	_g.h["mp.depart"] = ["%n% se ha ido del planeta.","%n% left the planet.","%n% quitte la planète."];
+	_g.h["mp.welcome"] = ["¡Damos la bienvenida a %n% a la galaxia!","Welcome to the galaxy, %n%!","Bienvenue à %n% dans la galaxie !"];
 	_g.h["kubes"] = ["Editor de kubes","Kube editor","Éditeur de Kubes"];
 	_g.h["kube.title"] = ["EDITOR DE KUBES","KUBE EDITOR","ÉDITEUR DE KUBES"];
-	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Crée plein de kubes !"];
-	_g.h["kube.invite.text"] = ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!","Envoie-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
+	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Créez plein de kubes !"];
+	_g.h["kube.invite.text"] = ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!","Envoyez-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
 	_g.h["kube.invite.go"] = ["¡A dibujar!","Let's draw!","À mes pinceaux !"];
 	_g.h["kube.invite.join"] = ["Ir al Discord","Join the Discord","Rejoindre le Discord"];
 	_g.h["kube.help"] = ["B lápiz  ·  E goma  ·  G rellenar  ·  I cuentagotas  ·  L línea  ·  R selección  ·  M espejo  ·  Izq./Der.: cara  ·  Ctrl+Z deshacer  ·  Ctrl+C/X/V copiar, cortar, pegar  ·  Ctrl+S guardar  ·  Esc: volver","B pencil  ·  E eraser  ·  G fill  ·  I picker  ·  L line  ·  R select  ·  M mirror  ·  Left/Right: face  ·  Ctrl+Z undo  ·  Ctrl+C/X/V copy, cut, paste  ·  Ctrl+S save  ·  Esc: back","B crayon  ·  E gomme  ·  G remplir  ·  I pipette  ·  L ligne  ·  R sélection  ·  M miroir  ·  Flèches : face  ·  Ctrl+Z annuler  ·  Ctrl+C/X/V copier, couper, coller  ·  Ctrl+S enregistrer  ·  Échap : retour"];
@@ -247843,7 +248131,7 @@ Lang.T = (function($this) {
 	_g.h["kube.recipe.full"] = ["Como mucho %n% capas.","%n% layers at most.","%n% couches au plus."];
 	_g.h["kube.tab.game"] = ["Kubes del juego","Game kubes","Kubes du jeu"];
 	_g.h["kube.tab.mine"] = ["Mis kubes","My kubes","Mes kubes"];
-	_g.h["kube.mine.empty"] = ["Aún no has guardado ningún kube. Empieza uno desde cero con la línea de arriba o parte de un kube del juego, y pulsa Guardar.","You have not saved any kube yet. Start one from scratch with the line above or from a game kube, then press Save.","Aucun kube enregistré pour l'instant. Commence-en un à partir de zéro avec la ligne du dessus ou pars d'un kube du jeu, puis clique sur Enregistrer."];
+	_g.h["kube.mine.empty"] = ["Aún no has guardado ningún kube. Empieza uno desde cero con la línea de arriba o parte de un kube del juego, y pulsa Guardar.","You have not saved any kube yet. Start one from scratch with the line above or from a game kube, then press Save.","Aucun kube enregistré pour l'instant. Commencez-en un à partir de zéro avec la ligne du dessus ou partez d'un kube du jeu, puis cliquez sur Enregistrer."];
 	_g.h["kube.mine.new"] = ["Kube nuevo en blanco","New blank kube","Nouveau kube vierge"];
 	_g.h["kube.list.scroll"] = ["Rueda: desplazar","Wheel: scroll","Molette : défiler"];
 	_g.h["kube.newname"] = ["Kube nuevo","New kube","Nouveau kube"];
@@ -247864,7 +248152,7 @@ Lang.T = (function($this) {
 	_g.h["kube.shape.painting"] = ["Cuadro (en la pared)","Painting (on a wall)","Tableau (au mur)"];
 	_g.h["kube.shape.stairs"] = ["Escalera","Stairs","Escalier"];
 	_g.h["kube.shape.examples"] = ["En el juego: %l%","In the game: %l%","Dans le jeu : %l%"];
-	_g.h["kube.opaqueholes"] = ["Aspecto opaco: el juego pinta de negro los píxeles vacíos. Para huecos (una cara vacía, un marco...), elige Calado o Translúcido.","Opaque look: the game paints empty pixels black. For holes (an empty face, a frame...), choose Cut-out or Translucent.","Rendu opaque : le jeu affiche les pixels vides en noir. Pour des trous (une face vide, un cadre...), choisis Ajouré ou Translucide."];
+	_g.h["kube.opaqueholes"] = ["Aspecto opaco: el juego pinta de negro los píxeles vacíos. Para huecos (una cara vacía, un marco...), elige Calado o Translúcido.","Opaque look: the game paints empty pixels black. For holes (an empty face, a frame...), choose Cut-out or Translucent.","Rendu opaque : le jeu affiche les pixels vides en noir. Pour des trous (une face vide, un cadre...), choisissez Ajouré ou Translucide."];
 	_g.h["kube.shape.unused"] = ["Ningún bloque del juego usa todavía esta forma (el juego original la tenía preparada).","No game block uses this shape yet (the original game had it ready).","Aucun bloc du jeu n'utilise encore cette forme (le jeu original l'avait prévue)."];
 	_g.h["kube.render"] = ["Aspecto","Look","Rendu"];
 	_g.h["kube.render.0"] = ["Opaco","Opaque","Opaque"];
@@ -247927,8 +248215,8 @@ Lang.T = (function($this) {
 	_g.h["kube.sel.cut"] = ["Cortar","Cut","Couper"];
 	_g.h["kube.sel.paste"] = ["Pegar","Paste","Coller"];
 	_g.h["kube.sel.delete"] = ["Borrar","Delete","Effacer"];
-	_g.h["kube.sel.none"] = ["Elige primero una zona con la Selección (R).","Pick an area first with Select (R).","Choisis d'abord une zone avec la Sélection (R)."];
-	_g.h["kube.sel.empty"] = ["Nada copiado todavía: elige una zona con la Selección (R) y pulsa Ctrl+C.","Nothing copied yet: pick an area with Select (R) and press Ctrl+C.","Rien de copié pour l'instant : choisis une zone avec la Sélection (R) et fais Ctrl+C."];
+	_g.h["kube.sel.none"] = ["Elige primero una zona con la Selección (R).","Pick an area first with Select (R).","Choisissez d'abord une zone avec la Sélection (R)."];
+	_g.h["kube.sel.empty"] = ["Nada copiado todavía: elige una zona con la Selección (R) y pulsa Ctrl+C.","Nothing copied yet: pick an area with Select (R) and press Ctrl+C.","Rien de copié pour l'instant : choisissez une zone avec la Sélection (R) et faites Ctrl+C."];
 	_g.h["kube.sel.copied"] = ["Copiado: %w%×%h% píxeles. Ctrl+V lo pega aquí, en otra cara o en otro kube.","Copied: %w%×%h% pixels. Ctrl+V pastes them here, on another face or in another kube.","Copié : %w%×%h% pixels. Ctrl+V les colle ici, sur une autre face ou dans un autre kube."];
 	_g.h["kube.sel.cutdone"] = ["Cortado: %w%×%h% píxeles. Ctrl+V lo pega aquí, en otra cara o en otro kube.","Cut: %w%×%h% pixels. Ctrl+V pastes them here, on another face or in another kube.","Coupé : %w%×%h% pixels. Ctrl+V les colle ici, sur une autre face ou dans un autre kube."];
 	_g.h["kube.tool.hint"] = ["Clic derecho: goma. Alt+clic: cuentagotas. Lo oscuro no se ve con esta forma.","Right click: eraser. Alt+click: picker. Darkened pixels are not shown by this shape.","Clic droit : gomme. Alt+clic : pipette. Ce qui est assombri ne se voit pas avec cette forme."];
@@ -247951,13 +248239,13 @@ Lang.T = (function($this) {
 	_g.h["kube.toobig"] = ["Archivo demasiado grande","File too large","Fichier trop gros"];
 	_g.h["kube.new"] = ["Nuevo","New","Nouveau"];
 	_g.h["kube.delete"] = ["Borrar","Delete","Supprimer"];
-	_g.h["kube.saved.web"] = ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.","Saved: %p%. To keep it on your PC, click Download.","Enregistré : %p%. Pour le garder sur ton PC, clique sur Télécharger."];
+	_g.h["kube.saved.web"] = ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.","Saved: %p%. To keep it on your PC, click Download.","Enregistré : %p%. Pour le garder sur votre PC, cliquez sur Télécharger."];
 	_g.h["kube.saved"] = ["Guardado: %p% (el botón Abrir la carpeta te lleva a él)","Saved: %p% (the Open folder button takes you to it)","Enregistré : %p% (le bouton Ouvrir le dossier y mène)"];
 	_g.h["kube.savefail"] = ["No se pudo guardar: %e%","Could not save: %e%","Impossible d'enregistrer : %e%"];
-	_g.h["kube.folderpath"] = ["Tus kubes están en %p%","Your kubes are in %p%","Tes kubes sont dans %p%"];
-	_g.h["kube.discard"] = ["Hay cambios sin guardar: vuelve a hacer clic para descartarlos.","Unsaved changes: click again to discard them.","Modifications non enregistrées : clique encore pour les abandonner."];
-	_g.h["kube.deleteask"] = ["Vuelve a hacer clic en Borrar para eliminar el archivo de este kube.","Click Delete again to remove this kube's file.","Clique encore sur Supprimer pour effacer le fichier de ce kube."];
-	_g.h["kube.deleted"] = ["Archivo borrado (el kube sigue abierto: puedes guardarlo otra vez).","File deleted (the kube stays open: you can save it again).","Fichier supprimé (le kube reste ouvert : tu peux le réenregistrer)."];
+	_g.h["kube.folderpath"] = ["Tus kubes están en %p%","Your kubes are in %p%","Vos kubes sont dans %p%"];
+	_g.h["kube.discard"] = ["Hay cambios sin guardar: vuelve a hacer clic para descartarlos.","Unsaved changes: click again to discard them.","Modifications non enregistrées : cliquez encore pour les abandonner."];
+	_g.h["kube.deleteask"] = ["Vuelve a hacer clic en Borrar para eliminar el archivo de este kube.","Click Delete again to remove this kube's file.","Cliquez encore sur Supprimer pour effacer le fichier de ce kube."];
+	_g.h["kube.deleted"] = ["Archivo borrado (el kube sigue abierto: puedes guardarlo otra vez).","File deleted (the kube stays open: you can save it again).","Fichier supprimé (le kube reste ouvert : vous pouvez le réenregistrer)."];
 	_g.h["kube.loadfail"] = ["Este archivo no es un kube que se pueda leer.","This file is not a readable kube.","Ce fichier n'est pas un kube lisible."];
 	_g.h["kube.loaded"] = ["%n%: forma y caras cargadas.","%n%: shape and faces loaded.","%n% : forme et faces chargées."];
 	_g.h["kube.copied"] = ["Cara copiada en las demás.","Face copied to the others.","Face copiée sur les autres."];
@@ -248267,6 +248555,7 @@ Msg.CHAT_MAX = 255;
 Msg.NOTICE_MAX = 200;
 Msg.TALK_ARRIVE = "arrive";
 Msg.TALK_DEPART = "depart";
+Msg.TALK_WELCOME = "welcome";
 Msg.PASSWORD_MAX = 64;
 Msg.SERVER_NAME_MAX = 48;
 Msg.PLAYERS_MAX = 4096;
@@ -248565,6 +248854,7 @@ ServerCheatLog.SAVE_MAX = 10.;
 ServerCheatLog.KEY = "cheatlog";
 ServerDb.VERSION = 2;
 ServerDb.GIFTS_KEY = "gifts:";
+ServerDb.WELCOME_KEY = "welcome:";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
 ServerItems.PICK_REACH = 2.5;
@@ -248631,6 +248921,7 @@ Snd.VOLUME = 0.3;
 Snd.cache = new haxe_ds_StringMap();
 Snd.broken = false;
 Snd.played = new haxe_ds_StringMap();
+Snd.awake = false;
 Snow.N = 1100;
 Snow.LX = 44.;
 Snow.LZ = 26.;
@@ -248679,35 +248970,35 @@ TutoText.T = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();
 	_g.h["title"] = ["TUTORIAL","TUTORIAL","TUTORIEL"];
-	_g.h["space"] = ["¡Alerta! El casco de la nave está perforado. Aterriza de emergencia en el planeta que indica la flecha verde.","Alert! The ship's hull is breached. Make an emergency landing on the planet shown by the green arrow.","Alerte ! La coque du vaisseau est percée. Pose-toi en urgence sur la planète indiquée par la flèche verte."];
+	_g.h["space"] = ["¡Alerta! El casco de la nave está perforado. Aterriza de emergencia en el planeta que indica la flecha verde.","Alert! The ship's hull is breached. Make an emergency landing on the planet shown by the green arrow.","Alerte ! La coque du vaisseau est percée. Posez-vous en urgence sur la planète indiquée par la flèche verte."];
 	_g.h["badplanet"] = ["Este planeta no sirve para un aterrizaje de emergencia.","This planet is not suitable for an emergency landing.","Cette planète n'est pas adaptée à un atterrissage d'urgence."];
 	_g.h["noleave"] = ["La nave está demasiado dañada para salir del sistema.","The ship is too damaged to leave the system.","Le vaisseau est trop endommagé pour quitter le système."];
-	_g.h["notakeoff"] = ["La nave está demasiado dañada para despegar: repara primero el casco.","The ship is too damaged to take off: repair the hull first.","Le vaisseau est trop endommagé pour décoller : répare d'abord la coque."];
-	_g.h["exit"] = ["Ya has aterrizado. Para bajar al planeta, sal del teletransportador (en verde) y vuelve a subirte.","You have landed. To go down to the planet, step off the teleporter (in green), then step back on.","Te voilà posé. Pour descendre sur la planète, quitte le téléporteur (en vert) puis remonte dessus."];
-	_g.h["hull"] = ["El techo de la nave tiene dos agujeros. Para taparlos necesitas %bauxite%. Se encuentra en la mayoría de los planetas, pero tu láser necesita cargas para extraerlo.","The ship's roof has two holes. To fill them you need %bauxite%. It is found on most planets, but your laser needs charges to mine it.","Le toit du vaisseau a deux trous. Pour les boucher, il te faut de la %bauxite%. On en trouve sur la plupart des planètes, mais ton laser a besoin de charges pour la miner."];
-	_g.h["citronox"] = ["Recoge %cit% (en verde): dan cargas amarillas, necesarias para picar %rock%.","Pick up %cit% (in green): they give yellow charges, needed to mine %rock%.","Ramasse des %cit% (en vert) : ils donnent des charges jaunes, nécessaires pour miner la %rock%."];
-	_g.h["etherium"] = ["Pica %eth% con tus cargas amarillas: el etherium da cargas azules, necesarias para extraer %bauxite%.","Mine %eth% with your yellow charges: etherium gives blue charges, needed to mine %bauxite%.","Mine des %eth% avec tes charges jaunes : l'etherium donne les charges bleues, nécessaires pour miner la %bauxite%."];
-	_g.h["bauxite"] = ["Extrae el %bauxite% (en verde) y recógelo.","Mine the %bauxite% (in green) and pick it up.","Mine la %bauxite% (en vert) et ramasse-la."];
-	_g.h["return"] = ["Vuelve a la nave: ponte en el rayo de luz.","Go back to the ship: step into the light beam.","Retourne au vaisseau : place-toi dans le rayon de lumière."];
-	_g.h["alu"] = ["Pon 1 %bauxite% en la zona del sintetizador (en verde), apunta al sintetizador con la mano vacía y %click% para fabricar %alu%. Recoge lo que salga.","Put 1 %bauxite% on the synthesis area (in green), then aim at the synthesizer with an empty hand and %click% to make %alu%. Pick up what comes out.","Pose 1 %bauxite% sur la zone de synthèse (en vert), puis vise le synthétiseur main vide et %click% pour fabriquer de l'%alu%. Ramasse ce qui en sort."];
-	_g.h["plates"] = ["Haz lo mismo con el %alu%: el sintetizador lo convierte en %hull%.","Do the same with the %alu%: the synthesizer turns it into %hull%.","Fais de même avec l'%alu% : le synthétiseur le transforme en %hull%."];
+	_g.h["notakeoff"] = ["La nave está demasiado dañada para despegar: repara primero el casco.","The ship is too damaged to take off: repair the hull first.","Le vaisseau est trop endommagé pour décoller : réparez d'abord la coque."];
+	_g.h["exit"] = ["Ya has aterrizado. Para bajar al planeta, sal del teletransportador (en verde) y vuelve a subirte.","You have landed. To go down to the planet, step off the teleporter (in green), then step back on.","Vous voilà posé. Pour descendre sur la planète, quittez le téléporteur (en vert) puis remontez dessus."];
+	_g.h["hull"] = ["El techo de la nave tiene dos agujeros. Para taparlos necesitas %bauxite%. Se encuentra en la mayoría de los planetas, pero tu láser necesita cargas para extraerlo.","The ship's roof has two holes. To fill them you need %bauxite%. It is found on most planets, but your laser needs charges to mine it.","Le toit du vaisseau a deux trous. Pour les boucher, il vous faut de la %bauxite%. On en trouve sur la plupart des planètes, mais votre laser a besoin de charges pour la miner."];
+	_g.h["citronox"] = ["Recoge %cit% (en verde): dan cargas amarillas, necesarias para picar %rock%.","Pick up %cit% (in green): they give yellow charges, needed to mine %rock%.","Ramassez des %cit% (en vert) : ils donnent des charges jaunes, nécessaires pour miner la %rock%."];
+	_g.h["etherium"] = ["Pica %eth% con tus cargas amarillas: el etherium da cargas azules, necesarias para extraer %bauxite%.","Mine %eth% with your yellow charges: etherium gives blue charges, needed to mine %bauxite%.","Minez des %eth% avec vos charges jaunes : l'etherium donne les charges bleues, nécessaires pour miner la %bauxite%."];
+	_g.h["bauxite"] = ["Extrae el %bauxite% (en verde) y recógelo.","Mine the %bauxite% (in green) and pick it up.","Minez la %bauxite% (en vert) et ramassez-la."];
+	_g.h["return"] = ["Vuelve a la nave: ponte en el rayo de luz.","Go back to the ship: step into the light beam.","Retournez au vaisseau : placez-vous dans le rayon de lumière."];
+	_g.h["alu"] = ["Pon 1 %bauxite% en la zona del sintetizador (en verde), apunta al sintetizador con la mano vacía y %click% para fabricar %alu%. Recoge lo que salga.","Put 1 %bauxite% on the synthesis area (in green), then aim at the synthesizer with an empty hand and %click% to make %alu%. Pick up what comes out.","Posez 1 %bauxite% sur la zone de synthèse (en vert), puis visez le synthétiseur main vide et %click% pour fabriquer de l'%alu%. Ramassez ce qui en sort."];
+	_g.h["plates"] = ["Haz lo mismo con el %alu%: el sintetizador lo convierte en %hull%.","Do the same with the %alu%: the synthesizer turns it into %hull%.","Faites de même avec l'%alu% : le synthétiseur le transforme en %hull%."];
 	_g.h["craftonly"] = ["durante el tutorial, el sintetizador solo fabrica %alu% y %hull%","during the tutorial, the synthesizer only makes %alu% and %hull%","pendant le tutoriel, le synthétiseur ne fabrique que de l'%alu% et du %hull%"];
 	_g.h["synthonly"] = ["Durante el tutorial, en la zona del sintetizador solo se pone %bauxite% o %alu%.","During the tutorial, only %bauxite% or %alu% can be put on the synthesis area.","Pendant le tutoriel, seule la %bauxite% ou l'%alu% se pose sur la zone de synthèse."];
-	_g.h["database"] = ["Activa el ordenador de a bordo (en verde) y abre la \"Base de datos ESCorp\": allí quedan los kubes que has identificado con el láser y los que has recuperado, los planetas explorados y las recetas descubiertas.","Activate the on-board computer (in green) and open the \"ESCorp database\": it keeps the kubes you have identified with your laser and the ones you have collected, the planets you have explored and the recipes you have discovered.","Active l'ordinateur de bord (en vert) et ouvre la \"Base de données ESCorp\" : elle garde les kubes identifiés avec ton laser et ceux que tu as récupérés, les planètes explorées et les recettes découvertes."];
-	_g.h["contracts"] = ["Activa el ordenador de a bordo (en verde), abre \"Contactar con la ESCorp\" y luego \"Contratos ESCorp\": son encargos de la ESCorp que te cambian bloques por créditos, y pagan mucho más que vendérselos al robot comerciante. El contrato especial no caduca y te da una %chest%.","Activate the on-board computer (in green), open \"Contact ESCorp\", then \"ESCorp contracts\": these are ESCorp missions that trade your blocks for credits, and they pay much more than selling them to the merchant robot. The special contract never expires and gives you an %chest%.","Active l'ordinateur de bord (en vert), ouvre \"Contacter l'ESCorp\" puis \"Contrats ESCorp\" : ce sont des missions de l'ESCorp qui échangent tes blocs contre des crédits, bien plus rentables que de les vendre au robot marchand. Le contrat spécial n'expire pas et te donne un %chest%."];
-	_g.h["computer"] = ["Activa el ordenador de a bordo (en verde) y elige \"Modificar la nave\".","Activate the on-board computer (in green) and choose \"Modify the ship\".","Active l'ordinateur de bord (en vert) et choisis \"Modifier le vaisseau\"."];
-	_g.h["hangar"] = ["Apunta a la puerta de la nave y %click% una vez para abrirla. Luego tapa los agujeros del techo (en verde) con tu %hull%: la nave tiene que ser estanca.","Aim at the ship's door and %click% once to open it. Then fill the holes in the roof (in green) with your %hull%: the ship must be airtight.","Vise la porte du vaisseau et %click% une fois pour l'ouvrir. Bouche ensuite les trous du toit (en vert) avec ton %hull% : le vaisseau doit être étanche."];
-	_g.h["hangarearly"] = ["Primero necesitas %hull%: sal del hangar y usa el sintetizador.","You need %hull% first: leave the hangar and use the synthesizer.","Il te faut d'abord du %hull% : sors du hangar et utilise le synthétiseur."];
-	_g.h["leave"] = ["¡La nave es estanca! Sal del hangar por la salida grande o por el teletransportador de la nave.","The ship is airtight! Leave the hangar through the big exit or the ship's teleporter.","Le vaisseau est étanche ! Sors du hangar par la grande sortie ou par le téléporteur du vaisseau."];
-	_g.h["done"] = ["¡Bien hecho! La ESCorp te envía %gift% cargas azules, %gift% cargas amarillas y %credits% créditos. Ya puedes salir del sistema y explorar otros planetas, vender tus recursos al robot comerciante y cumplir los contratos de la ESCorp desde el ordenador de a bordo.","Well done! ESCorp sends you %gift% blue charges, %gift% yellow charges and %credits% credits. You can now leave the system and explore other planets, sell your resources to the merchant robot and fulfil ESCorp contracts from the on-board computer.","Bravo ! L'ESCorp t'envoie %gift% charges bleues, %gift% charges jaunes et %credits% crédits. Tu peux maintenant quitter le système et explorer d'autres planètes, vendre tes ressources au robot marchand et remplir les contrats de l'ESCorp depuis l'ordinateur de bord."];
-	_g.h["main"] = ["Este es tu planeta principal: solo aquí puedes pilotar la nave. Tienes %expl% licencias más para escanear otros planetas.","This is your main planet: only here can you pilot the ship. You have %expl% more licenses to scan other planets.","Voici ta planète principale : c'est la seule où tu peux piloter le vaisseau. Tu as %expl% autres licences pour scanner d'autres planètes."];
-	_g.h["nobreak"] = ["No rompas nada en el hangar: solo tapa los agujeros.","Don't break anything in the hangar: just fill the holes.","Ne casse rien dans le hangar : bouche seulement les trous."];
+	_g.h["database"] = ["Activa el ordenador de a bordo (en verde) y abre la \"Base de datos ESCorp\": allí quedan los kubes que has identificado con el láser y los que has recuperado, los planetas explorados y las recetas descubiertas.","Activate the on-board computer (in green) and open the \"ESCorp database\": it keeps the kubes you have identified with your laser and the ones you have collected, the planets you have explored and the recipes you have discovered.","Activez l'ordinateur de bord (en vert) et ouvrez la \"Base de données ESCorp\" : elle garde les kubes identifiés avec votre laser et ceux que vous avez récupérés, les planètes explorées et les recettes découvertes."];
+	_g.h["contracts"] = ["Activa el ordenador de a bordo (en verde), abre \"Contactar con la ESCorp\" y luego \"Contratos ESCorp\": son encargos de la ESCorp que te cambian bloques por créditos, y pagan mucho más que vendérselos al robot comerciante. El contrato especial no caduca y te da una %chest%.","Activate the on-board computer (in green), open \"Contact ESCorp\", then \"ESCorp contracts\": these are ESCorp missions that trade your blocks for credits, and they pay much more than selling them to the merchant robot. The special contract never expires and gives you an %chest%.","Activez l'ordinateur de bord (en vert), ouvrez \"Contacter l'ESCorp\" puis \"Contrats ESCorp\" : ce sont des missions de l'ESCorp qui échangent vos blocs contre des crédits, bien plus rentables que de les vendre au robot marchand. Le contrat spécial n'expire pas et vous donne un %chest%."];
+	_g.h["computer"] = ["Activa el ordenador de a bordo (en verde), abre \"Nave\" y luego \"Modificar la nave\".","Activate the on-board computer (in green), open \"Ship\", then \"Modify the ship\".","Activez l'ordinateur de bord (en vert), ouvrez \"Vaisseau\" puis \"Modifier le vaisseau\"."];
+	_g.h["hangar"] = ["Apunta a la puerta de la nave y %click% una vez para abrirla. Luego tapa los agujeros del techo (en verde) con tu %hull%: la nave tiene que ser estanca.","Aim at the ship's door and %click% once to open it. Then fill the holes in the roof (in green) with your %hull%: the ship must be airtight.","Visez la porte du vaisseau et %click% une fois pour l'ouvrir. Bouchez ensuite les trous du toit (en vert) avec votre %hull% : le vaisseau doit être étanche."];
+	_g.h["hangarearly"] = ["Primero necesitas %hull%: sal del hangar y usa el sintetizador.","You need %hull% first: leave the hangar and use the synthesizer.","Il vous faut d'abord du %hull% : sortez du hangar et utilisez le synthétiseur."];
+	_g.h["leave"] = ["¡La nave es estanca! Sal del hangar por la salida grande o por el teletransportador de la nave.","The ship is airtight! Leave the hangar through the big exit or the ship's teleporter.","Le vaisseau est étanche ! Sortez du hangar par la grande sortie ou par le téléporteur du vaisseau."];
+	_g.h["done"] = ["¡Bien hecho! La ESCorp te envía %gift% cargas azules, %gift% cargas amarillas y %credits% créditos. Ya puedes salir del sistema y explorar otros planetas, vender tus recursos al robot comerciante y cumplir los contratos de la ESCorp desde el ordenador de a bordo.","Well done! ESCorp sends you %gift% blue charges, %gift% yellow charges and %credits% credits. You can now leave the system and explore other planets, sell your resources to the merchant robot and fulfil ESCorp contracts from the on-board computer.","Bravo ! L'ESCorp vous envoie %gift% charges bleues, %gift% charges jaunes et %credits% crédits. Vous pouvez maintenant quitter le système et explorer d'autres planètes, vendre vos ressources au robot marchand et remplir les contrats de l'ESCorp depuis l'ordinateur de bord."];
+	_g.h["main"] = ["Este es tu planeta principal: solo aquí puedes pilotar la nave. Tienes %expl% licencias más para escanear otros planetas.","This is your main planet: only here can you pilot the ship. You have %expl% more licenses to scan other planets.","Voici votre planète principale : c'est la seule où vous pouvez piloter le vaisseau. Vous avez %expl% autres licences pour scanner d'autres planètes."];
+	_g.h["nobreak"] = ["No rompas nada en el hangar: solo tapa los agujeros.","Don't break anything in the hangar: just fill the holes.","Ne cassez rien dans le hangar : bouchez seulement les trous."];
 	_g.h["onlyhull"] = ["Este agujero se tapa con %hull%.","This hole is filled with %hull%.","Ce trou se bouche avec du %hull%."];
-	_g.h["onlyholes"] = ["Pon el %hull% solo en los agujeros del techo (en verde).","Only put %hull% in the holes in the roof (in green).","Pose le %hull% seulement dans les trous du toit (en vert)."];
+	_g.h["onlyholes"] = ["Pon el %hull% solo en los agujeros del techo (en verde).","Only put %hull% in the holes in the roof (in green).","Posez le %hull% seulement dans les trous du toit (en vert)."];
 	_g.h["skip"] = ["Saltar el tutorial","Skip the tutorial","Passer le tutoriel"];
 	_g.h["skip.ask"] = ["¿Saltar el tutorial?","Skip the tutorial?","Passer le tutoriel ?"];
-	_g.h["skip.warn"] = ["Tu inventario, tu nave y el planeta volverán a su estado inicial.","Your inventory, your ship and the planet will be reset.","Ton inventaire, ton vaisseau et la planète seront réinitialisés."];
-	_g.h["skipped"] = ["Tutorial saltado: la ESCorp te envía %gift% cargas azules, %gift% amarillas y %credits% créditos.","Tutorial skipped: ESCorp sends you %gift% blue and %gift% yellow charges and %credits% credits.","Tutoriel passé : l'ESCorp t'envoie %gift% charges bleues, %gift% jaunes et %credits% crédits."];
+	_g.h["skip.warn"] = ["Tu inventario, tu nave y el planeta volverán a su estado inicial.","Your inventory, your ship and the planet will be reset.","Votre inventaire, votre vaisseau et la planète seront réinitialisés."];
+	_g.h["skipped"] = ["Tutorial saltado: la ESCorp te envía %gift% cargas azules, %gift% amarillas y %credits% créditos.","Tutorial skipped: ESCorp sends you %gift% blue and %gift% yellow charges and %credits% credits.","Tutoriel passé : l'ESCorp vous envoie %gift% charges bleues, %gift% jaunes et %credits% crédits."];
 	$r = _g;
 	return $r;
 }(this));
@@ -248755,7 +249046,7 @@ Theme.DANGER = 16735324;
 Theme.VIOLET = 10909951;
 Theme.W = 1280;
 Theme.H = 720;
-LimitText.INFINITY = [".##...##.","#..#.#..#","#...#...#","#..#.#..#",".##...##."];
+LimitText.INFINITY_PIXELS = [".##...##.","#..#.#..#","#...#...#","#..#.#..#",".##...##."];
 LimitText.INFINITY_CODE = 8734;
 Slider.BAR_W = 200;
 UiFit.TOL = 1.5;
