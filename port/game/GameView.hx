@@ -2098,7 +2098,10 @@ class GameView {
 				if( s.power == 0 ) s.power = 1e-8;
 				return;
 			}
-			s.power += instant ? 1 : hero.minePower(miningPower, power, req);
+			// cambio del port: minePower es lo que avanza un tick (1/32 s); se suma en cada fotograma en proporcion a tmod. El original
+			// sumaba un tick entero cada vez que acababa actionPause = 1, y esa pausa se redondeaba al fotograma: la duracion dependia
+			// de los FPS (+7 % a 60, +11 % a 144, +33 % a 24, hasta x1,5 en torno a 32)
+			s.power += instant ? 1 : hero.minePower(miningPower, power, req) * tmod;
 		} else
 			canBreak = false;
 		if( debugDeny || (info.mothership == true && !editMother) ) canBreak = false;
@@ -2126,8 +2129,9 @@ class GameView {
 				hangarRefusedTime = 90;
 			}
 		}
-		actionPause = 1;
-		if( s.power < 1 || !canBreak ) return;
+		// 1e-9 de tolerancia: n sumas de 1 / (req * 40) dan 0.99999... (dureza 0.7: 29 ticks en vez de 28, dureza 2: 81 en vez de 80), y
+		// segun los FPS el redondeo cae a un lado u otro
+		if( s.power < 1 - 1e-9 || !canBreak ) return;
 		if( laserCharge != null ) {
 			inv.useCharge(laserCharge);
 			if( net != null ) net.sentCharge(laserCharge);
