@@ -1,0 +1,68 @@
+# multijugador (anadido del port), con port/dev/mp_cantina_planeta_guest.txt: una cantina del planeta se pide al servidor ya al
+# pulsar el boton (NetChest.prefetch) y se abre al soltarlo. El anfitrion pone una, pulsa sobre ella y suelta mirando al cielo: no
+# se abre y el servidor la suelta (el invitado la abre despues). Con ella abierta por el invitado, el clic del anfitrion avisa al
+# soltar de que la tiene otro; cerrada por el, se abre (al soltar 0 ms: su contenido llego mientras se pulsaba).
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_cantina_planeta_host.txt,port/dev/mp_cantina_planeta_guest.txt -Timeout 900
+setlang fr
+waitfor planet
+mp host 55198
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+tp 64 64 top 0 -1.5
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+mp give 1 BChest 1
+wait 30
+# la cantina en el suelo, delante (la casilla 1 en la mano)
+slot 1
+look 0 -0.9
+wait 5
+key dig
+wait 4
+unkey
+wait 20
+find BChest 6
+print block fx fy fz
+slot 0
+waitfor mpremotes1 9000
+wait 60
+# pulsar sobre ella y soltar mirando al cielo: pedida al pulsar, no se abre y el servidor la suelta
+lookat fx+0.5 fy+0.5 fz+0.5
+wait 3
+key dig
+wait 2
+look 0 1.4
+wait 3
+unkey
+wait 10
+print chest
+wait 250
+# abierta por el invitado: el clic avisa al soltar
+lookat fx+0.5 fy+0.5 fz+0.5
+wait 3
+key dig
+wait 4
+unkey
+wait 10
+print toast
+print chest
+wait 300
+# cerrada por el invitado: se abre
+lookat fx+0.5 fy+0.5 fz+0.5
+wait 3
+key dig
+wait 4
+unkey
+wait 10
+print chest
+close
+wait 30
+mp leave
+waitfor mpend 600

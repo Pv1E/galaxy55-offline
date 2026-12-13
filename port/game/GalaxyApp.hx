@@ -5209,6 +5209,7 @@ class GalaxyApp extends hxd.App {
 			net.onToast = function(s) showToast(s);
 			net.onCloseChest = closeChest;
 			net.onOpenChest = function( box ) openNetChest(box, net.chests);
+			net.onWaitChest = function( box ) waitNetChest(box, net.chests);
 			// lo del planeta que llego mientras se cargaba (sueltos que ya habia, cambios de los demas...)
 			var held = mpHeld;
 			mpHeld = [];
@@ -5221,7 +5222,8 @@ class GalaxyApp extends hxd.App {
 			link.onToast = function( t ) showToast(t);
 			link.onClose = closeChest;
 			link.onOpen = function( box ) openNetChest(box, link);
-			game.onShipChest = function( x, y, z ) link.request(x, y, z + WorldData.SHIP_Z);
+			link.onWait = function( box ) waitNetChest(box, link);
+			game.motherChests = link;
 		}
 		// en la nodriza de una partida multijugador no se tira nada: no hay servidor que lo lleve (se perderia)
 		if( mp != null && mp.isPlaying() && loadInfo.mothership == true ) game.noThrow = true;
@@ -5598,8 +5600,15 @@ class GalaxyApp extends hxd.App {
 
 	/** la ventana de una cantina del servidor (NetChest: a bordo y en la nodriza); cada cambio se le manda con el inventario */
 	function openNetChest( box : Protocol.BlockInventory, link : NetChest ) {
-		openChest(box);
-		if( chest == null ) {
+		if( chest != null && chest.waiting ) {
+			// la ventana en espera (waitNetChest) pasa a tener lo del servidor, desde donde se abrio (Chest.far cuenta desde alli)
+			var at = chest.hpos;
+			chest.remove();
+			chest = new Chest(s2d, atlas, game.inv, box, at);
+			chest.onClose = closeChest;
+		} else
+			openChest(box);
+		if( chest == null || chest.box != box ) {
 			// no se ha abierto (la tienda abierta): el servidor la suelta; si no, al pedirla otra vez solo se rehacia su contenido
 			link.close();
 			return;
@@ -5609,6 +5618,16 @@ class GalaxyApp extends hxd.App {
 			game.inv.display();
 			link.moved(game.inv.inv);
 		};
+	}
+
+	/** una de tu nave cuyo contenido aun no ha llegado (NetChest.onWait): sale ya, con lo ultimo que se sabe, gris y sin mover nada */
+	function waitNetChest( box : Protocol.BlockInventory, link : NetChest ) {
+		openChest(box);
+		if( chest == null || chest.box != box ) {
+			link.close();
+			return;
+		}
+		chest.setWaiting();
 	}
 
 	function closeChest() {

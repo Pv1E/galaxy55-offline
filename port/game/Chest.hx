@@ -21,7 +21,9 @@ class Chest extends h2d.Object {
 	public var grid(default, null) : SlotGrid;
 	var info : h2d.Text;
 	/** posicion del jugador al abrirla (Chest.hpos del original) */
-	var hpos : { x : Float, y : Float, z : Float };
+	public var hpos(default, null) : { x : Float, y : Float, z : Float };
+	/** multijugador: su contenido aun no ha llegado del servidor (NetChest.onWait); se ve lo ultimo que se sabe, gris, y no se mueve nada */
+	public var waiting(default, null) = false;
 	/** zona del panel: un clic fuera de ella mueve la vista (GalaxyApp) */
 	var panel : h2d.col.Bounds;
 
@@ -78,6 +80,14 @@ class Chest extends h2d.Object {
 		return panel.contains(new h2d.col.Point(x, y));
 	}
 
+	/** en espera del contenido del servidor (GalaxyApp.waitNetChest): gris y sin poder mover nada; solo se cierra */
+	public function setWaiting() {
+		waiting = true;
+		grid.enabled = false;
+		grid.alpha = 0.45;
+		info.text = "...";
+	}
+
 	/** banco de pruebas (orden chestfocus): marca una casilla como con el mando (0 = la cantina, 1 = el inventario) */
 	public function devFocus( side : Int, idx : Int ) {
 		grid.devFocus(side, idx);
@@ -86,6 +96,12 @@ class Chest extends h2d.Object {
 	/** Mando y teclado (anadido del port; el original solo tenia raton): SlotGrid.update; B/Esc sin nada en el cursor la cierran.
 	 * La palanca izquierda mueve al jugador (la ventana no es modal); las flechas, en cambio, son de la ventana (GameView.actionKeys). */
 	public function update( dt : Float, pad : hxd.Pad ) {
+		if( waiting ) {
+			// ni teclado ni mando mueven nada hasta que llegue lo del servidor (SlotGrid.nav no mira enabled)
+			var K = hxd.Key;
+			if( (K.isPressed(K.ESCAPE) || (pad != null && pad.isPressed(pad.config.B))) && onClose != null ) onClose();
+			return;
+		}
 		if( grid.update(dt, pad) && onClose != null ) onClose();
 	}
 }

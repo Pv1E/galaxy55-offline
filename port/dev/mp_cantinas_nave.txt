@@ -2,6 +2,8 @@
 # jugar (gastando la del inventario: el servidor mira la nave al salir) y a bordo se le deja madera. A bordo, en el hangar y en la
 # nave nodriza es la misma, la del servidor: en el hangar no se abre ni se quita llena (el servidor le dice al entrar cuales
 # estan llenas, SPatch "chests"); en la nodriza se abre la del servidor (NetChest) y lo sacado alli ya no esta a bordo.
+# Al final, sin esperar al servidor: con un clic de verdad la cantina se pide al pulsar y sale al soltar con lo del servidor
+# ("al soltar 0 ms"); abierta sin pulsar antes (activatel), sale ya en espera con lo ultimo que llego y luego con lo del servidor.
 # Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/mp_cantinas_nave.txt -Timeout 500
 waitfor planet
 mp host 55196
@@ -98,6 +100,39 @@ wait 30
 print chest
 print inv
 close
+wait 10
+# a bordo, sin esperar al servidor (NetChest), con 60 ms de ida y 60 de vuelta (mp lag): delante de la cantina, mirandola
+mp lag 60
+tpl 60.4 64.5 3 0 0
+wait 5
+lookl 61.5 64.5 3.5
+wait 5
+print select
+# un clic de verdad: se pide al pulsar y, al soltar, sale con lo del servidor (al soltar 0 ms)
+key dig
+wait 6
+unkey
+wait 1
+print chest
+# la madera a la cantina
+chestclick 1 1
+chestclick 0 0
+wait 20
+close
+wait 10
+# sin pulsar antes: sale ya en espera, con lo ultimo que llego de ella (la madera), y enseguida con lo del servidor
+activatel 61 64 3
+print chest
+wait 10
+print chest
+# la madera vuelve al inventario
+chestclick 0 0
+chestclick 1 1
+wait 20
+print chest
+print inv
+close
+mp lag 0
 mp leave
 waitfor mpend 600
 quit

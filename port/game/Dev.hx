@@ -2136,7 +2136,8 @@ class Dev {
 	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
 	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
 	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor), mp
-	 * servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este juego)
+	 * servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este juego), mp lag
+	 * MS (anfitrion: cada mensaje con su servidor tarda MS en cada sentido, como un servidor de verdad)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -2241,6 +2242,10 @@ class Dev {
 			var gs = Std.downcast(@:privateAccess app.current, GiftScreen);
 			if( gs == null ) Sys.println("mp giftsend: la pantalla del regalo no esta abierta");
 			else gs.onSend();
+		case "lag":
+			// mp lag MS: retraso de cada mensaje entre el juego del anfitrion y su servidor (LocalTransport), en los dos sentidos: una
+			// ida y vuelta como la de un servidor de verdad (2 x MS)
+			Transport.LocalTransport.lag = f(a[2]);
 		case "leave":
 			app.mp.close();
 		default:
@@ -2789,7 +2794,11 @@ class Dev {
 			// ventana de la cantina (abierta o no) y las cantinas de la partida con lo que tienen
 			inline function items( t : Protocol.BlockInventory ) return [for( s in t ) s == null ? "-" : EditorKubes.label(Block.all[s.k]) + "x" + s.n].join(" ");
 			var c = app.chest;
-			Sys.println("cantina: " + (c == null ? "cerrada" : "abierta [" + items(c.box) + "]") + "  guardadas: " + (g.info.chests == null ? "" : [for( e in g.info.chests ) e.key + " [" + items(e.t) + "]"].join(", ")));
+			// multijugador: en espera del servidor (NetChest.onWait) y lo que tardo la ultima: desde pedirla (al pulsar el boton) hasta su
+			// contenido, y desde soltarlo hasta la ventana con lo del servidor (0: ya habia llegado)
+			var link = g.net != null ? g.net.chests : @:privateAccess app.motherChests;
+			var wait = link == null ? "" : "  espera: servidor " + (link.serverMs < 0 ? "-" : Std.int(link.serverMs) + " ms") + ", al soltar " + (link.showMs < 0 ? "-" : Std.int(link.showMs) + " ms");
+			Sys.println("cantina: " + (c == null ? "cerrada" : "abierta [" + items(c.box) + "]" + (c.waiting ? " (en espera)" : "")) + "  guardadas: " + (g.info.chests == null ? "" : [for( e in g.info.chests ) e.key + " [" + items(e.t) + "]"].join(", ")) + wait);
 		case "deathdrops": Sys.println("dejado: " + DeathDropsPlay.devInfo(g));
 		case "shake":
 			// temblor, subida de la camara y del HUD (en pixeles de la ventana) de este fotograma, y segundos de juego
