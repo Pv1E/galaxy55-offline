@@ -83,16 +83,42 @@ class Keys {
 
 	/** con la cantina abierta (menuKeys = false) las flechas e Intro son de su ventana (Chest.update) y no cuentan */
 	public static function down( id : String, menuKeys = true ) : Bool {
+		#if web
+		if( touch.exists(id) ) return true;
+		#end
 		for( k in cur.get(id) )
 			if( k != NONE && K.isDown(k & CODE) && modsDown(k) && (menuKeys || !isMenuKey(k)) ) return true;
 		return false;
 	}
 
 	public static function pressed( id : String, menuKeys = true ) : Bool {
+		#if web
+		if( touch.get(id) == K.getFrame() - 1 ) return true;
+		#end
 		for( k in cur.get(id) )
 			if( k != NONE && K.isPressed(k & CODE) && modsDown(k) && (menuKeys || !isMenuKey(k)) ) return true;
 		return false;
 	}
+
+	#if web
+	/**
+	 * navegador, commandes tactiles (TouchPad): las acciones que un boton de la pantalla tiene pulsadas, con la imagen en que se
+	 * pulsaron (hxd.Key.getFrame, como una tecla): cuentan como su tecla, sea cual sea (las teclas se pueden cambiar)
+	 */
+	static var touch = new Map<String, Int>();
+
+	public static function touchPress( id : String ) {
+		if( !touch.exists(id) ) touch.set(id, K.getFrame());
+	}
+
+	/** false si se pulso en esta misma imagen: el juego aun no la ha visto (TouchPad la suelta despues) */
+	public static function touchRelease( id : String ) : Bool {
+		var f = touch.get(id);
+		if( f != null && f >= K.getFrame() ) return false;
+		touch.remove(id);
+		return true;
+	}
+	#end
 
 	static function modsDown( k : Int ) : Bool {
 		return (k & MOD_SHIFT == 0 || K.isDown(K.SHIFT)) && (k & MOD_CTRL == 0 || K.isDown(K.CTRL)) && (k & MOD_ALT == 0 || K.isDown(K.ALT));

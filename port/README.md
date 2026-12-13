@@ -10,7 +10,9 @@ bugs, see `BUGS.md` in the repository root); the original Flash game, with its b
 **In the browser**, nothing to install: [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), with an Eternaltwin
 account. The menu opens the Eternaltwin multiplayer world (an adventure world shared by everyone, kept by the server) and up
 to 3 solo worlds kept in the account; the server and its deployment are described in
-[`eternaltwin/README.md`](eternaltwin/README.md).
+[`eternaltwin/README.md`](eternaltwin/README.md). On a phone or a tablet the game shows touch controls (stick on the left,
+swipe to look, buttons for action, jump, inventory, chat and pause; a slot is picked by tapping it in the bar); the Full screen
+button fills the screen, or the whole page when the browser has no full screen (iPhone).
 
 Build it (see below) and double-click `jugar.bat`, or download the portable zip from the
 [release](../../../releases/tag/v1.1) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
@@ -157,7 +159,7 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   that start at 0, `Math.ceil`/`floor`/`round` without -0): the planets come out the same. What gets deployed is `build/` with the root `package.json`
   (see `eternaltwin/README.md`).
 - `web/` the browser build (`web.hxml`, `WebMain`, `WebPage`): files in memory saved to IndexedDB and to the Eternaltwin
-  account (`WebFs`, `WebIdbStore`, `WebAccountStore`), the WebSocket to the server (`WsTransport`) and the site
+  account (`WebFs`, `WebIdbStore`, `WebAccountStore`), the WebSocket to the server (`WsTransport`), the touch controls (`TouchPad`) and the site
   (`index.html`, `site/`).
 - `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
