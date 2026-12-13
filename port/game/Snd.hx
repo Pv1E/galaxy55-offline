@@ -27,6 +27,7 @@ class Snd {
 		if( s == null ) return null;
 		try {
 			applyVolume();
+			#if js keepAwake(); #end
 			var c = s.play(loop, vol * VOLUME);
 			// Cambio del port: el sonido arranca ya. Heaps solo crea el canal; lo une a una fuente y la arranca en Manager.update, que
 			// va en haxe.MainLoop, al principio de la vuelta siguiente: en el navegador en su propio requestAnimationFrame, antes del
@@ -97,10 +98,35 @@ class Snd {
 		function start( _ ) {
 			d.removeEventListener("pointerdown", start, true);
 			d.removeEventListener("keydown", start, true);
-			if( !broken ) try hxd.snd.Manager.get() catch( e : Dynamic ) broken = true;
+			if( !broken ) try {
+				hxd.snd.Manager.get();
+				keepAwake();
+			} catch( e : Dynamic ) broken = true;
 		}
 		d.addEventListener("pointerdown", start, true);
 		d.addEventListener("keydown", start, true);
+	}
+
+	static var awake = false;
+
+	/**
+	 * Cambio del port (navegador): la salida de audio no se duerme. Tras un rato sin sonar nada (la ventana sin el foco, el juego
+	 * en pausa, el jugador quieto), Chromium deja de mandar el AudioContext a la tarjeta y lo vuelve a abrir con el sonido
+	 * siguiente: ese sonido salia tarde (medido en la salida de Windows: +60 ms tras 35 s de silencio, +315 ms tras 45 s). Una
+	 * senal constante de 0,000001 (-120 dB, por debajo del ultimo bit de una salida de 16 bits: no se oye) basta para que nunca
+	 * este en silencio. Va directa a la salida, sin el volumen de Opciones
+	 */
+	static function keepAwake() {
+		if( awake ) return;
+		awake = true;
+		// sin ConstantSourceNode (navegador antiguo) el sonido sigue igual, solo sin esto
+		try {
+			var ctx = hxd.snd.webaudio.Context.get();
+			var n = ctx.createConstantSource();
+			n.offset.value = 0.000001;
+			n.connect(ctx.destination);
+			n.start();
+		} catch( e : Dynamic ) {}
 	}
 	#end
 }
