@@ -740,6 +740,20 @@ class ServerWorlds {
 	 * (Licenses.abandon), este conectado o no. Si no, este lo volvia a escanear nuevo, con sus menas otra vez: en solo un planeta
 	 * abandonado no vuelve nunca (Space.canLand)
 	 */
+	/**
+	 * nombres separados por comas para un aviso: los que caben en Msg.NOTICE_MAX y "..." si quedan mas (antes la lista entera:
+	 * con muchos jugadores pasaba del limite y el cliente se desconectaba al leerla)
+	 */
+	public static function nameList( names : Array<String> ) : String {
+		var out = "";
+		for( i in 0...names.length ) {
+			var next = (i == 0 ? "" : ", ") + names[i];
+			if( SafeText.length(out + next) > Msg.NOTICE_MAX - 5 ) return out + ", ...";
+			out += next;
+		}
+		return out;
+	}
+
 	function abandonInGalaxy( uid : String, pid : Int ) {
 		var o = Lambda.find(server.playing(), p -> p.uid == uid && p.record != null);
 		var info : SaveInfo = o != null ? o.record : null;
@@ -987,7 +1001,7 @@ class ServerWorlds {
 				var others = [for( p in inst.players ) if( p != s && !p.hidden ) p.display];
 				if( others.length > 0 ) {
 					others.sort(Reflect.compare);
-					s.send(SNotice("mp.abandon.occupied", [others.join(", ")]));
+					s.send(SNotice("mp.abandon.occupied", [nameList(others)]));
 					return;
 				}
 				for( p in inst.players.copy() ) if( p != s && p.hidden ) expel(p, "mp.planet.removed") else leaveInstance(p);

@@ -1832,6 +1832,8 @@ class GalaxyApp extends hxd.App {
 	var admChatList : KubScroll;
 	var admChatInfo : h2d.Text;
 	static inline var ADM_CHAT_SCALE = 1.35;
+	/** ancho del texto de una fila del Chat */
+	static inline var ADM_CHAT_W = 970;
 
 	function adminQueryChat() {
 		if( mp == null || !mp.isPlaying() ) return;
@@ -1913,9 +1915,9 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** un trozo de una fila del Chat en un color (HtmlText: el texto de los jugadores, escapado) */
+	/** un trozo de una fila del Chat en un color (HtmlText: el texto de los jugadores, escapado), con lo que la fuente pinta (Theme.shown) */
 	static function admSpan( col : Int, text : String ) : String {
-		return text == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(text) + "</font>";
+		return text == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(Theme.shown(text)) + "</font>";
 	}
 
 	/** Chat: una fila (fecha, canal, quien habla y, en los privados, a quien) como en el chat del juego */
@@ -1929,7 +1931,8 @@ class GalaxyApp extends hxd.App {
 			var p = Lang.t("mp.chat.to").split("%n%");
 			who += admSpan(col, " " + p[0]) + admSpan(ChatBox.roleColor(l.toRole, false), l.to) + admSpan(col, p.length > 1 ? p[1] : "");
 		}
-		return admSpan(Theme.DIM, admDate(l.t)) + "  " + admSpan(col, "[" + tag + "] ") + who + admSpan(col, " : " + l.msg);
+		return admSpan(Theme.DIM, admDate(l.t)) + "  " + admSpan(col, "[" + tag + "] ") + who
+			+ admSpan(col, " : " + Theme.breakLong(Theme.shown(l.msg), ADM_CHAT_W / ADM_CHAT_SCALE));
 	}
 
 	/** Chat: las reglas como las dice el servidor (SChatRules) */
@@ -1961,7 +1964,7 @@ class GalaxyApp extends hxd.App {
 			var tx = new h2d.HtmlText(Theme.font, row);
 			tx.condenseWhite = false;
 			tx.setScale(ADM_CHAT_SCALE);
-			tx.maxWidth = 970 / ADM_CHAT_SCALE;
+			tx.maxWidth = ADM_CHAT_W / ADM_CHAT_SCALE;
 			tx.setPosition(8, 4);
 			try tx.text = admChatLine(list[i]) catch( e : Dynamic ) tx.text = "";
 			var h = Math.ceil(tx.textHeight * ADM_CHAT_SCALE) + 8;

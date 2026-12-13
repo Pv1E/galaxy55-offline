@@ -60,6 +60,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
+		if( Sys.args().indexOf("--textos") >= 0 ) {
+			textTest("port/out/net_test_textes");
+			chatSafetyTest("port/out/net_test_securite");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		messages();
 		deathTextsTest();
 		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
@@ -77,6 +84,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
+		chatSafetyTest(Sys.args().length > 0 ? Sys.args()[0] + "_securite" : "port/out/net_test_securite");
 		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
@@ -4805,9 +4813,9 @@ class NetTest {
 		var d = add(new TestClient(rep("L", 30), secret(83)));
 		d.local(server.connectLocal());
 		check("textos: un pseudo demasiado largo se corta antes de mandarlo", until(() -> d.welcome != null) && d.name == rep("L", Msg.NAME_MAX), d.lastEvent());
-		var m200 = rep("c", Msg.CHAT_MAX - 1) + emoji;
-		a.client.send(CTalk(CWorld, 0, m200));
-		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(m200)));
+		var mMax = rep("c", Msg.CHAT_MAX - 1) + emoji;
+		a.client.send(CTalk(CWorld, 0, mMax));
+		check("textos: chat de " + Msg.CHAT_MAX + " caracteres con un emoji al final, entero", until(() -> b.heard(mMax)));
 		server.consoleSay(rep("s", Msg.CHAT_MAX - 1) + emoji + " y mas");
 		check("textos: la consola corta lo que dice a " + Msg.CHAT_MAX + " caracteres", until(() -> b.heard(rep("s", Msg.CHAT_MAX - 1) + emoji))
 			&& b.kicked == null && !b.closed, b.lastEvent());
@@ -4819,6 +4827,215 @@ class NetTest {
 		e.local(server.connectLocal());
 		check("textos: se entra con ese nombre en el SServerHello", until(() -> e.welcome != null)
 			&& Lambda.exists(e.events, ev -> switch( ev ) { case EServer(n, _, _): n == sn; default: false; }), e.lastEvent());
+		server.stop();
+	}
+
+	/**
+	 * Seguridad de los textos que vienen de los jugadores (chat, pseudos, privados, Administracion) y de lo que el servidor manda:
+	 * emojis de varias piezas (familia con ZWJ, color de piel, banderas, selector de variacion, tecla) cortados en el limite sin
+	 * dejar un trozo; letras con marcas apiladas (zalgo), caracteres invisibles (anchura nula, U+202E, U+FEFF, C1, U+2028) y saltos
+	 * de linea fuera del chat, de los pseudos y de chat.log (una linea por mensaje); UTF-8 roto en una trama hecha a mano (solo esa
+	 * conexion se corta); balizas y comillas que llegan tal cual (el juego las escapa al pintarlas) y se guardan bien en meta
+	 * (JSON); SQL en un pseudo; avisos, motivos, historial y regalos de mas que un cliente no podia leer (le desconectaban); un
+	 * diluvio de mensajes del chat y un privado a un jugador que no existe.
+	 */
+	static function chatSafetyTest( dir : String ) {
+		function rep( c : String, n : Int ) return StringTools.lpad("", c, n);
+		var zwj = "\u200D", emoji = "\u{1F600}";
+		var family = "\u{1F468}" + zwj + "\u{1F469}" + zwj + "\u{1F467}";
+		var thumb = "\u{1F44D}\u{1F3FD}", fr = "\u{1F1EB}\u{1F1F7}", es = "\u{1F1EA}\u{1F1F8}", heart = "\u2764\uFE0F", key = "1\uFE0F\u20E3";
+		var max = Msg.CHAT_MAX;
+		// cortar en el limite: nunca medio emoji de varias piezas (lo cortado se quita entero)
+		check("seguridad: chat de " + max + " caracteres", max == 255, "" + max);
+		check("seguridad: corte en una familia (ZWJ): se quita entera", SafeText.cut(rep("c", max - 2) + family, max) == rep("c", max - 2),
+			SafeText.length(SafeText.cut(rep("c", max - 2) + family, max)) + " caracteres");
+		check("seguridad: corte en un color de piel: se quita el emoji", SafeText.cut(rep("c", max - 1) + thumb, max) == rep("c", max - 1));
+		check("seguridad: corte en una bandera: se quita entera", SafeText.cut(rep("c", max - 1) + fr, max) == rep("c", max - 1)
+			&& SafeText.cut(rep("c", max - 3) + fr + es, max) == rep("c", max - 3) + fr);
+		check("seguridad: corte en un selector de variacion o una tecla", SafeText.cut(rep("c", max - 1) + heart, max) == rep("c", max - 1)
+			&& SafeText.cut(rep("c", max - 2) + key, max) == rep("c", max - 2));
+		check("seguridad: lo que cabe no se toca", SafeText.cut(rep("c", max - 5) + family, max) == rep("c", max - 5) + family
+			&& SafeText.cut(thumb + fr + heart + key, 9) == thumb + fr + heart + key);
+		// limpiar: marcas apiladas, invisibles, saltos de linea, espacios de otros tipos, ZWJ suelto
+		var zalgo = "a" + rep("\u0336", 60) + "b" + rep("\u0489", 30);
+		check("seguridad: zalgo: como mucho 4 marcas seguidas", SafeText.clean(zalgo, max) == "a" + rep("\u0336", 4) + "b" + rep("\u0489", 4),
+			SafeText.length(SafeText.clean(zalgo, max)) + " caracteres");
+		var inv = "ad\u200Bmin\u202E\uFEFF\u2066x\u00AD\u0085y\u061C\u2060z\u{E0041}\u3164";
+		check("seguridad: caracteres invisibles quitados", SafeText.clean(inv, max) == "adminx yz", SafeText.clean(inv, max));
+		check("seguridad: saltos de linea y tabulaciones: un espacio", SafeText.clean("a\nb\tc\r\nd\u2028e", max) == "a b c d e",
+			SafeText.clean("a\nb\tc\r\nd\u2028e", max));
+		check("seguridad: espacios de otros tipos: espacios (y fuera de los lados)", SafeText.clean("\u00A0\u3000h\u2003i\u00A0", max) == "h i");
+		check("seguridad: ZWJ suelto fuera, el de un emoji se queda", SafeText.clean(zwj + "x" + zwj + zwj + "y" + zwj, max) == "x" + zwj + "y"
+			&& SafeText.clean("hola " + family + " " + thumb + fr + heart + key, max) == "hola " + family + " " + thumb + fr + heart + key);
+		// lo que pinta la fuente del juego (Theme.shown, aqui con una que solo tiene ASCII): un "?" por emoji, sin marcas
+		var ascii = function( c : Int ) return c < 128;
+		check("seguridad: para la fuente, un emoji entero es un solo caracter", SafeText.shown("ab" + family + "c" + thumb + fr + "e\u0301" + key, ascii, "?".code)
+			== "ab?c??e1" && SafeText.shown(emoji.substr(0, 1) + "x", ascii, "?".code) == "?x", SafeText.shown("ab" + family + "c" + thumb + fr + "e\u0301" + key, ascii, "?".code));
+		var many = ServerWorlds.nameList([for( i in 0...9 ) rep("N", 31) + i]);
+		check("seguridad: lista de nombres de un aviso: los que caben y ...", SafeText.length(many) <= Msg.NOTICE_MAX && StringTools.endsWith(many, ", ...")
+			&& ServerWorlds.nameList(["Alba", "Brune"]) == "Alba, Brune", many);
+		var enc = function( m : ServerMsg ) return try { Msg.decodeServer(Msg.encodeServer(m)); true; } catch( e : Dynamic ) false;
+		check("seguridad: un aviso con una lista de nombres de mas se lee", enc(SNotice("mp.abandon.occupied", [[for( i in 0...9 ) rep("N", 31) + i].join(", ")])));
+		check("seguridad: un motivo de expulsion largo se lee", enc(SKicked(RProtocol, rep("x", 400))));
+		check("seguridad: un STalk de mas se lee", enc(STalk(1, rep("n", 60), 0, rep("m", 400))));
+		var line : NetChatLine = { t : 0, chan : 0, name : rep("n", 60), role : 0, place : rep("p", 50), to : "", toRole : 0, msg : rep("m", 400) };
+		check("seguridad: historial con lineas y listas de mas se lee", enc(SChatReplay([for( _ in 0...150 ) line])) && enc(SAdminChat(5, [for( _ in 0...150 ) line])));
+		check("seguridad: mas regalos de los que caben se leen", enc(SGifts([for( i in 0...30 ) { id : i, from : "x", t : 0, items : [null, null, null, null] }])));
+		var cm = try Msg.decodeClient(Msg.encodeClient(CTalk(0, 0, rep("m", 10000)))) catch( e : Dynamic ) null;
+		check("seguridad: el cliente corta un mensaje de mas antes de mandarlo", switch( cm ) { case CTalk(_, _, m): m == rep("m", max); default: false; });
+
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55106);
+		clients = [];
+		var a = add(new TestClient("Alba", secret(150)));
+		a.local(server.connectLocal());
+		until(() -> a.welcome != null);
+		var b = add(new TestClient("Brune", secret(151)));
+		b.local(server.connectLocal());
+		until(() -> b.welcome != null);
+		var l = add(new TestClient("Long", secret(159)));
+		l.local(server.connectLocal());
+		until(() -> l.welcome != null);
+		var full = rep("c", max - 1) + emoji;
+		l.client.send(CTalk(CWorld, 0, full));
+		check("seguridad: chat de " + max + " caracteres con un emoji al final, entero", until(() -> b.heard(full)) && l.kicked == null, l.lastEvent());
+		l.client.send(CTalk(CWorld, 0, rep("c", max - 2) + family));
+		check("seguridad: un mensaje que pasa del limite en una familia: sin el trozo", until(() -> b.heard(rep("c", max - 2))), b.lastEvent());
+		// lineas falsas en chat.log: un salto de linea o un separador de linea en un mensaje
+		var fake = "hola\n2026-12-12 10:00:00 [world] Admin (x): falso\u2028\u0085[private] otra";
+		a.client.send(CTalk(CWorld, 0, fake));
+		check("seguridad: salto de linea en un mensaje: una sola linea", until(() -> b.heard("hola 2026-12-12 10:00:00 [world] Admin (x): falso [private] otra")),
+			b.lastEvent());
+		// (en HashLink un "\x00" escrito en el codigo corta ahi la cadena: el NUL se hace con su codigo)
+		a.client.send(CTalk(CWorld, 0, "a" + String.fromCharCode(0) + "b\u202Ec" + rep("\u0301", 20)));
+		check("seguridad: NUL, U+202E y marcas apiladas fuera del chat", until(() -> b.heard("abc" + rep("\u0301", 4))), b.lastEvent());
+		var tags = "<font color=\"#ff8800\">Admin</font> <img src=\"x.png\"> <a href=\"http://x\">y</a><br>&lt;&amp; <b \"\\";
+		a.client.send(CTalk(CWorld, 0, tags));
+		check("seguridad: balizas y entidades llegan tal cual (se escapan al pintarlas)", until(() -> b.heard(tags)), b.lastEvent());
+		a.client.send(CTalk(CPrivate, 999999, "hola"));
+		check("seguridad: privado a nadie: un aviso, sin echar", until(() -> a.notice("mp.chat.nobody")) && a.kicked == null);
+		a.client.send(CTalk(CPrivate, b.id, "\u202Esecreto" + zwj + "\u200B" + rep("\u0336", 10)));
+		check("seguridad: privado (/m, /r) limpio como el chat", until(() -> b.heard("secreto" + rep("\u0336", 4))), b.lastEvent());
+		// Administracion: busquedas y reglas del chat con lo mismo (y los separadores "|" y "="): contesta, nadie sale
+		var weird = emoji + "\u0336\u202E\uFEFF|=" + family;
+		var hq = chatQuery(a, "c=m|s=" + weird);
+		a.client.send(CAdminQuery(QPlayers, "f=|s=" + weird));
+		a.client.send(CAdminQuery(QHistory, "a=" + weird + "|p=" + weird));
+		a.client.send(CAdmin(AChatRule, 0, ChatRules.DEATHS + "=" + weird));
+		a.client.send(CAdmin(AChatRule, 0, weird + "=1"));
+		// (el chat deja 5 seguidos: se espera a que vuelva a dejar)
+		until(() -> false, 1.5);
+		a.client.send(CTalk(CWorld, 0, "tras admin"));
+		check("seguridad: busquedas y reglas raras en la Administracion: contesta, nadie sale", hq != null && hq.notice == null
+			&& until(() -> b.heard("tras admin")) && a.kicked == null && !a.closed, a.lastEvent());
+		// en chat.log: las lineas de los mensajes (las otras son las entradas y salidas, " --- ")
+		var log = sys.io.File.getContent(dir + "/chat.log");
+		var logLines = [for( l in log.split("\n") ) if( l != "" && l.indexOf(" --- ") < 0 ) l];
+		check("seguridad: chat.log: una linea por mensaje, sin separadores de linea", logLines.length == 7 && log.indexOf("\u2028") < 0
+			&& log.indexOf("\u0085") < 0 && log.indexOf("\u202E") < 0, logLines.length + " lineas");
+		// pseudos
+		function login( pseudo : String, n : Int ) : TestClient {
+			var c = add(new TestClient(pseudo, secret(n)));
+			c.local(server.connectLocal());
+			until(() -> c.welcome != null || c.closed);
+			return c;
+		}
+		var c1 = login("Ad\u200Bmin", 152), c2 = login("Admin", 153);
+		check("seguridad: pseudo con un caracter invisible: sin el", c1.name == "Admin" && c2.name == "Admin#2", c1.name + " / " + c2.name);
+		var c3 = login("\u202EnimdA", 154);
+		check("seguridad: pseudo con U+202E: sin el", c3.name == "nimdA", c3.name);
+		var c4 = login("\u00A0\u3164\u00A0", 155);
+		check("seguridad: pseudo invisible: UserNNNNNN", c4.welcome != null && StringTools.startsWith(c4.name, "User") && c4.name.length == 10, c4.name);
+		var c5 = login("Z" + rep("\u0336", 20) + "oe", 156);
+		check("seguridad: pseudo zalgo: como mucho 4 marcas", c5.name == "Z" + rep("\u0336", 4) + "oe", SafeText.length(c5.name) + " caracteres");
+		var c6 = login("x');DROP TABLE players--", 157);
+		check("seguridad: SQL en un pseudo: se guarda tal cual", c6.name == "x');DROP TABLE players--" && server.db.playerInfos().length >= 8
+			&& server.db.displayOf(@:privateAccess server.sessionById(c6.id).uid) == c6.name, c6.name);
+		// sin el "#" (GameServer.cleanPseudo: es el de pseudo#2)
+		var c7 = login("<font color=\"#ff9a1f\">A", 158);
+		check("seguridad: baliza en un pseudo: tal cual", c7.name == "<font color=\"ff9a1f\">A", c7.name);
+		// UTF-8 roto a mano en una trama (CTalk): solo esa conexion se corta, el servidor y los demas siguen
+		var bad = [[0xFF], [0xE2, 0x82], [0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80]];
+		var cut = 0;
+		for( i in 0...bad.length ) {
+			var c = login("Raw" + i, 160 + i);
+			var w = new NetWriter();
+			w.byte(Type.enumIndex(CTalk(0, 0, "")));
+			w.uint(0);
+			w.int(0);
+			var raw = Bytes.alloc(bad[i].length);
+			for( k in 0...bad[i].length ) raw.set(k, bad[i][k]);
+			w.bytes(raw);
+			@:privateAccess c.client.channel.send(w.getBytes());
+			if( until(() -> c.kicked == RProtocol) ) cut++;
+		}
+		check("seguridad: UTF-8 roto en una trama: esa conexion fuera", cut == bad.length, cut + "/" + bad.length);
+		a.client.send(CTalk(CWorld, 0, "sigo aqui"));
+		check("seguridad: UTF-8 roto: el servidor y los demas siguen", until(() -> b.heard("sigo aqui")) && b.kicked == null && !b.closed);
+		// JSON en meta: comillas, barras, emoji, el texto de una etiqueta de cierre
+		var quoted = "\"comillas\" \\barra\\ " + emoji + " </script> ]}{\"";
+		a.client.send(CTalk(CWorld, 0, quoted));
+		until(() -> b.heard(quoted));
+		server.chatLog.flush();
+		var again = new ServerChatLog(server.db).query(false, "", "barra");
+		check("seguridad: meta (JSON): el mensaje vuelve igual", again.list.length == 1 && again.list[0].msg == quoted, "" + again.list);
+		// lo guardado de mas no desconecta: una linea del historial muy larga, regalos de mas
+		server.chatLog.add((CWorld : Int), rep("N", 60), "uidlargo", 0, rep("p", 50), "", rep("m", 400));
+		var h = chatQuery(a, "c=m");
+		check("seguridad: historial con una linea de mas: se lee sin desconectar", h != null && h.notice == null && !a.closed && a.kicked == null, a.lastEvent());
+		var bs = @:privateAccess server.sessionById(b.id);
+		if( bs == null ) {
+			check("seguridad: sigue dentro para lo que queda", false, b.lastEvent());
+			server.stop();
+			return;
+		}
+		var box ={ next : 31, l : [for( i in 1...31 ) { id : i, from : "nadie", name : "Q\"\\" + emoji, t : 0., items : [{ k : 1, n : 1 }, null, null, null] }] };
+		server.db.setMeta(ServerGifts.KEY + bs.uid, haxe.Json.stringify(box));
+		var gotGifts = -1;
+		server.gifts.sendList(bs);
+		until(() -> {
+			for( m in b.msgs ) switch( m ) { case SGifts(l): gotGifts = l.length; default: }
+			gotGifts >= 0 || b.closed;
+		});
+		check("seguridad: regalos de mas en la base: llegan los que caben, sin desconectar", gotGifts == Msg.GIFTS_MAX && !b.closed, gotGifts + " " + b.lastEvent());
+		// volumen: un historial enorme sigue con sus limites
+		for( i in 0...6000 ) server.chatLog.add((CWorld : Int), "Vol", "uidvol", 0, "", "", "mensaje " + i);
+		var q = server.chatLog.query(false, "Vol", "");
+		var blocks = @:privateAccess server.chatLog.pub.blocks;
+		check("seguridad: historial: 6000 mensajes, como mucho 20 bloques de 250", blocks.length <= ServerChatLog.SLOTS
+			&& Lambda.foreach(blocks, b -> b.length <= ServerChatLog.BLOCK) && q.list.length == Msg.ADMIN_CHAT && q.total <= ServerChatLog.SLOTS * ServerChatLog.BLOCK,
+			blocks.length + " bloques, " + q.total);
+		check("seguridad: historial: lo que vuelve al entrar, con su limite", server.chatLog.replay(bs.uid).length <= ServerChatLog.REPLAY_WORLD + ServerChatLog.REPLAY_PRIVATE);
+		// diluvio del chat (por TCP: el jugador del anfitrion no tiene limite): se tira lo de mas con un aviso, sin echar
+		var f = add(new TestClient("Flood", secret(170)));
+		f.tcp(55106);
+		until(() -> f.welcome != null);
+		var heardBefore = Lambda.count(b.msgs, m -> m.match(STalk(_, "Flood", _, _)));
+		for( i in 0...80 ) f.client.send(CTalk(CWorld, 0, "spam " + i));
+		until(() -> false, 1);
+		var heardSpam = Lambda.count(b.msgs, m -> m.match(STalk(_, "Flood", _, _))) - heardBefore;
+		check("seguridad: diluvio: pasan unos pocos, el resto con un aviso, sin echar", heardSpam <= 8 && f.notice("mp.chat.slow") && f.kicked == null,
+			heardSpam + " oidos");
+		until(() -> false, 3);
+		f.client.send(CTalk(CWorld, 0, "ya en calma"));
+		check("seguridad: diluvio: despues se vuelve a hablar", until(() -> b.heard("ya en calma")));
+		// antes de entrar (CHello, sin cifrar): una version con un salto de linea no escribe una linea falsa en serveur.log
+		var hr = rawConnect(55106);
+		var hc = new Channel(new Transport.TcpTransport(hr));
+		hc.send(Msg.encodeClient(CHello(Msg.PROTOCOL, "9\n2026-12-12 10:00 FALSO joins", "x\u2028FALSO2", Bytes.alloc(Nacl.DH))));
+		hc.flush();
+		var refusedV = false;
+		until(() -> {
+			var m = hc.receive();
+			if( m != null ) switch( Msg.decodeServer(m) ) { case SRefuse(r, _): refusedV = r == RVersion; default: }
+			refusedV;
+		});
+		hr.close();
+		var slog = sys.io.File.getContent(dir + "/serveur.log");
+		check("seguridad: version con un salto de linea: rechazada, sin linea falsa en serveur.log", refusedV && slog.indexOf("FALSO joins") > 0
+			&& !Lambda.exists(slog.split("\n"), l -> StringTools.startsWith(l, "2026-12-12 10:00 FALSO")) && slog.indexOf("\u2028") < 0, "" + refusedV);
 		server.stop();
 	}
 

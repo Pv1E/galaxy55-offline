@@ -22,9 +22,51 @@ class Theme {
 		font.tile.getTexture().filter = Nearest;
 	}
 
+	/**
+	 * un texto para la fuente (la de Heaps, con lo que trae: latin y poco mas): cada emoji, con todas sus piezas, y cada caracter que
+	 * no tiene, un solo "?"; las marcas que se combinan, fuera (SafeText.shown). Antes un emoji salia "??" (una por unidad UTF-16) y
+	 * cada pieza de una familia o una bandera otra mas. Los textos del juego (Lang) no cambian
+	 */
+	public static function shown( s : String ) : String {
+		return SafeText.shown(s, hasGlyph, 0xFFFD);
+	}
+
+	/** la fuente pinta c (o uno parecido: Charset, una letra con acento sin el); los controles (salto de linea) los trata Text */
+	static function hasGlyph( c : Int ) : Bool {
+		return c < 32 || font.charset.resolveChar(c, @:privateAccess font.glyphs) != null;
+	}
+
+	/**
+	 * s con un salto de linea dentro de cada palabra mas ancha que maxW (pixeles de la fuente, sin escala): Text y HtmlText solo
+	 * cortan en los espacios, y una palabra muy larga (255 letras seguidas en el chat) se salia del chat o del bocadillo. Para un
+	 * texto ya pasado por shown (sin pares de sustitutos)
+	 */
+	public static function breakLong( s : String, maxW : Float ) : String {
+		var out : StringBuf = null, w = 0., from = 0;
+		for( i in 0...s.length ) {
+			var c = StringTools.fastCodeAt(s, i);
+			if( c == " ".code || c == "\n".code ) {
+				w = 0;
+				continue;
+			}
+			var cw = font.getChar(c).width + 1;
+			if( w > 0 && w + cw > maxW && (c < 0xDC00 || c > 0xDFFF) ) {
+				if( out == null ) out = new StringBuf();
+				out.addSub(s, from, i - from);
+				out.addChar("\n".code);
+				from = i;
+				w = 0;
+			}
+			w += cw;
+		}
+		if( out == null ) return s;
+		out.addSub(s, from, s.length - from);
+		return out.toString();
+	}
+
 	public static function text( parent : h2d.Object, str : String, scale : Float, color : Int, ?x : Float = 0, ?y : Float = 0 ) : h2d.Text {
 		var t = new h2d.Text(font, parent);
-		t.text = str;
+		t.text = shown(str);
 		t.setScale(scale);
 		t.textColor = color;
 		t.x = x;
