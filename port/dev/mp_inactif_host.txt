@@ -1,0 +1,18 @@
+# multijugador (anadido del port), con port/dev/mp_inactif_actif.txt y port/dev/mp_inactif_guest.txt: la salida de los inactivos
+# (ServerIdle) con un tiempo corto (GALAXY55_IDLE_SECONDS, solo el anfitrion tiene servidor). El anfitrion no hace nada y nunca
+# sale (pararia su servidor); Aki solo mira a otro lado cada poco y sigue; Ida no hace nada: aviso (chat y abajo), sale con la
+# ventana Deconnecte pour inactivite y vuelve a entrar con Se reconnecter.
+# $env:GALAXY55_IDLE_SECONDS = "40"; powershell -File port/dev/multirun.ps1 -ScriptList port/dev/mp_inactif_host.txt,port/dev/mp_inactif_actif.txt,port/dev/mp_inactif_guest.txt -Timeout 600
+setlang fr
+waitfor planet
+mp host 55274
+waitfor map 6000
+waitfor mapready 6000
+waitfor mpplayers3 20000
+print players
+waitfor mpsaidrevenue 30000
+waitfor mpsaidfini 30000
+print players
+print mp
+mp leave
+waitfor mpend 600

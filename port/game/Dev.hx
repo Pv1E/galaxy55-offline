@@ -177,6 +177,7 @@ import EscorpUpgrades;
  *                           (pixeles sin wheelDeltaY: Firefox con trackpad); shift-MODO: con Mayus, en horizontal (deltaX) como macOS
  *   print wheels            ruedas que ha recibido la ventana (de SDL o de las ordenes) desde el ultimo print wheels
  *   waitfor wheelsN         esperar a que la ventana reciba N ruedas (port/dev/rueda_sdl.ps1 las manda a la ventana de verdad)
+ *   waitfor toasttextTEXTO  esperar a que el aviso de abajo se vea con TEXTO (sin espacios: toasttextToujours, el de la inactividad)
  *   chatopt OPCION 0|1      Opciones > Chat (se guarda): mydeath, deaths, joins, planet; print chat solo dice las lineas que
  *                           dejan ver (y cuantas esconden), print chatopt las cuatro
  *   wheelwrap 0|1|old       opcion Rueda del raton en bucle (se guarda); old quita el campo de settings.json, como el de una version
@@ -981,6 +982,8 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
 			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
 			case w if( StringTools.startsWith(w, "mpsaid") ): app.mp != null && Lambda.exists(app.mp.chat, c -> c.msg.indexOf(w.substr(6)) >= 0);
+			// toasttextTEXTO: el aviso de abajo se ve con TEXTO (sin espacios), p. ej. el de la inactividad (toasttextToujours)
+			case w if( StringTools.startsWith(w, "toasttext") ): @:privateAccess app.toast.visible && @:privateAccess app.toast.text.indexOf(w.substr(9)) >= 0;
 			// mphiddenN: soy invisible para los demas (1) o no (0), segun el servidor (SHidden)
 			case w if( StringTools.startsWith(w, "mphidden") ): app.mp != null && (app.mp.hidden ? 1 : 0) == Std.parseInt(w.substr(8));
 			// mproleN: mi papel en el servidor es N (Msg.Role: 0 jugador, 1 moderador, 2 administrador)
@@ -2149,6 +2152,8 @@ class Dev {
 		case "join":
 			var m = MultiSession.join("127.0.0.1", Std.parseInt(a[2]), a.length > 3 ? a[3] : "", null, 0);
 			m.autoNewGame = false;
+			// el servidor al que se ha entrado, como desde la lista (joinServer): Se reconnecter tras salir por inactividad vuelve a el
+			@:privateAccess app.joining = { name : "127.0.0.1", host : "127.0.0.1", port : Std.parseInt(a[2]) };
 			app.startMulti(m);
 		case "jointuto":
 			// mp jointuto PUERTO: como join, pero un jugador nuevo empieza con el tutorial

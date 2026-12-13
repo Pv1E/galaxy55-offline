@@ -78,6 +78,8 @@ class Session {
 	public var shipDY = 0;
 	/** lo que el anti-triche sabe de el (ServerAnticheat), si esta encendido */
 	public var cheat : ServerAnticheat.CheatTrack;
+	/** cuando hizo algo por ultima vez (ServerIdle: los inactivos salen) */
+	public var idle : ServerIdle.IdleTrack;
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -150,6 +152,8 @@ class GameServer {
 	public var cheatLog(default, null) : ServerCheatLog;
 	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
 	public var gifts(default, null) : ServerGifts;
+	/** los que no hacen nada durante idleMinutes (serveur.json) salen (ServerIdle) */
+	public var idle(default, null) : ServerIdle;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
 	/**
@@ -254,6 +258,7 @@ class GameServer {
 		cheat.enabled = Sys.getEnv("GALAXY55_ANTICHEAT") == "1";
 		cheatLog = new ServerCheatLog(db);
 		gifts = new ServerGifts(this, db);
+		idle = new ServerIdle(this);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
 		files.log("server \"" + files.options.name + "\" ready (fingerprint " + fingerprint + ", randomness: " + SecureRandom.source + ")");
@@ -560,6 +565,8 @@ class GameServer {
 					break;
 				}
 			}
+			// lo que hace el jugador (no el ping ni los estados repetidos): no esta inactivo
+			if( s.state == SPlay ) idle.heard(s, m);
 			dispatch(s, m);
 			if( s.failed != null && s.state != SClosed ) sendFailed(s);
 		}
@@ -568,6 +575,8 @@ class GameServer {
 		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor. Un navegador con la pestana
 		// oculta no manda nada (el juego esta parado), pero su WebSocket contesta a los ping (heardAt): sigue dentro
 		if( s.state != SClosed && !s.local && (s.state == SPlay ? now - Math.max(s.lastSeen, s.channel.transport.heardAt()) > TIMEOUT : now - s.created > loginTimeout) ) drop(s, RProtocol, "timed out");
+		// sin hacer nada durante idleMinutes (ServerIdle): fuera, con un aviso antes
+		if( s.state == SPlay && idle.expired(s) ) kickIdle(s);
 		if( s.state != SClosed && s.channel.transport.closed ) leave(s, s.channel.transport.closeReason);
 		s.channel.flush();
 		if( s.state != SClosed ) checkOutput(s, now);
@@ -777,6 +786,8 @@ class GameServer {
 			login(s, pk, sig, pseudo, password, tuto);
 		case [SPlay, CPing(t)]:
 			s.send(SPong(t, Sys.time()));
+		// ha tocado el teclado, el raton o la pantalla: ya contado (ServerIdle.heard), nada mas
+		case [SPlay, CActive]:
 		case [SPlay, CTalk(chan, to, msg)]:
 			talk(s, chan, to, msg);
 		case [SPlay, CAdmin(op, target, arg)]:
@@ -1092,7 +1103,7 @@ class GameServer {
 		var o = files.options;
 		var banned = [for( u in files.banned.keys() ) { uid : u, name : SafeText.cut(files.nameOf(u), Msg.NAME_MAX + 8) }];
 		banned.sort(function(a, b) return Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
-		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword(), banned);
+		return SServerInfo(o.name, o.lanVisible, o.deathDrop, files.hasPassword(), o.idleMinutes, banned);
 	}
 
 	function byId( id : Int ) : Session {
@@ -1120,6 +1131,18 @@ class GameServer {
 		case APassword, AServerName, ALanVisible, ADeathDrop if( fixedOptions ):
 			// el mundo de Eternaltwin: su nombre y sus opciones no se cambian desde el juego (NodeServer)
 			return;
+		case AIdle if( fixedOptions && s.role != Owner ):
+			// el mundo de Eternaltwin: el tiempo de inactividad lo cambian los administradores (los moderadores echan, prohiben y readmiten)
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
+		case AIdle:
+			var n = Std.parseInt(arg);
+			if( n == null || n < 0 || n > Msg.IDLE_MAX ) return;
+			files.options.idleMinutes = n;
+			files.saveOptions();
+			// todos empiezan a contar de nuevo con el tiempo nuevo
+			idle.restart(playing());
+			files.log(s.display + (n == 0 ? " turns off the idle kick" : " sets the idle kick to " + n + " min"));
 		case APassword:
 			files.setPassword(arg);
 			files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -1394,6 +1417,16 @@ class GameServer {
 		leave(s, "closed (" + reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
 	}
 
+	/**
+	 * s no ha hecho nada durante el tiempo de la opcion (ServerIdle): sale guardado como en cualquier salida (leave), con RIdle y los
+	 * segundos (su juego lo dice: Desconectado por inactividad)
+	 */
+	function kickIdle( s : Session ) {
+		var secs = Std.int(idle.limit());
+		files.log(s.display + " kicked: idle for " + (secs % 60 == 0 ? Std.int(secs / 60) + " min" : secs + " s"));
+		drop(s, RIdle, "" + secs);
+	}
+
 	/** el motivo de un rechazo o una expulsion, para el registro */
 	static function reasonName( r : RefuseReason ) : String {
 		return switch( r ) {
@@ -1408,6 +1441,7 @@ class GameServer {
 		case RFlood: "flood";
 		case RProtocol: "protocol";
 		case RHostIdentity: "host identity";
+		case RIdle: "idle";
 		default: "" + (r : Int);
 		}
 	}

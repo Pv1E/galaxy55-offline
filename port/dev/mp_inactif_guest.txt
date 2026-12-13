@@ -1,0 +1,31 @@
+# multijugador (anadido del port): Ida, la inactiva, de port/dev/mp_inactif_host.txt. Entra en su planeta y no hace nada:
+# capturas del aviso (chat y abajo), de la ventana al salir y de la vuelta con Se reconnecter
+setlang fr
+waitfor planet
+wait 400
+mp join 55274
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+mp say pret_ida
+waitfor toasttextToujours 9000
+wait 20
+shot mp_inactif_1_avertissement
+waitfor mpend 9000
+wait 30
+print menu
+shot mp_inactif_2_fenetre
+button 1
+waitfor mp 9000
+waitfor planet 9000
+mp say revenue
+wait 60
+shot mp_inactif_3_revenue
+print mp
+wait 240
+mp leave
+waitfor mpend 600
