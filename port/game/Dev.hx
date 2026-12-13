@@ -40,6 +40,7 @@ import EscorpUpgrades;
  *   creativegame            la partida de prueba pasa a ser creativa, como creada en creativo (se guarda asi)
  *   mode survival|creative  bascula de una partida creativa, como el boton de la paleta (GalaxyApp.switchMode); print mode
  *   modebutton              pulsar el boton de la bascula de la paleta o de la pantalla de inventario abiertas
+ *   hidebutton              pulsar Devenir invisible / Redevenir visible de la paleta abierta (administrador en multijugador)
  *   set x y z Bloque|none   poner o quitar un bloque (como si el jugador lo hubiera hecho); setl = locales de la nave
  *   breakp x y z            romper un bloque como al jugar (suelta lo suyo); breakl = locales de la nave
  *   activate x y z          activar el bloque de esa celda (puertas, ordenadores); activatel = local; si abre un menu, el guion sigue en el
@@ -64,7 +65,8 @@ import EscorpUpgrades;
  *                           abierta), system (dentro de un sistema), planet (jugando en un planeta), mother (jugando en la nave nodriza), ready (cargado: jugando
  *                           o en el mapa), mapready (mapa hecho y conectado), mponN (multijugador: otro jugador en tu planeta
  *                           N), mpatX (multijugador: otro jugador en X de la lista de jugadores: S espacio, H hangar, M nave
- *                           nodriza, P un planeta), mproleN (mi papel: 0 jugador, 1 moderador, 2 administrador); si no llega, lo dice
+ *                           nodriza, P un planeta), mproleN (mi papel: 0 jugador, 1 moderador, 2 administrador), mphiddenN
+ *                           (invisible para los demas: 1 si, 0 no); si no llega, lo dice
  *   waitfor ground          esperar a estar de pie en el suelo (el fotograma del aterrizaje tras una caida)
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
@@ -859,6 +861,8 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
 			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
 			case w if( StringTools.startsWith(w, "mpsaid") ): app.mp != null && Lambda.exists(app.mp.chat, c -> c.msg.indexOf(w.substr(6)) >= 0);
+			// mphiddenN: soy invisible para los demas (1) o no (0), segun el servidor (SHidden)
+			case w if( StringTools.startsWith(w, "mphidden") ): app.mp != null && (app.mp.hidden ? 1 : 0) == Std.parseInt(w.substr(8));
 			// mproleN: mi papel en el servidor es N (Msg.Role: 0 jugador, 1 moderador, 2 administrador)
 			case w if( StringTools.startsWith(w, "mprole") ): app.mp != null && (app.mp.role : Int) == Std.parseInt(w.substr(6));
 			// mpgrantN: tengo los derechos N del servidor (Msg.Grant: 1 creativo, 2 licencias sin limite, 3 los dos; 0 ninguno)
@@ -1436,6 +1440,11 @@ class Dev {
 					// mode survival|creative: si no esta ya en ese modo, la bascula como desde el boton (en aventura no hace nada)
 					if( g.creative == (a[1] == "survival") ) app.switchMode();
 					Sys.println("modo: " + modeInfo(app, g));
+				case "hidebutton":
+					// el boton Devenir invisible / Redevenir visible de la paleta abierta (administrador en multijugador)
+					var b = @:privateAccess app.hideBtn;
+					if( b == null ) Sys.println("hidebutton: no hay boton (paleta cerrada, o no es administrador en multijugador)");
+					else b.activate();
 				case "modebutton":
 					if( app.invScreen != null && app.invScreen.corner != null ) cast(app.invScreen.corner, Ui.Button).activate();
 					else if( app.palette != null )
@@ -1852,7 +1861,8 @@ class Dev {
 	 * mp join PUERTO [contrasena], mp say TEXTO, mp pm ID TEXTO, mp admin OP ID [ARG], mp mode 0|1, mp leave; accesos de tu planeta
 	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
 	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
-	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1)
+	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
+	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -1894,6 +1904,9 @@ class Dev {
 			@:privateAccess app.openAdmin(a[2]);
 		case "mode":
 			app.mp.client.send(CSetMode(a[2] == "1"));
+		case "hide":
+			// mp hide 1|0: invisible para los demas o no (CHide, sin la paleta)
+			app.mp.client.send(CHide(a[2] == "1"));
 		case "leave":
 			app.mp.close();
 		default:

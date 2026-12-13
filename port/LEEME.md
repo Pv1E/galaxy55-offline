@@ -71,7 +71,10 @@ de Windows, Linux y macOS juegan juntos.
   gestores. Tus planetas se abren a otros en Licencias de exploración > "Abrir a otros exploradores":
   exploradores (construyen, rompen y fabrican) o visitantes (solo visitan). Los moderadores y administradores también pueden
   Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso solo
-  mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector.
+  mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En creativo, un administrador puede
+  Hacerse invisible desde la paleta (I): los demás dejan de verlo del todo (ni cono, ni nombre, ni láser, ni jetpack) y la lista
+  de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el creativo
+  vuelve a ser visible.
 
 ## Compilar
 

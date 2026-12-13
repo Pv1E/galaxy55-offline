@@ -413,7 +413,8 @@ class ServerWorlds {
 		if( Std.isOfType(s.channel.transport, LocalTransport) ) inst.hostWaitUntil = 0;
 		inst.players.remove(s);
 		if( inst.players.length == 0 ) inst.emptySince = haxe.Timer.stamp();
-		for( o in inst.players ) o.send(SGone(s.id));
+		// invisible (GameServer.setHidden): los demas no lo tenian
+		if( !s.hidden ) for( o in inst.players ) o.send(SGone(s.id));
 		items.release(s);
 		s.instance = null;
 		s.where = "";
@@ -493,7 +494,7 @@ class ServerWorlds {
 		}
 		var reason = !s.isManager() ? "mp.admin.denied"
 			: s.record.tuto != null ? "mp.goto.notnow"
-			: t == null || t == s || t.instance == null || t.clientPlace != WNone || isComet(t.instance) ? "mp.goto.gone"
+			: t == null || t == s || t.hidden || t.instance == null || t.clientPlace != WNone || isComet(t.instance) ? "mp.goto.gone"
 			: null;
 		// desde una cometa: se deja como al despegar (visitada y borrada)
 		endComet(s);
@@ -960,14 +961,15 @@ class ServerWorlds {
 			}
 			var inst = row == null ? null : instances.get(row.gkey);
 			if( inst != null ) {
-				// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa)
-				var others = [for( p in inst.players ) if( p != s ) p.display];
+				// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa). Un
+				// administrador invisible no cuenta (no se le ve): sale al espacio como si le quitaran el acceso
+				var others = [for( p in inst.players ) if( p != s && !p.hidden ) p.display];
 				if( others.length > 0 ) {
 					others.sort(Reflect.compare);
 					s.send(SNotice("mp.abandon.occupied", [others.join(", ")]));
 					return;
 				}
-				for( p in inst.players.copy() ) leaveInstance(p);
+				for( p in inst.players.copy() ) if( p != s && p.hidden ) expel(p, "mp.planet.removed") else leaveInstance(p);
 				inst.cancel();
 				instances.remove(row.gkey);
 			}
@@ -1228,9 +1230,13 @@ class ServerWorlds {
 				}
 			}
 			if( dropped ) for( p in inst.players ) p.send(SReduceWater);
-			var states = [for( p in inst.players ) if( p.pos != null ) p.pos];
-			if( states.length > 1 )
-				for( p in inst.players ) p.send(SStates([for( st in states ) if( st.id != p.id ) st]));
+			// los de los demas, sin los invisibles (GameServer.setHidden): ni su cono, ni su nombre, ni su laser, ni su jetpack
+			var seen = [for( p in inst.players ) if( p.pos != null && !p.hidden ) p.pos];
+			if( seen.length > 0 )
+				for( p in inst.players ) {
+					var l = [for( st in seen ) if( st.id != p.id ) st];
+					if( l.length > 0 ) p.send(SStates(l));
+				}
 		}
 	}
 

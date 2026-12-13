@@ -71,6 +71,7 @@ class NetTest {
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
+		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
@@ -2299,6 +2300,134 @@ class NetTest {
 		clients = [];
 	}
 
+	/** los SStates que le han llegado a c con el estado del jugador id */
+	static function statesOf( c : TestClient, id : Int ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SStates(l): Lambda.exists(l, st -> st.id == id); default: false; });
+	}
+
+	static function gonesOf( c : TestClient, id : Int ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case SGone(g): g == id; default: false; });
+	}
+
+	/** lo ultimo que el servidor le ha dicho a c de su invisibilidad (SHidden); null si nada */
+	static function lastHidden( c : TestClient ) : Null<Bool> {
+		var r : Null<Bool> = null;
+		for( m in c.msgs ) switch( m ) { case SHidden(on): r = on; default: }
+		return r;
+	}
+
+	/**
+	 * Invisible (CHide): solo un administrador en creativo (no un moderador, ni fuera del creativo). Escondido en un planeta, los
+	 * demas no reciben su estado (cono, nombre, laser, jetpack) ni SGone al irse, y lo ven en el espacio en la lista de jugadores;
+	 * el si recibe el de los demas y el chat del planeta, y lo que rompe vale. Una cantina que tiene abierta la abre otro sin saber
+	 * que esta alli. Al dejar el creativo vuelve a ser visible
+	 */
+	static function hiddenTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55101);
+		clients = [];
+		var ad = add(new TestClient("Ada", secret(130)));
+		var mo = add(new TestClient("Moe", secret(131)));
+		var pl = add(new TestClient("Pia", secret(132)));
+		for( c in [ad, mo, pl] ) {
+			c.tcp(55101);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var as = sess(ad);
+		ad.client.send(CAdmin(APromote, mo.id, ""));
+		ad.client.send(CAdmin(ACreative, mo.id, "1"));
+		until(() -> sess(mo).role == Manager && sess(mo).has(GCreative));
+		// un moderador en creativo: no
+		mo.client.send(CSetMode(true));
+		until(() -> sess(mo).creative);
+		mo.client.send(CHide(true));
+		check("invisible: un moderador no", until(() -> lastHidden(mo) == false) && mo.notice("mp.admin.adminonly") && !sess(mo).hidden);
+		// el administrador fuera del creativo: no
+		ad.client.send(CSetMode(false));
+		until(() -> !as.creative);
+		ad.client.send(CHide(true));
+		check("invisible: fuera del creativo no", until(() -> lastHidden(ad) == false) && !as.hidden);
+		ad.client.send(CSetMode(true));
+		until(() -> as.creative);
+		// Pia en su planeta, Ada va (Rejoindre); los dos se ven
+		check("invisible: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("invisible: su planeta se genera", until(() -> pinst.ready(), 30));
+		var pid = pinst.row.pid, biome = pinst.row.biome;
+		var r = staffJoins(ad, pl.id);
+		check("invisible: Ada va al planeta de Pia", r.ok == true && as.instance == pinst, Std.string(r));
+		var w = pinst.world;
+		var sp = w.spawnPoint();
+		var tx = Std.int(sp.x), ty = Std.int(sp.y), tz = w.topCollide(tx, ty) - 1;
+		function st( x : Float, flags : Int ) : NetState return { id : 0, x : x, y : ty + 0.5, z : tz + 1, yaw : 0., pitch : 0., flags : flags, charge : -1, hx : 0., hy : 0., hz : 0. };
+		pl.client.send(CState(st(tx + 2.5, 0)));
+		ad.client.send(CState(st(tx + 0.5, 0)));
+		check("invisible: visible, Pia recibe su estado", until(() -> statesOf(pl, ad.id) > 0));
+		ad.client.send(CHide(true));
+		check("invisible: el administrador en creativo si", until(() -> lastHidden(ad) == true) && as.hidden);
+		check("invisible: Pia deja de verlo (SGone)", until(() -> gonesOf(pl, ad.id) == 1));
+		check("invisible: en la lista de los demas, en el espacio; en la suya, donde esta", until(() -> seenPlace(pl, ad.id) == "" && seenPlace(mo, ad.id) == ""
+			&& seenPlace(ad, ad.id) == biome), seenPlace(pl, ad.id) + " / " + seenPlace(ad, ad.id));
+		// se mueve con el laser y el jetpack: a Pia no le llega nada; a el, Pia si
+		var seenBefore = statesOf(ad, pl.id);
+		pl.msgs = [];
+		ad.client.send(CState(st(tx + 1.5, (FLaser : Int) | (FJetpack : Int))));
+		pl.client.send(CState(st(tx + 3.5, 0)));
+		until(() -> false, 0.6);
+		check("invisible: los demas no reciben su estado", statesOf(pl, ad.id) == 0);
+		check("invisible: el recibe el de los demas", statesOf(ad, pl.id) > seenBefore);
+		// lo que rompe vale y llega a los demas
+		var tb = w.block(tx, ty, tz);
+		var tkey = ((tx + ty * w.size) << WorldData.ZBITS) | tz;
+		ad.client.send(CBreak(80, tx, ty, tz, tb.index));
+		check("invisible: lo que rompe vale y Pia lo ve", until(() -> result(ad, 80) == true && pl.has(m -> switch( m ) {
+			case SChanges(l): Lambda.exists(l, c -> c.key == tkey);
+			default: false;
+		})));
+		// el chat del planeta le llega
+		pl.client.send(CTalk(CPlanet, 0, "hola planeta"));
+		check("invisible: el chat del planeta le llega", until(() -> ad.heard("hola planeta")));
+		// una cantina que tiene abierta: Pia la abre (y a el se le cierra), sin el nombre de nadie
+		var cx = tx + 2, cz = w.topCollide(tx + 2, ty);
+		w.setBlock(cx, ty, cz, Block.get(BChest));
+		ad.client.send(CChestOpen(cx, ty, cz));
+		until(() -> ad.has(m -> switch( m ) { case SChest(x, _, _, v, _, b): x == cx && v >= 0 && b == ""; default: false; }));
+		pl.client.send(CChestOpen(cx, ty, cz));
+		check("invisible: Pia abre la cantina que el tenia abierta, sin saberlo", until(() -> pl.has(m -> switch( m ) {
+			case SChest(x, _, _, v, _, b): x == cx && v >= 0 && b == "";
+			default: false;
+		}) && ad.has(m -> switch( m ) { case SChest(x, _, _, v, _, _): x == cx && v < 0; default: false; })) && !pl.has(m -> switch( m ) {
+			case SChest(_, _, _, _, _, b): b != "";
+			default: false;
+		}));
+		// se va y vuelve: ningun SGone, ningun estado
+		var gones = gonesOf(pl, ad.id), states = statesOf(pl, ad.id);
+		ad.client.send(CTakeoff);
+		until(() -> as.instance == null);
+		r = staffJoins(ad, pl.id);
+		ad.client.send(CState(st(tx + 0.5, 0)));
+		until(() -> false, 0.6);
+		check("invisible: irse y volver no se nota", r.ok == true && as.instance == pinst && gonesOf(pl, ad.id) == gones && statesOf(pl, ad.id) == states
+			&& seenPlace(pl, ad.id) == "", Std.string(r) + " SGone " + (gonesOf(pl, ad.id) - gones) + " SStates " + (statesOf(pl, ad.id) - states) + " lugar " + seenPlace(pl, ad.id));
+		// deja el creativo: visible otra vez
+		ad.client.send(CSetMode(false));
+		check("invisible: al dejar el creativo, visible otra vez", until(() -> lastHidden(ad) == false) && !as.hidden);
+		ad.client.send(CState(st(tx + 0.5, 0)));
+		check("invisible: Pia vuelve a verlo (estado y lugar)", until(() -> statesOf(pl, ad.id) > 0 && seenPlace(pl, ad.id) == biome + "|" + pid), seenPlace(pl, ad.id));
+		var w2 = new NetWriter();
+		w2.byte(Type.enumIndex(CHide(true)));
+		w2.byte(2);
+		check("invisible: CHide con un booleano roto rechazado", rejects(() -> Msg.decodeClient(w2.getBytes())));
+		server.stop();
+		clients = [];
+	}
+
 	/** SPlanetLost que le han llegado a c */
 	static function noticeLost( c : TestClient ) : Int return Lambda.count(c.msgs, m -> m.match(SPlanetLost(_)));
 
@@ -3421,7 +3550,7 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -3441,7 +3570,7 @@ class NetTest {
 				faces : haxe.io.Bytes.alloc(KubeCore.FACES.length * KubeCore.FACE_BYTES) }), SKubesEnd(4),
 			SAdminPlayers(3, [{ uid : "0123456789abcdef", name : "Pepe", role : 1, grants : 2, bonus : 5, banned : true, online : false, last : 1765400000.5 }]),
 			SAdminStats([{ k : "place", v : 12 }, { k : "day:2026-12-11", v : 3.5 }]),
-			SAdminHistory(7, [{ t : 1765400000.25, name : "Bob", anomaly : "pyramid", biome : "BIMars" }])];
+			SAdminHistory(7, [{ t : 1765400000.25, name : "Bob", anomaly : "pyramid", biome : "BIMars" }]), SHidden(true)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];

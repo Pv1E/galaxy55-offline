@@ -513,6 +513,13 @@ class ServerItems {
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
 		var l = inst.items.leases.get(k);
+		// la tiene abierta un administrador invisible (GameServer.setHidden): se le cierra y la abre este, que no sabe que esta alli
+		if( l != null && l != s && l.instance == inst && l.hidden && !s.hidden ) {
+			inst.items.leases.remove(k);
+			l.chest = null;
+			l.send(SChest(x, y, z, -1, [], ""));
+			l = null;
+		}
 		if( l != null && l != s && l.instance == inst ) {
 			s.send(SChest(x, y, z, -1, [], l.display));
 			return;

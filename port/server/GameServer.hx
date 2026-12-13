@@ -61,6 +61,8 @@ class Session {
 	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
 	    (ServerWorlds.rightsIn) */
 	public var staffJoin : String;
+	/** invisible para los demas (CHide: administrador en creativo, GameServer.setHidden) */
+	public var hidden = false;
 	/** ultima peticion de objetos ya hecha (SInventory.ack) */
 	public var ack = 0;
 	/** cantina que tiene abierta ("x,y,z" del planeta donde esta) */
@@ -553,6 +555,9 @@ class GameServer {
 		// entrar y salir del hangar o de la nodriza: se manda a todos (whereChanged)
 		case CWhere(_):
 			return s.heavyRate.take();
+		// invisible o visible otra vez: tambien (whereChanged)
+		case CHide(_):
+			return s.heavyRate.take();
 		default:
 			return true;
 		}
@@ -740,6 +745,11 @@ class GameServer {
 			saveMode(s);
 			s.send(SMode(creative));
 			files.log(s.display + " switches to " + (creative ? "creative" : "survival"));
+			// invisible solo en creativo
+			if( !creative && s.hidden ) setHidden(s, false);
+		case [SPlay, CHide(on)]:
+			if( on && s.role != Owner ) s.send(SNotice("mp.admin.adminonly", []));
+			setHidden(s, on);
 		case [SPlay, CWhere(w)]:
 			if( w == s.clientPlace ) return;
 			s.clientPlace = w;
@@ -853,10 +863,29 @@ class GameServer {
 	 * planetas, al liberar una licencia); tambien desde el hangar, que sigue en el planeta.
 	 */
 	function placeFor( p : Session, viewer : Session ) : String {
+		// invisible: para los demas, en el espacio
+		if( p.hidden && viewer != p ) return "";
 		var inst = p.instance;
 		var code = p.clientPlace != WNone ? ClientPlace.code(p.clientPlace) : inst == null ? "" : inst.row.biome;
 		if( inst != null && inst.row.galaxy == viewer.uid ) code += "|" + inst.row.pid;
 		return code;
+	}
+
+	/**
+	 * Invisible (CHide, administradores en creativo): a los demas no les llega nada de el en el planeta (ni su estado: cono, nombre,
+	 * laser, jetpack, bocadillo; ni SGone) y lo ven en el espacio en la lista de jugadores (placeFor); el lo recibe todo y lo que
+	 * hace en el mundo vale igual. Se quita al dejar el creativo o de ser administrador. Contesta siempre SHidden
+	 */
+	public function setHidden( s : Session, on : Bool ) {
+		if( on && !(s.role == Owner && s.creative) ) on = false;
+		if( on != s.hidden ) {
+			s.hidden = on;
+			// los del planeta dejan de verlo ya: sin SGone su cono se quedaba donde estaba
+			if( on && s.instance != null ) for( o in s.instance.players ) if( o != s ) o.send(SGone(s.id));
+			whereChanged(s);
+			files.log(s.display + (on ? " goes invisible" : " is visible again"));
+		}
+		s.send(SHidden(on));
 	}
 
 	/** p ha cambiado de sitio: todos (el tambien) lo ven en su lista (SUserJoin de alguien que ya estaba solo lo actualiza) */
@@ -1239,6 +1268,8 @@ class GameServer {
 					saveMode(o);
 					o.send(SMode(false));
 				}
+				// invisible: solo un administrador en creativo
+				if( o.hidden && !(o.role == Owner && o.creative) ) setHidden(o, false);
 				// su papel lo ven todos; sus derechos, solo el y los gestionnaires (netPlayer)
 				for( v in sessions ) if( v.state == SPlay && (roleChanged || seesRights(v, o)) ) v.send(SUserJoin(netPlayer(o, v)));
 				// pasa a gestionnaire o deja de serlo: su lista entera otra vez, con o sin los derechos de los demas

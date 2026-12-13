@@ -278,6 +278,11 @@ enum ClientMsg {
 	 * donde estaba (pantalla de carga): SPlanetData como al aterrizar, o SPlanetLost y al espacio (ServerWorlds.staffJoin)
 	 */
 	CStaffJoin( target : Int );
+	/**
+	 * administradores en creativo: invisible para los demas (on) o visible otra vez. Nada de el les llega en el planeta y lo ven en
+	 * el espacio en la lista de jugadores; el servidor contesta SHidden (GameServer.setHidden)
+	 */
+	CHide( on : Bool );
 }
 
 enum ServerMsg {
@@ -347,6 +352,8 @@ enum ServerMsg {
 	SAdminStats( list : Array<NetStat> );
 	/** Administracion, Historial: los descubrimientos que cumplen el filtro (total) y los ultimos (ADMIN_FINDS), del mas nuevo */
 	SAdminHistory( total : Int, list : Array<NetFind> );
+	/** el jugador es invisible para los demas (CHide) o ya no (lo ha pedido, ha dejado el creativo o de ser administrador) */
+	SHidden( on : Bool );
 }
 
 /**
@@ -356,7 +363,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 19;
+	public static inline var PROTOCOL = 20;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -573,6 +580,8 @@ class Msg {
 			w.uint(where);
 		case CStaffJoin(target):
 			w.uint(target);
+		case CHide(on):
+			w.bool(on);
 		}
 		return w.getBytes();
 	}
@@ -686,6 +695,7 @@ class Msg {
 			CLeaveAccess(g, pid);
 		case 41: CWhere(r.uintIn(0, ClientPlace.MAX));
 		case 42: CStaffJoin(r.uint());
+		case 43: CHide(r.bool());
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
@@ -809,6 +819,8 @@ class Msg {
 			w.uint(total);
 			w.uint(list.length);
 			for( f in list ) { w.double(f.t); w.string(f.name); w.string(f.anomaly); w.string(f.biome); }
+		case SHidden(on):
+			w.bool(on);
 		}
 		return w.getBytes();
 	}
@@ -952,6 +964,7 @@ class Msg {
 				var t = r.double(); var name = r.string(NAME_MAX + 8); var a = r.string(32); var b = r.string(32);
 				{ t : t, name : name, anomaly : a, biome : b };
 			}]);
+		case 39: SHidden(r.bool());
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

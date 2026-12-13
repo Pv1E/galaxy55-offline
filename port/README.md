@@ -70,7 +70,9 @@ and macOS play together.
   zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers. Your planets open to others in Exploration licenses > "Open to other explorers": explorers (they build, break and
   craft) or visitors (they only visit). Moderators and administrators can also Join a player who is on a planet (Players
   online or Rights): their ship lands there (a moderator without access only looks, an administrator can do everything) and
-  taking off goes straight back to their own sector.
+  taking off goes straight back to their own sector. In creative, an administrator can Go invisible from the palette (I):
+  the others no longer see them at all (no cone, name, laser or jetpack) and the player list shows them in space; they still
+  see everyone, the planet chat and what they build. Leaving creative makes them visible again.
 
 ## Build
 

@@ -726,6 +726,12 @@ class Lang {
 		"mp.goto.ask" => ["¿Ir al planeta de %n%?", "Join %n% on their planet?", "Rejoindre %n% sur sa planète ?"],
 		"mp.goto.gone" => ["Ese jugador ya no está en un planeta.", "That player is no longer on a planet.", "Ce joueur n'est plus sur une planète."],
 		"mp.goto.notnow" => ["Desde aquí no.", "Not from here.", "Pas d'ici."],
+		// administradores en creativo: invisibles para los demas (CHide), boton de la paleta y linea del HUD
+		"admin.hide.on" => ["Hacerse invisible", "Go invisible", "Devenir invisible"],
+		"admin.hide.off" => ["Volver a ser visible", "Be visible again", "Redevenir visible"],
+		"admin.hidden.on" => ["Eres invisible para los demás.", "You are invisible to others.", "Tu es invisible pour les autres."],
+		"admin.hidden.off" => ["Vuelves a ser visible.", "You are visible again.", "Tu es de nouveau visible."],
+		"admin.hidden.hud" => ["Invisible", "Invisible", "Invisible"],
 		"mp.rights.title" => ["Derechos de %n%", "%n%'s rights", "Droits de %n%"],
 		"mp.grant.creative" => ["Modo creativo", "Creative mode", "Mode créatif"],
 		"mp.grant.licenses" => ["Licencias sin límite", "Unlimited licenses", "Licences illimitées"],

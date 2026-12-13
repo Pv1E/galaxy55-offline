@@ -278,6 +278,11 @@ class GalaxyApp extends hxd.App {
 	var cometHud : h2d.Text;
 	/** modo en curso de una partida creativa (creativo o supervivencia, anadido del port) */
 	var modeHud : h2d.Text;
+	/** multijugador: invisible para los demas (administrador en creativo, MultiSession.hidden), bajo el modo */
+	var hiddenHud : h2d.Text;
+	/** el boton Devenir invisible / Redevenir visible de la paleta abierta (openPalette), y lo ultimo avisado (SHidden) */
+	var hideBtn : Button;
+	var hiddenToast = false;
 	/** F: coordenadas y fps (Game.showFPS del original): ocultos al empezar y sin guardar en settings.json, como en el original */
 	var showFps = false;
 	var msgText : h2d.Text;
@@ -511,6 +516,9 @@ class GalaxyApp extends hxd.App {
 		modeHud = Theme.text(s2d, "", 1.6, Theme.CYAN, 14, 50);
 		modeHud.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
 		modeHud.visible = false;
+		hiddenHud = Theme.text(s2d, "", 1.6, 0xC8A8FF, 14, 76);
+		hiddenHud.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
+		hiddenHud.visible = false;
 		#if web
 		lockHint = Theme.text(s2d, "", 2.2, 0xFFFFFF, 0, 0);
 		lockHint.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
@@ -4654,6 +4662,12 @@ class GalaxyApp extends hxd.App {
 		palette.onPick = function(b) game.setSlot(b);
 		palette.onClose = closePalette;
 		if( game.canSwitchMode() ) palette.addCornerButton(ModeSwitch.button(null, true, switchMode));
+		// multijugador: un administrador se hace invisible para los demas (CHide; el servidor contesta SHidden)
+		if( game.net != null && mp != null && mp.isPlaying() && mp.role == Owner ) {
+			var labels = [Lang.t("admin.hide.on"), Lang.t("admin.hide.off")];
+			hideBtn = ModeSwitch.labeled(null, mp.hidden ? [labels[1], labels[0]] : labels, function() if( mp != null ) mp.client.send(CHide(!mp.hidden)));
+			palette.addCornerButton(hideBtn);
+		}
 	}
 
 	/**
@@ -4912,6 +4926,7 @@ class GalaxyApp extends hxd.App {
 			palette.remove();
 			palette = null;
 		}
+		hideBtn = null;
 		paletteOpen = false;
 		if( game != null && state == Playing ) {
 			captureMouse(true);
@@ -4963,6 +4978,7 @@ class GalaxyApp extends hxd.App {
 	public function startMulti( m : MultiSession ) {
 		mp = m;
 		chatShown = 0;
+		hiddenToast = false;
 		mp.onMessage = onMpMessage;
 	}
 
@@ -5044,6 +5060,13 @@ class GalaxyApp extends hxd.App {
 			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
 			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
 			if( explorer != null && game == null && spaceInfo != null && foreignKey() != mapForeign ) foreignStale = true;
+		case SHidden(on):
+			// invisible (o ya no: tambien al dejar el creativo); MultiSession ya lo tiene
+			if( hideBtn != null ) hideBtn.setLabel(Lang.t(on ? "admin.hide.off" : "admin.hide.on"));
+			if( on != hiddenToast ) {
+				hiddenToast = on;
+				showToast(Lang.t(on ? "admin.hidden.on" : "admin.hidden.off"));
+			}
 		case SKubesEnd(n):
 			// los kubes del editor del servidor (solo en memoria) en vez de los de la carpeta
 			EditorKubes.useServer(mp.kubes, n);
@@ -5956,6 +5979,11 @@ class GalaxyApp extends hxd.App {
 			modeHud.text = Lang.t("mode.hud").split("%m%").join(Lang.t(game.creative ? "mode.creative" : "mode.survival"));
 			modeHud.textColor = game.creative ? Theme.CYAN : Theme.ACCENT;
 			modeHud.y = 50 + hudShake;
+		}
+		hiddenHud.visible = hud.visible && game != null && game.net != null && mp != null && mp.hidden && (state == Playing || state == Paused);
+		if( hiddenHud.visible ) {
+			hiddenHud.text = Lang.t("admin.hidden.hud");
+			hiddenHud.y = (modeHud.visible ? 76 : 50) + hudShake;
 		}
 		#if web
 		// el navegador no da el raton sin un clic (al entrar en la partida, o al volver con Echap despues de que el navegador lo

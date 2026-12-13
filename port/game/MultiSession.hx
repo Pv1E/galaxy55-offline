@@ -38,6 +38,8 @@ class MultiSession {
 	public var kubes = new Array<KubeCore.NetKube>();
 	/** lo ultimo dicho al servidor con CWhere (GalaxyApp.mpWhere): en una conexion nueva, nada */
 	public var whereSent : ClientPlace = WNone;
+	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
+	public var hidden(default, null) = false;
 	/** opciones del servidor (solo a los gestionnaires, SServerInfo) */
 	public var serverInfo : { name : String, lan : Bool, deathDrop : Bool, password : Bool, banned : Array<NetBanned> };
 	/** Administracion: la ultima respuesta del servidor de Gestion de derechos, Estadisticas e Historial */
@@ -161,6 +163,8 @@ class MultiSession {
 					grants = p.grants;
 				}
 				if( !known ) addChat(-1, p.name, CServer, "join");
+			case SHidden(on):
+				hidden = on;
 			case SUserLeave(id):
 				var p = players.get(id);
 				players.remove(id);
@@ -231,6 +235,6 @@ class MultiSession {
 		var ps = [for( p in players ) p.name + "(" + p.role + (p.grants != 0 ? "/" + p.grants : "") + ")"];
 		ps.sort(Reflect.compare);
 		var last = chat.length == 0 ? "-" : chat[chat.length - 1].name + ": " + chat[chat.length - 1].msg;
-		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role derechos=$grants creativo=$creative servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
+		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role derechos=$grants creativo=$creative${hidden ? " invisible" : ""} servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
 	}
 }

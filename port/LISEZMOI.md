@@ -74,7 +74,10 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   d'exploration > « Ouvrir à d'autres explorateurs » : explorateurs (ils construisent, cassent et fabriquent) ou visiteurs (ils
   visitent seulement). Les modérateurs et administrateurs peuvent aussi Rejoindre un joueur sur sa planète (Joueurs connectés
   ou Gestion des droits) : leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un administrateur peut tout
-  faire) et au décollage il repart directement dans son secteur.
+  faire) et au décollage il repart directement dans son secteur. En créatif, un administrateur peut Devenir invisible depuis la
+  palette (I) : les autres ne le voient plus du tout (ni cône, ni nom, ni laser, ni jetpack) et la liste des joueurs le met dans
+  l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit. Quitter le créatif le rend de nouveau
+  visible.
 
 ## Compiler
 
