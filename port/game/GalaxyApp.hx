@@ -408,6 +408,7 @@ class GalaxyApp extends hxd.App {
 		// lo del juego que usan los datos (port/core) sin depender de la interfaz
 		Settings.keysLoad = function( o ) Keys.load(o);
 		Settings.keysSave = function() return Keys.save();
+		Settings.firstLang = firstLang;
 		SaveData.serverEncode = EditorKubes.encodeForServer;
 		Settings.load();
 		// tarjeta grafica y driver (anadido del port), para los reportes de fallos de dibujo: gpu.txt junto a las partidas
@@ -570,6 +571,26 @@ class GalaxyApp extends hxd.App {
 
 		hxd.Pad.wait(function(p) pad = p);
 		if( frameTime ) Sys.println("init: " + Std.int((haxe.Timer.stamp() - tInit) * 1000) + " ms");
+	}
+
+	/**
+	 * el idioma de la primera vez (Settings.firstLang), antes de que el jugador elija: --lang= si lo hay; si no, en el navegador
+	 * el de la pagina (site.js: el elegido en el sitio o el del navegador) y en el PC el del sistema, o el ingles si el sistema
+	 * esta en otro idioma (como el sitio). Las pruebas (--script, --shot) no miran el del sistema, para salir igual en cualquier
+	 * PC: --syslang=fr hace como si el sistema estuviera en frances
+	 */
+	function firstLang() : Null<String> {
+		var system : String = null;
+		for( a in Sys.args() ) {
+			if( StringTools.startsWith(a, "--lang=") ) return a.substr(7);
+			if( StringTools.startsWith(a, "--syslang=") ) system = a.substr(10);
+		}
+		#if web
+		return WebMain.lang;
+		#else
+		if( system == null && !TEST_RUN ) system = hxd.System.lang.toLowerCase();
+		return system == null ? null : Lang.CODES.indexOf(system) >= 0 ? system : "en";
+		#end
 	}
 
 	// ---------------------------------------------------------------- utilidades de pantalla
@@ -6539,6 +6560,8 @@ class GalaxyApp extends hxd.App {
 
 		// planeta de fondo del menu
 		if( state == Boot ) {
+			// pruebas: las primeras ordenes "boot" del guion, en esta pantalla (Generando el planeta...)
+			if( dev != null ) dev.bootFrame(this);
 			bgUpdate(dt);
 			var p = bgBuilding != null ? bgBuilding.progress : (bgWorlds.length > 0 ? 1.0 : 0.0);
 			setProgress(p);
@@ -6547,10 +6570,9 @@ class GalaxyApp extends hxd.App {
 				ui.removeChildren();
 				bar = null;
 				#if web
-				// navegador: la primera vez, el idioma de la pagina (se cambia luego en Opciones), sin la pantalla de idiomas
+				// navegador: la primera vez, el idioma de la pagina, puesto ya al leer los ajustes (Settings.firstLang: la pantalla de
+				// arranque sale en el), se guarda sin la pantalla de idiomas (se cambia luego en Opciones)
 				if( Settings.firstRun && WebMain.lang != null && Lang.CODES.indexOf(WebMain.lang) >= 0 ) {
-					Settings.lang = WebMain.lang;
-					Lang.setCode(Settings.lang);
 					Settings.firstRun = false;
 					Settings.save();
 				}

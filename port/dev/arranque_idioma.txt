@@ -1,0 +1,18 @@
+# primer arranque (sin settings.json): la primera pantalla, "Generando el planeta..." mientras se hace el planeta del fondo del
+# menu, sale ya en el idioma del jugador. Salia siempre en espanol (el idioma por defecto) y el juego cambiaba de idioma despues:
+# en el PC con la pantalla de idiomas, en el navegador con el de la pagina. Ahora, hasta esa eleccion, el del sistema en el PC
+# (el ingles si el sistema esta en otro idioma) y el de la pagina en el navegador.
+# Las pruebas no miran el idioma del PC: --syslang lo simula. En una carpeta de datos vacia (si no, ya no es la primera vez):
+#   Remove-Item -Recurse -Force port/out/arranque_fr -ErrorAction SilentlyContinue
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/arranque_idioma.txt -Data port/out/arranque_fr -Extra "--syslang=fr"
+# Esperado: arranque: 'Génération de la planète...' idioma fr ajustes fr (primera vez). Con --syslang=en, "Generating the
+# planet..."; con --syslang=de, el ingles; sin --syslang, el espanol de siempre. Despues el menu principal en el mismo idioma.
+# Capturas port/out/arranque.png (la pantalla de arranque) y port/out/arranque_menu.png
+boot print
+boot shot arranque
+wait 3
+menu
+wait 5
+print menu
+shot arranque_menu
+quit
