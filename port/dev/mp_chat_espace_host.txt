@@ -55,7 +55,9 @@ wait 5
 print overlay
 wait 300
 print pilot
-# lo dicho en el canal del espacio no llega a los que estan en un planeta
+# lo dicho en el canal del espacio no llega a los que estan en un planeta; lo dicho al mundo desde el sector, si
+waitfor mpsaidsecteur 30000
+wait 10
 print chat
 mp say fin
 waitfor mpsaidaurevoir 30000
