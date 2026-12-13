@@ -1,0 +1,72 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_hangar_refus_host.txt, sin derechos (en supervivencia). Sale del
+# hangar con una nave hecha con un casco que no tiene (hand: la casilla llena solo en este juego; settop: puesto sin gastarlo):
+# el servidor la rechaza. A bordo tiene que verse la nave de antes, con el inventario de antes, como en el hangar al volver.
+# Con un casco de verdad (el anfitrion se lo da), la misma nave vale: a bordo, en el servidor y en el inventario, la nueva.
+waitfor planet
+wait 300
+mp join 55263
+waitfor map 9000
+waitfor mapready 9000
+waitfor mpatH 20000
+waitfor mpatP 20000
+wait 30
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 30
+print mode
+ship
+wait 10
+print shipsig
+print inv
+hangar
+waitfor ready 3000
+wait 30
+slot 3
+hand BShipHull
+settop 14 10 BShipHull
+wait 20
+print inv
+print hangar
+hangarexit
+waitfor planet 9000
+wait 5
+print toast
+wait 120
+print toast
+print inv
+print shipsig
+# de vuelta en el hangar: la nave de antes
+wait 200
+hangar
+waitfor ready 3000
+wait 30
+print shipsig
+hangarexit
+waitfor planet 9000
+wait 60
+print shipsig
+print inv
+# 3) con un casco de verdad (el anfitrion: mp give): puesto en la nave y fuera del inventario (tirado y lejos), la nave vale
+wait 300
+print inv
+hangar
+waitfor ready 3000
+wait 30
+settop 14 10 BShipHull
+slot 1
+tap r
+wait 5
+tp 5.5 4.5 1
+wait 30
+print inv
+print hangar
+hangarexit
+waitfor planet 9000
+wait 120
+print toast
+print inv
+print shipsig
+waitfor mpend 20000

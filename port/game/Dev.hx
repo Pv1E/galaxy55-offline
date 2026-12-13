@@ -129,6 +129,8 @@ import EscorpUpgrades;
  *   print prune             poda de los cambios (World.prune): pone una lampara en el suelo delante del jugador y lo vuelve a
  *                           dejar (la celda sale de los cambios) y quita y vuelve a poner una celda de agua del mar (se queda)
  *   print paldup            paleta creativa abierta: bloques y paginas, los que salen mas de una vez y donde estan las aguas
+ *   print shipsig           la nave de a bordo como esta construida (bloques) y el plano de la partida (celdas); en el hangar,
+ *                           solo el plano (port/dev/mp_hangar_refus_host.txt)
  *   shot nombre             captura en port/out/nombre.png ("%b" en el nombre = bioma del planeta); con GALAXY55_SHOTS (runall.ps1)
  *                           las capturas (shot, loadshot, expship, cover) van a esa carpeta
  *   loadshot nombre [N]     captura en la imagen N (5) de la siguiente carga de planeta (mientras carga el guion no corre)
@@ -2128,7 +2130,8 @@ class Dev {
 	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
 	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
 	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
-	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor)
+	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor), mp
+	 * servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este juego)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -2195,6 +2198,11 @@ class Dev {
 			// mp creative CASILLA Bloque N: pedir al servidor lo que pide la paleta creativa (CCreative), sin pasar por el juego (como
 			// un cliente trucado); el servidor solo lo hace a quien esta en creativo
 			app.mp.client.send(CCreative(0, Std.parseInt(a[2]), bk(a[3]).index, Std.parseInt(a[4])));
+		case "servership":
+			// mp servership ID: solo el anfitrion, el plano de la nave del jugador ID como lo tiene su servidor (celdas)
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null ) Sys.println("mp servership: no hospeda o no hay jugador " + a[2]);
+			else Sys.println("servidor, nave del jugador " + a[2] + ": " + ShipData.load(ShipData.current(s.record)).cells.length + " celdas");
 		case "serverinv":
 			// mp serverinv ID: solo el anfitrion, el inventario y el modo del jugador ID como los tiene su servidor
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
@@ -2625,6 +2633,16 @@ class Dev {
 				}
 			}
 			Sys.println(out);
+		case "shipsig":
+			// la nave de a bordo como esta construida (bloques del mundo de la nave) y el plano de la partida (celdas)
+			var plan = ShipData.load(ShipData.current(g.info)).cells.length;
+			if( g.ship == null ) {
+				Sys.println("shipsig: sin nave, plano " + plan + " celdas");
+				return;
+			}
+			var sw = g.ship.world, n = 0;
+			for( z in 0...WorldData.HEIGHT ) for( y in 0...sw.size ) for( x in 0...sw.size ) if( sw.block(x, y, z) != null ) n++;
+			Sys.println("shipsig: a bordo " + n + " bloques, plano " + plan + " celdas");
 		case "hangar":
 			Sys.println("hangar: " + (g.hangar == null ? "no" : "valida=" + g.hangarValid + " error=" + g.hangar.error + " velocidad=" + g.hangar.speed) + " mensaje=" + g.message);
 		case "wares":
