@@ -189,6 +189,7 @@ class Palette extends h2d.Object {
 		search.x = 34;
 		search.y = ty;
 		search.inputWidth = Std.int((w - 34 - SEARCH_H) / scale);
+		Theme.joinMarks(search);
 		search.onFocus = function(_) {
 			// mientras se escribe no hay casilla marcada: el teclado es del campo
 			focus = -1;

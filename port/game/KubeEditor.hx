@@ -594,6 +594,7 @@ class KubeEditor extends Screen {
 		nameInput.x = RX + 90;
 		nameInput.y = 70;
 		nameInput.inputWidth = Std.int((RW - 100) / 1.6);
+		Theme.joinMarks(nameInput);
 		nameInput.onFocus = function(_) typing = true;
 		nameInput.onFocusLost = function(_) typing = false;
 		nameInput.onChange = function() {
