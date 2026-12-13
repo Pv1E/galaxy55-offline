@@ -165,11 +165,18 @@ class NodeServer {
 			files.options.port = tcpPort;
 			changed = true;
 		}
+		// lo que se pierde al morir queda siempre en el suelo (deposito a la muerte), y nadie lo cambia en el juego (fixedOptions)
+		if( !files.options.deathDrop ) {
+			files.options.deathDrop = true;
+			changed = true;
+		}
 		if( changed ) files.saveOptions();
+		server.fixedOptions = true;
 		server.genBudgetMs = 15;
-		// el mundo de Eternaltwin: aventura clasica (sin creativo ni licencias sin limite para nadie), solo con cuenta de
-		// Eternaltwin, y solo los bloques oficiales del juego (ningun kube del editor)
+		// el mundo de Eternaltwin: aventura clasica (creativo y licencias sin limite: los operadores y a quien ellos se los den),
+		// solo con cuenta de Eternaltwin, y solo los bloques oficiales del juego (ningun kube del editor)
 		server.adventureWorld = true;
+		server.adventureGrants = true;
 		server.requireAccount = env("GALAXY55_REQUIRE_ETWIN") != "0";
 		server.officialKubesOnly();
 		server.loadKubes(null);

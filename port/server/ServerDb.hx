@@ -132,6 +132,8 @@ class ServerDb {
 
 	public function playerCount() : Int return store.playerCount();
 
+	public function playerInfos() : Array<{ uid : String, display : String, last : Float }> return store.playerInfos();
+
 
 	// ---------------------------------------------------------------- planetas
 

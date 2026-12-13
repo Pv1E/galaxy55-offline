@@ -30,6 +30,24 @@ class ForeignMap {
 		return t.pid;
 	}
 
+	/**
+	 * planeta de otro jugador en el que este esta invitado y al que puede renunciar (CLeaveAccess), con la lista de ahora: SForeign
+	 * llega en cualquier momento y el mapa (o el planeta en el que se esta) se hizo con otra. Su galaxia, id de verdad y
+	 * propietario; null si no
+	 */
+	public static function guestOf( mapId : Int, list : Array<NetForeign> ) {
+		var t = targets.get(mapId);
+		if( t == null || t.mine || list == null ) return null;
+		for( f in list ) if( f.pub == t.pub ) for( p in f.planets ) if( p.pid == t.pid && p.guest ) return t;
+		return null;
+	}
+
+	/** nombre de un planeta de otro jugador (el de su galaxia), en el idioma actual */
+	public static function planetName( mapId : Int ) : String {
+		var t = targets.get(mapId);
+		return t == null ? "?" : new StarNames(t.sector).planet(Std.int(t.pid / 10), t.pid % 10);
+	}
+
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
 		targets = new Map();
 		if( list == null ) return;

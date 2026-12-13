@@ -162,7 +162,7 @@ class KubeEditor extends Screen {
 	static inline var PV = 206;
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
-	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe"];
+	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe", "stairs"];
 	/** paginas del centro: el dibujo (herramientas, lienzo, colores) y el bloque (nombres, craftable, receta: KubeBlockPage) */
 	public static inline var MODEL = 0;
 	public static inline var BLOCK = 1;
@@ -370,6 +370,9 @@ class KubeEditor extends Screen {
 		if( b.flip != null && b.flip.index < b.index ) return false;
 		if( b.toggle != null && b.toggle.index < b.index ) return false;
 		if( b.wall > 0 || b.stair > 0 ) return false;
+		// ni las plantas en caja de hierro o en cubo de cristal (BFInBox, como las agrupa Palette): de modelo no sirven, la planta
+		// de dentro no pasa al kube y solo queda la caja
+		if( b.k == BAcidHerbBox || b.inBox != null ) return false;
 		return true;
 	}
 

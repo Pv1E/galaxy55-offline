@@ -298,7 +298,7 @@ class ServerFiles {
 		return true;
 	}
 
-	function nameOf( uid : String ) : String {
+	public function nameOf( uid : String ) : String {
 		var n = names == null ? null : names(uid);
 		return n == null ? "?" : n;
 	}

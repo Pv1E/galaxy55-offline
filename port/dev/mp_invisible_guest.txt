@@ -1,0 +1,47 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_invisible_host.txt, en su planeta, mirando hacia donde se pone el
+# administrador (a 5 bloques). Capturas: visible, invisible (sin cono, nombre, laser ni jetpack; en la lista, en el espacio),
+# visible otra vez, e invisible que pasa a supervivencia (visible)
+setlang fr
+waitfor planet
+wait 300
+mp join 55251
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+bench 90 64 40 60
+tp 61 64 top 3.14 0
+wait 30
+mp say pret
+waitfor mpsaidvisible 30000
+wait 60
+print remotes
+print players
+shot mp_invisible_1_visible
+waitfor mpatS 30000
+wait 90
+print remotes
+print players
+shot mp_invisible_2_cache
+press tab
+wait 20
+shot mp_invisible_3_liste
+release tab
+wait 120
+print remotes
+shot mp_invisible_4_cache_laser
+waitfor mpatP 30000
+wait 90
+print remotes
+print players
+shot mp_invisible_5_revu
+waitfor mpatS 30000
+waitfor mpatP 30000
+wait 90
+print remotes
+print players
+shot mp_invisible_6_survie
+waitfor mpend 9000

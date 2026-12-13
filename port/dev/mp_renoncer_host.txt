@@ -1,0 +1,31 @@
+# multijugador (anadido del port), con port/dev/mp_renoncer_guest.txt: el invitado renuncia al planeta del anfitrion. El anfitrion
+# abre su planeta 0 al invitado y mira sus accesos con el dentro (Acces a la planete); cuando renuncia, la lista se queda sin el.
+# multirun.ps1 -ScriptList "port/dev/mp_renoncer_host.txt,port/dev/mp_renoncer_guest.txt" -Timeout 900
+setlang fr
+waitfor planet
+mp host 55211
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+waitfor mpon0 30000
+wait 30
+ship
+wait 10
+computer
+wait 3
+mp accessopen
+wait 60
+print menu
+shot mp_renoncer_acces_avant
+wait 1500
+print menu
+shot mp_renoncer_acces_apres
+wait 300
+mp leave
+waitfor mpend 600

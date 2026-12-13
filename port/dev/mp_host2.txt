@@ -10,11 +10,10 @@ waitfor window
 expbutton
 waitfor planet 6000
 wait 30
-mp access 0 1
 tp 64 64 top 0.8 -0.9
 waitfor mpplayers2 9000
 wait 60
-mp invite 0 2 0
+mp invite 0 2
 waitfor mpremotes1 9000
 wait 120
 print remotes
