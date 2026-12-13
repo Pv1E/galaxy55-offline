@@ -453,7 +453,8 @@ enum ServerMsg {
 	SUserLeave( id : Int );
 	/**
 	 * un mensaje del chat; en CServer, msg es Msg.TALK_ARRIVE o TALK_DEPART: el jugador from (name) llega al planeta donde estas o
-	 * se va de el (ServerWorlds.planetTalk); o Msg.TALK_WELCOME: la bienvenida de un jugador nuevo (GameServer.welcome)
+	 * se va de el (ServerWorlds.planetTalk); Msg.TALK_WELCOME: la bienvenida de un jugador nuevo (GameServer.welcome); o
+	 * RareFind.talk: from ha descubierto una anomalia muy rara (GameServer.rareFind)
 	 */
 	STalk( from : Int, name : String, chan : Int, msg : String );
 	/** aviso traducible: clave de Lang y sus valores */

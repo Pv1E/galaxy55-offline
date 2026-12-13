@@ -1,8 +1,11 @@
 import Msg;
 import haxe.DynamicAccess;
 
-/** la primera entrada del jugador uid en la anomalia numero i (WorldData.anomalies) del planeta gkey */
-typedef StatFind = { t : Float, uid : String, gkey : String, i : Int, a : String, b : String };
+/**
+ * la primera entrada del jugador uid en la anomalia numero i (WorldData.anomalies) del planeta gkey; first (no se guarda): nadie
+ * habia entrado antes en ella (RareFind)
+ */
+typedef StatFind = { t : Float, uid : String, gkey : String, i : Int, a : String, b : String, ?first : Bool };
 
 /**
  * Administracion (anadido del port): estadisticas del servidor y descubrimientos de anomalias. Todo va en meta (ServerDb), sin
@@ -33,6 +36,8 @@ class ServerStats {
 	/** los descubrimientos de cada jugador (uid) */
 	var finds = new Map<String, Array<StatFind>>();
 	var seen = new Map<String, Bool>();
+	/** las anomalias en las que alguien ha entrado ya ("gkey|i"), sea quien sea */
+	var found = new Map<String, Bool>();
 	var operators = new Map<String, Bool>();
 	var dirty = new Map<String, Bool>();
 	var flushIn = FLUSH;
@@ -56,7 +61,10 @@ class ServerStats {
 			if( l == null ) continue;
 			var a = [for( f in l ) ({ t : f[0], uid : p.uid, gkey : f[1], i : f[2], a : f[3], b : f[4] } : StatFind)];
 			finds.set(p.uid, a);
-			for( f in a ) seen.set(p.uid + "|" + f.gkey + "|" + f.i, true);
+			for( f in a ) {
+				seen.set(p.uid + "|" + f.gkey + "|" + f.i, true);
+				found.set(f.gkey + "|" + f.i, true);
+			}
 		}
 	}
 
@@ -117,7 +125,7 @@ class ServerStats {
 
 	/**
 	 * uid esta en (x, y, z) del planeta gkey (de tamano size, que da la vuelta): la primera vez que entra en una de sus anomalias
-	 * se anota y se devuelve
+	 * se anota y se devuelve, con first si es el primero que entra en ella
 	 */
 	public function check( uid : String, gkey : String, biome : String, size : Int, list : Array<{ x : Int, y : Int, z : Int, n : String, box : Array<Int> }>,
 			x : Float, y : Float, z : Float ) : StatFind {
@@ -129,7 +137,9 @@ class ServerStats {
 			var b = a.box, dx = wrap(x - a.x, size), dy = wrap(y - a.y, size);
 			if( dx >= b[0] - m && dx <= b[3] + 1 + m && dy >= b[1] - m && dy <= b[4] + 1 + m && z >= b[2] - m && z <= b[5] + 1 + m ) {
 				seen.set(key, true);
-				var f : StatFind = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome };
+				var first = !found.exists(gkey + "|" + i);
+				found.set(gkey + "|" + i, true);
+				var f : StatFind = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome, first : first };
 				var l = finds.get(uid);
 				if( l == null ) finds.set(uid, l = []);
 				l.push(f);

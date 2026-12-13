@@ -1317,7 +1317,8 @@ class ServerWorlds {
 
 	/**
 	 * Administracion: el jugador se ha movido (CState) en un planeta: lo andado (no en la nave) y la primera vez que entra en una de
-	 * sus anomalias (como Kubindex.encounter en el juego: no en creativo, ni en una cometa, ni a la altura de la nave)
+	 * sus anomalias (como Kubindex.encounter en el juego: no en creativo, ni en una cometa, ni a la altura de la nave); si nadie
+	 * habia entrado antes en ella y es muy rara (RareFind), se anuncia a todos
 	 */
 	function moved( s : Session, old : NetState, p : NetState ) {
 		var inst = s.instance;
@@ -1326,7 +1327,9 @@ class ServerWorlds {
 		if( old != null && old.flags & (FInShip : Int) == 0 && old.z < WorldData.SHIP_Z ) server.stats.walked(old.x, old.y, old.z, p.x, p.y, p.z, size);
 		if( s.creative ) return;
 		var f = server.stats.check(s.uid, inst.key, inst.row.biome, size, inst.world.anomalies(), p.x, p.y, p.z);
-		if( f != null ) server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if( f == null ) return;
+		server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if( f.first && RareFind.isRare(f.a) ) server.rareFind(s, f.a);
 	}
 
 	function unload( inst : PlanetInstance ) {

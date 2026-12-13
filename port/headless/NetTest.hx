@@ -60,6 +60,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los anuncios de las anomalias muy raras (RareFind): hl port/out/net_test.hl --anomalias
+		if( Sys.args().indexOf("--anomalias") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			rareFindTextsTest();
+			rareFindTest("port/out/net_test_anomalies");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -69,6 +77,7 @@ class NetTest {
 		}
 		messages();
 		deathTextsTest();
+		rareFindTextsTest();
 		identityTest(Sys.args().length > 0 ? Sys.args()[0] + "_identite" : "port/out/net_test_identite");
 		// siempre el mismo terreno (si no, cada partida nueva tiene su semilla al azar y lo que se rompe cambia)
 		ServerWorlds.fixedSeed = 4242;
@@ -94,6 +103,7 @@ class NetTest {
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		welcomeTest(Sys.args().length > 0 ? Sys.args()[0] + "_bienvenida" : "port/out/net_test_bienvenida");
+		rareFindTest(Sys.args().length > 0 ? Sys.args()[0] + "_anomalies" : "port/out/net_test_anomalies");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
@@ -3701,6 +3711,133 @@ class NetTest {
 			&& welcomes(ug2, ki2.id) == 1));
 		until(() -> false, 0.3);
 		check("bienvenida: y solo esa", allWelcomes(bo2) == 1 && meta(ki2) == "0");
+		server.stop();
+		clients = [];
+	}
+
+	/** anuncios de una anomalia muy rara (STalk del canal CServer, RareFind.talk) que le han llegado a c: del jugador from y de id */
+	static function rareFinds( c : TestClient, from : Int, id : String ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) {
+			case STalk(f, _, ch, t): var r = RareFind.parse(t); f == from && ch == (CServer : Int) && r != null && r.id == id;
+			default: false;
+		});
+	}
+
+	/** todos los anuncios de anomalias muy raras que le han llegado a c */
+	static function allRareFinds( c : TestClient ) : Int {
+		return Lambda.count(c.msgs, m -> switch( m ) { case STalk(_, _, ch, t): ch == (CServer : Int) && RareFind.parse(t) != null; default: false; });
+	}
+
+	/** las frases de cada anomalia muy rara (RareFind) en Lang, en los tres idiomas, con el pseudo una vez; y lo que lee el cliente */
+	static function rareFindTextsTest() {
+		var lang = Lang.cur, bad = [];
+		for( l in 0...Lang.CODES.length ) {
+			Lang.cur = l;
+			for( k in RareFind.allKeys() ) {
+				var t = Lang.t(k);
+				if( t == k || t.split("%n%").length != 2 ) bad.push(Lang.CODES[l] + ":" + k);
+			}
+		}
+		Lang.cur = lang;
+		check("anomalias raras: todas las frases en los tres idiomas, con el pseudo", bad.length == 0, bad.join(" "));
+		var r = RareFind.parse(RareFind.talk("pyramid", RareFind.LINES - 1));
+		check("anomalias raras: el anuncio se lee", r != null && r.id == "pyramid" && r.line == RareFind.LINES - 1);
+		check("anomalias raras: lo demas no es un anuncio", RareFind.parse(Msg.TALK_WELCOME) == null && RareFind.parse("find:crater:0") == null
+			&& RareFind.parse("find:pyramid:" + RareFind.LINES) == null && RareFind.parse("find:pyramid") == null && RareFind.parse("find:pyramid:x") == null);
+	}
+
+	/**
+	 * Anomalias muy raras (RareFind, ServerWorlds.moved, GameServer.rareFind): la primera vez que alguien entra en una, una linea
+	 * para todos los conectados (el tambien, y los que estan en el espacio), con su pseudo; dos seguidas, las dos (sin espera).
+	 * Nada en una anomalia comun, ni al volver a entrar, ni en creativo (no cuenta: el primero que entra despues la anuncia), ni
+	 * para el segundo que entra, tampoco tras volver a arrancar el servidor
+	 */
+	static function rareFindTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55109);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function go( c : TestClient, x : Float, y : Float ) {
+			c.client.send(CState({ id : 0, x : x, y : y, z : 41., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		}
+		// anomalias de prueba en el planeta (en vez de las suyas, que salen donde quieren): una comun y tres raras, lejos unas de otras
+		function fakeAnomalies( inst : PlanetInstance ) {
+			var l = inst.world.anomalies();
+			l.splice(0, l.length);
+			for( a in [{ n : "crater", x : 10, y : 10 }, { n : "pyramid", x : 60, y : 10 }, { n : "robot", x : 10, y : 60 }, { n : "capsule", x : 60, y : 60 }] )
+				l.push({ x : a.x, y : a.y, z : 40, n : a.n, id : a.n, box : [0, 0, 40, 3, 3, 43] });
+		}
+		function wait() until(() -> false, 0.3);
+		// Ada (la primera: administradora, en creativo) y Pia en sus planetas; Sam en el espacio
+		var ad = add(new TestClient("Ada", secret(160)));
+		var pi = add(new TestClient("Pia", secret(161)));
+		var sa = add(new TestClient("Sam", secret(162)));
+		for( c in [ad, pi, sa] ) {
+			c.tcp(55109);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		check("anomalias raras: Pia aterriza", lands(pi) == true);
+		var inst = sess(pi).instance;
+		check("anomalias raras: su planeta se genera", until(() -> inst.ready(), 30));
+		fakeAnomalies(inst);
+		go(pi, 11.5, 11.5);
+		wait();
+		check("anomalias raras: una comun, nada", allRareFinds(ad) + allRareFinds(pi) + allRareFinds(sa) == 0
+			&& @:privateAccess server.stats.seen.exists(sess(pi).uid + "|" + inst.key + "|0"));
+		go(pi, 61.5, 11.5);
+		check("anomalias raras: Pia entra en la piramide: para todos, ella tambien", until(() -> rareFinds(ad, pi.id, "pyramid") == 1
+			&& rareFinds(pi, pi.id, "pyramid") == 1 && rareFinds(sa, pi.id, "pyramid") == 1));
+		check("anomalias raras: con su pseudo", sa.has(m -> switch( m ) { case STalk(f, n, _, t): f == pi.id && n == "Pia" && RareFind.parse(t) != null; default: false; }));
+		go(pi, 100.5, 100.5);
+		wait();
+		go(pi, 61.5, 11.5);
+		go(pi, 11.5, 61.5);
+		check("anomalias raras: dos seguidas, las dos; volver a entrar, nada", until(() -> rareFinds(sa, pi.id, "robot") == 1 && rareFinds(pi, pi.id, "robot") == 1)
+			&& rareFinds(sa, pi.id, "pyramid") == 1 && allRareFinds(sa) == 2);
+		// Ada va (Rejoindre): en creativo la capsula no cuenta; en aventura, la piramide ya descubierta nada, la capsula si
+		check("anomalias raras: Ada llega", staffJoins(ad, pi.id).ok == true && sess(ad).instance == inst && sess(ad).creative);
+		go(ad, 61.5, 61.5);
+		wait();
+		check("anomalias raras: en creativo, nada", allRareFinds(sa) == 2);
+		ad.client.send(CSetMode(false));
+		until(() -> !sess(ad).creative);
+		go(ad, 61.5, 11.5);
+		wait();
+		check("anomalias raras: la segunda en entrar, nada (sale en el Historial)", allRareFinds(sa) == 2
+			&& @:privateAccess server.stats.seen.exists(sess(ad).uid + "|" + inst.key + "|1"));
+		go(ad, 100.5, 100.5);
+		wait();
+		go(ad, 61.5, 61.5);
+		check("anomalias raras: la capsula, que nadie habia descubierto (en creativo no cuenta)", until(() -> rareFinds(sa, ad.id, "capsule") == 1
+			&& rareFinds(pi, ad.id, "capsule") == 1 && rareFinds(ad, ad.id, "capsule") == 1));
+		// el servidor vuelve a arrancar: el robot de Pia sigue descubierto para Ada
+		server.stop();
+		for( c in clients ) c.client.close();
+		clients = [];
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55119);
+		var pi2 = add(new TestClient("Pia", secret(161)));
+		var ad2 = add(new TestClient("Ada", secret(160)));
+		for( c in [pi2, ad2] ) {
+			c.tcp(55119);
+			until(() -> c.welcome != null);
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		check("anomalias raras: tras volver a arrancar, Pia aterriza en su planeta", lands(pi2) == true && sess(pi2).instance.key == inst.key);
+		var inst2 = sess(pi2).instance;
+		until(() -> inst2.ready(), 30);
+		fakeAnomalies(inst2);
+		check("anomalias raras: tras volver a arrancar, Ada vuelve (en aventura)", staffJoins(ad2, pi2.id).ok == true && !sess(ad2).creative);
+		go(ad2, 11.5, 61.5);
+		wait();
+		check("anomalias raras: tras volver a arrancar, el robot ya descubierto, nada", allRareFinds(pi2) + allRareFinds(ad2) == 0
+			&& @:privateAccess server.stats.seen.exists(sess(ad2).uid + "|" + inst.key + "|2"));
 		server.stop();
 		clients = [];
 	}
