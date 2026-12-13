@@ -326,6 +326,8 @@ class NetGame {
 			g.netShipMoved(x, y);
 		case SHit(dmg):
 			g.netHit(dmg);
+		case SCorrect(kind, x, y, z):
+			g.netCorrect(kind, x, y, z);
 		case SBomb(x, y, z):
 			g.netBomb(x, y, z);
 		default:

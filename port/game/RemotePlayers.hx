@@ -3,7 +3,9 @@ import Msg;
 /** Un jugador que esta en el mismo planeta: su cono, su nombre y su laser */
 private class Remote {
 	public var id : Int;
+	/** su pseudo y lo que se pinta de el (Theme.shown: un emoji, un solo "?"), que solo se calcula cuando cambia */
 	public var name : String;
+	public var shownName : String;
 	public var root : h3d.scene.Object;
 	public var label : h2d.Text;
 	/** lo ultimo que ha dicho en el chat (mundo o planeta), en un bocadillo encima del nombre, y cuanto le queda */
@@ -139,7 +141,8 @@ class RemotePlayers {
 		t.maxWidth = BUBBLE_W;
 		t.textColor = 0xFFFFFF;
 		t.setScale(BUBBLE_SCALE);
-		t.text = text;
+		// una palabra mas ancha que el bocadillo se corta (si no, lo ensanchaba hasta salirse de la pantalla)
+		t.text = Ui.Theme.breakLong(Ui.Theme.shown(text), BUBBLE_W);
 		var w = Math.ceil(t.textWidth * BUBBLE_SCALE), h = Math.ceil(t.textHeight * BUBBLE_SCALE);
 		var top = -h - BUBBLE_PAD * 2 - BUBBLE_TAIL;
 		t.setPosition(-(w >> 1), top + BUBBLE_PAD);
@@ -209,6 +212,11 @@ class RemotePlayers {
 			// el nombre encima de la cabeza, mas grande cerca
 			var name = names != null ? names(r.id) : null;
 			if( name == null ) name = "?";
+			if( name != r.name ) {
+				r.name = name;
+				r.shownName = Ui.Theme.shown(name);
+			}
+			name = r.shownName;
 			var p = cam.project(r.x, r.y, r.z + 1.75 - drop, w, h, true, proj);
 			var dz = r.z - g.pz;
 			var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);

@@ -11,7 +11,6 @@ Los que están **arreglados** se mueven al final. Los detalles técnicos están 
 |---|---|---|
 | 4 | Luz | **Por comprobar jugando:** los bloques parciales (placas, hierro, cofres…) ahora toman la luz de cada esquina de las celdas vecinas, como el original (`Builder.addCustomQuad`); antes toda la cara tenía una sola luz. Los modelos ya usaban la luz del original. |
 | 8 | Invierno | Las **hojas del abeto** sueltan material; puede que en el original no. |
-| 10 | Render | Los **cristales** sueltos (cargas) se ven demasiado anchos. |
 | 14 | Agua | **(¿Arreglar?)** Al abrir una cueva junto al mar, el agua entra y la llena de golpe a la misma altura que el mar, sin bajar mientras avanza. Ahora, como en el original (`net/Local.hx` y `SReduceWater`), el agua que entra cuenta y, cada vez que suma el volumen de una capa del mar (cientos o miles de bloques, según el planeta), la capa de arriba desaparece en todo el planeta: el mar baja un bloque. Una cueva pequeña no llega a tanto y se sigue llenando de golpe hasta el nivel del mar, como en el original. |
 
 ## Arreglados
@@ -30,6 +29,7 @@ Los que están **arreglados** se mueven al final. Los detalles técnicos están 
   calculaba con los cambios del jugador: al cavar o construir donde aterriza, la nave salía en otro sitio y el jugador, guardado
   dentro, caía al suelo. Desde la v0.5 se calcula sobre el terreno original (comprobado con `port/dev/nave_sitio.txt`). Una
   partida de la v0.4 en la que la nave ya se había movido la ve volver una vez a su sitio de siempre al pasar a la v0.5.
+- v0.5 (#10): los cristales sueltos (cargas) ya no se ven demasiado anchos: todo bloque suelto se dibuja a 0.3 de su tamaño, como el original (los modelos y los sprites iban a 0.6).
 - v0.4: el menú usa un solo planeta de fondo, pequeño (antes tres grandes que cambiaban cada 22 s): ya no da tirones mientras se generan; queda uno de ~0,4 s al principio, cuando se dibuja el planeta por primera vez (#13). La cascada no se congela junto al hielo, solo con el congelador, como el original (#12, comprobado).
 - v0.3 (encontrados y reportados por **Sekhmet**, ¡gracias!): la arena movediza y el agua ya no se ven transparentes desde dentro (velo y niebla del color del líquido, como el original); ya no nieva bajo el agua; el agua tiene caras laterales y de fondo; el hielo sumergido queda detrás del agua; los textos del mapa de estrellas salen en el idioma elegido.
 - v0.4 (reportados por **Sekhmet**, ¡gracias!): el agua fluye (`WorldProcess.hx`, el `Process.hx` del original); se pueden poner bloques bajo el agua; ya no nieva bajo techo ni en cuevas; el hielo no suelta un bloque al romperlo (como el original); atajos de teclado (Tab excava y 1–0 son las 10 casillas; antes la última no tenía tecla).

@@ -237,6 +237,8 @@ class ServerWorlds {
 		var info = SaveData.parse(o, s.uid);
 		var r = s.record;
 		if( info == null || r == null ) return;
+		// anti-triche: el sitio, el que ha visto el servidor (no uno inventado para aparecer alli al volver)
+		server.cheat.recordPlace(s, info, r);
 		r.px = info.px;
 		r.py = info.py;
 		r.pz = info.pz;
@@ -395,6 +397,7 @@ class ServerWorlds {
 		s.instance = inst;
 		s.where = row.gkey;
 		s.staffJoin = staff ? row.gkey : null;
+		server.cheat.onPlanet(s);
 		s.rights = rightsIn(s, inst.row);
 		server.whereChanged(s);
 		server.planetReplay(s, row.gkey);
@@ -423,6 +426,7 @@ class ServerWorlds {
 		s.instance = null;
 		s.where = "";
 		s.pos = null;
+		server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
 		server.whereChanged(s);
@@ -736,6 +740,20 @@ class ServerWorlds {
 	 * (Licenses.abandon), este conectado o no. Si no, este lo volvia a escanear nuevo, con sus menas otra vez: en solo un planeta
 	 * abandonado no vuelve nunca (Space.canLand)
 	 */
+	/**
+	 * nombres separados por comas para un aviso: los que caben en Msg.NOTICE_MAX y "..." si quedan mas (antes la lista entera:
+	 * con muchos jugadores pasaba del limite y el cliente se desconectaba al leerla)
+	 */
+	public static function nameList( names : Array<String> ) : String {
+		var out = "";
+		for( i in 0...names.length ) {
+			var next = (i == 0 ? "" : ", ") + names[i];
+			if( SafeText.length(out + next) > Msg.NOTICE_MAX - 5 ) return out + ", ...";
+			out += next;
+		}
+		return out;
+	}
+
 	function abandonInGalaxy( uid : String, pid : Int ) {
 		var o = Lambda.find(server.playing(), p -> p.uid == uid && p.record != null);
 		var info : SaveInfo = o != null ? o.record : null;
@@ -983,7 +1001,7 @@ class ServerWorlds {
 				var others = [for( p in inst.players ) if( p != s && !p.hidden ) p.display];
 				if( others.length > 0 ) {
 					others.sort(Reflect.compare);
-					s.send(SNotice("mp.abandon.occupied", [others.join(", ")]));
+					s.send(SNotice("mp.abandon.occupied", [nameList(others)]));
 					return;
 				}
 				for( p in inst.players.copy() ) if( p != s && p.hidden ) expel(p, "mp.planet.removed") else leaveInstance(p);
@@ -1037,7 +1055,8 @@ class ServerWorlds {
 
 	function near( s : Session, inst : PlanetInstance, x : Int, y : Int, z : Int ) : Bool {
 		var p = s.pos;
-		if( p == null ) return false;
+		// muerto por el anti-triche y aun no en su nave: no toca nada
+		if( p == null || server.cheat.dead(s) ) return false;
 		var size = inst.world.size;
 		inline function d( a : Float, b : Float ) {
 			var v = Math.abs(a - b) % size;
@@ -1071,7 +1090,8 @@ class ServerWorlds {
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z)
+			// anti-triche: no mas rapido que el laser (antes de gastar la carga)
+			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur, x, y, z)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
 				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
 				// la carga que el juego ya ha quitado de su copia vuelve a verse
@@ -1132,9 +1152,13 @@ class ServerWorlds {
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CState(p):
 			p.id = s.id;
-			var old = s.pos;
-			s.pos = p;
-			moved(s, old, p);
+			// anti-triche: el estado que vale (el de donde se le devuelve si era imposible), o ninguno
+			var q = server.cheat.onState(s, p);
+			if( q != null ) {
+				var old = s.pos;
+				s.pos = q;
+				moved(s, old, q);
+			}
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
 			blockChange(s, m);
 		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
@@ -1153,6 +1177,8 @@ class ServerWorlds {
 			db.putPlanet(inst.row);
 			db.commit();
 			for( p in inst.players ) if( p != s ) p.send(SShipMove(x % size, y % size));
+			// las naves de todos van alli, con quien este dentro
+			for( p in inst.players ) server.cheat.onShipMoved(p);
 		default:
 			return items.handle(s, m);
 		}
@@ -1221,6 +1247,7 @@ class ServerWorlds {
 
 	function tick() {
 		var now = haxe.Timer.stamp();
+		server.cheat.tick();
 		// el tiempo de juego de cada uno (los precios del robot vuelven a lo normal con el: Market.advance); se guarda con lo demas
 		for( s in server.playing() ) if( s.record != null ) s.record.playSeconds += TICK;
 		// el tiempo en su cometa corre abajo, no a bordo (GameView.updateComet)

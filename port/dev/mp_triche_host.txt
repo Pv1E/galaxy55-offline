@@ -1,0 +1,30 @@
+# multijugador (anadido del port), con port/dev/mp_triche_guest.txt: el anti-triche (ServerAnticheat) con dos juegos de verdad.
+# El invitado juega normal (andar, saltar, el jetpack, morir, su nave) y luego salta de golpe varias veces: cada vez vuelve a donde
+# estaba ("Action interdite"), nadie le echa. En serveur.log del anfitrion solo esos saltos; el anfitrion (propietario) ve el aviso
+# a los moderadores y el registro en Administracion > Anti-triche (mp_triche_admin).
+# $env:GALAXY55_ANTICHEAT = "1"; port/dev/multirun.ps1 -ScriptList "port/dev/mp_triche_host.txt,port/dev/mp_triche_guest.txt" -Timeout 600
+setlang fr
+waitfor planet
+pseudo Hana
+mp host 55286
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+waitfor mpsaidfin 60000
+print mp
+# el invitado hace trampas (3 saltos de 60 bloques): corregido cada vez; el registro de la Administracion
+waitfor mpsaidtriche 60000
+wait 60
+mp adminopen admincheats
+wait 120
+shot mp_triche_admin
+print mp
+wait 60
+mp leave
+waitfor mpend 600

@@ -1950,9 +1950,7 @@ class KubeEditor extends Screen {
 
 	function openFolder() {
 		var d = winPath(KubeData.dir());
-		try {
-			new sys.io.Process(Sys.systemName() == "Windows" ? "explorer" : "xdg-open", [d]);
-		} catch( e : Dynamic ) {}
+		GalaxyApp.systemOpen(d);
 		message(StringTools.replace(Lang.t("kube.folderpath"), "%p%", d));
 	}
 

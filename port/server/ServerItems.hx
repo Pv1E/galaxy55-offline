@@ -405,6 +405,12 @@ class ServerItems {
 	 * (sauvegarde d'equipement de las cometas o de su planeta principal, bouee, que se gasta): se queda con todo. Si no, todo el
 	 * equipo a un contenedor donde esta (DeathDrops.leave). Despues, su inventario y sus mejoras (SPatch "escorp") tal como quedan
 	 */
+	/** el anti-triche le mata (el juego no lo hacia): lo de morir, como si lo dijera el (CDeath, CDied) */
+	public function forceDeath( s : Session, cause : DeathCause ) {
+		death(s, false);
+		died(s, cause);
+	}
+
 	function death( s : Session, manual : Bool ) {
 		var inst = s.instance, p = s.pos;
 		var info = s.record;
@@ -614,7 +620,10 @@ class ServerItems {
 			var hx = wd(p.pos.x - x, size), hy = wd(p.pos.y - y, size), hz = p.pos.z - z;
 			var pow = 1 - (hx * hx + hy * hy + hz * hz) / (ray * ray);
 			var dmg = Math.ceil(130 * pow) + 20;
-			if( dmg > 0 ) p.send(SHit(dmg));
+			if( dmg > 0 ) {
+				p.send(SHit(dmg));
+				server.cheat.onHurt(p, dmg, DBomb);
+			}
 		}
 		for( dx in -ray...ray )
 			for( dy in -ray...ray )
@@ -652,7 +661,8 @@ class ServerItems {
 			// sin carga a quien no lo mandaba. Se sigue aceptando, sin efecto
 		case CPick(seq, id):
 			s.ack = seq;
-			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else pick(s, id);
+			// muerto por el anti-triche y aun no en su nave: no recoge nada (su equipo, alli)
+			if( id >= ServerShip.LOOT_BASE ) worlds.shipOf(s).pick(id) else if( !worlds.server.cheat.dead(s) ) pick(s, id);
 			sendInv(s);
 		case CThrow(seq, slot, n):
 			s.ack = seq;
@@ -663,29 +673,36 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
-			death(s, manual);
+			// false: ya le ha matado el servidor (anti-triche), no otra vez
+			if( worlds.server.cheat.onDeath(s) ) death(s, manual);
 			sendInv(s);
 		case CDied(cause):
-			died(s, cause);
+			if( worlds.server.cheat.onDeath(s) ) died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
 			creativeSet(s, slot, gi, n);
 			sendInv(s);
 		case CChestOpen(x, y, z):
 			// z de la nave + SHIP_Z: una cantina de su nave (ServerShip)
-			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestOpen(x, y, z - WorldData.SHIP_Z) else chestOpen(s, x, y, z);
+			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestOpen(x, y, z - WorldData.SHIP_Z) else if( !worlds.server.cheat.dead(s) ) chestOpen(s, x, y, z);
 		case CChestMove(x, y, z, ver, chest, ni):
-			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestMove(x, y, z - WorldData.SHIP_Z, ver, chest, ni) else chestMove(s, x, y, z, ver, chest, ni);
+			if( z >= WorldData.SHIP_Z ) worlds.shipOf(s).chestMove(x, y, z - WorldData.SHIP_Z, ver, chest, ni)
+			else if( !worlds.server.cheat.dead(s) ) chestMove(s, x, y, z, ver, chest, ni);
 			sendInv(s);
 		case CChestClose:
 			release(s);
 		case CActivate(x, y, z):
-			activate(s, x, y, z);
+			if( !worlds.server.cheat.dead(s) ) activate(s, x, y, z);
 		case CShipOffset(dx, dy):
 			// una vuelta entera del planeta no cambia nada (ServerShip.throwBlocks usa el modulo): en 0..size-1 del planeta
 			var size = s.instance != null ? s.instance.world.size : 0;
-			s.shipDX = size > 0 ? ((dx % size) + size) % size : dx;
-			s.shipDY = size > 0 ? ((dy % size) + size) % size : dy;
+			var nx = size > 0 ? ((dx % size) + size) % size : dx;
+			var ny = size > 0 ? ((dy % size) + size) % size : dy;
+			// anti-triche: una nave que salta se queda donde estaba
+			if( worlds.server.cheat.onShipOffset(s, nx, ny) ) {
+				s.shipDX = nx;
+				s.shipDY = ny;
+			}
 		case CShipSet(seq, x, y, z, expect, gi, slot):
 			worlds.shipOf(s).set(seq, x, y, z, expect, gi, slot);
 		case CShipCraft(x, y, z):

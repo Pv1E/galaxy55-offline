@@ -640,6 +640,7 @@ class GalaxyApp extends hxd.App {
 				case "adminstats": buildAdminStats();
 				case "adminhistory": buildAdminHistory();
 				case "adminchat": buildAdminChat();
+				case "admincheats": buildAdminCheats();
 				case "mpaccess": buildMpAccess();
 				default: null;
 			}
@@ -1019,7 +1020,8 @@ class GalaxyApp extends hxd.App {
 				if( chatBox != null ) chatBox.notice(text, Theme.DANGER, n.args.length > 0 && n.args[0] == mp.myName ? KMyDeath : KDeath);
 				continue;
 			}
-			showToast(text, 5);
+			// "Accion prohibida" (el anti-triche del servidor ha corregido algo): un momento
+			showToast(text, n.key == "ac.denied" ? 2.5 : 5);
 		}
 		// regalos recien llegados (los que esperaban al entrar, o uno mandado mientras se juega): el aviso violeta, al volver al juego.
 		// Al entrar se espera a tener la partida; en el tutorial (el Stockage no se abre) no se dice nada hasta acabarlo o pasarlo
@@ -1346,6 +1348,7 @@ class GalaxyApp extends hxd.App {
 		case "adminstats": mp.client.send(CAdminQuery(QStats, ""));
 		case "adminhistory": adminQueryHistory();
 		case "adminchat": adminQueryChat();
+		case "admincheats": adminQueryCheats();
 		default:
 		}
 	}
@@ -1356,11 +1359,11 @@ class GalaxyApp extends hxd.App {
 	 * (con su modo y, fuera del navegador, las opciones del servidor)
 	 */
 	function buildAdmin() : Screen {
-		var h = 520;
+		var h = 582;
 		var s = panelFor(560, h, Lang.t("adm.title"));
 		var x = (W - 460) * 0.5, y = (H - h) * 0.5 + 115;
 		var items = [["adm.rights", "adminrights"], ["adm.stats", "adminstats"], ["adm.history", "adminhistory"], ["adm.chat", "adminchat"],
-			["adm.players", "mpoptions"]];
+			["adm.cheats", "admincheats"], ["adm.players", "mpoptions"]];
 		for( i in 0...items.length ) {
 			var b = new Button(s, Lang.t(items[i][0]));
 			s.add(b, x, y + i * 62);
@@ -1833,6 +1836,8 @@ class GalaxyApp extends hxd.App {
 	var admChatList : KubScroll;
 	var admChatInfo : h2d.Text;
 	static inline var ADM_CHAT_SCALE = 1.35;
+	/** ancho del texto de una fila del Chat */
+	static inline var ADM_CHAT_W = 970;
 
 	function adminQueryChat() {
 		if( mp == null || !mp.isPlaying() ) return;
@@ -1914,9 +1919,9 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** un trozo de una fila del Chat en un color (HtmlText: el texto de los jugadores, escapado) */
+	/** un trozo de una fila del Chat en un color (HtmlText: el texto de los jugadores, escapado), con lo que la fuente pinta (Theme.shown) */
 	static function admSpan( col : Int, text : String ) : String {
-		return text == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(text) + "</font>";
+		return text == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(Theme.shown(text)) + "</font>";
 	}
 
 	/** Chat: una fila (fecha, canal, quien habla y, en los privados, a quien) como en el chat del juego */
@@ -1930,7 +1935,8 @@ class GalaxyApp extends hxd.App {
 			var p = Lang.t("mp.chat.to").split("%n%");
 			who += admSpan(col, " " + p[0]) + admSpan(ChatBox.roleColor(l.toRole, false), l.to) + admSpan(col, p.length > 1 ? p[1] : "");
 		}
-		return admSpan(Theme.DIM, admDate(l.t)) + "  " + admSpan(col, "[" + tag + "] ") + who + admSpan(col, " : " + l.msg);
+		return admSpan(Theme.DIM, admDate(l.t)) + "  " + admSpan(col, "[" + tag + "] ") + who
+			+ admSpan(col, " : " + Theme.breakLong(Theme.shown(l.msg), ADM_CHAT_W / ADM_CHAT_SCALE));
 	}
 
 	/** Chat: las reglas como las dice el servidor (SChatRules) */
@@ -1962,7 +1968,7 @@ class GalaxyApp extends hxd.App {
 			var tx = new h2d.HtmlText(Theme.font, row);
 			tx.condenseWhite = false;
 			tx.setScale(ADM_CHAT_SCALE);
-			tx.maxWidth = 970 / ADM_CHAT_SCALE;
+			tx.maxWidth = ADM_CHAT_W / ADM_CHAT_SCALE;
 			tx.setPosition(8, 4);
 			try tx.text = admChatLine(list[i]) catch( e : Dynamic ) tx.text = "";
 			var h = Math.ceil(tx.textHeight * ADM_CHAT_SCALE) + 8;
@@ -1973,6 +1979,109 @@ class GalaxyApp extends hxd.App {
 		admChatList.itemH = maxH;
 		admChatList.contentH = y;
 		admChatList.done();
+	}
+
+	/** Antitrampas: el jugador buscado, el tipo (0 = todos, si no CheatChecks.ALL[tipo - 1]) y el orden (fecha, jugador, tipo) */
+	var admCheatPlayer = "";
+	var admCheatType = 0;
+	var admCheatSort = 0;
+	var admCheatSeq = 0;
+	var admCheatList : KubScroll;
+	var admCheatInfo : h2d.Text;
+	static var ADM_CHEAT_ORDER = ["d", "p", "c"];
+
+	function adminQueryCheats() {
+		if( mp == null || !mp.isPlaying() ) return;
+		var c = admCheatType > 0 ? CheatChecks.ALL[admCheatType - 1] : "";
+		// el filtro y el orden, en el servidor: sobre todo lo guardado (ServerCheatLog.query)
+		mp.client.send(CAdminQuery(QCheats, "c=" + c + "|p=" + AdminArgs.value(admCheatPlayer) + "|o=" + ADM_CHEAT_ORDER[admCheatSort]));
+	}
+
+	/**
+	 * Administracion > Antitrampas: lo que ha corregido el anti-triche del servidor (ServerAnticheat), de lo mas nuevo, por jugador o
+	 * por tipo; las 100 primeras de todas las que cumplen los filtros (jugador y tipo), ordenadas y filtradas en el servidor.
+	 * Moderadores y administradores
+	 */
+	function buildAdminCheats() : Screen {
+		var s = new Screen(ui);
+		var bg = new h2d.Graphics(s);
+		Theme.fullRect(bg, 0x000000, 0.4);
+		Theme.rect(bg, 110, 30, 1060, 660, Theme.PANEL, 0.96);
+		Theme.rect(bg, 110, 30, 1060, 4, Theme.ACCENT);
+		var t = Theme.text(s, Lang.t("adm.cheats"), 3.0, Theme.TEXT, 0, 44);
+		t.x = (W - t.textWidth * t.scaleX) * 0.5;
+		var who = new TextField(s, Lang.t("adm.h.player"), admCheatPlayer, 500, 44, 260);
+		who.maxLen = Msg.NAME_MAX;
+		s.add(who, 134, 100);
+		who.onType = function( v ) {
+			admCheatPlayer = StringTools.trim(v);
+			var seq = ++admCheatSeq;
+			haxe.Timer.delay(function() if( seq == admCheatSeq ) adminQueryCheats(), 250);
+		};
+		who.onEnter = adminQueryCheats;
+		var types = [Lang.t("adm.ac.all")].concat([for( c in CheatChecks.ALL ) Lang.t("ac.t." + c)]);
+		var kind = new Selector(s, Lang.t("adm.ac.type"), types, 500, 44);
+		kind.index = admCheatType;
+		s.add(kind, 646, 100);
+		kind.onChange = function( i ) { admCheatType = i; adminQueryCheats(); };
+		var sort = new Selector(s, Lang.t("adm.c.sort"), [Lang.t("adm.c.bydate"), Lang.t("adm.c.byplayer"), Lang.t("adm.ac.bytype")], 500, 44);
+		sort.index = admCheatSort;
+		s.add(sort, 134, 150);
+		sort.onChange = function( i ) { admCheatSort = i; adminQueryCheats(); };
+		var y = 200;
+		admCheatInfo = Theme.text(s, Lang.t("adm.loading"), 1.5, Theme.DIM, 134, y + 4);
+		admCheatList = new KubScroll(s, 1012, 608 - (y + 36));
+		admCheatList.x = 134;
+		admCheatList.y = y + 36;
+		var again = new Button(s, Lang.t("adm.refresh"), 300, 48);
+		var back = new Button(s, Lang.t("back"), 300, 48);
+		s.add(again, W * 0.5 - 320, 622);
+		s.add(back, W * 0.5 + 20, 622);
+		again.onActivate = adminQueryCheats;
+		back.onActivate = function() show("admin");
+		s.onBack = function() show("admin");
+		refreshAdminCheats(s);
+		return s;
+	}
+
+	/** Antitrampas: una fila (fecha, tipo, jugador, cifras y planeta) */
+	static function admCheatLine( c : NetCheat ) : String {
+		var detail = Lang.t("ac.d." + c.check).split("%a%").join("" + Math.round(c.a)).split("%b%").join("" + Math.round(c.b));
+		var place = c.place == "" ? "" : "  · " + ExpData.ExpOffline.biomeName(c.place);
+		return admSpan(Theme.DIM, admDate(c.t)) + "  " + admSpan(Theme.DANGER, "[" + Lang.t("ac.t." + c.check) + "] ") + admSpan(Theme.CYAN, c.name)
+			+ admSpan(Theme.TEXT, " : " + detail) + admSpan(Theme.DIM, place);
+	}
+
+	/** Antitrampas: las filas con lo que ha contestado el servidor, en su orden */
+	function refreshAdminCheats( ?s : Screen ) {
+		if( s == null && currentName != "admincheats" ) return;
+		var data = mp == null ? null : mp.adminCheats;
+		if( admCheatList == null || data == null ) return;
+		admCheatList.clear();
+		var list = data.list;
+		admCheatInfo.text = data.total == 0 ? Lang.t("adm.ac.none")
+			: list.length < data.total ? Lang.t("adm.ac.some").split("%n%").join("" + list.length).split("%t%").join(admNum(data.total))
+			: data.total == 1 ? Lang.t("adm.ac.one")
+			: Lang.t("adm.ac.count").split("%n%").join(admNum(data.total));
+		var y = 0., maxH = 0.;
+		for( i in 0...list.length ) {
+			var row = new h2d.Object(admCheatList.content);
+			row.y = y;
+			var bgRow = new h2d.Graphics(row);
+			var tx = new h2d.HtmlText(Theme.font, row);
+			tx.condenseWhite = false;
+			tx.setScale(ADM_CHAT_SCALE);
+			tx.maxWidth = 970 / ADM_CHAT_SCALE;
+			tx.setPosition(8, 4);
+			try tx.text = admCheatLine(list[i]) catch( e : Dynamic ) tx.text = "";
+			var h = Math.ceil(tx.textHeight * ADM_CHAT_SCALE) + 8;
+			if( i % 2 == 0 ) Theme.rect(bgRow, 0, 0, 990, h - 2, 0xFFFFFF, 0.04);
+			y += h;
+			if( h > maxH ) maxH = h;
+		}
+		admCheatList.itemH = maxH;
+		admCheatList.contentH = y;
+		admCheatList.done();
 	}
 
 	/** Pausa > Opciones del multijugador, campo Puerto del anfitrion: su servidor escucha en el nuevo (GameServer.setPort) */
@@ -2449,11 +2558,12 @@ class GalaxyApp extends hxd.App {
 	/** invitacion del Discord de Galaxy55 (askKubeInvite) */
 	static inline var DISCORD = "https://discord.gg/7GG3NT3bQz";
 
-	/** Menu principal > Editor de kubes: el editor y, encima, la invitacion a mandar los kubes al Discord. Los guiones de prueba
-	    (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la orden kubeinvite */
+	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord
+	    (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
+	    orden kubeinvite */
 	function openKubes() {
 		show("kubes");
-		if( dev == null || dev.kubeInvite ) askKubeInvite(current);
+		if( (dev == null || dev.kubeInvite) && !Settings.kubeInvited ) askKubeInvite(current);
 	}
 
 	/**
@@ -2464,6 +2574,9 @@ class GalaxyApp extends hxd.App {
 	 */
 	function askKubeInvite( parent : Screen ) {
 		if( modal != null && modal.parent != null ) return;
+		// una sola vez: al volver a entrar en el editor ya no sale
+		Settings.kubeInvited = true;
+		Settings.save();
 		// detras se ve el editor: su lienzo y su vista previa, que update no pinta mientras la ventana esta abierta
 		var k = Std.downcast(parent, KubeEditor);
 		if( k != null ) k.refreshView();
@@ -2515,14 +2628,22 @@ class GalaxyApp extends hxd.App {
 		#if web
 		js.Browser.window.open(url, "_blank", "noopener");
 		#else
-		// como Abrir la carpeta del editor de kubes (KubeEditor.openFolder): sin consola ni esperar a que se cierre
+		systemOpen(url);
+		#end
+	}
+
+	/**
+	 * Abre una direccion, un archivo o una carpeta con el programa del sistema, sin consola ni esperar a que se cierre: explorer en
+	 * Windows, open en macOS, xdg-open en Linux (openLink, Abrir la carpeta del editor de kubes). Antes la carpeta no tenia el de
+	 * macOS (xdg-open no existe alli: no se abria nada)
+	 */
+	public static function systemOpen( target : String ) {
 		var cmd = switch( Sys.systemName() ) {
 			case "Windows": "explorer";
 			case "Mac": "open";
 			default: "xdg-open";
 		};
-		try new sys.io.Process(cmd, [url]) catch( e : Dynamic ) {}
-		#end
+		try new sys.io.Process(cmd, [target]) catch( e : Dynamic ) {}
 	}
 
 	function randomSeed() : Int return 1 + Std.random(999999);
@@ -2768,7 +2889,11 @@ class GalaxyApp extends hxd.App {
 		function unknown() {
 			var r = UnknownBlocks.count(info);
 			if( UnknownBlocks.total(r) == 0 ) play();
-			else askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), Lang.t("unknown.warn"), Theme.DANGER, play);
+			else {
+				// la version que la guardo, si se sabe (las partidas de antes de savedWith no la tienen)
+				var by = info.savedWith != null ? Lang.t("unknown.version").split("%v%").join(info.savedWith) : Lang.t("unknown.newer");
+				askConfirm(parent, Lang.t("unknown.ask").split("%n%").join("" + UnknownBlocks.total(r)), by + " " + Lang.t("unknown.warn"), Theme.DANGER, play);
+			}
 		}
 		generatorWarnings(parent, info, unknown);
 	}
@@ -3939,15 +4064,36 @@ class GalaxyApp extends hxd.App {
 		hangarReturn = cur;
 		var h : SaveInfo = Reflect.copy(cur);
 		h.inv = Inv.copy(cur.inv);
+		// las cantinas de la nave se abren en el hangar (GameView.chestKey): van con el inventario, y como el se quedan en la partida
+		// solo al salir con la nave guardada o con algo cambiado en ellas (exitHangar). Compartidas, lo dejado en una cantina antes de
+		// salir sin guardar seguia en ella y volvia tambien al inventario
+		h.chests = copyChests(cur.chests);
 		h.hangar = true;
 		leaveGame();
 		startGame(h);
+	}
+
+	static function copyChests( l : Array<{ key : String, t : Protocol.BlockInventory }> ) {
+		return l == null ? null : [for( c in l ) { key : c.key, t : [for( s in c.t ) s == null ? null : { k : s.k, n : s.n }] }];
+	}
+
+	/** lo que hay en las cantinas (las vacias no cuentan: abrir una la crea), para ver si cambio algo en el hangar */
+	static function chestsSig( l : Array<{ key : String, t : Protocol.BlockInventory }> ) : String {
+		if( l == null ) return "";
+		var out = [for( c in l ) if( Lambda.exists(c.t, s -> s != null) ) c.key + "=" + [for( s in c.t ) s == null ? "-" : s.k + "x" + s.n].join(",")];
+		out.sort(Reflect.compare);
+		return out.join(";");
 	}
 
 	/** EditShip.returnToShip: con cambios validos se guarda la nave (y el inventario); si no son validos, se pregunta */
 	function exitHangar() {
 		var b64 = haxe.crypto.Base64.encode(game.hangarShip());
 		if( b64 == hangarOrig ) {
+			// la nave no ha cambiado: el inventario de antes, salvo si se dejo o se saco algo de una cantina (con el de ahora)
+			if( chestsSig(game.info.chests) != chestsSig(hangarReturn.chests) ) {
+				hangarReturn.inv = Inv.copy(game.inv.inv);
+				hangarReturn.chests = copyChests(game.info.chests);
+			}
 			backFromHangar();
 			return;
 		}
@@ -3956,6 +4102,7 @@ class GalaxyApp extends hxd.App {
 			if( mp != null && mp.isPlaying() ) mp.client.send(CSaveShip(0, game.hangarShip(), ServerItems.netInv(game.inv.inv)));
 			hangarReturn.shipData = b64;
 			hangarReturn.inv = Inv.copy(game.inv.inv);
+			hangarReturn.chests = copyChests(game.info.chests);
 			hangarReturn.shipEdits = [];
 			hangarReturn.px = hangarReturn.py = hangarReturn.pz = -1;
 			Tutorial.repaired(hangarReturn);
@@ -3988,6 +4135,9 @@ class GalaxyApp extends hxd.App {
 			m.remove();
 			backFromHangar();
 		};
+		// el modal se actualiza desde update(): antes no estaba ni en modal ni en current y la ventana no hacia caso al teclado ni
+		// al mando (Esc no la cerraba, las flechas no movian el foco)
+		modal = m;
 	}
 
 	/** vuelta de la nave nodriza: lo comprado y vendido al robot (inventario, creditos, mercado) se lleva a la partida */
@@ -5018,6 +5168,10 @@ class GalaxyApp extends hxd.App {
 			admChatList.scroll(e.wheelDelta);
 			return;
 		}
+		if( current != null && current.active && currentName == "admincheats" && admCheatList != null ) {
+			admCheatList.scroll(e.wheelDelta);
+			return;
+		}
 		if( game == null || state != Playing ) return;
 		if( shop != null ) shop.scroll(e.wheelDelta);
 		else if( database != null ) database.scroll(e.wheelDelta);
@@ -5505,6 +5659,8 @@ class GalaxyApp extends hxd.App {
 			refreshAdminHistory();
 		case SAdminChat(_, _):
 			refreshAdminChat();
+		case SAdminCheats(_, _):
+			refreshAdminCheats();
 		case SChatRules(_):
 			if( currentName == "adminchat" ) syncChatRules();
 		case SInventory(_, inv) if( game == null || game.net == null ):
@@ -5792,6 +5948,25 @@ class GalaxyApp extends hxd.App {
 		oxyBar.y = offY + visH - 35 / scale + hudShake;
 	}
 
+	/** parte las lineas del texto de arriba a la izquierda entre dos grupos de teclas (separados por tres espacios) para que no
+	    pasen de maxW (medidas sin hud.maxWidth); lo que aun no cabe lo parte hud.maxWidth */
+	function fitHud( text : String, maxW : Float ) : String {
+		var out = [];
+		for( line in text.split("\n") ) {
+			var cur = "";
+			for( g in line.split("   ") ) {
+				var next = cur == "" ? g : cur + "   " + g;
+				if( cur != "" && hud.calcTextWidth(next) * hud.scaleX > maxW ) {
+					out.push(cur);
+					cur = g;
+				} else
+					cur = next;
+			}
+			out.push(cur);
+		}
+		return out.join("\n");
+	}
+
 	/** Barra de combustible y brillo del jetpack, como Interface.updateJetpack y el HUD del original. */
 	function updateJetHud( p : GameView ) {
 		var ratio = 1 - p.jetpack;
@@ -5808,8 +5983,10 @@ class GalaxyApp extends hxd.App {
 			jetBar.drawRect(0, 0, ratio * 350, 4);
 			jetBar.endFill();
 		}
-		drawBar(oxyBar, p.oxygen / 100, 10, 0x4AA5FF);
-		drawBar(lifeBar, p.life / 100, 5, 0xA3F50A);
+		drawBar(oxyBar, p.oxygen / p.hero.oxygenMax, 10, 0x4AA5FF);
+		// en creativo la vida no cuenta (ni dano ni curacion): sin barra, aunque la partida venga herida (vuelta de supervivencia, o
+		// una de aventura cargada con --creative)
+		drawBar(lifeBar, p.creative ? 1 : p.life / p.hero.lifeMax, 5, 0xA3F50A);
 		// el brillo solo se ve con el casco puesto (Hero.hx: if game.hudOn)
 		jetGlow.visible = p.thrusting && helmetOn;
 		if( jetGlow.visible ) jetGlow.alpha = 0.3 + Math.random() * 0.7;
@@ -6328,7 +6505,12 @@ class GalaxyApp extends hxd.App {
 				if( here != null && here.length > 0 ) lines.push(StringTools.replace(Lang.t("hud.anomaly"), "%n%", [for( n in here ) KubData.get().anomalyName(n)].join(", ")));
 				// con la cantina abierta, la ayuda de las teclas del juego no (casi todas estan desactivadas; la ventana tiene la suya)
 				if( Settings.showHelp && chest == null ) lines.push(Keys.fill(p.piloting ? Lang.t("hud.pilot") : Lang.t("hud.help")) + (p.piloting ? "" : "\n" + Keys.fill(Lang.t(p.creative ? "hud.creative" : p.canSwitchMode() ? "hud.survival" : "hud.inventory"))));
-				hud.text = lines.join("\n");
+				// cambio del port: la ayuda no llega a los avisos de arriba a la derecha (KubNotify); antes, sin ancho maximo, su linea
+				// larga pasaba por debajo de ellos
+				var maxW = kubNotify.leftX() - 16 - hud.x;
+				hud.maxWidth = null;
+				hud.text = fitHud(lines.join("\n"), maxW);
+				hud.maxWidth = maxW / hud.scaleX;
 				msgText.visible = game.message != null;
 				if( game.message != null ) {
 					msgText.text = game.message;
@@ -6696,6 +6878,11 @@ class GalaxyApp extends hxd.App {
 		c.up.set(0, 0, 1);
 		w.sky.follow(x, y, bgCamZ);
 		w.updateWrap(x, y);
+		// olas del agua, como en GameView.update (antes solo alli: en el planeta del menu se quedaban quietas)
+		if( w.wave != null ) {
+			w.wave.time += dt * 0.5;
+			w.wave.amp = Settings.waterWaves ? World.WAVE_AMP : 0;
+		}
 	}
 
 	// ---------------------------------------------------------------- pruebas automaticas
