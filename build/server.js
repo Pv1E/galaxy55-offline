@@ -7,6 +7,123 @@ function $extend(from, fields) {
 	if( fields.toString !== Object.prototype.toString ) proto.toString = fields.toString;
 	return proto;
 }
+var Accents = function() { };
+$hxClasses["Accents"] = Accents;
+Accents.__name__ = true;
+Accents.init = function() {
+	if(Accents.joined != null) {
+		return;
+	}
+	Accents.joined = new haxe_ds_IntMap();
+	Accents.bases = new haxe_ds_IntMap();
+	var _g = 0;
+	var _g1 = Accents.TABLE;
+	while(_g < _g1.length) {
+		var t = _g1[_g];
+		++_g;
+		var i = 0;
+		while(i < t.pairs.length) {
+			var b = t.pairs.charCodeAt(i);
+			var c = t.pairs.charCodeAt(i + 1);
+			Accents.joined.h[b * 128 + (t.mark - 768)] = c;
+			Accents.bases.h[c] = b;
+			i += 2;
+		}
+	}
+	var i = 0;
+	while(i < "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".length) {
+		var this1 = Accents.bases;
+		var key = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".charCodeAt(i);
+		var value = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj".charCodeAt(i + 1);
+		this1.h[key] = value;
+		i += 2;
+	}
+};
+Accents.key = function(c,mark) {
+	return c * 128 + (mark - 768);
+};
+Accents.isMark = function(c) {
+	if(c >= 768) {
+		return c <= 879;
+	} else {
+		return false;
+	}
+};
+Accents.join = function(c,mark) {
+	if(!(mark >= 768 && mark <= 879)) {
+		return -1;
+	}
+	Accents.init();
+	var j = Accents.joined.h[c * 128 + (mark - 768)];
+	if(j == null) {
+		return -1;
+	} else {
+		return j;
+	}
+};
+Accents.base = function(c) {
+	Accents.init();
+	var b = Accents.bases.h[c];
+	if(b == null) {
+		return -1;
+	} else {
+		return b;
+	}
+};
+Accents.letters = function() {
+	Accents.init();
+	return Accents.bases.keys();
+};
+Accents.compose = function(s) {
+	if(s == null) {
+		return null;
+	}
+	var len = s.length;
+	var i = 0;
+	while(true) {
+		var tmp;
+		if(i < len) {
+			var c = s.charCodeAt(i);
+			tmp = !(c >= 768 && c <= 879);
+		} else {
+			tmp = false;
+		}
+		if(!tmp) {
+			break;
+		}
+		++i;
+	}
+	if(i == len) {
+		return s;
+	}
+	Accents.init();
+	var out_b = "";
+	var pend = -1;
+	i = 0;
+	while(i < len) {
+		var c = s.charCodeAt(i++);
+		if(pend >= 0) {
+			if(c >= 768 && c <= 879) {
+				var j = Accents.joined.h[pend * 128 + (c - 768)];
+				if(j != null) {
+					pend = j;
+					continue;
+				}
+			}
+			out_b += String.fromCodePoint(pend);
+			pend = -1;
+		}
+		if(c >= 65 && c < 55296) {
+			pend = c;
+		} else {
+			out_b += HxOverrides.substr(s,i - 1,1);
+		}
+	}
+	if(pend >= 0) {
+		out_b += String.fromCodePoint(pend);
+	}
+	return out_b;
+};
 var BlockProp = $hxEnums["BlockProp"] = { __ename__:true,__constructs__:null
 	,PCanPick: {_hx_name:"PCanPick",_hx_index:0,__enum__:"BlockProp",toString:$estr}
 	,PCollide: {_hx_name:"PCollide",_hx_index:1,__enum__:"BlockProp",toString:$estr}
@@ -30031,6 +30148,8 @@ EscorpUpgrades.shown = function(info,u,ctx) {
 		return false;
 	}
 	switch(u.id) {
+	case "anomaly_detector":
+		return !ctx.creative;
 	case "buoy":case "keep_comet":case "keep_main":
 		if(DeathDrops.enabled(info)) {
 			return !ctx.creative;
@@ -31342,7 +31461,7 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 24 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
+				if(_g != 25 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.1"));
 					this.files.log("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")");
 					this.close(s);
@@ -31421,6 +31540,9 @@ GameServer.prototype = {
 				}
 				s.clientPlace = _g;
 				this.whereChanged(s);
+				if(_g == 1 && s.record != null) {
+					s.send(ServerMsg.SPatch("chests",ShipChests.toJson(s.record.chests)));
+				}
 				break;
 			case 43:
 				var _g = m.on;
@@ -32396,6 +32518,19 @@ GameServer.prototype = {
 			++_g;
 			if(o.state == _$GameServer_SessionState.SPlay) {
 				o.send(ServerMsg.STalk(s.id,s.display,3,"welcome"));
+			}
+		}
+	}
+	,rareFind: function(s,id) {
+		var msg = RareFind.talk(id,Std.random(4));
+		this.files.chat("--- " + s.display + " (" + s.uid + ") discovers " + id);
+		var _g = 0;
+		var _g1 = this.sessions;
+		while(_g < _g1.length) {
+			var o = _g1[_g];
+			++_g;
+			if(o.state == _$GameServer_SessionState.SPlay) {
+				o.send(ServerMsg.STalk(s.id,s.display,3,msg));
 			}
 		}
 	}
@@ -34850,6 +34985,24 @@ KubText.get = function(key) {
 var KubeCore = function() { };
 $hxClasses["KubeCore"] = KubeCore;
 KubeCore.__name__ = true;
+KubeCore.oldMirrored = function(format,shapeId,f) {
+	if(format != 1) {
+		return false;
+	}
+	switch(shapeId) {
+	case "cube":
+		return f == 0;
+	case "cube6":
+		if(!(f == 3 || f == 4 || f == 5)) {
+			return f == 6;
+		} else {
+			return true;
+		}
+		break;
+	default:
+		return false;
+	}
+};
 KubeCore.shapeIndex = function(id) {
 	var _g = 0;
 	var _g1 = KubeCore.SHAPES.length;
@@ -35359,6 +35512,10 @@ KubeCore.fromKubeFile = function(bytes,id) {
 			}
 		}
 		var l = j.light;
+		var version = Std.parseInt("" + Std.string(j.format));
+		if(version == null) {
+			version = 0;
+		}
 		var faces = new haxe_io_Bytes(new ArrayBuffer(KubeCore.FACES.length * 4096));
 		var _g = [];
 		var _g1 = 0;
@@ -35378,6 +35535,7 @@ KubeCore.fromKubeFile = function(bytes,id) {
 			var d = new format_png_Reader(new haxe_io_BytesInput(png)).read();
 			var h = format_png_Tools.getHeader(d);
 			var px = format_png_Tools.extract32(d);
+			var flip = KubeCore.oldMirrored(version,KubeCore.SHAPES[shape].id,f);
 			var _g3 = 0;
 			var _g4 = Math.min(32,h.height) | 0;
 			while(_g3 < _g4) {
@@ -35386,7 +35544,7 @@ KubeCore.fromKubeFile = function(bytes,id) {
 				var _g6 = Math.min(32,h.width) | 0;
 				while(_g5 < _g6) {
 					var x = _g5++;
-					faces.setInt32(f * 4096 + (y * 32 + x) * 4,px.getInt32((y * h.width + x) * 4));
+					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,px.getInt32((y * h.width + x) * 4));
 				}
 			}
 			_g[f] = true;
@@ -35842,7 +36000,7 @@ var Kubindex = function() { };
 $hxClasses["Kubindex"] = Kubindex;
 Kubindex.__name__ = true;
 Kubindex.empty = function() {
-	return { seen : [], got : [], stats : [], planets : [], comets : [], crafts : [], anomalies : [], fresh : []};
+	return { seen : [], got : [], stats : [], planets : [], comets : [], crafts : [], anomalies : [], near : [], fresh : []};
 };
 Kubindex.ensure = function(info) {
 	if(info.kub == null) {
@@ -35941,6 +36099,27 @@ Kubindex.anomalyKnown = function(info,id) {
 		return true;
 	}
 	return false;
+};
+Kubindex.approach = function(info,i,id) {
+	if(info.creative == true) {
+		return;
+	}
+	var k = Kubindex.ensure(info);
+	var known = k.anomalies.indexOf(id) >= 0;
+	Kubindex.encounter(info,id);
+	var key = Kubindex.nearKey(info,i);
+	if(k.near.indexOf(key) >= 0) {
+		return;
+	}
+	k.near.push(key);
+	if(known && EscorpUpgrades.isOn(info,"anomaly_detector") && Kubindex.onNews != null) {
+		var tmp = KubText.get("kub.nearanomaly");
+		var tmp1 = KubData.get().anomalyName(id);
+		Kubindex.onNews({ title : tmp, name : tmp1, colors : [16751135]});
+	}
+};
+Kubindex.nearKey = function(info,i) {
+	return (info.uni != null ? info.uni.planetId : 0) + "/" + info.seed + ":" + i;
 };
 Kubindex.encounter = function(info,id) {
 	if(info.creative == true) {
@@ -46773,6 +46952,43 @@ var _$C = $hxEnums["_C"] = { __ename__:true,__constructs__:null
 	,SSetResult: ($_=function(b) { return {_hx_index:21,b:b,__enum__:"_C",toString:$estr}; },$_._hx_name="SSetResult",$_.__params__ = ["b"],$_)
 };
 _$C.__constructs__ = [_$C.SOk,_$C.SMult,_$C.SRedir,_$C.SUploadPlanet,_$C.SChunk,_$C.SReduceWater,_$C.SLoadModule,_$C.SExitModule,_$C.SSetInventory,_$C.SSetPos,_$C.SAddLoot,_$C.SResult,_$C.SGotoShip,_$C.SMessage,_$C.SToraResult,_$C.SChanges,_$C.SUserJoin,_$C.SUserLeave,_$C.SConnect,_$C.STalk,_$C.SDeleteLoot,_$C.SSetResult];
+var RareFind = function() { };
+$hxClasses["RareFind"] = RareFind;
+RareFind.__name__ = true;
+RareFind.isRare = function(id) {
+	return RareFind.IDS.indexOf(id) >= 0;
+};
+RareFind.key = function(id,i) {
+	return "find." + id + "." + (i + 1);
+};
+RareFind.talk = function(id,i) {
+	return "find:" + id + ":" + i;
+};
+RareFind.parse = function(msg) {
+	if(msg == null || !StringTools.startsWith(msg,"find:")) {
+		return null;
+	}
+	var p = HxOverrides.substr(msg,"find:".length,null).split(":");
+	var line = p.length == 2 ? Std.parseInt(p[1]) : null;
+	if(RareFind.IDS.indexOf(p[0]) < 0 || line == null || line < 0 || line >= 4) {
+		return null;
+	}
+	return { id : p[0], line : line};
+};
+RareFind.allKeys = function() {
+	var _g = [];
+	var _g1 = 0;
+	var _g2 = RareFind.IDS;
+	while(_g1 < _g2.length) {
+		var id = _g2[_g1];
+		++_g1;
+		_g.push(RareFind.key(id,0));
+		_g.push(RareFind.key(id,1));
+		_g.push(RareFind.key(id,2));
+		_g.push(RareFind.key(id,3));
+	}
+	return _g;
+};
 var Res = function() { };
 $hxClasses["Res"] = Res;
 Res.__name__ = true;
@@ -46887,6 +47103,7 @@ SafeText.clean = function(s,max,skip) {
 	if(s == null) {
 		return "";
 	}
+	s = Accents.compose(s);
 	var out_b = "";
 	var i = 0;
 	var len = s.length;
@@ -46956,6 +47173,7 @@ SafeText.shown = function(s,has,repl) {
 	if(s == null) {
 		return "";
 	}
+	s = Accents.compose(s);
 	var out_b = "";
 	var i = 0;
 	var len = s.length;
@@ -46989,7 +47207,8 @@ SafeText.shown = function(s,has,repl) {
 		}
 		flag = c >= 127462 && c <= 127487;
 		if(!has(c)) {
-			out_b += String.fromCodePoint(repl);
+			var c1 = SafeText.like(c,has,repl);
+			out_b += String.fromCodePoint(c1);
 		} else if(units == 2) {
 			out_b += HxOverrides.substr(s,at,2);
 		} else {
@@ -46997,6 +47216,15 @@ SafeText.shown = function(s,has,repl) {
 		}
 	}
 	return out_b;
+};
+SafeText.like = function(c,has,repl) {
+	var b = Accents.base(c);
+	while(b >= 0 && !has(b)) b = Accents.base(b);
+	if(b >= 0) {
+		return b;
+	} else {
+		return repl;
+	}
 };
 SafeText.scan = function(s,max,repl) {
 	var len = s.length;
@@ -48826,6 +49054,8 @@ SaveData.readKub = function(o) {
 	}
 	var a = o.anomalies;
 	k.anomalies = a == null ? [] : SaveData.strs(a);
+	var a = o.near;
+	k.near = a == null ? [] : SaveData.strs(a);
 	return k;
 };
 SaveData.readTuto = function(o) {
@@ -53410,6 +53640,88 @@ ServerGifts.prototype = {
 		this.server.files.log(s.display + " sends a gift to " + name + " (" + uid + "): " + ServerGifts.describe(g.items));
 		this.sendList(to);
 	}
+	,recoverShipChests: function(s) {
+		var info = s.record;
+		if(info == null || info.chests == null || s.uid == null) {
+			return;
+		}
+		var plan;
+		try {
+			plan = ShipData.load(ShipData.current(info));
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			plan = null;
+		}
+		if(plan == null) {
+			return;
+		}
+		var inPlan = ShipChests.containers(plan);
+		if(ShipChests.lost(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(inPlan.h,k);
+		}).length == 0) {
+			return;
+		}
+		var w = this.server.worlds.shipOf(s).world;
+		var aboard = function(k) {
+			if(!Object.prototype.hasOwnProperty.call(inPlan.h,k)) {
+				return ShipChests.inWorld(w,k);
+			} else {
+				return true;
+			}
+		};
+		ShipChests.prune(info.chests,aboard);
+		var lost = ShipChests.lost(info.chests,aboard);
+		if(lost.length == 0) {
+			return;
+		}
+		var box = this.load(s.uid);
+		var moved = [];
+		var _g = 0;
+		while(_g < lost.length) {
+			var c = lost[_g];
+			++_g;
+			var _g1 = [];
+			var _g2 = 0;
+			var _g3 = c.t;
+			while(_g2 < _g3.length) {
+				var x = _g3[_g2];
+				++_g2;
+				if(x != null && x.n > 0 && x.k > 0 && x.k < Block.all.length) {
+					_g1.push({ k : x.k, n : x.n});
+				}
+			}
+			if(box.l.length + (Math.ceil(_g1.length / 4) | 0) > 20) {
+				break;
+			}
+			var i = 0;
+			while(i < _g1.length) {
+				var _g4 = [];
+				_g4.push(i < _g1.length ? _g1[i] : null);
+				_g4.push(i + 1 < _g1.length ? _g1[i + 1] : null);
+				_g4.push(i + 2 < _g1.length ? _g1[i + 2] : null);
+				_g4.push(i + 3 < _g1.length ? _g1[i + 3] : null);
+				box.l.push({ id : box.next++, from : "escorp", name : "ESCorp", t : Date.now() / 1000, items : _g4});
+				i += 4;
+			}
+			moved.push(c);
+		}
+		if(moved.length == 0) {
+			return;
+		}
+		var _g = 0;
+		while(_g < moved.length) HxOverrides.remove(info.chests,moved[_g++]);
+		if(!this.write(s,s.uid,box)) {
+			var _g = 0;
+			while(_g < moved.length) info.chests.push(moved[_g++]);
+			return;
+		}
+		var _g = 0;
+		while(_g < moved.length) {
+			var c = moved[_g];
+			++_g;
+			this.server.files.log(s.display + " gets back as a gift the ship canteen " + c.key + " left without its block: " + ServerGifts.describe(c.t));
+		}
+	}
 	,claim: function(s,id) {
 		var info = s.record;
 		if(info == null || info.inv == null) {
@@ -55163,10 +55475,28 @@ ServerShip.saveShip = function(s,worlds,seq,ship,ni) {
 			}
 		}
 	}
+	var after = why == null ? ShipChests.containers(ShipData.load(ship)) : null;
+	if(why == null) {
+		var w = worlds.shipOf(s).world;
+		var _g = 0;
+		var _g1 = ShipChests.lost(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(after.h,k);
+		});
+		while(_g < _g1.length) {
+			var c = _g1[_g];
+			++_g;
+			if(ShipChests.inWorld(w,c.key)) {
+				why = "a canteen with something inside is gone (" + c.key + ")";
+			}
+		}
+	}
 	s.ack = seq;
 	if(why == null) {
 		info.shipData = haxe_crypto_Base64.encode(ship);
 		info.shipEdits = [];
+		ShipChests.prune(info.chests,function(k) {
+			return Object.prototype.hasOwnProperty.call(after.h,k);
+		});
 		var _g = 0;
 		var _g1 = cur.t.length;
 		while(_g < _g1) {
@@ -55523,6 +55853,7 @@ var ServerStats = function(db) {
 	this.flushIn = 60.;
 	this.dirty = new haxe_ds_StringMap();
 	this.operators = new haxe_ds_StringMap();
+	this.found = new haxe_ds_StringMap();
 	this.seen = new haxe_ds_StringMap();
 	this.finds = new haxe_ds_StringMap();
 	this.db = db;
@@ -55566,6 +55897,7 @@ var ServerStats = function(db) {
 			var f1 = _g2[_g4];
 			++_g4;
 			this.seen.h[p.uid + "|" + f1.gkey + "|" + f1.i] = true;
+			this.found.h[f1.gkey + "|" + f1.i] = true;
 		}
 	}
 };
@@ -55686,7 +56018,9 @@ ServerStats.prototype = {
 			var dy = ServerStats.wrap(y - a.y,size);
 			if(dx >= b[0] - 12 && dx <= b[3] + 1 + 12 && dy >= b[1] - 12 && dy <= b[4] + 1 + 12 && z >= b[2] - 12 && z <= b[5] + 1 + 12) {
 				this.seen.h[key] = true;
-				var f = { t : Date.now() / 1000, uid : uid, gkey : gkey, i : i, a : a.n, b : biome};
+				var first = !Object.prototype.hasOwnProperty.call(this.found.h,gkey + "|" + i);
+				this.found.h[gkey + "|" + i] = true;
+				var f = { t : Date.now() / 1000, uid : uid, gkey : gkey, i : i, a : a.n, b : biome, first : first};
 				var l = this.finds.h[uid];
 				if(l == null) {
 					l = [];
@@ -56078,6 +56412,7 @@ ServerWorlds.prototype = {
 			}
 			this.settleEdits(s);
 		}
+		this.server.gifts.recoverShipChests(s);
 		this.syncDropOption(s);
 		this.sendRecord(s);
 		this.items.sendInv(s);
@@ -57781,8 +58116,12 @@ ServerWorlds.prototype = {
 			return;
 		}
 		var f = this.server.stats.check(s.uid,inst.key,inst.row.biome,size,inst.world.anomalies(),p.x,p.y,p.z);
-		if(f != null) {
-			this.server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if(f == null) {
+			return;
+		}
+		this.server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
+		if(f.first && RareFind.IDS.indexOf(f.a) >= 0) {
+			this.server.rareFind(s,f.a);
 		}
 	}
 	,unload: function(inst) {
@@ -57946,6 +58285,11 @@ Settings.load = function() {
 	var path = Settings.dir() + "/settings.json";
 	if(!sys_FileSystem.exists(path)) {
 		Settings.firstRun = true;
+		var l = Settings.firstLang != null ? Settings.firstLang() : null;
+		if(l != null && Lang.CODES.indexOf(l) >= 0) {
+			Settings.lang = l;
+			Lang.setCode(Settings.lang);
+		}
 		return;
 	}
 	try {
@@ -58064,6 +58408,191 @@ Settings.save = function() {
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
+};
+var ShipChests = function() { };
+$hxClasses["ShipChests"] = ShipChests;
+ShipChests.__name__ = true;
+ShipChests.key = function(x,y,z) {
+	return "s:" + x + "," + y + "," + z;
+};
+ShipChests.isShip = function(k) {
+	return StringTools.startsWith(k,"s:");
+};
+ShipChests.cell = function(k) {
+	if(!StringTools.startsWith(k,"s:")) {
+		return null;
+	}
+	var p = HxOverrides.substr(k,"s:".length,null).split(",");
+	if(p.length != 3) {
+		return null;
+	}
+	var x = Std.parseInt(p[0]);
+	var y = Std.parseInt(p[1]);
+	var z = Std.parseInt(p[2]);
+	if(x == null || y == null || z == null) {
+		return null;
+	} else {
+		return { x : x, y : y, z : z};
+	}
+};
+ShipChests.isEmpty = function(t) {
+	if(t != null) {
+		var _g = 0;
+		while(_g < t.length) {
+			var s = t[_g];
+			++_g;
+			if(s != null && s.n > 0) {
+				return false;
+			}
+		}
+	}
+	return true;
+};
+ShipChests.find = function(chests,k) {
+	if(chests != null) {
+		var _g = 0;
+		while(_g < chests.length) {
+			var c = chests[_g];
+			++_g;
+			if(c.key == k) {
+				return c.t;
+			}
+		}
+	}
+	return null;
+};
+ShipChests.containers = function(plan) {
+	var out = new haxe_ds_StringMap();
+	var _g = 0;
+	var _g1 = plan.cells;
+	while(_g < _g1.length) {
+		var c = _g1[_g];
+		++_g;
+		var b = c.id < Block.all.length ? Block.all[c.id] : null;
+		if(b != null && (b.props & 64) != 0) {
+			out.h["s:" + c.x + "," + c.y + "," + c.z] = true;
+		}
+	}
+	return out;
+};
+ShipChests.inWorld = function(w,k) {
+	var c = ShipChests.cell(k);
+	var b = c == null ? null : w.block(c.x,c.y,c.z);
+	if(b != null) {
+		return (b.props & 64) != 0;
+	} else {
+		return false;
+	}
+};
+ShipChests.inCraftZones = function(w,crafts) {
+	var out = new haxe_ds_StringMap();
+	var _g = 0;
+	while(_g < crafts.length) {
+		var c = crafts[_g];
+		++_g;
+		var _g1 = 0;
+		var _g2 = c.w;
+		while(_g1 < _g2) {
+			var dx = _g1++;
+			var _g3 = 0;
+			var _g4 = c.h;
+			while(_g3 < _g4) {
+				var dy = _g3++;
+				var _g5 = 0;
+				var _g6 = c.heights[dx][dy];
+				while(_g5 < _g6) {
+					var dz = _g5++;
+					var b = w.block(c.x + dx,c.y + dy,c.z + dz);
+					if(b != null && (b.props & 64) != 0) {
+						out.h["s:" + (c.x + dx) + "," + (c.y + dy) + "," + (c.z + dz)] = true;
+					}
+				}
+			}
+		}
+	}
+	return out;
+};
+ShipChests.lost = function(chests,has) {
+	if(chests == null) {
+		return [];
+	}
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < chests.length) {
+		var c = chests[_g1];
+		++_g1;
+		if(StringTools.startsWith(c.key,"s:") && !has(c.key) && !ShipChests.isEmpty(c.t)) {
+			_g.push(c);
+		}
+	}
+	return _g;
+};
+ShipChests.prune = function(chests,has) {
+	if(chests == null) {
+		return;
+	}
+	var _g = 0;
+	var _g1 = chests.slice();
+	while(_g < _g1.length) {
+		var c = _g1[_g];
+		++_g;
+		if(StringTools.startsWith(c.key,"s:") && !has(c.key) && ShipChests.isEmpty(c.t)) {
+			HxOverrides.remove(chests,c);
+		}
+	}
+};
+ShipChests.toJson = function(chests) {
+	var l;
+	if(chests == null) {
+		l = [];
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < chests.length) {
+			var c = chests[_g1];
+			++_g1;
+			if(StringTools.startsWith(c.key,"s:")) {
+				var c1 = c.key;
+				var _g2 = [];
+				var _g3 = 0;
+				var _g4 = c.t;
+				while(_g3 < _g4.length) {
+					var s = _g4[_g3];
+					++_g3;
+					_g2.push(s == null ? null : { k : s.k, n : s.n});
+				}
+				_g.push({ key : c1, t : _g2});
+			}
+		}
+		l = _g;
+	}
+	return JSON.stringify(l);
+};
+ShipChests.replace = function(chests,l) {
+	var out;
+	if(chests == null) {
+		out = [];
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < chests.length) {
+			var c = chests[_g1];
+			++_g1;
+			if(!StringTools.startsWith(c.key,"s:")) {
+				_g.push(c);
+			}
+		}
+		out = _g;
+	}
+	var _g = 0;
+	while(_g < l.length) {
+		var c = l[_g];
+		++_g;
+		if(StringTools.startsWith(c.key,"s:")) {
+			out.push(c);
+		}
+	}
+	return out;
 };
 var CraftArea = function(x,y,z) {
 	this.engine = new CraftEngine();
@@ -68244,6 +68773,8 @@ haxe_Resource.content = [{ name : "contracts.json", data : "ewoJIl9kb2MiOiBbCgkJ
 if(ArrayBuffer.prototype.slice == null) {
 	ArrayBuffer.prototype.slice = js_lib__$ArrayBuffer_ArrayBufferCompat.sliceImpl;
 }
+Accents.TABLE = [{ mark : 768, pairs : "AÀEÈIÌOÒUÙaàeèiìoòuùÜǛüǜNǸnǹĒḔēḕŌṐōṑWẀwẁÂẦâầĂẰăằÊỀêềÔỒôồƠỜơờƯỪưừYỲyỳ"},{ mark : 769, pairs : "AÁEÉIÍOÓUÚYÝaáeéiíoóuúyýCĆcćLĹlĺNŃnńRŔrŕSŚsśZŹzźÜǗüǘGǴgǵÅǺåǻÆǼæǽØǾøǿÇḈçḉĒḖēḗÏḮïḯKḰkḱMḾmḿÕṌõṍŌṒōṓPṔpṕŨṸũṹWẂwẃÂẤâấĂẮăắÊẾêếÔỐôốƠỚơớƯỨưứ"},{ mark : 770, pairs : "AÂEÊIÎOÔUÛaâeêiîoôuûCĈcĉGĜgĝHĤhĥJĴjĵSŜsŝWŴwŵYŶyŷZẐzẑẠẬạậẸỆẹệỌỘọộ"},{ mark : 771, pairs : "AÃNÑOÕaãnñoõIĨiĩUŨuũVṼvṽÂẪâẫĂẴăẵEẼeẽÊỄêễÔỖôỗƠỠơỡƯỮưữYỸyỹ"},{ mark : 772, pairs : "AĀaāEĒeēIĪiīOŌoōUŪuūÜǕüǖÄǞäǟȦǠȧǡÆǢæǣǪǬǫǭÖȪöȫÕȬõȭȮȰȯȱYȲyȳGḠgḡḶḸḷḹṚṜṛṝ"},{ mark : 774, pairs : "AĂaăEĔeĕGĞgğIĬiĭOŎoŏUŬuŭȨḜȩḝẠẶạặ"},{ mark : 775, pairs : "CĊcċEĖeėGĠgġIİZŻzżAȦaȧOȮoȯBḂbḃDḊdḋFḞfḟHḢhḣMṀmṁNṄnṅPṖpṗRṘrṙSṠsṡŚṤśṥŠṦšṧṢṨṣṩTṪtṫWẆwẇXẊxẋYẎyẏſẛ"},{ mark : 776, pairs : "AÄEËIÏOÖUÜaäeëiïoöuüyÿYŸHḦhḧÕṎõṏŪṺūṻWẄwẅXẌxẍtẗ"},{ mark : 777, pairs : "AẢaảÂẨâẩĂẲăẳEẺeẻÊỂêểIỈiỉOỎoỏÔỔôổƠỞơởUỦuủƯỬưửYỶyỷ"},{ mark : 778, pairs : "AÅaåUŮuůwẘyẙ"},{ mark : 779, pairs : "OŐoőUŰuű"},{ mark : 780, pairs : "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzžAǍaǎIǏiǐOǑoǒUǓuǔÜǙüǚGǦgǧKǨkǩƷǮʒǯjǰHȞhȟ"},{ mark : 783, pairs : "AȀaȁEȄeȅIȈiȉOȌoȍRȐrȑUȔuȕ"},{ mark : 785, pairs : "AȂaȃEȆeȇIȊiȋOȎoȏRȒrȓUȖuȗ"},{ mark : 795, pairs : "OƠoơUƯuư"},{ mark : 803, pairs : "BḄbḅDḌdḍHḤhḥKḲkḳLḶlḷMṂmṃNṆnṇRṚrṛSṢsṣTṬtṭVṾvṿWẈwẉZẒzẓAẠaạEẸeẹIỊiịOỌoọƠỢơợUỤuụƯỰưựYỴyỵ"},{ mark : 804, pairs : "UṲuṳ"},{ mark : 805, pairs : "AḀaḁ"},{ mark : 806, pairs : "SȘsșTȚtț"},{ mark : 807, pairs : "CÇcçGĢgģKĶkķLĻlļNŅnņRŖrŗSŞsşTŢtţEȨeȩDḐdḑHḨhḩ"},{ mark : 808, pairs : "AĄaąEĘeęIĮiįUŲuųOǪoǫ"},{ mark : 813, pairs : "DḒdḓEḘeḙLḼlḽNṊnṋTṰtṱUṶuṷ"},{ mark : 814, pairs : "HḪhḫ"},{ mark : 816, pairs : "EḚeḛIḬiḭUṴuṵ"},{ mark : 817, pairs : "BḆbḇDḎdḏKḴkḵLḺlḻNṈnṉRṞrṟTṮtṯZẔzẕhẖ"}];
+Accents.PLAIN = "ŁLłlĐDđdĦHħhıiĸkĿLŀlŉnŊNŋnŦTŧtſsƒfŒOœoƀbɨiƵZƶzȷj";
 DataGen.BLOCKS = [{ id : BlockKind.BEmpty, type : BlockType.BTInvisible, texture : [0,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : -1.0, weight : null, flags : [BlockFlag.BFNoPick], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBedrock, type : BlockType.BTFull, texture : [7,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : -1.0, weight : null, flags : [], matter : null, name : "Bedrock", basePrice : null},{ id : BlockKind.BWater, type : BlockType.BTWater, texture : [1,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFColor(8863669)], matter : null, name : "Eau", basePrice : null},{ id : BlockKind.BSoil, type : BlockType.BTFull, texture : [2,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.7, weight : null, flags : [BlockFlag.BFCoverable], matter : null, name : "Terre rouge", basePrice : 100},{ id : BlockKind.BSoilCover, type : BlockType.BTFull, texture : [2,0], texUp : [6,0], texDown : [2,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BSoil, name : "Terre rouge", basePrice : 100},{ id : BlockKind.BRock, type : BlockType.BTFull, texture : [0,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.2, weight : null, flags : [], matter : null, name : "Rosh", basePrice : 100},{ id : BlockKind.BWood, type : BlockType.BTFull, texture : [3,0], texUp : [3,1], texDown : [3,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.0, weight : null, flags : [], matter : null, name : "Bois", basePrice : 100},{ id : BlockKind.BGreenLeaves, type : BlockType.BTTransp, texture : [4,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : null, name : "Feuillage", basePrice : 100},{ id : BlockKind.BYellowCrystalLight, type : BlockType.BTReduced, texture : [44,0], texUp : [43,0], texDown : [45,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.7, weight : null, flags : [BlockFlag.BFSize(0.25,0.25,0.0,0.75,0.75,0.5),BlockFlag.BFDrop(BlockKind.BYellowCharge,3),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : null, name : "Vieux citronox", basePrice : 100},{ id : BlockKind.BAutumnHerbs1, type : BlockType.BTModel2Side, texture : [9,0], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BAutumnHerbs2, type : BlockType.BTModel2Side, texture : [10,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BPinkFlower, type : BlockType.BTModel2Side, texture : [11,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.2, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Rosade des bois", basePrice : 100},{ id : BlockKind.BChampiLight, type : BlockType.BTFull, texture : [30,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(12.0,3.0),BlockFlag.BFNoShade], matter : BlockKind.BGreenLeaves, name : "Phosphomousse", basePrice : 100},{ id : BlockKind.BAutumnStraw, type : BlockType.BTFull, texture : [8,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Paille stellaire", basePrice : 100},{ id : BlockKind.BVines, type : BlockType.BTModel2Side, texture : [14,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanX),BlockFlag.BFNoCollide,BlockFlag.BFFlip,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BGreenLeaves, name : "Liane pleureuse", basePrice : 100},{ id : BlockKind.BVinesY, type : BlockType.BTModel2Side, texture : [14,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanY),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Up)], matter : BlockKind.BGreenLeaves, name : "-", basePrice : null},{ id : BlockKind.BTreeHerbs, type : BlockType.BTModel, texture : [12,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BCactus, type : BlockType.BTFull, texture : [25,0], texUp : [26,0], texDown : [26,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.7, weight : null, flags : [], matter : null, name : "Potoflore", basePrice : 100},{ id : BlockKind.BLamp, type : BlockType.BTFull, texture : [16,0], texUp : [15,0], texDown : [15,0], shadeX : 3.0, shadeY : 3.0, shadeUp : 1.0, shadeDown : 1.0, power : 0.5, weight : null, flags : [BlockFlag.BFLight(12.0)], matter : null, name : "Lanterne", basePrice : 200},{ id : BlockKind.BYellowCrystalDense, type : BlockType.BTModel, texture : [41,0], texUp : [40,0], texDown : [42,0], shadeX : 1.0, shadeY : 1.0, shadeUp : null, shadeDown : 1.0, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MMiniTop),BlockFlag.BFLight(12.0,5.0),BlockFlag.BFNoShade,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : null, name : "Citronox", basePrice : 100},{ id : BlockKind.BYellowCharge, type : BlockType.BTSprite, texture : [40,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFCharge(_$CK.CYellow)], matter : null, name : "Charges de Citronox", basePrice : 1000},{ id : BlockKind.BBackPack, type : BlockType.BTFull, texture : [4,1], texUp : [5,1], texDown : [5,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWoodPlank, type : BlockType.BTFull, texture : [35,0], texUp : [34,0], texDown : [34,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Planches", basePrice : 100},{ id : BlockKind.BBrokenRock, type : BlockType.BTFull, texture : [0,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.75, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BRock)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BHardRock, type : BlockType.BTFull, texture : [38,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 3.0, weight : 4.0, flags : [], matter : null, name : "Rouge'rosh", basePrice : 100},{ id : BlockKind.BMinAluminium, type : BlockType.BTFull, texture : [1,9], texUp : [], texDown : [], shadeX : 2.0, shadeY : 1.5, shadeUp : null, shadeDown : null, power : 3.0, weight : 2.0, flags : [], matter : null, name : "Bauxite", basePrice : 100},{ id : BlockKind.BCactusBase, type : BlockType.BTFull, texture : [32,0], texUp : [26,0], texDown : [2,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BCactus, name : "Racine de potoflore", basePrice : 100},{ id : BlockKind.BCactusFlower, type : BlockType.BTFull, texture : [33,0], texUp : [26,0], texDown : [26,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BCactus, name : "Potoflore fleurie", basePrice : 100},{ id : BlockKind.BBlueCrystalLight, type : BlockType.BTFull, texture : [47,0], texUp : [], texDown : [], shadeX : 1.5, shadeY : 1.5, shadeUp : 1.0, shadeDown : 1.0, power : 2.0, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BBlueCharge,3),BlockFlag.BFLight(10.0,3.0)], matter : null, name : "Fragments d'etherium bleu", basePrice : 1000},{ id : BlockKind.BBlueCrystalDense, type : BlockType.BTFull, texture : [46,0], texUp : [], texDown : [], shadeX : 1.5, shadeY : 1.0, shadeUp : 1.0, shadeDown : 1.0, power : 3.0, weight : 2.0, flags : [BlockFlag.BFLight(10.0,2.0),BlockFlag.BFNoShade], matter : null, name : "Etherium bleu", basePrice : 100},{ id : BlockKind.BBlueCharge, type : BlockType.BTModel2Side, texture : [46,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFCharge(_$CK.CBlue)], matter : null, name : "Charge d'etherium", basePrice : 100},{ id : BlockKind.BRockWall, type : BlockType.BTFull, texture : [36,0], texUp : [37,0], texDown : [37,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [], matter : BlockKind.BRock, name : "Mur de rosh", basePrice : 100},{ id : BlockKind.BWoodWindow, type : BlockType.BTModel2Side, texture : [39,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanX),BlockFlag.BFNoCollide,BlockFlag.BFFlip,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BWoodPlank, name : "Barreaux de fenêtre", basePrice : 100},{ id : BlockKind.BWoodWindowY, type : BlockType.BTModel2Side, texture : [39,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanY),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Up)], matter : BlockKind.BWoodPlank, name : "-", basePrice : null},{ id : BlockKind.BWoodPlate, type : BlockType.BTReduced, texture : [35,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFSize(0.0,0.0,0.0,1.0,1.0,0.5)], matter : BlockKind.BWoodPlank, name : "Dalle en bois", basePrice : 100},{ id : BlockKind.BVineColumn, type : BlockType.BTModel2Side, texture : [14,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BVines, name : "Colonne pleureuse", basePrice : 100},{ id : BlockKind.BRockWallSquare, type : BlockType.BTFull, texture : [37,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [], matter : BlockKind.BRock, name : "Carrelage en rosh", basePrice : 100},{ id : BlockKind.BTest, type : BlockType.BTModel, texture : [34,1], texUp : [35,1], texDown : [35,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFNoDrop,BlockFlag.BFModel(BlockModel.MColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : null, name : "Test", basePrice : null},{ id : BlockKind.BHardRockColumn, type : BlockType.BTModel, texture : [48,1], texUp : [49,1], texDown : [49,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFModel(BlockModel.MBigColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BHardRock, name : "Colonne en rouge'rosh", basePrice : 100},{ id : BlockKind.BWoodColumn, type : BlockType.BTModel, texture : [34,1], texUp : [35,1], texDown : [35,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BWoodPlank, name : "Colonne en bois", basePrice : 100},{ id : BlockKind.BHardRockWall, type : BlockType.BTFull, texture : [48,0], texUp : [49,0], texDown : [49,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [], matter : BlockKind.BHardRock, name : "Mur de rouge'rosh", basePrice : 100},{ id : BlockKind.BWoodScrew, type : BlockType.BTSprite, texture : [52,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.1, weight : null, flags : [BlockFlag.BFNoDrop,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Vis en bois", basePrice : 100},{ id : BlockKind.BLeavesCurtain, type : BlockType.BTModel2Side, texture : [53,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanX),BlockFlag.BFNoCollide,BlockFlag.BFFlip,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None)], matter : BlockKind.BGreenLeaves, name : "Rideau de feuilles", basePrice : 100},{ id : BlockKind.BLeavesCurtainY, type : BlockType.BTModel2Side, texture : [53,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanY),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None)], matter : BlockKind.BGreenLeaves, name : "-", basePrice : null},{ id : BlockKind.BRawRed, type : BlockType.BTFull, texture : [2,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.6, weight : null, flags : [], matter : BlockKind.BSoil, name : "Agrégat rouge", basePrice : 1},{ id : BlockKind.BShedWall, type : BlockType.BTFull, texture : [8,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "-", basePrice : null},{ id : BlockKind.BShedGround, type : BlockType.BTFull, texture : [6,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BShedLight, type : BlockType.BTReduced, texture : [8,1], texUp : [], texDown : [10,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : 1.5, power : null, weight : null, flags : [BlockFlag.BFLight(15.0,1.5),BlockFlag.BFNoShade,BlockFlag.BFSize(0.0,0.0,0.0,1.0,1.0,0.3)], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BShipHull, type : BlockType.BTFull, texture : [0,2], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Blindage", basePrice : 300},{ id : BlockKind.BShipEngine, type : BlockType.BTExtended, texture : [9,2], texUp : [11,2], texDown : [11,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFTextures([10,3,10,2])], matter : BlockKind.BShipHull, name : "Moteur spatial", basePrice : 500},{ id : BlockKind.BShipGlass, type : BlockType.BTAlpha, texture : [3,2], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée", basePrice : 200},{ id : BlockKind.BShipDoor, type : BlockType.BTReduced, texture : [12,2], texUp : [13,2], texDown : [13,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFMagnet(BlockFace.UpDown),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFSize(0.4,0.0,0.0,0.6,1.0,1.0),BlockFlag.BFFlip,BlockFlag.BFToggle(BlockKind.BShipDoorOpen)], matter : BlockKind.BShipHull, name : "Porte blindée", basePrice : 200},{ id : BlockKind.BShipDoorY, type : BlockType.BTReduced, texture : [12,2], texUp : [13,2], texDown : [13,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFMagnet(BlockFace.UpDown),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFSize(0.0,0.4,0.0,1.0,0.6,1.0),BlockFlag.BFToggle(BlockKind.BShipDoorYOpen)], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BShipDoorOpen, type : BlockType.BTModel, texture : [14,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFMagnet(BlockFace.UpDown),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFModel(BlockModel.MDoorOpenX),BlockFlag.BFNoCollide], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BShipDoorYOpen, type : BlockType.BTModel, texture : [14,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFMagnet(BlockFace.UpDown),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFModel(BlockModel.MDoorOpenY),BlockFlag.BFNoCollide], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BShipPlate, type : BlockType.BTReduced, texture : [1,3], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFSize(0.0,0.0,0.0,1.0,1.0,0.5)], matter : BlockKind.BShipHull, name : "Dalle blindée", basePrice : 100},{ id : BlockKind.BShipWire, type : BlockType.BTFull, texture : [4,2], texUp : [5,2], texDown : [5,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Blindage strié", basePrice : 100},{ id : BlockKind.BShipComputer, type : BlockType.BTFull, texture : [7,2], texUp : [6,2], texDown : [6,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFActivable(Where.WInShip)], matter : BlockKind.BShipHull, name : "Ordinateur de bord", basePrice : 1000},{ id : BlockKind.BShipTubes, type : BlockType.BTFull, texture : [2,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Tuyaux blindés", basePrice : 100},{ id : BlockKind.BShipGlass2, type : BlockType.BTAlpha, texture : [8,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "HUD blindé", basePrice : 100},{ id : BlockKind.BShipEntry, type : BlockType.BTFull, texture : [18,2], texUp : [17,2], texDown : [2,2], shadeX : null, shadeY : null, shadeUp : 1.0, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(15.0,8.0)], matter : BlockKind.BShipHull, name : "Téléporteur", basePrice : 1000},{ id : BlockKind.BCrafter, type : BlockType.BTFull, texture : [15,2], texUp : [16,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : 1.0, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(8.0,4.0)], matter : BlockKind.BShipHull, name : "Dalle d'assemblage", basePrice : 100},{ id : BlockKind.BCrafterComputer, type : BlockType.BTTransp, texture : [21,2], texUp : [22,2], texDown : [22,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFNoCollide,BlockFlag.BFActivable(Where.WInShip),BlockFlag.BFLight(10.0,5.0),BlockFlag.BFNoOptimize], matter : BlockKind.BShipHull, name : "Synthétiseur", basePrice : 1000},{ id : BlockKind.BShipLight, type : BlockType.BTReduced, texture : [20,2], texUp : [2,2], texDown : [19,2], shadeX : 0.5, shadeY : 0.8, shadeUp : 0.5, shadeDown : 1.0, power : 0.5, weight : null, flags : [BlockFlag.BFSize(0.0,0.0,0.875,1.0,1.0,1.0),BlockFlag.BFLight(12.0,3.0),BlockFlag.BFNoShade,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None)], matter : BlockKind.BShipHull, name : "Néons", basePrice : 200},{ id : BlockKind.BShedGroundArrow, type : BlockType.BTFull, texture : [7,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BShedWallColumn, type : BlockType.BTFull, texture : [9,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BShedGlass, type : BlockType.BTTransp, texture : [11,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BShedWallLight, type : BlockType.BTFull, texture : [10,1], texUp : [], texDown : [], shadeX : 1.5, shadeY : 1.5, shadeUp : 1.5, shadeDown : 1.5, power : null, weight : null, flags : [BlockFlag.BFLight(15.0,1.5),BlockFlag.BFNoShade], matter : BlockKind.BShedWall, name : "-", basePrice : null},{ id : BlockKind.BAluminium, type : BlockType.BTReduced, texture : [1,10], texUp : [1,11], texDown : [1,11], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFSize(0.4,0.25,0.0,0.6,0.75,1.0)], matter : null, name : "Aluminium", basePrice : 100},{ id : BlockKind.BGlass, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [], matter : null, name : "Verre basique", basePrice : 100},{ id : BlockKind.BLight, type : BlockType.BTModel2Side, texture : [16,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFLight(10.0,5.0),BlockFlag.BFNoShade,BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Lumine", basePrice : 100},{ id : BlockKind.BPurpleLeaves, type : BlockType.BTTransp, texture : [0,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Feuillage violet", basePrice : 100},{ id : BlockKind.BBrownLeaves, type : BlockType.BTTransp, texture : [1,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Feuillage marron", basePrice : 100},{ id : BlockKind.BPinkLeaves, type : BlockType.BTTransp, texture : [2,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Feuillage rose", basePrice : 100},{ id : BlockKind.BMoonSoil, type : BlockType.BTFull, texture : [21,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFCoverable], matter : BlockKind.BSoil, name : "Terre violette", basePrice : 100},{ id : BlockKind.BMoonSoilCover, type : BlockType.BTFull, texture : [21,0], texUp : [22,0], texDown : [21,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BSoil, name : "Terre violette", basePrice : 100},{ id : BlockKind.BMoonRock, type : BlockType.BTFull, texture : [23,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : 1.2, flags : [], matter : BlockKind.BRock, name : "Roche lunaire", basePrice : 100},{ id : BlockKind.BMoonSand, type : BlockType.BTFull, texture : [24,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : 0.7, flags : [], matter : null, name : "Sable lunaire", basePrice : 100},{ id : BlockKind.BMoonLight, type : BlockType.BTFull, texture : [27,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(15.0,2.0),BlockFlag.BFNoShade], matter : BlockKind.BRock, name : "Lunimeuse", basePrice : 100},{ id : BlockKind.BMoonLightDead, type : BlockType.BTFull, texture : [28,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRock, name : "Lunimeuse morte", basePrice : 100},{ id : BlockKind.BMoonLightColumn, type : BlockType.BTModel, texture : [27,1], texUp : [28,1], texDown : [28,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MBigColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BRock, name : "Tronc de lunimeuse", basePrice : 100},{ id : BlockKind.BDarkWater, type : BlockType.BTWater, texture : [29,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFColor(1838896)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMoonRockColumn, type : BlockType.BTModel, texture : [24,1], texUp : [25,1], texDown : [25,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MBigColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BRock, name : "Colonne lunaire", basePrice : 100},{ id : BlockKind.BMoonBrokenRock, type : BlockType.BTFull, texture : [23,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BMoonRock)], matter : BlockKind.BRock, name : "Roche lunaire", basePrice : 100},{ id : BlockKind.BStainEmpty, type : BlockType.BTModel2Side, texture : [0,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoDrop,BlockFlag.BFNoCollide], matter : null, name : "Champiteinte morte", basePrice : 100},{ id : BlockKind.BStainPurple, type : BlockType.BTModel2Side, texture : [1,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : BlockKind.BStainEmpty, name : "Champiteinte violette", basePrice : 100},{ id : BlockKind.BStainRed, type : BlockType.BTModel2Side, texture : [2,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : BlockKind.BStainEmpty, name : "Champiteinte rouge", basePrice : 100},{ id : BlockKind.BRaw, type : BlockType.BTFull, texture : [0,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Agrégat non teinté", basePrice : 100},{ id : BlockKind.BRawPurple, type : BlockType.BTFull, texture : [1,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRaw, name : "Agrégat violet", basePrice : 100},{ id : BlockKind.BMoonHerbs1, type : BlockType.BTModel2Side, texture : [3,4], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMoonHerbs2, type : BlockType.BTModel2Side, texture : [4,4], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BAcidWood, type : BlockType.BTFull, texture : [57,0], texUp : [60,0], texDown : [60,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BWood, name : "Bois de Grozarb", basePrice : 100},{ id : BlockKind.BAcidWoodHole, type : BlockType.BTFull, texture : [58,0], texUp : [60,0], texDown : [60,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BWood, name : "Bois creux de Grozarb", basePrice : 100},{ id : BlockKind.BAcidWoodBubble, type : BlockType.BTFull, texture : [59,0], texUp : [60,0], texDown : [60,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(15.0,5.0)], matter : BlockKind.BWood, name : "Oeil de Grozarb", basePrice : 100},{ id : BlockKind.BAcidSoil, type : BlockType.BTFull, texture : [55,1], texUp : [56,1], texDown : [56,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFCoverable], matter : BlockKind.BSoil, name : "Bouboueuse", basePrice : 100},{ id : BlockKind.BAcidSoilCover, type : BlockType.BTFull, texture : [55,0], texUp : [56,0], texDown : [56,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BSoil, name : "-", basePrice : null},{ id : BlockKind.BAcidRock, type : BlockType.BTFull, texture : [57,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.2, weight : null, flags : [], matter : BlockKind.BRock, name : "Roche douce", basePrice : 100},{ id : BlockKind.BAcidWater, type : BlockType.BTWater, texture : [54,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(29517,0.8),BlockFlag.BFDamage(1.0),BlockFlag.BFLiquid,BlockFlag.BFNoPick], matter : null, name : "Eau Acide", basePrice : 100},{ id : BlockKind.BAcidLeaves, type : BlockType.BTFull, texture : [59,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Frondaison", basePrice : 100},{ id : BlockKind.BAcidLeavesBubble, type : BlockType.BTFull, texture : [60,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Frondaison fruitée", basePrice : 100},{ id : BlockKind.BAcidLeaves2, type : BlockType.BTFull, texture : [61,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Feuille poitevigne", basePrice : 100},{ id : BlockKind.BAcidLeaves2Bubble, type : BlockType.BTFull, texture : [62,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "Feuille poitevigne fruitée", basePrice : 100},{ id : BlockKind.BAcidMush, type : BlockType.BTModel2Side, texture : [54,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFLight(6.0,2.0)], matter : null, name : "Nouille des marais", basePrice : 100},{ id : BlockKind.BAcidFruit, type : BlockType.BTFull, texture : [58,1], texUp : [59,2], texDown : [59,2], shadeX : 2.0, shadeY : 1.5, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(12.0),BlockFlag.BFNoShade], matter : null, name : "Fruit du Grozarb", basePrice : 100},{ id : BlockKind.BAcidTreeSap, type : BlockType.BTFull, texture : [63,0], texUp : [], texDown : [], shadeX : 1.5, shadeY : 1.0, shadeUp : 0.8, shadeDown : 0.8, power : 0.6, weight : null, flags : [BlockFlag.BFLight(15.0,5.0),BlockFlag.BFNoShade], matter : null, name : "Sève de Grozarb", basePrice : 100},{ id : BlockKind.BFreezer, type : BlockType.BTFull, texture : [17,3], texUp : [18,3], texDown : [18,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFNoDrop], matter : BlockKind.BShipHull, name : "Azote solidifié", basePrice : 100},{ id : BlockKind.BIce, type : BlockType.BTAlpha, texture : [19,3], texUp : [20,3], texDown : [20,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.13, weight : null, flags : [BlockFlag.BFSlippy,BlockFlag.BFNoDrop], matter : null, name : "Glace", basePrice : 100},{ id : BlockKind.BCascadeSource, type : BlockType.BTAlpha, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFAlpha(0.8),BlockFlag.BFLiquid,BlockFlag.BFPropagate(BlockKind.BCascadeFall)], matter : null, name : "Source Cascade", basePrice : 100},{ id : BlockKind.BCascadeFall, type : BlockType.BTAlpha, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFAlpha(0.8),BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFPropagate(BlockKind.BCascadeFall2),BlockFlag.BFFallCopy], matter : null, name : "-", basePrice : null},{ id : BlockKind.BCascadeFall2, type : BlockType.BTAlpha, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFAlpha(0.8),BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFPropagate(BlockKind.BCascadeFall3),BlockFlag.BFFallCopy], matter : null, name : "-", basePrice : null},{ id : BlockKind.BCascadeFall3, type : BlockType.BTAlpha, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFAlpha(0.8),BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFPropagate(BlockKind.BCascadeFall4),BlockFlag.BFFallCopy], matter : null, name : "-", basePrice : null},{ id : BlockKind.BCascadeFall4, type : BlockType.BTAlpha, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFAlpha(0.8),BlockFlag.BFLiquid,BlockFlag.BFNoPick,BlockFlag.BFFallCopy], matter : null, name : "-", basePrice : null},{ id : BlockKind.BYellowPlant, type : BlockType.BTModel2Side, texture : [61,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide,BlockFlag.BFDrop(BlockKind.BYellowCharge,10)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBluePlant, type : BlockType.BTModel2Side, texture : [62,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide,BlockFlag.BFDrop(BlockKind.BBlueCharge,2)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterWater, type : BlockType.BTWater, texture : [38,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(4620980),BlockFlag.BFLiquid,BlockFlag.BFNoPick], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterSoil, type : BlockType.BTFull, texture : [41,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFCoverable], matter : BlockKind.BSoil, name : "Terre glaciale", basePrice : 100},{ id : BlockKind.BWinterSoilCover, type : BlockType.BTFull, texture : [42,3], texUp : [41,1], texDown : [41,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BSoil, name : "-", basePrice : null},{ id : BlockKind.BWinterRock, type : BlockType.BTFull, texture : [43,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.2, weight : null, flags : [], matter : BlockKind.BRock, name : "Roche du frimas", basePrice : 100},{ id : BlockKind.BWinterBrokenRock, type : BlockType.BTFull, texture : [43,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.75, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BWinterRock)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BWinterHidden, type : BlockType.BTReduced, texture : [42,1], texUp : [41,1], texDown : [41,1], shadeX : 1.5, shadeY : 1.8, shadeUp : 2.0, shadeDown : null, power : 0.2, weight : null, flags : [BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFLight(10.0,5.0),BlockFlag.BFSize(0.0,0.0,0.0,1.0,1.0,0.65),BlockFlag.BFTransform(BlockKind.BYellowPlant)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterFlowerDeleted, type : BlockType.BTFull, texture : [0,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "A REMPLACER", basePrice : 100},{ id : BlockKind.BWinterLeaves, type : BlockType.BTFull, texture : [45,1], texUp : [45,2], texDown : [44,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFCoverable], matter : BlockKind.BGreenLeaves, name : "Touffe de sapin", basePrice : 100},{ id : BlockKind.BWinterLeavesCover, type : BlockType.BTFull, texture : [44,4], texUp : [41,1], texDown : [44,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BGreenLeaves, name : "-", basePrice : null},{ id : BlockKind.BWinterHerb1, type : BlockType.BTModel2Side, texture : [41,2], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterHerb2, type : BlockType.BTModel2Side, texture : [42,2], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterHerb3, type : BlockType.BTModel2Side, texture : [43,2], texUp : [], texDown : [], shadeX : 0.5, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BWinterWood, type : BlockType.BTFull, texture : [43,1], texUp : [44,1], texDown : [44,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BWood, name : "Bois Frimas", basePrice : 100},{ id : BlockKind.BBlackIce, type : BlockType.BTAlpha, texture : [39,3], texUp : [40,3], texDown : [40,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.4, weight : null, flags : [BlockFlag.BFSlippy,BlockFlag.BFDropChance(7)], matter : BlockKind.BIce, name : "Glace noire", basePrice : 100},{ id : BlockKind.BBlackIceLight, type : BlockType.BTFull, texture : [39,4], texUp : [40,4], texDown : [40,4], shadeX : 1.0, shadeY : 1.2, shadeUp : 1.5, shadeDown : null, power : 2.5, weight : null, flags : [BlockFlag.BFSlippy,BlockFlag.BFNoShade,BlockFlag.BFLight(15.0,3.0)], matter : null, name : "Coeur noir", basePrice : 100},{ id : BlockKind.BIceStalactite1, type : BlockType.BTModel2Side, texture : [45,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BIceStalactite2, type : BlockType.BTModel2Side, texture : [46,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBlackLight, type : BlockType.BTReduced, texture : [38,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.0, weight : null, flags : [BlockFlag.BFSize(.3,.3,.3,.7,.7,.7),BlockFlag.BFLight(12.0)], matter : BlockKind.BIce, name : "Lumière noire", basePrice : 100},{ id : BlockKind.BMarsSoil, type : BlockType.BTFull, texture : [30,1], texUp : [29,1], texDown : [29,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BlockKind.BSoil, name : "Sable classicus", basePrice : 100},{ id : BlockKind.BMarsSoil2, type : BlockType.BTFull, texture : [31,1], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BSoil, name : "Pavés de sable", basePrice : 100},{ id : BlockKind.BMarsRock, type : BlockType.BTFull, texture : [30,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRock, name : "Roche écailleuse", basePrice : 100},{ id : BlockKind.BMarsCraterRock, type : BlockType.BTFull, texture : [30,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRock, name : "Lit de météorite", basePrice : 100},{ id : BlockKind.BMarsBlueRock, type : BlockType.BTFull, texture : [31,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BBlueCharge,3),BlockFlag.BFLight(10.0,3.0)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BMarsHardRock, type : BlockType.BTFull, texture : [29,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BHardRock, name : "Rondouillarde", basePrice : 100},{ id : BlockKind.BMarsRockFossil, type : BlockType.BTFull, texture : [34,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BAlienRock, name : "Fossile", basePrice : 100},{ id : BlockKind.BMarsQuickSand, type : BlockType.BTAlpha, texture : [33,1], texUp : [32,1], texDown : [32,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(10503201,0.9),BlockFlag.BFLiquid], matter : null, name : "Sable mouvant", basePrice : 100},{ id : BlockKind.BMarsCactus, type : BlockType.BTFull, texture : [35,2], texUp : [36,2], texDown : [36,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Tortillant sauvage", basePrice : 100},{ id : BlockKind.BMarsCactusFossil, type : BlockType.BTFull, texture : [38,2], texUp : [39,2], texDown : [39,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BAlienRock, name : "Fossile", basePrice : 100},{ id : BlockKind.BMarsCactusFlower, type : BlockType.BTFull, texture : [37,2], texUp : [36,2], texDown : [36,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(10.0,5.0),BlockFlag.BFDrop(BlockKind.BYellowCharge,10)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BPinkCharge, type : BlockType.BTModel2Side, texture : [40,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFCharge(_$CK.CPink),BlockFlag.BFLight(10.0,3.0),BlockFlag.BFNoShade,BlockFlag.BFNoCollide,BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFAnchor(BlockFace.Down)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMarsHerb1, type : BlockType.BTModel2Side, texture : [31,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMarsHerb2, type : BlockType.BTModel2Side, texture : [32,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMarsHerb3, type : BlockType.BTModel2Side, texture : [33,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BAlienRock, type : BlockType.BTFull, texture : [5,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 2.5, weight : null, flags : [], matter : null, name : "Roche antique", basePrice : 100},{ id : BlockKind.BArtiBomb, type : BlockType.BTReduced, texture : [5,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFSize(.1,.1,.1,.9,.9,.9),BlockFlag.BFActivable(Where.WOnPlanet)], matter : BlockKind.BAlienRock, name : "Bombe antique", basePrice : 100},{ id : BlockKind.BBigMushTrunk, type : BlockType.BTFull, texture : [50,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Tronc de champigros", basePrice : 100},{ id : BlockKind.BBigMushHead, type : BlockType.BTFull, texture : [51,3], texUp : [52,3], texDown : [52,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Chapeau de champigros", basePrice : 100},{ id : BlockKind.BJumper, type : BlockType.BTFull, texture : [16,3], texUp : [15,3], texDown : [2,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFJump(0.6)], matter : null, name : "Inverseur temporaire de gravité", basePrice : 100},{ id : BlockKind.BLava, type : BlockType.BTFull, texture : [21,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(14.0,1.5),BlockFlag.BFPropagate(BlockKind.BLava2),BlockFlag.BFDamage(15.0),BlockFlag.BFIsLava], matter : null, name : "Lave", basePrice : 100},{ id : BlockKind.BLava2, type : BlockType.BTFull, texture : [21,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(12.0),BlockFlag.BFPropagate(BlockKind.BLava3),BlockFlag.BFFallCopy,BlockFlag.BFNoDrop,BlockFlag.BFDamage(15.0),BlockFlag.BFIsLava], matter : null, name : "-", basePrice : null},{ id : BlockKind.BLava3, type : BlockType.BTFull, texture : [21,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(10.0),BlockFlag.BFPropagate(BlockKind.BLava4),BlockFlag.BFFallCopy,BlockFlag.BFNoDrop,BlockFlag.BFDamage(15.0),BlockFlag.BFIsLava], matter : null, name : "-", basePrice : null},{ id : BlockKind.BLava4, type : BlockType.BTFull, texture : [21,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(6.0),BlockFlag.BFPropagate(BlockKind.BLava5),BlockFlag.BFFallCopy,BlockFlag.BFNoDrop,BlockFlag.BFDamage(15.0),BlockFlag.BFIsLava], matter : null, name : "-", basePrice : null},{ id : BlockKind.BLava5, type : BlockType.BTFull, texture : [22,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(3.0),BlockFlag.BFFallCopy,BlockFlag.BFNoDrop,BlockFlag.BFDamage(10.0),BlockFlag.BFIsLava], matter : null, name : "-", basePrice : null},{ id : BlockKind.BLavaRock, type : BlockType.BTFull, texture : [24,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BHardRock, name : "Basalte", basePrice : 100},{ id : BlockKind.BChest, type : BlockType.BTReduced, texture : [4,1], texUp : [5,1], texDown : [5,1], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 3.0, weight : null, flags : [BlockFlag.BFSize(0.0,0.0,0.0,1.0,1.0,0.9),BlockFlag.BFActivable(Where.WEverywhere),BlockFlag.BFContainer(4)], matter : null, name : "Cantine de l'EScorp", basePrice : null},{ id : BlockKind.BAlienTreasure, type : BlockType.BTReduced, texture : [0,8], texUp : [1,8], texDown : [1,8], shadeX : null, shadeY : null, shadeUp : 2.0, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFSize(.25,.25,0.0,.75,0.75,.5),BlockFlag.BFNoShade,BlockFlag.BFLight(12.0),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Coffret antique", basePrice : 100},{ id : BlockKind.BCamera, type : BlockType.BTReduced, texture : [11,3], texUp : [12,3], texDown : [12,3], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFColor(65280),BlockFlag.BFSize(.25,.25,0.0,.75,0.75,.5),BlockFlag.BFActivable(Where.WOnPlanet),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Caméra", basePrice : 100},{ id : BlockKind.BMush, type : BlockType.BTModel2Side, texture : [53,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Champignon", basePrice : 100},{ id : BlockKind.BCoral1, type : BlockType.BTFull, texture : [50,1], texUp : [50,2], texDown : [50,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFJump(0.2)], matter : BlockKind.BHardRock, name : "Corail-or", basePrice : 100},{ id : BlockKind.BCoral2, type : BlockType.BTFull, texture : [51,1], texUp : [51,2], texDown : [51,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFJump(0.2)], matter : BlockKind.BHardRock, name : "Corail-jade", basePrice : 100},{ id : BlockKind.BFrozenRock, type : BlockType.BTFull, texture : [21,4], texUp : [22,4], texDown : [22,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFSlippy,BlockFlag.BFNoDrop], matter : BlockKind.BRock, name : "Roche gelée", basePrice : 100},{ id : BlockKind.BCoal, type : BlockType.BTFull, texture : [27,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.6, weight : null, flags : [BlockFlag.BFDropChance(10)], matter : null, name : "Débris calcinés", basePrice : 100},{ id : BlockKind.BCoalHot, type : BlockType.BTFull, texture : [28,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFDropChance(10),BlockFlag.BFLight(15.0,3.0),BlockFlag.BFDamage(1.0)], matter : BlockKind.BCoal, name : "Débris incandescents", basePrice : 100},{ id : BlockKind.BPlantSoil, type : BlockType.BTFull, texture : [6,5], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.6, weight : null, flags : [], matter : BlockKind.BSoil, name : "Terre fertile", basePrice : 100},{ id : BlockKind.BHighHerb1, type : BlockType.BTModel2Side, texture : [6,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.2, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : null, name : "Herbe haute", basePrice : 100},{ id : BlockKind.BHighHerb2, type : BlockType.BTModel2Side, texture : [7,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Herbe haute juvénile", basePrice : 100},{ id : BlockKind.BHighHerb3, type : BlockType.BTModel2Side, texture : [8,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Sbeleleb mauve", basePrice : 100},{ id : BlockKind.BHighHerb4, type : BlockType.BTModel2Side, texture : [9,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Sbeleleb mauve juvénile", basePrice : 100},{ id : BlockKind.BHighHerb5, type : BlockType.BTModel2Side, texture : [10,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Sbeleleb bleue", basePrice : 100},{ id : BlockKind.BHighHerb6, type : BlockType.BTModel2Side, texture : [11,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Sbeleleb bleue juvénile", basePrice : 100},{ id : BlockKind.BFreezerPlant, type : BlockType.BTModel2Side, texture : [41,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.4, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide,BlockFlag.BFSize(.25,.25,0.0,.75,.75,.5)], matter : BlockKind.BHighHerb1, name : "Boulettes d'azote", basePrice : 100},{ id : BlockKind.BMiningGenerator, type : BlockType.BTModel, texture : [15,4], texUp : [16,4], texDown : [17,4], shadeX : 2.0, shadeY : 1.5, shadeUp : 2.0, shadeDown : 0.5, power : 3.0, weight : null, flags : [BlockFlag.BFModel(BlockModel.MBigColumn),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.UpDown),BlockFlag.BFLight(12.0,4.0),BlockFlag.BFNoShade,BlockFlag.BFNoDrop,BlockFlag.BFTrack(TriggerEffect.TMiningSpeed,5)], matter : null, name : "Turbo mineur", basePrice : 100},{ id : BlockKind.BStainWhite, type : BlockType.BTModel2Side, texture : [4,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : BlockKind.BStainEmpty, name : "Champiteinte glaciale", basePrice : 100},{ id : BlockKind.BRawWhite, type : BlockType.BTFull, texture : [4,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRaw, name : "Agrégat blanc", basePrice : 100},{ id : BlockKind.BStainOrange, type : BlockType.BTModel2Side, texture : [3,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : BlockKind.BStainEmpty, name : "Champiteinte orange", basePrice : 100},{ id : BlockKind.BRawOrange, type : BlockType.BTFull, texture : [3,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRaw, name : "Agrégat orange", basePrice : 100},{ id : BlockKind.BStainGreen, type : BlockType.BTModel2Side, texture : [5,6], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoCollide], matter : BlockKind.BStainEmpty, name : "Champiteinte verte", basePrice : 100},{ id : BlockKind.BRawGreen, type : BlockType.BTFull, texture : [5,7], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRaw, name : "Agrégat vert", basePrice : 100},{ id : BlockKind.BMarsWall, type : BlockType.BTFull, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BlockKind.BRock, name : "Mur de briquettes", basePrice : 100},{ id : BlockKind.BWinterWall, type : BlockType.BTFull, texture : [45,4], texUp : [46,4], texDown : [46,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BlockKind.BRock, name : "Mur du frimas", basePrice : 100},{ id : BlockKind.BAcidWall, type : BlockType.BTFull, texture : [57,2], texUp : [58,2], texDown : [58,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BlockKind.BRock, name : "Mur de roche douce", basePrice : 100},{ id : BlockKind.BPlantRock, type : BlockType.BTFull, texture : [23,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BRock, name : "Roche emprisonnée", basePrice : 100},{ id : BlockKind.BAcidHerb1, type : BlockType.BTModel2Side, texture : [55,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDamage(2.0),BlockFlag.BFDropChance(33)], matter : BlockKind.BHighHerb1, name : "Dryade urticante", basePrice : 100},{ id : BlockKind.BAcidHerb2, type : BlockType.BTModel2Side, texture : [56,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(33)], matter : BlockKind.BHighHerb1, name : "Dryade urticante juvénile", basePrice : 100},{ id : BlockKind.BAcidHerbCeil, type : BlockType.BTModel2Side, texture : [54,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDamage(2.0),BlockFlag.BFDropChance(50)], matter : BlockKind.BHighHerb1, name : "Dryade souterraine", basePrice : 100},{ id : BlockKind.BHealPlant, type : BlockType.BTModel2Side, texture : [53,2], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFHeal(2.0),BlockFlag.BFLight(15.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFDropChance(5)], matter : BlockKind.BHighHerb1, name : "Calendula sauvage", basePrice : 100},{ id : BlockKind.BYellowCeil, type : BlockType.BTModel2Side, texture : [47,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFNoShade,BlockFlag.BFLight(15.0,5.0),BlockFlag.BFDrop(BlockKind.BYellowCharge,12)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BCavePlantCeil, type : BlockType.BTModel2Side, texture : [48,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Up),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDropChance(33)], matter : BlockKind.BHighHerb1, name : "Tombeline", basePrice : 100},{ id : BlockKind.BBonusSmall, type : BlockType.BTModel2Side, texture : [54,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.15, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDrop(BlockKind.BBonusCharge,1),BlockFlag.BFNoCollide,BlockFlag.BFSize(.25,.25,0.0,.75,.75,.5)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusMedium, type : BlockType.BTReduced, texture : [51,4], texUp : [52,4], texDown : [52,4], shadeX : 2.5, shadeY : 2.0, shadeUp : 1.0, shadeDown : 1.0, power : 0.5, weight : null, flags : [BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFSize(.25,.25,0.0,.75,0.75,.5),BlockFlag.BFTransform(BlockKind.BBonusMediumRemain),BlockFlag.BFDrop(BlockKind.BBonusCharge,5)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusLarge, type : BlockType.BTFull, texture : [57,4], texUp : [58,4], texDown : [58,4], shadeX : 2.5, shadeY : 2.0, shadeUp : 1.0, shadeDown : 1.0, power : 2.0, weight : null, flags : [BlockFlag.BFDrop(BlockKind.BBonusCharge,25)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusCharge, type : BlockType.BTSprite, texture : [50,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFCharge(_$CK.CBonus)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusMediumRemain, type : BlockType.BTModel2Side, texture : [53,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusHerb1, type : BlockType.BTModel2Side, texture : [55,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCrossSquare),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BBonusHerb2, type : BlockType.BTModel2Side, texture : [56,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MCross),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFDetail], matter : null, name : "-", basePrice : null},{ id : BlockKind.BMinIron, type : BlockType.BTFull, texture : [0,9], texUp : [], texDown : [], shadeX : null, shadeY : 1.5, shadeUp : 2.0, shadeDown : null, power : 1.5, weight : null, flags : [], matter : null, name : "Pyrite", basePrice : 100},{ id : BlockKind.BIron, type : BlockType.BTReduced, texture : [0,10], texUp : [0,11], texDown : [0,11], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFSize(0.4,0.25,0.0,0.6,0.75,1.0)], matter : null, name : "Fer", basePrice : 100},{ id : BlockKind.BIronFence, type : BlockType.BTModel2Side, texture : [19,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanX),BlockFlag.BFFlip,BlockFlag.BFAnchor(BlockFace.UpDown),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BIron, name : "Grillage", basePrice : 100},{ id : BlockKind.BIronFenceY, type : BlockType.BTModel2Side, texture : [19,4], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFModel(BlockModel.MPlanY),BlockFlag.BFAnchor(BlockFace.UpDown),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BIron, name : "-", basePrice : null},{ id : BlockKind.BIronLight, type : BlockType.BTReduced, texture : [20,4], texUp : [20,5], texDown : [20,5], shadeX : 1.8, shadeY : 1.5, shadeUp : null, shadeDown : 0.5, power : 1.0, weight : null, flags : [BlockFlag.BFSize(0.46,0.46,0.0,0.64,0.64,0.8),BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None),BlockFlag.BFLight(10.0),BlockFlag.BFNoShade,BlockFlag.BFNoDrop,BlockFlag.BFNoCollide], matter : BlockKind.BIron, name : "Lanterne de mineur", basePrice : 200},{ id : BlockKind.BShipGlassBlack, type : BlockType.BTAlpha, texture : [3,3], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée teintée", basePrice : 100},{ id : BlockKind.BShiningWoodPlank, type : BlockType.BTFull, texture : [61,2], texUp : [60,2], texDown : [60,2], shadeX : 2.0, shadeY : null, shadeUp : 1.5, shadeDown : 1.5, power : null, weight : null, flags : [BlockFlag.BFLight(12.0),BlockFlag.BFNoShade], matter : BlockKind.BWood, name : "Planche étoilée", basePrice : 100},{ id : BlockKind.BHealBox, type : BlockType.BTFull, texture : [55,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFHeal(1.0),BlockFlag.BFLight(8.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFDropChance(90)], matter : BlockKind.BIron, name : "Calendula en boîte", basePrice : 100},{ id : BlockKind.BCircuit, type : BlockType.BTReduced, texture : [13,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFSize(.25,.25,0.0,.75,0.75,.5),BlockFlag.BFNoCollide,BlockFlag.BFAnchor(BlockFace.Down),BlockFlag.BFMagnet(BlockFace.None)], matter : BlockKind.BIron, name : "Bloc de circuits", basePrice : 300},{ id : BlockKind.BMotherHull, type : BlockType.BTFull, texture : [60,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Blindage du vaisseau-mère", basePrice : null},{ id : BlockKind.BMotherPanel, type : BlockType.BTFull, texture : [61,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Panneau du vaisseau-mère", basePrice : null},{ id : BlockKind.BMotherDark, type : BlockType.BTFull, texture : [62,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Blindage sombre du vaisseau-mère", basePrice : null},{ id : BlockKind.BMotherField, type : BlockType.BTAlpha, texture : [63,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(6.0),BlockFlag.BFNoShade], matter : null, name : "Champ de force du hangar", basePrice : null},{ id : BlockKind.BMotherYellow, type : BlockType.BTFull, texture : [58,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Blindage jaune", basePrice : 300},{ id : BlockKind.BMotherBlack, type : BlockType.BTFull, texture : [59,61], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Blindage noir", basePrice : 300},{ id : BlockKind.BKubeFixed, type : BlockType.BTFull, texture : [0,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Béton", basePrice : 100},{ id : BlockKind.BKubeWater, type : BlockType.BTAlpha, texture : [1,40], texUp : [], texDown : [], shadeX : 1.0, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFAlpha(0.75),BlockFlag.BFScroll(6.0)], matter : null, name : "Eau de Kube", basePrice : 100},{ id : BlockKind.BKubeSoilTree, type : BlockType.BTFull, texture : [2,40], texUp : [3,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Terre Brune", basePrice : 100},{ id : BlockKind.BKubeSoilTree1, type : BlockType.BTFull, texture : [4,40], texUp : [5,40], texDown : [5,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois Bouleau", basePrice : 100},{ id : BlockKind.BKubeSoilTree2, type : BlockType.BTTransp, texture : [6,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles Bouleau", basePrice : 100},{ id : BlockKind.BKubeAutumnTree, type : BlockType.BTFull, texture : [7,40], texUp : [8,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Terre d'Automne", basePrice : 100},{ id : BlockKind.BKubeAutumnTree1, type : BlockType.BTFull, texture : [9,40], texUp : [10,40], texDown : [10,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois d'Automne", basePrice : 100},{ id : BlockKind.BKubeAutumnTree2, type : BlockType.BTTransp, texture : [11,40], texUp : [], texDown : [12,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles d'Automne", basePrice : 100},{ id : BlockKind.BKubeHighTree, type : BlockType.BTFull, texture : [13,40], texUp : [14,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Terre Sombre", basePrice : 100},{ id : BlockKind.BKubeHighTree1, type : BlockType.BTFull, texture : [15,40], texUp : [5,40], texDown : [5,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois Sombre", basePrice : 100},{ id : BlockKind.BKubeHighTree2, type : BlockType.BTFull, texture : [16,40], texUp : [], texDown : [17,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles Sombres", basePrice : 100},{ id : BlockKind.BKubeHighTree3, type : BlockType.BTTransp, texture : [18,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Herbes Sombres", basePrice : 100},{ id : BlockKind.BKubeClouds, type : BlockType.BTFull, texture : [19,40], texUp : [20,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Terre Bleue", basePrice : 100},{ id : BlockKind.BKubeClouds1, type : BlockType.BTFull, texture : [21,40], texUp : [], texDown : [], shadeX : 1.0, shadeY : 1.0, shadeUp : 1.0, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Coeur de Nuage", basePrice : 100},{ id : BlockKind.BKubeClouds2, type : BlockType.BTFull, texture : [22,40], texUp : [], texDown : [], shadeX : 1.0, shadeY : 1.0, shadeUp : 1.0, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Nuage", basePrice : 100},{ id : BlockKind.BKubeSphereTree, type : BlockType.BTFull, texture : [23,40], texUp : [24,40], texDown : [24,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois Clair", basePrice : 100},{ id : BlockKind.BKubeSphereTree1, type : BlockType.BTTransp, texture : [25,40], texUp : [26,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles Roses", basePrice : 100},{ id : BlockKind.BKubeLargeTree, type : BlockType.BTFull, texture : [27,40], texUp : [28,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Racines", basePrice : 100},{ id : BlockKind.BKubeLargeTree1, type : BlockType.BTFull, texture : [29,40], texUp : [30,40], texDown : [30,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois Géant", basePrice : 100},{ id : BlockKind.BKubeLargeTree2, type : BlockType.BTTransp, texture : [31,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles Géantes", basePrice : 100},{ id : BlockKind.BKubeSnowSapin, type : BlockType.BTFull, texture : [32,40], texUp : [33,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Terre-Neige", basePrice : 100},{ id : BlockKind.BKubeSnowSapin1, type : BlockType.BTFull, texture : [34,40], texUp : [5,40], texDown : [5,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois de Sapin", basePrice : 100},{ id : BlockKind.BKubeSnowSapin2, type : BlockType.BTTransp, texture : [18,40], texUp : [35,40], texDown : [36,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles-Neige", basePrice : 100},{ id : BlockKind.BKubeJungle, type : BlockType.BTFull, texture : [37,40], texUp : [38,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Jungle", basePrice : 100},{ id : BlockKind.BKubeJungle1, type : BlockType.BTTransp, texture : [39,40], texUp : [40,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Lianes Sombres", basePrice : 100},{ id : BlockKind.BKubeJungle2, type : BlockType.BTFull, texture : [41,40], texUp : [42,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Lianes Claires", basePrice : 100},{ id : BlockKind.BKubeJungle3, type : BlockType.BTTransp, texture : [43,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Lianes Pourries", basePrice : 100},{ id : BlockKind.BKubeCaverns, type : BlockType.BTFull, texture : [44,40], texUp : [45,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Mur", basePrice : 100},{ id : BlockKind.BKubeCaverns1, type : BlockType.BTFull, texture : [46,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Roc", basePrice : 100},{ id : BlockKind.BKubeCaverns2, type : BlockType.BTFull, texture : [47,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Pilier", basePrice : 100},{ id : BlockKind.BKubeField, type : BlockType.BTFull, texture : [48,40], texUp : [49,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Prairie", basePrice : 100},{ id : BlockKind.BKubeField1, type : BlockType.BTTransp, texture : [50,40], texUp : [51,40], texDown : [51,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Herbes Claires", basePrice : 100},{ id : BlockKind.BKubeField2, type : BlockType.BTTransp, texture : [52,40], texUp : [51,40], texDown : [51,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Herbes", basePrice : 100},{ id : BlockKind.BKubeSwamp, type : BlockType.BTFull, texture : [53,40], texUp : [54,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Marais", basePrice : 100},{ id : BlockKind.BKubeSwamp1, type : BlockType.BTFull, texture : [55,40], texUp : [56,40], texDown : [56,40], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Bois Marais", basePrice : 100},{ id : BlockKind.BKubeSwamp2, type : BlockType.BTTransp, texture : [57,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Feuilles Marais", basePrice : 100},{ id : BlockKind.BKubeSwamp3, type : BlockType.BTFull, texture : [58,40], texUp : [59,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Boue", basePrice : 100},{ id : BlockKind.BKubeSoilPeaks, type : BlockType.BTFull, texture : [60,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Roche Froide", basePrice : 100},{ id : BlockKind.BKubeSoilPeaks1, type : BlockType.BTFull, texture : [61,40], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Roche Volcanique", basePrice : 100},{ id : BlockKind.BKubePilarPlain, type : BlockType.BTFull, texture : [62,40], texUp : [63,40], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Cendres", basePrice : 100},{ id : BlockKind.BKubePilarPlain1, type : BlockType.BTFull, texture : [0,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Grès", basePrice : 100},{ id : BlockKind.BKubePilarPlain2, type : BlockType.BTFull, texture : [1,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Totem Antique", basePrice : 100},{ id : BlockKind.BKubeFlowerPlain, type : BlockType.BTFull, texture : [2,41], texUp : [3,41], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Pâturages", basePrice : 100},{ id : BlockKind.BKubeFlowerPlain1, type : BlockType.BTFull, texture : [4,41], texUp : [5,41], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Fleur Blanche", basePrice : 100},{ id : BlockKind.BKubeFlowerPlain2, type : BlockType.BTFull, texture : [4,41], texUp : [6,41], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Fleur Rose", basePrice : 100},{ id : BlockKind.BKubeFlowerPlain3, type : BlockType.BTFull, texture : [7,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Stonehenge", basePrice : 100},{ id : BlockKind.BKubeSavana, type : BlockType.BTFull, texture : [8,41], texUp : [9,41], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Savane", basePrice : 100},{ id : BlockKind.BKubeSavana1, type : BlockType.BTFull, texture : [10,41], texUp : [11,41], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Arbuste Sec", basePrice : 100},{ id : BlockKind.BKubeSavana2, type : BlockType.BTFull, texture : [12,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Zèbre", basePrice : 100},{ id : BlockKind.BKubeSavana3, type : BlockType.BTFull, texture : [13,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Eléphant", basePrice : 100},{ id : BlockKind.BKubeDesert, type : BlockType.BTFull, texture : [14,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Sable", basePrice : 100},{ id : BlockKind.BKubeDesert1, type : BlockType.BTFull, texture : [15,41], texUp : [16,41], texDown : [16,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Cactus", basePrice : 100},{ id : BlockKind.BKubeFruit, type : BlockType.BTFull, texture : [17,41], texUp : [18,41], texDown : [19,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Gland", basePrice : 100},{ id : BlockKind.BKubeLava, type : BlockType.BTFull, texture : [20,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(14.0,1.5),BlockFlag.BFScroll(3.5)], matter : null, name : "Lave de Kube", basePrice : 100},{ id : BlockKind.BKubeDolpart, type : BlockType.BTFull, texture : [21,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Sombre", basePrice : 100},{ id : BlockKind.BKubeDolmen, type : BlockType.BTFull, texture : [22,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Dolmen", basePrice : 100},{ id : BlockKind.BKubeFlying, type : BlockType.BTFull, texture : [23,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Meka", basePrice : 100},{ id : BlockKind.BKubeFlying1, type : BlockType.BTFull, texture : [24,41], texUp : [25,41], texDown : [25,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Métal", basePrice : 100},{ id : BlockKind.BKubeFlying2, type : BlockType.BTFull, texture : [26,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Acier", basePrice : 100},{ id : BlockKind.BKubeKoala, type : BlockType.BTFull, texture : [27,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Koala", basePrice : 100},{ id : BlockKind.BKubeInvisible, type : BlockType.BTAlpha, texture : [28,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFAlpha(0.25)], matter : null, name : "Invisible", basePrice : 100},{ id : BlockKind.BKubeAmethyste, type : BlockType.BTAlpha, texture : [29,41], texUp : [], texDown : [], shadeX : null, shadeY : 0.6, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(8.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFAlpha(0.85)], matter : null, name : "Améthyste", basePrice : 300},{ id : BlockKind.BKubeEmeraude, type : BlockType.BTAlpha, texture : [30,41], texUp : [], texDown : [], shadeX : null, shadeY : 0.6, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(8.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFAlpha(0.85)], matter : null, name : "Emeraude", basePrice : 300},{ id : BlockKind.BKubeRubis, type : BlockType.BTAlpha, texture : [31,41], texUp : [], texDown : [], shadeX : null, shadeY : 0.6, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(8.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFAlpha(0.85)], matter : null, name : "Rubis", basePrice : 300},{ id : BlockKind.BKubeSaphir, type : BlockType.BTAlpha, texture : [32,41], texUp : [], texDown : [], shadeX : null, shadeY : 0.6, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(8.0,2.0),BlockFlag.BFNoShade,BlockFlag.BFAlpha(0.85)], matter : null, name : "Saphir", basePrice : 300},{ id : BlockKind.BKubeFog, type : BlockType.BTAlpha, texture : [33,41], texUp : [], texDown : [], shadeX : 0.7, shadeY : 0.5, shadeUp : 1.0, shadeDown : 0.3, power : null, weight : null, flags : [BlockFlag.BFAlpha(0.5)], matter : null, name : "Brouillard", basePrice : 100},{ id : BlockKind.BKubeShade, type : BlockType.BTAlpha, texture : [34,41], texUp : [], texDown : [], shadeX : 0.7, shadeY : 0.5, shadeUp : 0.6, shadeDown : 0.3, power : null, weight : null, flags : [BlockFlag.BFAlpha(0.6)], matter : null, name : "Ombre", basePrice : 100},{ id : BlockKind.BKubeLight, type : BlockType.BTAlpha, texture : [35,41], texUp : [], texDown : [], shadeX : 0.7, shadeY : 0.5, shadeUp : 1.0, shadeDown : 0.3, power : null, weight : null, flags : [BlockFlag.BFLight(12.0,3.0),BlockFlag.BFNoShade,BlockFlag.BFAlpha(0.85)], matter : null, name : "Lumière", basePrice : 200},{ id : BlockKind.BKubeGold, type : BlockType.BTFull, texture : [36,41], texUp : [], texDown : [], shadeX : 0.95, shadeY : 0.95, shadeUp : 0.95, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Or", basePrice : 300},{ id : BlockKind.BKubeMessage, type : BlockType.BTFull, texture : [37,41], texUp : [38,41], texDown : [38,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Forum", basePrice : 100},{ id : BlockKind.BKubeTeleport, type : BlockType.BTTransp, texture : [39,41], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Téléport", basePrice : 100},{ id : BlockKind.BKubeJump, type : BlockType.BTFull, texture : [40,41], texUp : [41,41], texDown : [42,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFJump(0.6)], matter : null, name : "Ressort", basePrice : 100},{ id : BlockKind.BKubeChest, type : BlockType.BTFull, texture : [43,41], texUp : [44,41], texDown : [44,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Coffre", basePrice : 100},{ id : BlockKind.BKubeMulticol, type : BlockType.BTFull, texture : [45,41], texUp : [46,41], texDown : [47,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Rubix", basePrice : 100},{ id : BlockKind.BKubeMtwin, type : BlockType.BTFull, texture : [48,41], texUp : [49,41], texDown : [50,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "MotionTwin", basePrice : 100},{ id : BlockKind.BKubeCrate, type : BlockType.BTFull, texture : [51,41], texUp : [52,41], texDown : [53,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Caisse", basePrice : 100},{ id : BlockKind.BKubeNoel, type : BlockType.BTFull, texture : [54,41], texUp : [55,41], texDown : [56,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Kube de Noël", basePrice : 100},{ id : BlockKind.BRockColumn, type : BlockType.BTModel, texture : [1,42], texUp : [2,42], texDown : [2,42], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [BlockFlag.BFModel(BlockModel.MBigColumn),BlockFlag.BFMagnet(BlockFace.UpDown)], matter : BlockKind.BRock, name : "Colonne en rosh", basePrice : 100},{ id : BlockKind.BHardRockWallSquare, type : BlockType.BTFull, texture : [0,42], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [], matter : BlockKind.BHardRock, name : "Carrelage en rouge'rosh", basePrice : 100},{ id : BlockKind.BAcidWallSquare, type : BlockType.BTFull, texture : [3,42], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BlockKind.BRock, name : "Carrelage de roche douce", basePrice : 100},{ id : BlockKind.BWinterWallSquare, type : BlockType.BTFull, texture : [4,42], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [], matter : BlockKind.BRock, name : "Carrelage du frimas", basePrice : 100},{ id : BlockKind.BKubeMystery, type : BlockType.BTFull, texture : [62,41], texUp : [63,41], texDown : [63,41], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [], matter : null, name : "Kube mystère", basePrice : null},{ id : BlockKind.BShipGlassRed, type : BlockType.BTAlpha, texture : [54,61], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée teintée rouge", basePrice : 100},{ id : BlockKind.BShipGlassBlue, type : BlockType.BTAlpha, texture : [55,61], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée teintée bleue", basePrice : 100},{ id : BlockKind.BShipGlassGreen, type : BlockType.BTAlpha, texture : [56,61], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée teintée verte", basePrice : 100},{ id : BlockKind.BShipGlassPink, type : BlockType.BTAlpha, texture : [57,61], texUp : [], texDown : [], shadeX : 1.6, shadeY : 1.6, shadeUp : 1.6, shadeDown : 1.6, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Vitre blindée teintée rose", basePrice : 100},{ id : BlockKind.BShopBarrier, type : BlockType.BTInvisible, texture : [0,0], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFNoPick], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubeEditor, type : BlockType.BTFull, texture : [], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFNoPick], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingYellowFlowers, type : BlockType.BTModel, texture : [0,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau des fleurs jaunes", basePrice : 100},{ id : BlockKind.BKubePaintingYellowFlowersTurn1, type : BlockType.BTModel, texture : [0,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingYellowFlowersTurn2, type : BlockType.BTModel, texture : [0,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingYellowFlowersTurn3, type : BlockType.BTModel, texture : [0,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingSculpture, type : BlockType.BTModel, texture : [1,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la sculpture", basePrice : 100},{ id : BlockKind.BKubePaintingSculptureTurn1, type : BlockType.BTModel, texture : [1,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingSculptureTurn2, type : BlockType.BTModel, texture : [1,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingSculptureTurn3, type : BlockType.BTModel, texture : [1,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBush, type : BlockType.BTModel, texture : [2,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau du buisson", basePrice : 100},{ id : BlockKind.BKubePaintingBushTurn1, type : BlockType.BTModel, texture : [2,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBushTurn2, type : BlockType.BTModel, texture : [2,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBushTurn3, type : BlockType.BTModel, texture : [2,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPottedPlant, type : BlockType.BTModel, texture : [3,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la plante en pot", basePrice : 100},{ id : BlockKind.BKubePaintingPottedPlantTurn1, type : BlockType.BTModel, texture : [3,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPottedPlantTurn2, type : BlockType.BTModel, texture : [3,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPottedPlantTurn3, type : BlockType.BTModel, texture : [3,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFlowerVase, type : BlockType.BTModel, texture : [4,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau du vase fleuri", basePrice : 100},{ id : BlockKind.BKubePaintingFlowerVaseTurn1, type : BlockType.BTModel, texture : [4,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFlowerVaseTurn2, type : BlockType.BTModel, texture : [4,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFlowerVaseTurn3, type : BlockType.BTModel, texture : [4,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFruitBasket, type : BlockType.BTModel, texture : [5,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.0,0.96875,1.0,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la corbeille", basePrice : 100},{ id : BlockKind.BKubePaintingFruitBasketTurn1, type : BlockType.BTModel, texture : [5,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.0,0.0625,0.96875,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFruitBasketTurn2, type : BlockType.BTModel, texture : [5,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.03125,0.0,0.0,0.9375,0.0625,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingFruitBasketTurn3, type : BlockType.BTModel, texture : [5,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.03125,0.0,1.0,0.9375,1.0),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingHouse, type : BlockType.BTModel, texture : [6,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la maison", basePrice : 100},{ id : BlockKind.BKubePaintingHouseTurn1, type : BlockType.BTModel, texture : [6,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingHouseTurn2, type : BlockType.BTModel, texture : [6,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingHouseTurn3, type : BlockType.BTModel, texture : [6,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBeach, type : BlockType.BTModel, texture : [7,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la plage", basePrice : 100},{ id : BlockKind.BKubePaintingBeachTurn1, type : BlockType.BTModel, texture : [7,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBeachTurn2, type : BlockType.BTModel, texture : [7,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingBeachTurn3, type : BlockType.BTModel, texture : [7,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPyramid, type : BlockType.BTModel, texture : [8,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la pyramide", basePrice : 100},{ id : BlockKind.BKubePaintingPyramidTurn1, type : BlockType.BTModel, texture : [8,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPyramidTurn2, type : BlockType.BTModel, texture : [8,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingPyramidTurn3, type : BlockType.BTModel, texture : [8,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingAlley, type : BlockType.BTModel, texture : [9,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la ruelle", basePrice : 100},{ id : BlockKind.BKubePaintingAlleyTurn1, type : BlockType.BTModel, texture : [9,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingAlleyTurn2, type : BlockType.BTModel, texture : [9,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingAlleyTurn3, type : BlockType.BTModel, texture : [9,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingShipwreck, type : BlockType.BTModel, texture : [10,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de l'épave", basePrice : 100},{ id : BlockKind.BKubePaintingShipwreckTurn1, type : BlockType.BTModel, texture : [10,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingShipwreckTurn2, type : BlockType.BTModel, texture : [10,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingShipwreckTurn3, type : BlockType.BTModel, texture : [10,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMeadow, type : BlockType.BTModel, texture : [11,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.0625,0.9375,0.15625,0.9375,1.0,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de la prairie", basePrice : 100},{ id : BlockKind.BKubePaintingMeadowTurn1, type : BlockType.BTModel, texture : [11,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.0625,0.15625,0.0625,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMeadowTurn2, type : BlockType.BTModel, texture : [11,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.0625,0.0,0.15625,0.9375,0.0625,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMeadowTurn3, type : BlockType.BTModel, texture : [11,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.0625,0.15625,1.0,0.9375,0.875),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMoonlight, type : BlockType.BTModel, texture : [12,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.09375,0.9375,0.125,0.90625,1.0,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau du clair de lune", basePrice : 100},{ id : BlockKind.BKubePaintingMoonlightTurn1, type : BlockType.BTModel, texture : [12,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.09375,0.125,0.0625,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMoonlightTurn2, type : BlockType.BTModel, texture : [12,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.09375,0.0,0.125,0.90625,0.0625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingMoonlightTurn3, type : BlockType.BTModel, texture : [12,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitMan, type : BlockType.BTModel, texture : [13,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.09375,0.9375,0.125,0.90625,1.0,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Portrait d'homme", basePrice : 100},{ id : BlockKind.BKubePortraitManTurn1, type : BlockType.BTModel, texture : [13,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.09375,0.125,0.0625,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitManTurn2, type : BlockType.BTModel, texture : [13,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.09375,0.0,0.125,0.90625,0.0625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitManTurn3, type : BlockType.BTModel, texture : [13,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingTree, type : BlockType.BTModel, texture : [14,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.09375,0.9375,0.125,0.90625,1.0,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Tableau de l'arbre", basePrice : 100},{ id : BlockKind.BKubePaintingTreeTurn1, type : BlockType.BTModel, texture : [14,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.09375,0.125,0.0625,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingTreeTurn2, type : BlockType.BTModel, texture : [14,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.09375,0.0,0.125,0.90625,0.0625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePaintingTreeTurn3, type : BlockType.BTModel, texture : [14,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitWoman, type : BlockType.BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(0),BlockFlag.BFSize(0.09375,0.9375,0.125,0.90625,1.0,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "Portrait de femme", basePrice : 100},{ id : BlockKind.BKubePortraitWomanTurn1, type : BlockType.BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(1),BlockFlag.BFSize(0.0,0.09375,0.125,0.0625,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitWomanTurn2, type : BlockType.BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(2),BlockFlag.BFSize(0.09375,0.0,0.125,0.90625,0.0625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BKubePortraitWomanTurn3, type : BlockType.BTModel, texture : [15,43], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.3, weight : null, flags : [BlockFlag.BFOnWall(3),BlockFlag.BFSize(0.9375,0.09375,0.125,1.0,0.90625,0.90625),BlockFlag.BFMagnet(BlockFace.None)], matter : null, name : "-", basePrice : null},{ id : BlockKind.BChristmasLeaves, type : BlockType.BTFull, texture : [0,44], texUp : [1,44], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFCoverable,BlockFlag.BFLight(12.0,3.0)], matter : BlockKind.BGreenLeaves, name : "Feuille de Noël", basePrice : 100},{ id : BlockKind.BChristmasLeavesCover, type : BlockType.BTFull, texture : [3,44], texUp : [41,1], texDown : [2,44], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFLight(12.0,3.0)], matter : BlockKind.BGreenLeaves, name : "-", basePrice : null},{ id : BlockKind.BHeater, type : BlockType.BTFull, texture : [0,46], texUp : [1,46], texDown : [18,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.5, weight : null, flags : [], matter : BlockKind.BShipHull, name : "Braise solidifiée", basePrice : 100},{ id : BlockKind.BAcidHerbBox, type : BlockType.BTFull, texture : [0,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFDamage(2.0)], matter : BlockKind.BIron, name : "Dryade urticante en boîte", basePrice : 100},{ id : BlockKind.BGlassBoxHighHerb1, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BHighHerb1)], matter : BlockKind.BGlass, name : "Herbe haute sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxHighHerb3, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BHighHerb3)], matter : BlockKind.BGlass, name : "Sbeleleb mauve sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxHighHerb5, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BHighHerb5)], matter : BlockKind.BGlass, name : "Sbeleleb bleue sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxAcidHerb1, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BAcidHerb1)], matter : BlockKind.BGlass, name : "Dryade urticante sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxAcidHerbCeil, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BAcidHerbCeil)], matter : BlockKind.BGlass, name : "Dryade souterraine sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxHealPlant, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BHealPlant),BlockFlag.BFLight(15.0,2.0)], matter : BlockKind.BGlass, name : "Calendula sauvage sous verre", basePrice : 100},{ id : BlockKind.BGlassBoxCavePlantCeil, type : BlockType.BTAlpha, texture : [15,1], texUp : [], texDown : [], shadeX : 2.0, shadeY : 2.0, shadeUp : 2.0, shadeDown : 2.0, power : 0.5, weight : null, flags : [BlockFlag.BFInBox(BlockKind.BCavePlantCeil)], matter : BlockKind.BGlass, name : "Tombeline sous verre", basePrice : 100},{ id : BlockKind.BWoodStairs, type : BlockType.BTReduced, texture : [35,0], texUp : [34,0], texDown : [34,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BWoodPlank, name : "Escalier en bois", basePrice : 100},{ id : BlockKind.BWoodStairsTurn1, type : BlockType.BTReduced, texture : [35,0], texUp : [34,0], texDown : [34,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BWoodPlank, name : "-", basePrice : null},{ id : BlockKind.BWoodStairsTurn2, type : BlockType.BTReduced, texture : [35,0], texUp : [34,0], texDown : [34,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BWoodPlank, name : "-", basePrice : null},{ id : BlockKind.BWoodStairsTurn3, type : BlockType.BTReduced, texture : [35,0], texUp : [34,0], texDown : [34,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BWoodPlank, name : "-", basePrice : null},{ id : BlockKind.BRockStairs, type : BlockType.BTReduced, texture : [36,0], texUp : [37,0], texDown : [37,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BRock, name : "Escalier en rosh", basePrice : 100},{ id : BlockKind.BRockStairsTurn1, type : BlockType.BTReduced, texture : [36,0], texUp : [37,0], texDown : [37,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BRockStairsTurn2, type : BlockType.BTReduced, texture : [36,0], texUp : [37,0], texDown : [37,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BRockStairsTurn3, type : BlockType.BTReduced, texture : [36,0], texUp : [37,0], texDown : [37,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.9, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BHardRockStairs, type : BlockType.BTReduced, texture : [48,0], texUp : [49,0], texDown : [49,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BHardRock, name : "Escalier en rouge'rosh", basePrice : 100},{ id : BlockKind.BHardRockStairsTurn1, type : BlockType.BTReduced, texture : [48,0], texUp : [49,0], texDown : [49,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BHardRock, name : "-", basePrice : null},{ id : BlockKind.BHardRockStairsTurn2, type : BlockType.BTReduced, texture : [48,0], texUp : [49,0], texDown : [49,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BHardRock, name : "-", basePrice : null},{ id : BlockKind.BHardRockStairsTurn3, type : BlockType.BTReduced, texture : [48,0], texUp : [49,0], texDown : [49,0], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 1.0, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BHardRock, name : "-", basePrice : null},{ id : BlockKind.BShipHullStairs, type : BlockType.BTReduced, texture : [0,2], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BShipHull, name : "Escalier blindé", basePrice : 100},{ id : BlockKind.BShipHullStairsTurn1, type : BlockType.BTReduced, texture : [0,2], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BShipHullStairsTurn2, type : BlockType.BTReduced, texture : [0,2], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BShipHullStairsTurn3, type : BlockType.BTReduced, texture : [0,2], texUp : [1,2], texDown : [1,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BShipHull, name : "-", basePrice : null},{ id : BlockKind.BWinterStairs, type : BlockType.BTReduced, texture : [45,4], texUp : [46,4], texDown : [46,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BRock, name : "Escalier du frimas", basePrice : 100},{ id : BlockKind.BWinterStairsTurn1, type : BlockType.BTReduced, texture : [45,4], texUp : [46,4], texDown : [46,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BWinterStairsTurn2, type : BlockType.BTReduced, texture : [45,4], texUp : [46,4], texDown : [46,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BWinterStairsTurn3, type : BlockType.BTReduced, texture : [45,4], texUp : [46,4], texDown : [46,4], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BAcidStairs, type : BlockType.BTReduced, texture : [57,2], texUp : [58,2], texDown : [58,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BRock, name : "Escalier de roche douce", basePrice : 100},{ id : BlockKind.BAcidStairsTurn1, type : BlockType.BTReduced, texture : [57,2], texUp : [58,2], texDown : [58,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BAcidStairsTurn2, type : BlockType.BTReduced, texture : [57,2], texUp : [58,2], texDown : [58,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BAcidStairsTurn3, type : BlockType.BTReduced, texture : [57,2], texUp : [58,2], texDown : [58,2], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BMarsStairs, type : BlockType.BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(0)], matter : BlockKind.BRock, name : "Escalier en briquettes", basePrice : 100},{ id : BlockKind.BMarsStairsTurn1, type : BlockType.BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(1)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BMarsStairsTurn2, type : BlockType.BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(2)], matter : BlockKind.BRock, name : "-", basePrice : null},{ id : BlockKind.BMarsStairsTurn3, type : BlockType.BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : 0.8, weight : null, flags : [BlockFlag.BFStair(3)], matter : BlockKind.BRock, name : "-", basePrice : null}];
 DataGen.BIOMES = [{ id : _$BK.BITest, sunPower : 5.0, sunFalloff : 2.0, fog : [0,3426164,0], fogPower : 1.0, water : BlockKind.BDarkWater, soils : [BlockKind.BMoonRock,BlockKind.BMoonSoil], exploreColors : [16711680,65280,255], proba : 0, startThrough : []},{ id : _$BK.BIAutumn, sunPower : 10.0, sunFalloff : null, fog : [4541550,16739328,16775299], fogPower : 1.0, water : BlockKind.BWater, soils : [BlockKind.BRock,BlockKind.BSoil], exploreColors : [14699276,8797772], proba : 100, startThrough : []},{ id : _$BK.BIMoon, sunPower : 4.0, sunFalloff : null, fog : [0,3426164,0], fogPower : 1.0, water : BlockKind.BDarkWater, soils : [BlockKind.BMoonRock,BlockKind.BMoonSoil], exploreColors : [5139314,6510194], proba : 80, startThrough : []},{ id : _$BK.BIShed, sunPower : 5.0, sunFalloff : 0.5, fog : [0,7879273,4399420], fogPower : 1.0, water : BlockKind.BWater, soils : [], exploreColors : [], proba : 0, startThrough : []},{ id : _$BK.BIAcidForest, sunPower : 9.0, sunFalloff : 0.75, fog : [6661023,11783820,530440], fogPower : 2.5, water : BlockKind.BAcidWater, soils : [BlockKind.BAcidRock,BlockKind.BAcidSoil], exploreColors : [2975555,4813099], proba : 50, startThrough : [BlockKind.BAcidLeaves,BlockKind.BAcidLeaves2]},{ id : _$BK.BIWinterPeaks, sunPower : 10.0, sunFalloff : null, fog : [13813990,8879522,5064033], fogPower : 4.0, water : BlockKind.BWinterWater, soils : [BlockKind.BWinterRock,BlockKind.BWinterSoil], exploreColors : [14663396,16575231], proba : 100, startThrough : []},{ id : _$BK.BIMars, sunPower : 12.0, sunFalloff : 1.25, fog : [16752664,11875881,7734790], fogPower : 1.4, water : BlockKind.BIce, soils : [BlockKind.BMarsRock,BlockKind.BMarsSoil], exploreColors : [13265966,10050876], proba : 80, startThrough : []},{ id : _$BK.BICometCinder, sunPower : 8.0, sunFalloff : null, fog : [0,4862760,919815], fogPower : 1.0, water : BlockKind.BWater, soils : [BlockKind.BMarsCraterRock,BlockKind.BCoal], exploreColors : [9071192,3814464], proba : 0, startThrough : []}];
 DataGen.CHARGES = [{ id : _$CK.CYellow, max : 99, effects : [ChargeEffect.CECanBreak(BlockKind.BRock),ChargeEffect.CECanBreak(BlockKind.BBlueCrystalLight),ChargeEffect.CECanBreak(BlockKind.BBlueCrystalDense)]},{ id : _$CK.CBlue, max : 50, effects : [ChargeEffect.CECanBreak(BlockKind.BHardRock),ChargeEffect.CECanBreak(BlockKind.BMinAluminium),ChargeEffect.CECanBreak(BlockKind.BMinIron),ChargeEffect.CECanBreak(BlockKind.BMarsRockFossil),ChargeEffect.CECanBreak(BlockKind.BAlienRock)]},{ id : _$CK.CPink, max : 10, effects : [ChargeEffect.CECanBreak(BlockKind.BBlackIceLight)]},{ id : _$CK.CBonus, max : 99999, effects : []}];
@@ -68877,10 +69408,11 @@ EscorpUpgrades.COLOR = 8185946;
 EscorpUpgrades.STORAGE_SLOTS = "storage_slots";
 EscorpUpgrades.STORAGE_CHARGES = "storage_charges";
 EscorpUpgrades.LICENSES = "licenses";
+EscorpUpgrades.ANOMALY_DETECTOR = "anomaly_detector";
 EscorpUpgrades.KEEP_COMET = "keep_comet";
 EscorpUpgrades.KEEP_MAIN = "keep_main";
 EscorpUpgrades.BUOY = "buoy";
-EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 30}];
+EscorpUpgrades.ALL = [{ id : "storage_slots", kind : 1, cost : 200, rising : true, max : 8},{ id : "storage_charges", kind : 1, cost : 300},{ id : "licenses", kind : 1, cost : 500, rising : true, max : 7},{ id : "anomaly_detector", kind : 2, cost : 600},{ id : "keep_comet", kind : 2, cost : 250},{ id : "keep_main", kind : 2, cost : 500},{ id : "buoy", kind : 3, cost : 30}];
 EscorpUpgrades.COUNTER_BATCH = 20;
 ExpOffline.BIOMES = ["BIAutumn","BIWinterPeaks","BIMars","BIMoon","BIAcidForest"];
 ExpOffline.BWEIGHTS = [100,100,80,80,50];
@@ -68967,6 +69499,7 @@ KubText.T = (function($this) {
 	_g.h["kub.choose"] = ["Elige un kube.","Choose a kube.","Choisissez un kube."];
 	_g.h["kub.seen"] = ["ESCorp · Kube identificado","ESCorp · Kube identified","ESCorp · Kube identifié"];
 	_g.h["kub.newanomaly"] = ["ESCorp · Anomalía identificada","ESCorp · Anomaly identified","ESCorp · Anomalie identifiée"];
+	_g.h["kub.nearanomaly"] = ["ESCorp · Anomalía cercana","ESCorp · Anomaly nearby","ESCorp · Anomalie à proximité"];
 	_g.h["kub.got"] = ["ESCorp · Nuevo kube","ESCorp · New kube","ESCorp · Nouveau kube"];
 	_g.h["kub.newbiome"] = ["ESCorp · Nuevo tipo de planeta","ESCorp · New planet type","ESCorp · Nouveau type de planète"];
 	_g.h["kub.newcomet"] = ["ESCorp · Nuevo tipo de cometa","ESCorp · New comet type","ESCorp · Nouveau type de comète"];
@@ -69010,6 +69543,7 @@ KubeCore.NAME_MAX = 24;
 KubeCore.ID_MAX = 40;
 KubeCore.FACE_BYTES = 4096;
 KubeCore.FACES = ["side","up","down","front","back","left","right","open"];
+KubeCore.FORMAT = 2;
 KubeCore.LANGS = ["es","en","fr"];
 KubeCore.SINGLE = 0;
 KubeCore.LINE = 1;
@@ -69150,6 +69684,9 @@ Lang.T = (function($this) {
 	_g.h["place.heat_water"] = ["El calor de la Brasa solidificada no deja entrar el agua aquí.","The Solid Ember's heat keeps water out of here.","La chaleur de la Braise solidifiée empêche l'eau d'entrer ici."];
 	_g.h["hangar.no_bomb"] = ["La bomba exótica no está permitida a bordo de la nave.","The Ancient Bomb is not allowed on board the ship.","La bombe antique n'est pas autorisée à bord du vaisseau."];
 	_g.h["hangar.no_editor_kube"] = ["Los kubes del editor de kubes no se ponen en la nave.","Kube editor kubes can't be placed on the ship.","Les kubes de l'Éditeur de Kubes ne se posent pas dans le vaisseau."];
+	_g.h["hangar.chest_closed"] = ["Esta cantina se abre a bordo.","This canteen opens on board.","Ce conteneur s'ouvre à bord."];
+	_g.h["hangar.chest_full"] = ["Vacía esta cantina a bordo para quitarla.","Empty this canteen on board to remove it.","Videz ce conteneur à bord pour le retirer."];
+	_g.h["hangar.chest_synth"] = ["Vacía a bordo la cantina puesta sobre las losas de ensamblaje.","Empty the canteen on the assembly slabs on board first.","Videz à bord le conteneur posé sur les dalles d'assemblage."];
 	_g.h["hangar.exit_ship_no_save"] = ["La nave no es válida: los cambios no se guardarán. ¿Salir?","The ship is not valid: changes will not be saved. Leave?","Le vaisseau n'est pas valide : les modifications ne seront pas sauvegardées. Quitter ?"];
 	_g.h["hangar.help"] = ["HANGAR - rompe y coloca bloques para rehacer tu nave. Sal por las casillas de teletransporte para guardar.","HANGAR - break/place blocks to rebuild your ship. Leave through the teleporter tiles to save.","HANGAR - retirez et posez des kubes pour refaire votre vaisseau. Sortez par les téléporteurs pour sauvegarder."];
 	_g.h["helptext"] = ["Ayuda en pantalla","On-screen help","Aide à l'écran"];
@@ -69316,6 +69853,7 @@ Lang.T = (function($this) {
 	_g.h["web.play"] = ["Jugar","Play","Jouer"];
 	_g.h["web.mp.online"] = ["Mundo de Eternaltwin  ·  %n% conectados","Eternaltwin world  ·  %n% online","Monde Eternaltwin  ·  %n% connectés"];
 	_g.h["web.clicktoplay"] = ["Haz clic para jugar","Click to play","Cliquez pour jouer"];
+	_g.h["web.touch.rotate"] = ["Gira el dispositivo para jugar en horizontal","Turn your device sideways to play","Tournez l'appareil pour jouer à l'horizontale"];
 	_g.h["web.news"] = ["Novedades","What's new","Nouveautés"];
 	_g.h["web.restart"] = ["El servidor se reinicia. Vuelve en un momento.","The server is restarting. Come back in a moment.","Le serveur redémarre. Revenez dans un instant."];
 	_g.h["web.closed"] = ["Conexión perdida: puede que el servidor se esté reiniciando.","Connection lost: the server may be restarting.","Connexion perdue : le serveur redémarre peut-être."];
@@ -69413,6 +69951,8 @@ Lang.T = (function($this) {
 	_g.h["upgrade.storage_charges.desc"] = ["Por nivel, +24 cargas de citronox, +12 de eterium y +2 rosas en el almacén de la nave.","Per level, +24 Citronox, +12 Etherium and +2 pink charges in the ship storage.","Par niveau, +24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage du vaisseau."];
 	_g.h["upgrade.licenses"] = ["Licencia de exploración adicional","Extra exploration license","Licence d'exploration supplémentaire"];
 	_g.h["upgrade.licenses.desc"] = ["Una licencia de exploración más por nivel, hasta 10 además de tu planeta principal.","One more exploration license per level, up to 10 besides your main planet.","Une licence d'exploration de plus par niveau, jusqu'à 10 en plus de votre planète principale."];
+	_g.h["upgrade.anomaly_detector"] = ["Detector de anomalías","Anomaly detector","Détecteur d'anomalies"];
+	_g.h["upgrade.anomaly_detector.desc"] = ["Te avisa la primera vez que pasas cerca de una anomalía ya identificada.","Alerts you the first time you pass near an anomaly you have already identified.","Vous prévient la première fois que vous passez près d'une anomalie déjà identifiée."];
 	_g.h["upgrade.keep_comet"] = ["Salvaguarda del equipo: cometas","Equipment backup: comets","Sauvegarde d'équipement : comètes"];
 	_g.h["upgrade.keep_comet.desc"] = ["En un cometa conservas todo tu inventario al morir o en una vuelta de emergencia. Vale para todos los cometas.","On a comet, you keep your whole inventory when you die or on an emergency return. Works on every comet.","Sur une comète, vous gardez tout votre inventaire à la mort ou lors d'un rapatriement d'urgence. Vaut pour toutes les comètes."];
 	_g.h["upgrade.keep_main"] = ["Salvaguarda del equipo: planeta principal","Equipment backup: main planet","Sauvegarde d'équipement : planète principale"];
@@ -69883,6 +70423,30 @@ Lang.T = (function($this) {
 	_g.h["mp.arrive"] = ["%n% ha llegado al planeta.","%n% arrived on the planet.","%n% arrive sur la planète."];
 	_g.h["mp.depart"] = ["%n% se ha ido del planeta.","%n% left the planet.","%n% quitte la planète."];
 	_g.h["mp.welcome"] = ["¡Damos la bienvenida a %n% a la galaxia!","Welcome to the galaxy, %n%!","Bienvenue à %n% dans la galaxie !"];
+	_g.h["find.capsule.1"] = ["¡%n% ha descubierto una cápsula estrellada!","%n% discovered a crashed capsule!","%n% a découvert une capsule écrasée !"];
+	_g.h["find.capsule.2"] = ["%n% registra una cápsula estrellada. No hay nadie a bordo.","%n% searches a crashed capsule. Nobody on board.","%n% fouille une capsule écrasée. Personne à bord."];
+	_g.h["find.capsule.3"] = ["¡Una cápsula estrellada! %n% la ha encontrado antes que nadie.","A crashed capsule! %n% found it first.","Une capsule écrasée ! %n% l'a trouvée en premier."];
+	_g.h["find.capsule.4"] = ["%n% da con una cápsula estrellada. Del piloto, ni rastro.","%n% stumbles upon a crashed capsule. The pilot is long gone.","%n% tombe sur une capsule écrasée. Le pilote n'est plus là."];
+	_g.h["find.bigmush.1"] = ["¡%n% ha descubierto una seta gigante!","%n% discovered a giant mushroom!","%n% a découvert un champignon géant !"];
+	_g.h["find.bigmush.2"] = ["%n% está al pie de una seta gigante.","%n% stands at the foot of a giant mushroom.","%n% se tient au pied d'un champignon géant."];
+	_g.h["find.bigmush.3"] = ["¡Una seta gigante! %n% la ha encontrado antes que nadie.","A giant mushroom! %n% found it first.","Un champignon géant ! %n% l'a trouvé en premier."];
+	_g.h["find.bigmush.4"] = ["%n% da con una seta gigante. Mejor no probarla.","%n% stumbles upon a giant mushroom. Better not taste it.","%n% tombe sur un champignon géant. Mieux vaut ne pas y goûter."];
+	_g.h["find.bigcrater.1"] = ["¡%n% ha descubierto un gran cráter!","%n% discovered a large crater!","%n% a découvert un grand cratère !"];
+	_g.h["find.bigcrater.2"] = ["%n% se asoma al borde de un gran cráter.","%n% leans over the edge of a large crater.","%n% se penche au bord d'un grand cratère."];
+	_g.h["find.bigcrater.3"] = ["¡Un gran cráter! %n% lo ha encontrado antes que nadie.","A large crater! %n% found it first.","Un grand cratère ! %n% l'a trouvé en premier."];
+	_g.h["find.bigcrater.4"] = ["%n% da con un gran cráter. Aquí cayó algo muy grande.","%n% stumbles upon a large crater. Something big fell here.","%n% tombe sur un grand cratère. Quelque chose de gros est tombé ici."];
+	_g.h["find.pillars.1"] = ["¡%n% ha descubierto unos pilares extraños!","%n% discovered strange pillars!","%n% a découvert des piliers étranges !"];
+	_g.h["find.pillars.2"] = ["%n% da vueltas alrededor de unos pilares extraños.","%n% walks around strange pillars.","%n% fait le tour de piliers étranges."];
+	_g.h["find.pillars.3"] = ["¡Unos pilares extraños! %n% los ha encontrado antes que nadie.","Strange pillars! %n% found them first.","Des piliers étranges ! %n% les a trouvés en premier."];
+	_g.h["find.pillars.4"] = ["%n% da con unos pilares extraños. ¿Quién los puso ahí?","%n% stumbles upon strange pillars. Who put them there?","%n% tombe sur des piliers étranges. Qui les a dressés là ?"];
+	_g.h["find.pyramid.1"] = ["¡%n% ha descubierto una pirámide!","%n% discovered a pyramid!","%n% a découvert une pyramide !"];
+	_g.h["find.pyramid.2"] = ["%n% alza la vista hacia una pirámide.","%n% looks up at a pyramid.","%n% lève les yeux vers une pyramide."];
+	_g.h["find.pyramid.3"] = ["¡Una pirámide! %n% la ha encontrado antes que nadie.","A pyramid! %n% found it first.","Une pyramide ! %n% l'a trouvée en premier."];
+	_g.h["find.pyramid.4"] = ["%n% da con una pirámide. Nadie sabe quién la construyó.","%n% stumbles upon a pyramid. Nobody knows who built it.","%n% tombe sur une pyramide. Personne ne sait qui l'a bâtie."];
+	_g.h["find.robot.1"] = ["¡%n% ha descubierto un robot abandonado!","%n% discovered an abandoned robot!","%n% a découvert un robot abandonné !"];
+	_g.h["find.robot.2"] = ["%n% saluda a un robot abandonado. No contesta.","%n% waves at an abandoned robot. No answer.","%n% salue un robot abandonné. Pas de réponse."];
+	_g.h["find.robot.3"] = ["¡Un robot abandonado! %n% lo ha encontrado antes que nadie.","An abandoned robot! %n% found it first.","Un robot abandonné ! %n% l'a trouvé en premier."];
+	_g.h["find.robot.4"] = ["%n% da con un robot abandonado. Lleva mucho tiempo esperando.","%n% stumbles upon an abandoned robot. It has been waiting a long time.","%n% tombe sur un robot abandonné. Il attend depuis longtemps."];
 	_g.h["kubes"] = ["Editor de kubes","Kube editor","Éditeur de Kubes"];
 	_g.h["kube.title"] = ["EDITOR DE KUBES","KUBE EDITOR","ÉDITEUR DE KUBES"];
 	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Créez plein de kubes !"];
@@ -70305,7 +70869,7 @@ ClientPlace.WNone = 0;
 ClientPlace.WHangar = 1;
 ClientPlace.WMother = 2;
 ClientPlace.MAX = 2;
-Msg.PROTOCOL = 24;
+Msg.PROTOCOL = 25;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -70455,6 +71019,9 @@ PortRules.sideContactIdx = new haxe_ds_IntMap();
 PortRules.TURBO_RADIUS = 15;
 PortRules.DROP_CHANCE = [{ k : BlockKind.BHealBox, chance : 100},{ k : BlockKind.BHealPlant, chance : 10}];
 PortRules.done = false;
+RareFind.IDS = ["capsule","bigmush","bigcrater","pillars","pyramid","robot"];
+RareFind.LINES = 4;
+RareFind.PREFIX = "find:";
 SafeText.MARKS = 4;
 SafeText.ZWJ = 8205;
 SaveArchive.FORMAT = 1;
@@ -70612,6 +71179,7 @@ ServerDb.GIFTS_KEY = "gifts:";
 ServerDb.WELCOME_KEY = "welcome:";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
+ServerGifts.ESCORP = "escorp";
 ServerItems.PICK_REACH = 2.5;
 ServerItems.DEATH_DELAY = 100.;
 ServerItems.USE_REACH = 10.;
@@ -70650,6 +71218,7 @@ Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
 Settings.kubeInvited = false;
+ShipChests.PREFIX = "s:";
 Stair.FACE_DX = [0,0,-1,1,0,0];
 Stair.FACE_DY = [0,0,0,0,-1,1];
 Stair.FACE_DZ = [1,-1,0,0,0,0];
