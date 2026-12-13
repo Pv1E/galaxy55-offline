@@ -54,6 +54,24 @@ class KubDraw {
 		t.text = StringTools.rtrim(s) + "...";
 	}
 
+	/**
+	 * un texto en varias lineas (lines como mucho) de maxW de ancho: una palabra mas larga que eso no se corta y salia de la ficha
+	 * (Conglomerado bruto): se achica un poco y, si aun no cabe, queda en una linea recortada
+	 */
+	public static function wrap( t : h2d.Text, maxW : Float, lines : Int ) {
+		var s0 = t.scaleX;
+		inline function fits() return t.textWidth * t.scaleX <= maxW + 0.5 && t.textHeight <= t.font.lineHeight * lines + 1;
+		t.maxWidth = maxW / t.scaleX;
+		while( !fits() && t.scaleX > s0 * 0.8 ) {
+			t.setScale(t.scaleX - 0.05);
+			t.maxWidth = maxW / t.scaleX;
+		}
+		if( fits() ) return;
+		t.setScale(s0);
+		t.maxWidth = null;
+		fit(t, maxW);
+	}
+
 	/** color de cada carga (amarilla, azul, rosa, hexalita verde) */
 	public static function chargeColor( c : ChargeKind ) : Int {
 		return switch( c ) {
@@ -128,7 +146,7 @@ class KubDraw {
 		var tx = 52, tw = ITEM_W - 6 - tx - 4;
 		var nm = Theme.text(o, e == null ? "-" : charge ? b.getName() : name(info, e), 1.15, st == Got ? Theme.TEXT : st == Seen ? Theme.DIM : Theme.DISABLED, tx, 4);
 		// sin forma ni sitio debajo, el nombre puede ocupar dos lineas (cargas de citronox)
-		if( shape == "" && st != Unknown ) nm.maxWidth = tw / nm.scaleX else fit(nm, tw);
+		if( shape == "" && st != Unknown ) wrap(nm, tw, 2) else fit(nm, tw);
 		var ly = 22.;
 		if( shape != "" ) {
 			fit(Theme.text(o, shape, 1.05, Theme.DIM, tx, ly), tw);

@@ -1,0 +1,42 @@
+# el invitado de port/dev/ui_fit_mp_host.txt: pseudo de 24 letras, aterriza en un planeta (Rejoindre en su fila), habla en el chat
+# y mira sus propias pantallas (chat, lista de jugadores, pausa, aviso violeta de regalos)
+waitfor planet
+pseudo MaximilienWWGalactique42
+wait 300
+mp join %PORT%
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 30
+mp say Salut ! Je suis la, je construis une base sur la colline au nord du vaisseau.
+mp say pret
+wait 200
+tap t
+wait 5
+uifit inv_chat
+tap esc
+wait 5
+press tab
+wait 30
+uifit inv_lista
+release tab
+wait 5
+giftnotice 1 Alba
+wait 40
+uifit inv_regalo
+pause
+wait 5
+uifit inv_pausa
+mp adminopen mpoptions
+wait 30
+uifit inv_opciones
+close
+waitfor mpsaidfin 60000
+wait 30
+mp leave
+waitfor mpend 600
+quit

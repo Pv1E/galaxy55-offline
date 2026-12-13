@@ -210,9 +210,12 @@ class ServerProbe {
 class ServerRow extends Widget {
 	public static inline var W = 1000;
 	static inline var BW = 150;
-	/** ancho de sus botones (BW; los de los invitados, mas largos: Pasar a explorador) */
+	/** ancho de sus botones si caben todos asi (BW; los de los invitados, mas largos: Pasar a explorador) */
 	var bw : Int;
 	static inline var BH = 36;
+	static inline var GAP = 8;
+	/** hueco entre el nombre y los botones */
+	static inline var NAME_GAP = 18;
 	public var actions(default, null) : Array<String>;
 	public var action(default, set) = 0;
 	public var onAction : String -> Void;
@@ -222,32 +225,37 @@ class ServerRow extends Widget {
 	 */
 	public var clickSelects = false;
 	var title : h2d.Text;
+	var fullTitle : String;
 	var status : h2d.Text;
 	var acts : h2d.Object;
 	var actBg : Array<h2d.Graphics>;
 	var actText : Array<h2d.Text>;
+	/** ancho de cada boton (layoutActions) */
+	var actW : Array<Int>;
 
 	public function new( parent : h2d.Object, title : String, address : String, actions : Array<String>, lanTag : Bool, bw = BW ) {
 		super(parent, W, 92);
 		this.bw = bw;
 		this.actions = actions;
 		label.visible = false;
+		fullTitle = title;
 		this.title = Theme.text(this, title, 2.3, Theme.TEXT, 22, 10);
 		Theme.text(this, (lanTag ? Lang.t("mp.lan") + "  ·  " : "") + address, 1.6, Theme.CYAN, 22, 46);
 		status = Theme.text(this, Lang.t("mp.status.wait"), 1.5, Theme.DIM, 22, 68);
 		acts = new h2d.Object(this);
 		actBg = [];
 		actText = [];
-		var x0 = w - 14 - actions.length * (bw + 8) + 8;
+		actW = [];
 		for( i in 0...actions.length ) {
 			var b = new h2d.Object(acts);
-			b.x = x0 + i * (bw + 8);
 			b.y = 10;
 			actBg.push(new h2d.Graphics(b));
-			var t = Theme.text(b, Lang.t("mp.act." + actions[i]), 1.7, Theme.TEXT);
-			Theme.center(t, bw, BH);
-			actText.push(t);
-			var it = new h2d.Interactive(bw, BH, b);
+			actText.push(Theme.text(b, Lang.t("mp.act." + actions[i]), 1.7, Theme.TEXT));
+			actW.push(bw);
+		}
+		layoutActions();
+		for( i in 0...actions.length ) {
+			var it = new h2d.Interactive(actW[i], BH, actText[i].parent);
 			it.onOver = function(_) if( enabled ) {
 				if( onHover != null ) onHover(this);
 				action = i;
@@ -316,8 +324,60 @@ class ServerRow extends Widget {
 	override function set_focused( v : Bool ) {
 		if( !v ) action = 0;
 		super.set_focused(v);
-		if( acts != null ) acts.visible = v;
+		if( acts != null ) {
+			acts.visible = v;
+			fitTitle();
+		}
 		return v;
+	}
+
+	/**
+	 * Botones de las acciones, arriba a la derecha (se ven con el foco). Todos de bw si caben asi a la derecha del nombre; si no,
+	 * cada uno del ancho de su texto y, si aun no caben, con el texto mas pequeno. Con seis acciones (Gestion de derechos:
+	 * Rejoindre, Cadeau, Promotion, Droits, Expulser, Bannir) tapaban el nombre del jugador y alguno no cabia en su boton
+	 * (Donner l'acces)
+	 */
+	function layoutActions() {
+		var n = actions.length;
+		if( n == 0 ) return;
+		var room = w - 14 - (title.x + title.textWidth * title.scaleX + NAME_GAP);
+		var scale = 1.7, natural = [];
+		while( true ) {
+			natural = [for( t in actText ) Math.ceil(t.calcTextWidth(t.text) * scale) + 24];
+			var uniform = n * bw + (n - 1) * GAP, sum = (n - 1) * GAP;
+			for( x in natural ) sum += x;
+			if( uniform <= room && Lambda.foreach(natural, x -> x <= bw) ) {
+				actW = [for( _ in 0...n ) bw];
+				break;
+			}
+			// el nombre deja poco sitio: lo justo para cada texto (y como mucho la mitad de la fila; el nombre se acorta)
+			if( sum <= Math.max(room, (w - 14) * 0.5) || scale <= 1.4 ) {
+				actW = natural;
+				break;
+			}
+			scale -= 0.1;
+		}
+		var x = w - 14.;
+		for( i in 0...n ) x -= actW[i] + (i > 0 ? GAP : 0);
+		for( i in 0...n ) {
+			var t = actText[i];
+			t.setScale(scale);
+			t.parent.x = Std.int(x);
+			Theme.center(t, actW[i], BH);
+			x += actW[i] + GAP;
+		}
+		fitTitle();
+	}
+
+	/** el nombre entero; con las acciones a la vista, recortado si llega a sus botones */
+	function fitTitle() {
+		title.text = fullTitle;
+		if( acts == null || !acts.visible || actText.length == 0 ) return;
+		var maxW = actText[0].parent.x - NAME_GAP - title.x;
+		if( title.textWidth * title.scaleX <= maxW ) return;
+		var s = fullTitle;
+		while( s.length > 1 && title.calcTextWidth(s + "...") * title.scaleX > maxW ) s = s.substr(0, s.length - 1);
+		title.text = StringTools.rtrim(s) + "...";
 	}
 
 	function drawActions() {
@@ -325,8 +385,8 @@ class ServerRow extends Widget {
 		for( i in 0...actBg.length ) {
 			var g = actBg[i], on = i == action;
 			g.clear();
-			if( on ) Theme.rect(g, 0, 0, bw, BH, actions[i] == "delete" ? Theme.DANGER : Theme.ACCENT, 0.9);
-			else Theme.rect(g, 0, 0, bw, BH, 0xFFFFFF, 0.08);
+			if( on ) Theme.rect(g, 0, 0, actW[i], BH, actions[i] == "delete" ? Theme.DANGER : Theme.ACCENT, 0.9);
+			else Theme.rect(g, 0, 0, actW[i], BH, 0xFFFFFF, 0.08);
 			actText[i].textColor = on ? Theme.BG : Theme.TEXT;
 		}
 	}

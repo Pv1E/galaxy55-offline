@@ -38,11 +38,29 @@ class Theme {
 		t.y = Std.int((h - t.textHeight * t.scaleY) * 0.5);
 	}
 
+	/**
+	 * un titulo en maxW: mas pequeno (hasta minScale) si no cabe en una linea y, si aun no cabe, en varias lineas centradas.
+	 * Devuelve lo que ha crecido hacia abajo respecto a una linea a su escala de antes
+	 */
+	public static function fitWidth( t : h2d.Text, maxW : Float, minScale : Float ) : Float {
+		var s0 = t.scaleY, h0 = t.textHeight * s0;
+		while( t.textWidth * t.scaleX > maxW && t.scaleX > minScale ) t.setScale(Math.max(minScale, t.scaleX - 0.1));
+		if( t.textWidth * t.scaleX > maxW ) {
+			t.maxWidth = maxW / t.scaleX;
+			t.textAlign = Center;
+		}
+		return Math.max(0, t.textHeight * t.scaleY - h0);
+	}
+
 	public static function rect( g : h2d.Graphics, x : Float, y : Float, w : Float, h : Float, color : Int, alpha : Float = 1.0 ) {
 		g.beginFill(color, alpha);
 		g.drawRect(x, y, w, h);
 		g.endFill();
+		if( onRect != null ) onRect(g, x, y, w, h, color, alpha);
 	}
+
+	/** Dev (UiFit, orden uifit): cada rectangulo dibujado, para saber donde estan los paneles; null al jugar */
+	public static var onRect : (h2d.Graphics, Float, Float, Float, Float, Int, Float) -> Void;
 
 	/** limite de un contador: "/ 24", o "/ ∞" con max < 0 (LimitText) */
 	public static function limit( parent : h2d.Object, max : Int, scale : Float, color : Int ) : LimitText {

@@ -187,6 +187,14 @@ import EscorpUpgrades;
  *                           del mundo, y en las que esta el jugador (GameView.anomaliesHere: la tecla F en creativo)
  *   print overlay           multijugador: si hay una pantalla encima (GalaxyApp.menuOpen) y si se ven el chat y los nombres
  *                           de los demas (con una pantalla encima, no)
+ *   uifit [NOMBRE]          lo que se sale de su sitio en lo que se ve, con la ventana y el idioma de ahora (UiFit): un texto fuera
+ *                           de su boton, de su panel o de la ventana, textos o botones encima de otros. port/dev/ui_fit.ps1
+ *                           recorre las pantallas en los tres idiomas y en varios tamanos de ventana
+ *   toast CLAVE [S]         el aviso de abajo con Lang.t(CLAVE) (o el texto) durante S segundos (0,7)
+ *   buttonk CLAVE           activa el control de la ventana o del menu abierto cuyo texto es Lang.t(CLAVE)
+ *   ask password|create|server|kubes|newgen   abre esa ventana de Multijugador (o el editor de kubes, con su invitacion tras
+ *                           kubeinvite; newgen: la pregunta de una partida de un generador mas reciente, la mas larga)
+ *   giftnotice N DE         el aviso violeta de N regalos recibidos (1: de DE), como al recibirlos
  *   quit
  */
 class Dev {
@@ -239,6 +247,7 @@ class Dev {
 	var fadeLog : { frames : Int, t0 : Float, a : Float, col : Int, low : Float, riseCol : Int, rises : Array<Float>, steps : Array<Float>, max : Float };
 
 	public function new( path : String ) {
+		UiFit.track();
 		lines = sys.io.File.getContent(path).split("\n").map(StringTools.trim).filter(function(l) return l != "" && l.charAt(0) != "#");
 	}
 
@@ -1259,7 +1268,10 @@ class Dev {
 				case "expplanet": app.explorer.devClickPlanet(Std.parseInt(a[1]));
 				case "expbutton": app.explorer.devPressButton(a.length > 1 ? Std.parseInt(a[1]) : 0);
 				case "toast":
-					@:privateAccess app.showToast(a.slice(1).join(" "), 6);
+					// toast CLAVE [SEGUNDOS]: el aviso de abajo con Lang.t(CLAVE) (0,7 s, los scripts ui_fit); toast TEXTO: con el texto tal
+					// cual (6 s, toast_boutons.txt). Donde lo pone el juego (placeToast)
+					var key = a.length <= 3 && Lang.t(a[1]) != a[1] && (a.length < 3 || !Math.isNaN(f(a[2])));
+					@:privateAccess app.showToast(key ? Lang.t(a[1]) : a.slice(1).join(" "), key ? (a.length > 2 ? f(a[2]) : 0.7) : 6);
 				case "rowact":
 					// rowact N ACCION: la accion ACCION de la fila N de la pantalla abierta (ServerListScreen), como al pulsarla
 					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
@@ -1300,7 +1312,7 @@ class Dev {
 					default: Sys.println("licenses: orden desconocida " + a[1]);
 					}
 				case "comet":
-					// cometas (Comets, añadido del port): comet force N = el sistema N tiene cometa en cualquier franja (y se ve ya si
+					// cometas (Comets, aÃ±adido del port): comet force N = el sistema N tiene cometa en cualquier franja (y se ve ya si
 					// estas en el); comet time S = quedan S segundos en la cometa; comet speed = velocidad de la nave y tiempo de amarre;
 					// comet stats = cometas de cada sistema ahora y proporcion en 6000 franjas
 					var info = app.curInfo();
@@ -1459,6 +1471,40 @@ class Dev {
 				case "winsize":
 					// winsize ANCHO ALTO: tamano de la ventana, para probar ventanas mas anchas o mas altas que 16:9
 					hxd.Window.getInstance().resize(Std.parseInt(a[1]), Std.parseInt(a[2]));
+				case "uifit":
+					// uifit [NOMBRE]: lo que se sale de su sitio en lo que se ve (UiFit): textos fuera de su boton, de su panel o de
+					// la ventana, textos o botones encima de otros
+					var e = h3d.Engine.getCurrent();
+					var bad = UiFit.check(@:privateAccess app.s2d, @:privateAccess app.ui);
+					var head = "uifit " + (a.length > 1 ? a[1] + " " : "") + "(" + e.width + "x" + e.height + " " + Lang.code() + ", " + @:privateAccess app.currentName + ")";
+					Sys.println(head + (bad.length == 0 ? ": OK" : ": " + bad.length));
+					for( b in bad ) Sys.println("  " + b);
+				case "buttonk":
+					// buttonk CLAVE: activa el control de la ventana o del menu abierto cuyo texto es Lang.t(CLAVE) (Anadir, Crear...)
+					var s = @:privateAccess (app.modal != null && app.modal.parent != null ? app.modal : app.current), done = false;
+					if( s != null ) for( w in s.widgets ) if( !done && @:privateAccess w.label.text == Lang.t(a[1]) ) {
+						s.setFocus(s.widgets.indexOf(w));
+						w.activate();
+						done = true;
+					}
+					if( !done ) Sys.println("buttonk: no hay control " + a[1]);
+				case "ask":
+					// ask password|create|server|kubes|newgen: abre esa ventana (o el editor de kubes con su invitacion, despues de
+					// kubeinvite; newgen: la pregunta de una partida de un generador mas reciente)
+					@:privateAccess switch( a[1] ) {
+						case "password": app.askPassword({ name : "Serveur de la Galaxie lointaine", host : "127.0.0.1", port : 55055 });
+						case "create": app.askCreate(app.current);
+						case "server": app.askServer(app.current, null, null);
+						case "kubes": app.openKubes();
+						// la pregunta mas larga (titulo en dos lineas y el aviso en cuatro): partida de un generador mas reciente
+						case "newgen": app.askConfirm(app.current, Lang.t("newgen.ask"), Lang.t("newgen.warn"), Ui.Theme.DANGER, function() {}, null, null, Lang.t("continue"), Lang.t("back"));
+						default: Sys.println("ask: ventana desconocida " + a[1]);
+					}
+				case "giftnotice":
+					// giftnotice N DE: el aviso violeta de N regalos (1: de DE) arriba a la izquierda, como al recibirlos
+					var n = Std.parseInt(a[1]), from = a.slice(2).join(" ");
+					var l : Array<Msg.NetGift> = [for( i in 0...n ) { id : i, from : from, t : 0, items : [{ k : Block.get(BWood).index, n : 40 }] }];
+					@:privateAccess app.giftNotify.push(app.giftNews(l));
 				case "cover":
 					// cover NOMBRE: lo abierto tapa toda la ventana? (y guarda port/out/cover_NOMBRE.png con solo eso dibujado)
 					Sys.println("cover " + (a.length > 1 ? a[1] + " " : "") + app.devCover(a[1]));
@@ -1962,6 +2008,22 @@ class Dev {
 		case "adminopen":
 			// mp adminopen PANTALLA: una pantalla de la Administracion pidiendo lo suyo al servidor (adminrights, adminstats...)
 			@:privateAccess app.openAdmin(a[2]);
+		case "fakestats":
+			// mp fakestats: Statistiques con lo que puede mandar el servidor de mas largo (diez mejores jugadores de pseudo largo, un
+			// tipo de planeta de cada, cifras grandes), sin pedirlo
+			var l : Array<Msg.NetStat> = [];
+			for( k in ["players.total", "players.online", "players.today", "players.peak", "players.play", "planets", "comets", "anoms.generated",
+				"anoms.counted", "anoms.found", "anoms.entries", "anoms.types", "place", "break", "walk", "ship", "buy", "sell", "spent", "earned"] )
+				l.push({ k : k, v : 1234567 });
+			l.push({ k : "players.avg7", v : 123.4 });
+			l.push({ k : "players.avg30", v : 123.4 });
+			l.push({ k : "since", v : 1.7e9 });
+			for( d in 1...8 ) l.push({ k : "day:2026-12-" + StringTools.lpad("" + d, "0", 2), v : 12345 });
+			for( b in ["BIAutumn", "BIWinterPeaks", "BIMars", "BIMoon", "BIAcidForest", "BICometCinder"] ) l.push({ k : "biome:" + b, v : 12345 });
+			for( i in 0...5 ) l.push({ k : "top.play:MaximilienWWGalactique4" + i, v : 9876543 });
+			for( i in 0...5 ) l.push({ k : "top.finds:MaximilienWWGalactique4" + i, v : 12345 });
+			app.mp.adminStats = l;
+			@:privateAccess app.openAdmin("adminstats", false);
 		case "mode":
 			app.mp.client.send(CSetMode(a[2] == "1"));
 		case "hide":
@@ -2608,7 +2670,7 @@ class Dev {
 			Sys.println("pilotando: " + (g.piloting ? "si" : "no") + " pausa: " + (@:privateAccess app.current != null) + " guardado shipAt: " + g.info.shipAt
 				+ (g.ship != null ? " rumbo " + Math.round(g.ship.heading * 100) / 100 + " velocidad " + Math.round(Math.sqrt(@:privateAccess (g.pilotVX * g.pilotVX + g.pilotVY * g.pilotVY)) * 10) / 10 + " jugador " + Math.round(g.px * 100) / 100 + "," + Math.round(g.py * 100) / 100 : ""));
 		case "comet":
-			// cometa (Comets, añadido del port): tamano del mundo, altura del terreno, capas de roca madre, fuentes de lava,
+			// cometa (Comets, aÃ±adido del port): tamano del mundo, altura del terreno, capas de roca madre, fuentes de lava,
 			// etherium y la cuenta atras
 			var top = 0, lava = 0, ether = 0, bed = World.HEIGHT;
 			for( y in 0...w.size )

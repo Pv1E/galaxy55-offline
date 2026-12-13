@@ -701,7 +701,7 @@ class GalaxyApp extends hxd.App {
 		}
 		#end
 		// la version, abajo a la derecha: clara y con sombra, se lee sobre cualquier fondo (en gris oscuro no se veia)
-		versionText = Theme.text(s, "v" + VERSION + #if web " · web" #else " · port nativo" #end, 1.4, Theme.TEXT, W - 190, 690);
+		versionText = Theme.text(s, "v" + VERSION + #if web " · web" #else " · port nativo" #end, 1.4, Theme.TEXT, 0, 690);
 		versionText.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
 		anchorToWindow();
 		s.onBack = null;
@@ -741,6 +741,9 @@ class GalaxyApp extends hxd.App {
 	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (fecha y sus grandes temas) */
 	function webNews( box : h2d.Object, list : Array<{ date : String, lines : Array<String> }> ) {
 		var w = 440, x = W - w - 60, y = 300., pad = 16;
+		// el recuadro acaba encima de la version (abajo a la derecha): lo que no cabe ya no se pone (news.json no tiene limite de
+		// lineas y cada una puede ocupar dos)
+		var bottom = H - 44. - pad + 10;
 		var bg = new h2d.Graphics(box);
 		var top = y;
 		y += pad;
@@ -748,11 +751,16 @@ class GalaxyApp extends hxd.App {
 		y += 34;
 		for( i in 0...Std.int(Math.min(2, list.length)) ) {
 			var e = list[i], d = e.date.split("-");
+			if( y + 24 + 22 > bottom ) break;
 			Theme.text(box, d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date, 1.35, Theme.DIM, x + pad, y);
 			y += 24;
 			for( line in e.lines ) {
 				var t = Theme.text(box, "·  " + line, 1.4, Theme.TEXT, x + pad, y);
 				t.maxWidth = (w - pad * 2) / 1.4;
+				if( y + t.textHeight * 1.4 > bottom ) {
+					t.remove();
+					break;
+				}
 				y += t.textHeight * 1.4 + 3;
 			}
 			y += 10;
@@ -1475,8 +1483,8 @@ class GalaxyApp extends hxd.App {
 			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
 			if( p.bonus > 0 ) tags.push(Lang.t("mp.bonus.tag").split("%b%").join("" + p.bonus));
 			if( p.banned ) tags.push(Lang.t("mp.role.banned"));
-			// con seis acciones (Rejoindre y Cadeau ademas de las de siempre) los botones se estrechan para no tapar el nombre
-			var row = new ServerRow(s, p.name, tags.join("  ·  "), acts, false, acts.length >= 6 ? 128 : 150);
+			// con seis acciones (Rejoindre y Cadeau ademas de las de siempre) los botones se estrechan solos (ServerRow.layoutActions)
+			var row = new ServerRow(s, p.name, tags.join("  ·  "), acts, false);
 			row.setTitleColor(ServerRow.playerColor(p.role, me));
 			row.clickSelects = true;
 			row.setInfo(p.online ? Lang.t("adm.online") : Lang.t("adm.seen").split("%d%").join(admDate(p.last)), p.online ? 0x6EE07A : Theme.DIM);
@@ -1638,55 +1646,67 @@ class GalaxyApp extends hxd.App {
 			else v.set(k, st.v);
 		}
 		inline function get( k : String ) return v.exists(k) ? v.get(k) : 0.;
-		var cols = [134., 484., 834.], ys = [104., 104., 104.];
+		// tres columnas que acaban encima de "Compte depuis": con los diez mejores jugadores (cinco por tiempo de juego y cinco por
+		// descubrimientos) o muchos tipos de planeta, la columna bajaba hasta los botones. Si una no cabe, todo un poco mas pequeno
+		var body = new h2d.Object(s);
+		var cols = [134., 484., 834.], ys = [104., 104., 104.], bottom = 584., k = 1.;
 		function line( c : Int, text : String, col : Int, scale = 1.45 ) {
-			var tx = Theme.text(s, text, scale, col, cols[c], ys[c]);
-			tx.maxWidth = 330 / scale;
-			ys[c] += tx.textHeight * scale + 4;
+			var tx = Theme.text(body, text, scale * k, col, cols[c], ys[c]);
+			tx.maxWidth = 330 / (scale * k);
+			ys[c] += tx.textHeight * scale * k + 4 * k;
 		}
 		function head( c : Int, key : String ) {
-			if( ys[c] > 110 ) ys[c] += 10;
+			if( ys[c] > 110 ) ys[c] += 10 * k;
 			line(c, Lang.t(key), Theme.ACCENT, 1.75);
 		}
 		function stat( c : Int, key : String, n : String ) line(c, Lang.t(key).split("%n%").join(n), Theme.TEXT);
-		// jugadores
-		head(0, "adm.st.players");
-		stat(0, "adm.st.total", admNum(get("players.total")));
-		stat(0, "adm.st.online", admNum(get("players.online")));
-		stat(0, "adm.st.today", admNum(get("players.today")));
-		stat(0, "adm.st.avg7", Std.string(Math.round(get("players.avg7") * 10) / 10));
-		stat(0, "adm.st.avg30", Std.string(Math.round(get("players.avg30") * 10) / 10));
-		stat(0, "adm.st.peak", admNum(get("players.peak")));
-		stat(0, "adm.st.play", admTime(get("players.play")));
-		head(0, "adm.st.days");
-		for( i in 0...Std.int(Math.min(7, daysL.length)) ) {
-			var d = daysL[i].k.split("-");
-			line(0, d[2] + "/" + d[1] + "  ·  " + admNum(daysL[i].v), Theme.TEXT, 1.35);
+		function columns() {
+			body.removeChildren();
+			ys = [104., 104., 104.];
+			// jugadores
+			head(0, "adm.st.players");
+			stat(0, "adm.st.total", admNum(get("players.total")));
+			stat(0, "adm.st.online", admNum(get("players.online")));
+			stat(0, "adm.st.today", admNum(get("players.today")));
+			stat(0, "adm.st.avg7", Std.string(Math.round(get("players.avg7") * 10) / 10));
+			stat(0, "adm.st.avg30", Std.string(Math.round(get("players.avg30") * 10) / 10));
+			stat(0, "adm.st.peak", admNum(get("players.peak")));
+			stat(0, "adm.st.play", admTime(get("players.play")));
+			head(0, "adm.st.days");
+			for( i in 0...Std.int(Math.min(7, daysL.length)) ) {
+				var d = daysL[i].k.split("-");
+				line(0, d[2] + "/" + d[1] + "  ·  " + admNum(daysL[i].v), Theme.TEXT, 1.35);
+			}
+			// exploracion
+			head(1, "adm.st.explore");
+			stat(1, "adm.st.planets", admNum(get("planets")));
+			stat(1, "adm.st.comets", admNum(get("comets")));
+			stat(1, "adm.st.generated", admNum(get("anoms.generated")) + "  (" + Lang.t("adm.st.on").split("%n%").join(admNum(get("anoms.counted"))) + ")");
+			stat(1, "adm.st.found", admNum(get("anoms.found")));
+			stat(1, "adm.st.entries", admNum(get("anoms.entries")));
+			var types = [for( a in KubData.get().anomalies ) if( !a.byBlocks ) a].length;
+			stat(1, "adm.st.types", admNum(get("anoms.types")) + " / " + types);
+			head(1, "adm.st.biomes");
+			for( b in biomesL ) line(1, ExpData.ExpOffline.biomeName(b.k) + "  ·  " + admNum(b.v), Theme.TEXT, 1.35);
+			// actividad
+			head(2, "adm.st.activity");
+			stat(2, "adm.st.place", admNum(get("place")));
+			stat(2, "adm.st.break", admNum(get("break")));
+			stat(2, "adm.st.walk", admNum(get("walk")));
+			stat(2, "adm.st.ship", admNum(get("ship")));
+			stat(2, "adm.st.buy", admNum(get("buy")));
+			stat(2, "adm.st.sell", admNum(get("sell")));
+			stat(2, "adm.st.spent", admNum(get("spent")));
+			stat(2, "adm.st.earned", admNum(get("earned")));
+			head(2, "adm.st.best");
+			for( p in topPlay ) line(2, Lang.t("adm.st.bestplay").split("%p%").join(p.k).split("%n%").join(admTime(p.v)), Theme.TEXT, 1.35);
+			for( p in topFinds ) line(2, Lang.t("adm.st.bestfinds").split("%p%").join(p.k).split("%n%").join(admNum(p.v)), Theme.TEXT, 1.35);
 		}
-		// exploracion
-		head(1, "adm.st.explore");
-		stat(1, "adm.st.planets", admNum(get("planets")));
-		stat(1, "adm.st.comets", admNum(get("comets")));
-		stat(1, "adm.st.generated", admNum(get("anoms.generated")) + "  (" + Lang.t("adm.st.on").split("%n%").join(admNum(get("anoms.counted"))) + ")");
-		stat(1, "adm.st.found", admNum(get("anoms.found")));
-		stat(1, "adm.st.entries", admNum(get("anoms.entries")));
-		var types = [for( a in KubData.get().anomalies ) if( !a.byBlocks ) a].length;
-		stat(1, "adm.st.types", admNum(get("anoms.types")) + " / " + types);
-		head(1, "adm.st.biomes");
-		for( b in biomesL ) line(1, ExpData.ExpOffline.biomeName(b.k) + "  ·  " + admNum(b.v), Theme.TEXT, 1.35);
-		// actividad
-		head(2, "adm.st.activity");
-		stat(2, "adm.st.place", admNum(get("place")));
-		stat(2, "adm.st.break", admNum(get("break")));
-		stat(2, "adm.st.walk", admNum(get("walk")));
-		stat(2, "adm.st.ship", admNum(get("ship")));
-		stat(2, "adm.st.buy", admNum(get("buy")));
-		stat(2, "adm.st.sell", admNum(get("sell")));
-		stat(2, "adm.st.spent", admNum(get("spent")));
-		stat(2, "adm.st.earned", admNum(get("earned")));
-		head(2, "adm.st.best");
-		for( p in topPlay ) line(2, Lang.t("adm.st.bestplay").split("%p%").join(p.k).split("%n%").join(admTime(p.v)), Theme.TEXT, 1.35);
-		for( p in topFinds ) line(2, Lang.t("adm.st.bestfinds").split("%p%").join(p.k).split("%n%").join(admNum(p.v)), Theme.TEXT, 1.35);
+		columns();
+		while( Math.max(ys[0], Math.max(ys[1], ys[2])) > bottom && k > 0.7 ) {
+			k -= 0.05;
+			columns();
+		}
 		var since = Theme.text(s, Lang.t("adm.st.since").split("%d%").join(admDate(get("since"))), 1.3, Theme.DIM, 134, 590);
 		since.maxWidth = 1000 / 1.3;
 		return s;
@@ -2233,18 +2253,21 @@ class GalaxyApp extends hxd.App {
 		parent.active = false;
 		var m = new Screen(ui);
 		var bg = new h2d.Graphics(m);
-		Theme.fullRect(bg, 0x000000, 0.55);
-		Theme.rect(bg, 290, 220, 700, 260, Theme.PANEL, 1);
-		Theme.rect(bg, 290, 220, 700, 4, Theme.ACCENT);
+		// el nombre del servidor (32 letras) en el titulo: mas pequeno si no cabe en el panel y, si aun no, en dos lineas (el panel
+		// crece por abajo)
 		var t = Theme.text(m, Lang.t("mp.password.title").split("%name%").join(e.name), 2.2, Theme.TEXT, 0, 246);
-		t.x = (W - t.textWidth * t.scaleX) * 0.5;
+		var more = Std.int(Theme.fitWidth(t, 640, 1.6));
+		t.x = t.maxWidth != null ? (W - 640) * 0.5 : (W - t.textWidth * t.scaleX) * 0.5;
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 290, 220, 700, 260 + more, Theme.PANEL, 1);
+		Theme.rect(bg, 290, 220, 700, 4, Theme.ACCENT);
 		var pw = new TextField(m, Lang.t("mp.password"), "", 620, 54, 380);
 		pw.maxLen = 64;
 		var cancel = new Button(m, Lang.t("cancel"), 250, 52);
 		var ok = new Button(m, Lang.t("accept"), 250, 52);
-		m.add(pw, 330, 300);
-		m.add(cancel, 380, 390);
-		m.add(ok, 650, 390);
+		m.add(pw, 330, 300 + more);
+		m.add(cancel, 380, 390 + more);
+		m.add(ok, 650, 390 + more);
 		var close = function() {
 			m.remove();
 			parent.active = true;
@@ -2998,11 +3021,12 @@ class GalaxyApp extends hxd.App {
 	function buildOptionsSection( sec : String ) : Screen {
 		var rows : Array<Ui.Widget> = [];
 		var onOff = [Lang.t("off"), Lang.t("on")];
-		var count = switch( sec ) { case "general": 2; case "controls": 5; case "graphics": #if web 3 #else 5 #end; case "chat": 4; default: 3; };
-		var h = 170 + (count + 1) * 60;
-		var s = panelFor(860, h, Lang.t("options." + sec).toUpperCase());
+		// el panel se dibuja con las filas ya hechas: su alto sale de cuantas son (Interfaz tiene cuatro y el panel se hacia para
+		// tres: Volver salia por abajo)
+		var s = new Screen(ui);
+		var bg = new h2d.Graphics(s);
+		var title = Theme.text(s, Lang.t("options." + sec).toUpperCase(), 3.2, Theme.TEXT);
 		var x = (W - 660) * 0.5;
-		var y = (H - h) * 0.5 + 105;
 		inline function sel( key : String, v : Bool, set : Bool -> Void ) {
 			var w = new Selector(s, Lang.t(key), onOff, 660);
 			w.index = v ? 1 : 0;
@@ -3084,6 +3108,9 @@ class GalaxyApp extends hxd.App {
 			sel("selectbox", Settings.selectBox, v -> Settings.selectBox = v);
 			sel("targetname", Settings.targetName, v -> Settings.targetName = v);
 		}
+		var h = 170 + (rows.length + 1) * 60;
+		drawPanel(bg, title, 860, h);
+		var y = (H - h) * 0.5 + 105;
 		for( i in 0...rows.length ) s.add(rows[i], x, y + i * 60);
 		var back = new Button(s, Lang.t("back"), 660);
 		s.add(back, x, y + rows.length * 60 + 14);
@@ -3798,19 +3825,25 @@ class GalaxyApp extends hxd.App {
 		if( parent != null ) parent.active = false;
 		var m = new Screen(host != null ? host : ui);
 		var bg = new h2d.Graphics(m);
-		Theme.fullRect(bg, 0x000000, 0.55);
-		Theme.rect(bg, 260, 210, 760, 300, Theme.PANEL, 1);
-		Theme.rect(bg, 260, 210, 760, 4, col);
-		var t = Theme.text(m, title, 2.2, Theme.TEXT, 290, 236);
+		var t = Theme.text(m, title, 2.2, Theme.TEXT, 290, 0);
 		t.maxWidth = 700 / t.scaleX;
 		t.textAlign = Center;
-		var n = Theme.text(m, warn, 1.7, col, 290, 236 + t.textHeight * t.scaleY + 20);
+		var n = Theme.text(m, warn, 1.7, col, 290, 0);
 		n.maxWidth = 700 / n.scaleX;
 		n.textAlign = Center;
+		// 300 de alto, o lo que pidan la pregunta y el aviso (en varias lineas llegaban a los botones)
+		var textH = t.textHeight * t.scaleY + (StringTools.trim(warn) != "" ? 20 + n.textHeight * n.scaleY : 0);
+		var h = Std.int(Math.max(300, 26 + textH + 30 + 52 + 28));
+		var y0 = Std.int((H - h) * 0.5);
+		Theme.fullRect(bg, 0x000000, 0.55);
+		Theme.rect(bg, 260, y0, 760, h, Theme.PANEL, 1);
+		Theme.rect(bg, 260, y0, 760, 4, col);
+		t.y = y0 + 26;
+		n.y = t.y + t.textHeight * t.scaleY + 20;
 		var no = new Button(m, noLabel != null ? noLabel : Lang.t("no"), 210, 52);
 		var yes = new Button(m, yesLabel != null ? yesLabel : Lang.t("yes"), 210, 52);
-		m.add(no, 410, 430);
-		m.add(yes, 650, 430);
+		m.add(no, 410, y0 + h - 80);
+		m.add(yes, 650, y0 + h - 80);
 		m.setFocus(0);
 		var close = function() {
 			m.remove();
@@ -4800,6 +4833,9 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		invBar = new InvBar(s2d, game.inv, atlas, W);
+		// debajo de los menus (ui), como el resto del juego: encima, sus numeros pisaban el titulo de los paneles altos (Ordenador de
+		// a bordo, Liberar una licencia, la Administracion) y el oscurecido de los menus no la tapaba
+		s2d.addChildAt(invBar, s2d.getChildIndex(ui));
 		// las bouees de sauvetage, si quedan y la partida pierde el equipo (si no, no sirven)
 		invBar.buoys = function() return game != null && DeathDrops.enabled(game.info) ? EscorpUpgrades.buoys(game.info) : 0;
 		invBar.refresh();
@@ -5728,7 +5764,8 @@ class GalaxyApp extends hxd.App {
 	function anchorToWindow() {
 		var left = Theme.visibleArea().x;
 		for( o in [mainScreen, overlayDecor] ) if( o != null ) o.x = left;
-		if( versionText != null ) versionText.x = W - 190 - 2 * left;
+		// pegada a la derecha por su ancho (con una version mas larga salia de la ventana)
+		if( versionText != null ) versionText.x = Std.int(W - 16 - versionText.textWidth * versionText.scaleX - 2 * left);
 	}
 
 	/** Coloca el casco y el brillo del jetpack cubriendo toda la ventana (escala del original: ancho/974, alto/624). */
