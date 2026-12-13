@@ -137,6 +137,8 @@ class GameServer {
 	public var stats(default, null) : ServerStats;
 	/** Administracion: los ultimos mensajes del chat, publicos y privados (ServerChatLog) */
 	public var chatLog(default, null) : ServerChatLog;
+	/** regalos de bloques que esperan a los jugadores (ServerGifts) */
+	public var gifts(default, null) : ServerGifts;
 	/** la partida solo del anfitrion al crear la partida desde ella (MultiSession.host): la del propietario la primera vez */
 	public var hostSave : SaveData.SaveInfo;
 	/**
@@ -237,6 +239,7 @@ class GameServer {
 		stats = new ServerStats(db);
 		chatLog = new ServerChatLog(db);
 		worlds = new ServerWorlds(this, db);
+		gifts = new ServerGifts(this, db);
 		kubes = new ServerKubes(files);
 		this.dir = dir;
 		files.log("server \"" + files.options.name + "\" ready (fingerprint " + fingerprint + ", randomness: " + SecureRandom.source + ")");
@@ -565,6 +568,9 @@ class GameServer {
 		// invisible o visible otra vez: tambien (whereChanged)
 		case CHide(_):
 			return s.heavyRate.take();
+		// regalos: cada uno escribe en la base en el momento (ServerGifts.write)
+		case CGiftSend(_, _, _), CGiftClaim(_):
+			return s.heavyRate.take();
 		default:
 			return true;
 		}
@@ -762,6 +768,10 @@ class GameServer {
 			if( w == s.clientPlace ) return;
 			s.clientPlace = w;
 			whereChanged(s);
+		case [SPlay, CGiftSend(uid, gift, inv)]:
+			gifts.send(s, uid, gift, inv);
+		case [SPlay, CGiftClaim(id)]:
+			gifts.claim(s, id);
 		case [_, CBye]:
 			leave(s, "left");
 		default:
@@ -855,6 +865,8 @@ class GameServer {
 		// lo ultimo del mundo y sus privados, tambien tras volver a arrancar el servidor (ServerChatLog)
 		var replay = chatLog.replay(s.uid);
 		if( replay.length > 0 ) s.send(SChatReplay(replay));
+		// los regalos que le esperan (su juego avisa si hay alguno)
+		gifts.sendList(s);
 	}
 
 	/** s llega al planeta gkey: los ultimos mensajes del chat de ese planeta (ServerWorlds.enterRow) */

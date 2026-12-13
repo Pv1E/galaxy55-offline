@@ -48,6 +48,8 @@ typedef KubNews = {
 	@:optional var key : String;
 	/** color de la franja de la izquierda (Theme.ACCENT si no se dice; la carga que falta, en rojo) */
 	@:optional var bar : Int;
+	/** marco alrededor de todo el aviso y color del titulo (el de un regalo, en violeta: GalaxyApp.giftNews) */
+	@:optional var frame : Int;
 }
 
 /** Estado de una ficha para el jugador. */

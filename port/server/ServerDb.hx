@@ -83,6 +83,9 @@ class ServerDb {
 		store.rollback();
 	}
 
+	/** meta de los regalos que esperan a un jugador: GIFTS_KEY + su uid (ServerGifts) */
+	public static inline var GIFTS_KEY = "gifts:";
+
 	public function meta( k : String ) : Null<String> return store.meta(k);
 
 	public function setMeta( k : String, v : String ) store.setMeta(k, v);
@@ -283,6 +286,16 @@ class ServerDb {
 			setRecord(uid, v);
 			n++;
 		}
+		// los regalos que esperan (ServerGifts, meta "gifts:<uid>")
+		if( map != null )
+			for( uid in store.playerUids() ) {
+				var j = meta(GIFTS_KEY + uid);
+				if( j == null || j == "" ) continue;
+				var v = try ServerNames.mapGifts(j, map) catch( e : Dynamic ) null;
+				if( v == null ) continue;
+				setMeta(GIFTS_KEY + uid, v);
+				n++;
+			}
 		return n;
 	}
 

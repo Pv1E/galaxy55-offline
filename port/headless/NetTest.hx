@@ -75,6 +75,7 @@ class NetTest {
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
+		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
@@ -2431,6 +2432,184 @@ class NetTest {
 		clients = [];
 	}
 
+	/** el ultimo SGifts que le ha llegado a c (null: ninguno) */
+	static function lastGifts( c : TestClient ) : Array<NetGift> {
+		var r : Array<NetGift> = null;
+		for( m in c.msgs ) switch( m ) { case SGifts(l): r = l; default: }
+		return r;
+	}
+
+	static function slotsText( t : Array<Null<{ k : Int, n : Int }>> ) : String return [for( x in t ) x == null || x.n <= 0 ? "-" : x.k + "x" + x.n].join(",");
+
+	/** la partida de uid guardada en la base (no la de memoria) */
+	static function savedInv( uid : String ) : Array<Null<{ k : Int, n : Int }>> {
+		var info = SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		return info.inv.t;
+	}
+
+	/** suma dos tablas de totales (ServerItems.totals) */
+	static function addTotals( a : Map<Int, Int>, b : Map<Int, Int> ) : Map<Int, Int> {
+		var m = new Map<Int, Int>();
+		for( k => v in a ) m.set(k, v);
+		for( k => v in b ) m.set(k, (m.exists(k) ? m.get(k) : 0) + v);
+		return m;
+	}
+
+	/**
+	 * Regalos (ServerGifts): un administrador manda 4 pilas de su inventario a un jugador conectado (le llegan al momento; su
+	 * inventario y el regalo se guardan a la vez en la base); un jugador no manda; lo que no cuadra (crea bloques), a si mismo, a
+	 * nadie, vacio, a un jugador en el tutorial o desconectado se rechaza sin tocar nada. Sin recogerlo, tras parar el servidor el
+	 * jugador entra y lo tiene; con el inventario lleno (o con sitio para una parte) no recibe nada ni se pierde nada; con sitio, todo
+	 * al inventario y la lista vacia; el mismo regalo no se recoge dos veces. Mas de Msg.GIFTS_MAX esperando, no. La tabla de bloques
+	 * de la base cambiada: los regalos con los numeros nuevos
+	 */
+	static function giftsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55104);
+		clients = [];
+		var ad = add(new TestClient("Ada", secret(140)));
+		var bo = add(new TestClient("Bo", secret(141)));
+		// Cy empieza con el tutorial
+		var cy = add(new TestClient("Cy", secret(142)));
+		for( c in [ad, bo, cy] ) {
+			c.tcp(55104);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(c != cy ? false : true));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var as = sess(ad), bs = sess(bo);
+		var adUid = as.uid, boUid = bs.uid;
+		check("regalos: Ada administradora, Bo jugador", as.role == Owner && bs.role == Player);
+		check("regalos: al entrar, la lista (vacia)", until(() -> lastGifts(ad) != null && lastGifts(bo) != null) && lastGifts(ad).length == 0 && lastGifts(bo).length == 0);
+		var rock = Block.get(BRock), chest = Block.get(BChest), bomb = Block.get(BArtiBomb), heater = Block.get(BHeater), leaves = Block.get(BGreenLeaves);
+		// un jugador no manda regalos (por ahora)
+		var bt = bs.record.inv.t;
+		for( i in 0...bt.length ) bt[i] = null;
+		bt[0] = { k : rock.index, n : 5 };
+		var bGift : Array<Null<{ k : Int, n : Int }>> = [{ k : rock.index, n : 5 }, null, null, null];
+		var bRest : Array<Null<{ k : Int, n : Int }>> = [for( _ in bt ) null];
+		check("regalos: un jugador no manda", newNotice(bo, "mp.admin.adminonly", () -> bo.client.send(CGiftSend(adUid, bGift, bRest)))
+			&& bt[0] != null && bt[0].n == 5 && server.db.meta(ServerGifts.KEY + adUid) == null);
+		// el inventario de Ada: cinco pilas; cuatro van en el regalo
+		var at = as.record.inv.t;
+		for( i in 0...at.length ) at[i] = null;
+		at[0] = { k : rock.index, n : 20 };
+		at[1] = { k : chest.index, n : 3 };
+		at[2] = { k : bomb.index, n : 2 };
+		at[3] = { k : heater.index, n : 4 };
+		at[4] = { k : leaves.index, n : 7 };
+		server.worlds.items.sendInv(as);
+		var before = ServerItems.totals(at, null);
+		var keep = slotsText(at);
+		var gift : Array<Null<{ k : Int, n : Int }>> = [for( i in 0...4 ) { k : at[i].k, n : at[i].n }];
+		var rest : Array<Null<{ k : Int, n : Int }>> = [for( i in 0...at.length ) i < 4 || at[i] == null ? null : { k : at[i].k, n : at[i].n }];
+		var all : Array<Null<{ k : Int, n : Int }>> = [for( x in at ) x == null ? null : { k : x.k, n : x.n }];
+		check("regalos: que crea bloques (el inventario se queda todo), rechazado", newNotice(ad, "gift.refused", () -> ad.client.send(CGiftSend(boUid, gift, all)))
+			&& slotsText(at) == keep && server.db.meta(ServerGifts.KEY + boUid) == null);
+		var more : Array<Null<{ k : Int, n : Int }>> = [{ k : rock.index, n : 21 }, null, null, null];
+		var restMore : Array<Null<{ k : Int, n : Int }>> = [for( i in 0...at.length ) i == 0 || at[i] == null ? null : { k : at[i].k, n : at[i].n }];
+		check("regalos: mas de lo que tiene, rechazado", newNotice(ad, "gift.refused", () -> ad.client.send(CGiftSend(boUid, more, restMore))) && slotsText(at) == keep);
+		check("regalos: a si mismo, no", newNotice(ad, "gift.self", () -> ad.client.send(CGiftSend(adUid, gift, rest))) && slotsText(at) == keep);
+		check("regalos: a nadie, no", newNotice(ad, "gift.nobody", () -> ad.client.send(CGiftSend("ffffffffffffffff", gift, rest))) && slotsText(at) == keep);
+		check("regalos: vacio, no", newNotice(ad, "gift.empty", () -> ad.client.send(CGiftSend(boUid, [null, null, null, null], all))) && slotsText(at) == keep);
+		// a un jugador en el tutorial (no puede abrir el Stockage) ni a uno desconectado, no
+		var cyUid = sess(cy).uid;
+		check("regalos: a un jugador en el tutorial, no", sess(cy).record.tuto != null
+			&& newNotice(ad, "gift.tuto", () -> ad.client.send(CGiftSend(cyUid, gift, rest))) && slotsText(at) == keep && server.gifts.load(cyUid).l.length == 0);
+		cy.client.close();
+		check("regalos: Cy se va", until(() -> sess(cy) == null));
+		check("regalos: a un jugador desconectado, no", newNotice(ad, "gift.offline", () -> ad.client.send(CGiftSend(cyUid, gift, rest)))
+			&& slotsText(at) == keep && server.gifts.load(cyUid).l.length == 0);
+		check("regalos: Ada manda 4 pilas a Bo, conectado", newNotice(ad, "gift.sent", () -> ad.client.send(CGiftSend(boUid, gift, rest))));
+		check("regalos: a Bo le llega al momento", until(() -> lastGifts(bo).length == 1) && lastGifts(bo)[0].from == "Ada");
+		var inv = lastInv(ad);
+		check("regalos: las 4 pilas salen del inventario de Ada", count(inv, rock.index) == 0 && count(inv, chest.index) == 0 && count(inv, bomb.index) == 0
+			&& count(inv, heater.index) == 0 && count(inv, leaves.index) == 7, inv == null ? "sin inventario" : slotsText(inv.t));
+		var box = server.gifts.load(boUid);
+		check("regalos: guardado para Bo, de Ada, con sus 4 pilas", box.l.length == 1 && box.l[0].from == adUid && box.l[0].name == "Ada"
+			&& slotsText(box.l[0].items) == slotsText(gift), Std.string(box));
+		check("regalos: nada creado ni perdido (Ada + regalo = Ada antes)", ServerItems.sameTotals(before, ServerItems.totals(at, null, ServerItems.totals(box.l[0].items, null))));
+		check("regalos: el inventario de Ada ya esta en la base con el regalo (misma transaccion)", count({ t : savedInv(adUid), charges : [] }, rock.index) == 0
+			&& count({ t : savedInv(adUid), charges : [] }, leaves.index) == 7);
+		var giftId = box.l[0].id;
+		// el servidor se para y vuelve: Bo entra y tiene su regalo
+		server.stop();
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55105);
+		clients = [];
+		var bo2 = add(new TestClient("Bo", secret(141)));
+		bo2.tcp(55105);
+		check("regalos: Bo vuelve", until(() -> bo2.welcome != null && bo2.has(m -> m.match(SRecord(_)))), bo2.lastEvent());
+		var l = null;
+		check("regalos: al entrar, Bo tiene el regalo de Ada", until(() -> (l = lastGifts(bo2)) != null) && l.length == 1 && l[0].from == "Ada" && l[0].id == giftId
+			&& slotsText(l[0].items) == slotsText(gift), Std.string(l));
+		var bs2 = sess(bo2);
+		var b2 = bs2.record.inv.t;
+		// inventario lleno (otras hojas, pilas enteras): nada pasa, nada se pierde
+		var full = leaves.getMax(bs2.record.inv.maxWeight);
+		for( i in 0...b2.length ) b2[i] = { k : leaves.index, n : full };
+		server.worlds.items.sendInv(bs2);
+		var fullText = slotsText(b2);
+		check("regalos: inventario lleno, no se recibe", newNotice(bo2, "gift.full", () -> bo2.client.send(CGiftClaim(giftId)))
+			&& slotsText(b2) == fullText && server.gifts.load(boUid).l.length == 1);
+		// sitio para una pila de las cuatro: tampoco (todo o nada)
+		b2[9] = null;
+		var oneText = slotsText(b2);
+		check("regalos: sitio para una pila de cuatro, no se recibe nada", newNotice(bo2, "gift.full", () -> bo2.client.send(CGiftClaim(giftId)))
+			&& slotsText(b2) == oneText && server.gifts.load(boUid).l.length == 1);
+		// con sitio: todo al inventario y la lista vacia
+		for( i in 0...b2.length ) b2[i] = null;
+		server.worlds.items.sendInv(bs2);
+		check("regalos: con sitio, Bo lo recibe", newNotice(bo2, "gift.got", () -> bo2.client.send(CGiftClaim(giftId))));
+		inv = lastInv(bo2);
+		check("regalos: las 4 pilas en el inventario de Bo", count(inv, rock.index) == 20 && count(inv, chest.index) == 3 && count(inv, bomb.index) == 2
+			&& count(inv, heater.index) == 4, inv == null ? "sin inventario" : slotsText(inv.t));
+		check("regalos: la lista de Bo, vacia (memoria, base y la suya)", until(() -> lastGifts(bo2).length == 0) && server.gifts.load(boUid).l.length == 0);
+		check("regalos: el inventario de Bo ya esta en la base", count({ t : savedInv(boUid), charges : [] }, rock.index) == 20);
+		check("regalos: Ada despues + Bo = Ada antes", ServerItems.sameTotals(before, addTotals(ServerItems.totals(savedInv(adUid), null), ServerItems.totals(b2, null))));
+		// el mismo regalo otra vez: nada
+		var got = slotsText(b2);
+		var lists = Lambda.count(bo2.msgs, m -> m.match(SGifts(_)));
+		bo2.client.send(CGiftClaim(giftId));
+		check("regalos: el mismo regalo no se recoge dos veces", until(() -> Lambda.count(bo2.msgs, m -> m.match(SGifts(_))) > lists) && slotsText(b2) == got);
+		// conectado: le llega al momento
+		var ad2 = add(new TestClient("Ada", secret(140)));
+		ad2.tcp(55105);
+		check("regalos: Ada vuelve con lo que le quedaba", until(() -> ad2.welcome != null && count(lastInv(ad2), leaves.index) == 7) && count(lastInv(ad2), rock.index) == 0);
+		var as2 = sess(ad2);
+		var live : Array<Null<{ k : Int, n : Int }>> = [null, { k : leaves.index, n : 7 }, null, null];
+		var liveRest : Array<Null<{ k : Int, n : Int }>> = [for( x in as2.record.inv.t ) x == null || x.k == leaves.index ? null : { k : x.k, n : x.n }];
+		ad2.client.send(CGiftSend(boUid, live, liveRest));
+		check("regalos: Bo conectado lo recibe al momento", until(() -> lastGifts(bo2).length == 1) && lastGifts(bo2)[0].from == "Ada"
+			&& slotsText(lastGifts(bo2)[0].items) == slotsText(live) && count(lastInv(ad2), leaves.index) == 0);
+		// demasiados esperando
+		var many = { next : 100, l : [for( i in 0...Msg.GIFTS_MAX ) { id : 50 + i, from : adUid, name : "Ada", t : 0., items : [{ k : rock.index, n : 1 }, null, null, null] }] };
+		server.db.begin();
+		server.db.setMeta(ServerGifts.KEY + boUid, haxe.Json.stringify(many));
+		server.db.commit();
+		as2.record.inv.t[0] = { k : rock.index, n : 1 };
+		var r1 : Array<Null<{ k : Int, n : Int }>> = [for( x in as2.record.inv.t ) null];
+		check("regalos: mas de " + Msg.GIFTS_MAX + " esperando, no", newNotice(ad2, "gift.toomany", () -> ad2.client.send(CGiftSend(boUid, [{ k : rock.index, n : 1 }, null, null, null], r1)))
+			&& as2.record.inv.t[0] != null && as2.record.inv.t[0].n == 1 && server.gifts.load(boUid).l.length == Msg.GIFTS_MAX);
+		// la tabla de bloques cambiada (ServerDb.syncNames): las casillas de los regalos con los numeros nuevos
+		var mapped = haxe.Json.parse(ServerNames.mapGifts(haxe.Json.stringify({ next : 2, l : [{ id : 1, from : adUid, name : "Ada", t : 0, items : [{ k : 3, n : 2 }, null, { k : 1, n : 5 }, null] }] }), [0, 0, 0, 7]));
+		var mi : Array<Dynamic> = mapped.l[0].items;
+		check("regalos: renumerados con la tabla de bloques", mi.length == 4 && mi[0].k == 7 && mi[0].n == 2 && mi[1] == null && mi[2] == null, haxe.Json.stringify(mapped));
+		// "de %n%" con elision en frances (Lang.withName: Cadeau d'Alba); en espanol nada cambia
+		var lc = Lang.cur;
+		Lang.cur = 2;
+		var fr = [for( n in ["Alba", "Bo", "Élodie", "Hugo", "Yann", "42"] ) Lang.withName("Cadeau de %n%", n)].join("|");
+		Lang.cur = 0;
+		var es = Lang.withName("Regalo de %n%", "Alba");
+		Lang.cur = lc;
+		check("regalos: elision de de en frances", fr == "Cadeau d'Alba|Cadeau de Bo|Cadeau d'Élodie|Cadeau d'Hugo|Cadeau d'Yann|Cadeau de 42" && es == "Regalo de Alba", fr + " / " + es);
+		server.stop();
+		clients = [];
+	}
+
 	/** lineas de llegada o salida del planeta (STalk del canal CServer, Msg.TALK_ARRIVE / TALK_DEPART) que le han llegado a c del jugador id */
 	static function planetLines( c : TestClient, id : Int, what : String ) : Int {
 		return Lambda.count(c.msgs, m -> switch( m ) { case STalk(f, _, ch, t): f == id && ch == (CServer : Int) && t == what; default: false; });
@@ -3998,7 +4177,8 @@ class NetTest {
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
-			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true)];
+			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -4022,7 +4202,8 @@ class NetTest {
 			SAdminChat(9, [{ t : 1765400000.5, chan : 1, name : "Bob", role : 1, place : "BIMars", to : "", toRole : 0, msg : "hola ñ" },
 				{ t : 1765400001.5, chan : 2, name : "Ana", role : 2, place : "", to : "Bob", toRole : 1, msg : "a|b" }]),
 			SChatRules([{ k : "deaths", v : 0 }, { k : "deathgap", v : 10 }]),
-			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }])];
+			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
+			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }])];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];
@@ -4087,6 +4268,9 @@ class NetTest {
 			try Msg.decodeServer(r) catch( e : NetReader.NetError ) {} catch( e : Dynamic ) crashes++;
 		}
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
+		// un regalo tiene siempre Msg.GIFT_SLOTS casillas, ni mas ni menos
+		check("CGiftSend con 5 casillas rechazado al leer", rejects(() -> Msg.decodeClient(Msg.encodeClient(CGiftSend("ab", [null, null, null, null, { k : 5, n : 1 }], [])))));
+		check("SGifts con 3 casillas rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SGifts([{ id : 1, from : "Ada", t : 0, items : [null, null, { k : 5, n : 1 }] }])))));
 	}
 
 	/** cambia el kube.json de un .kube (patch recibe el json leido) */

@@ -119,6 +119,15 @@ class ServerNames {
 		return haxe.Json.stringify(mapSlots(a, map));
 	}
 
+	/** los regalos que esperan a un jugador (meta "gifts:<uid>", ServerGifts.GiftBox en JSON): las casillas de cada uno */
+	public static function mapGifts( json : String, map : Array<Int> ) : String {
+		var o : Dynamic = haxe.Json.parse(json);
+		if( o == null || !Std.isOfType(o.l, Array) ) return json;
+		var l : Array<Dynamic> = o.l;
+		for( g in l ) if( g != null ) g.items = mapSlots(g.items, map);
+		return haxe.Json.stringify(o);
+	}
+
 	/** un contenedor de planet_loot (DeathDrops.DeathDropInfo en JSON) */
 	public static function mapLoot( json : String, map : Array<Int>, cmap : Array<Int> ) : String {
 		var o : Dynamic = haxe.Json.parse(json);

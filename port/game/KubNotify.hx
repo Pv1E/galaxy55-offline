@@ -8,6 +8,7 @@ import Kubindex.KubNews;
  * recuperado por primera vez, un tipo de planeta o de cometa nuevo. Entran por la derecha, duran unos segundos y se apilan
  * (los mas nuevos arriba, MAX como mucho). Tambien el del contrato especial (Contracts.specialNews), con su explicacion.
  * Es el aviso de informacion por defecto del juego: tambien la carga que le falta al laser (missingCharge).
+ * Los regalos recibidos van en otro, con su marco violeta (KubNews.frame), debajo de estos (top, stackHeight).
  */
 class KubNotify extends h2d.Object {
 
@@ -20,6 +21,8 @@ class KubNotify extends h2d.Object {
 	static inline var MAX = 4;
 
 	var atlas : h3d.mat.Texture;
+	/** primera linea de los avisos desde arriba de la ventana */
+	public var top = 12.;
 	var list : Array<{ o : h2d.Object, t : Float, block : Block, time : Float, h : Float, key : String }> = [];
 	/** avisos que esperan a que se vean (later) */
 	var waiting : Array<KubNews> = [];
@@ -27,6 +30,13 @@ class KubNotify extends h2d.Object {
 	public function new( parent : h2d.Object, atlas : h3d.mat.Texture ) {
 		super(parent);
 		this.atlas = atlas;
+	}
+
+	/** alto de los avisos en pantalla, con su separacion (otros avisos van debajo: GalaxyApp.giftNotify) */
+	public function stackHeight() : Float {
+		var h = 0.;
+		for( n in list ) h += n.h + GAP;
+		return h;
 	}
 
 	/** aviso que sale cuando se vuelve al juego: con un panel abierto (los contratos) no se ve y se le acabaria el tiempo */
@@ -82,7 +92,7 @@ class KubNotify extends h2d.Object {
 			Theme.rect(c, 14, 10, 32, 32, n.colors[0]);
 			if( n.colors.length > 1 ) Theme.rect(c, 30, 10, 16, 32, n.colors[1]);
 		}
-		Theme.text(o, n.title, 1.1, Theme.ACCENT, 58, 8);
+		Theme.text(o, n.title, 1.1, n.frame == null ? Theme.ACCENT : n.frame, 58, 8);
 		KubDraw.fit(Theme.text(o, n.name, 1.5, Theme.TEXT, 58, 24), W - 66);
 		var h : Float = H;
 		if( n.text != null ) {
@@ -92,6 +102,12 @@ class KubNotify extends h2d.Object {
 		}
 		// el fondo (g es el primer hijo: queda debajo del icono y los textos), ya con el alto de la explicacion
 		Theme.rect(g, 0, 0, W, h, Theme.PANEL, 0.9);
+		if( n.frame != null ) {
+			Theme.rect(g, 0, 0, W, h, n.frame, 0.14);
+			Theme.rect(g, 0, 0, W, 2, n.frame);
+			Theme.rect(g, 0, h - 2, W, 2, n.frame);
+			Theme.rect(g, W - 2, 2, 2, h - 4, n.frame);
+		}
 		Theme.rect(g, 0, 0, 3, h, n.bar == null ? Theme.ACCENT : n.bar);
 		list.unshift({ o : o, t : 0., block : n.block, time : n.time == null ? TIME : n.time, h : h, key : n.key });
 		while( list.length > MAX ) list.pop().o.remove();
@@ -111,7 +127,7 @@ class KubNotify extends h2d.Object {
 		}
 		// pegado al borde real de la ventana (Theme.visibleArea), no al de la zona 1280x720
 		var va = Theme.visibleArea();
-		var y = va.y + 12;
+		var y = va.y + top;
 		for( i in 0...list.length ) {
 			var n = list[i];
 			var s = Math.min(1, n.t / SLIDE);

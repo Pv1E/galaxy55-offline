@@ -56,6 +56,7 @@ import EscorpUpgrades;
  *                           segundos en la cometa; velocidad de la nave y tiempo de amarre; cometas de cada sistema (print comet)
  *   rowact N ACCION         en una pantalla de filas (Multijugador, accesos, Liberar una licencia), la accion ACCION de la fila N
  *                           (release, access, remove...), como al pulsarla (print menu)
+ *   rowfocus N [ACCION]     la fila N con el foco (se ven sus acciones) y ACCION marcada, sin pulsarla (para las capturas)
  *   licenses clock H|open|credits N|forget|release   licencias de la ESCorp: adelantar H horas su reloj; abrir su pantalla;
  *                           dejar N creditos; quitar sus datos como en una partida antigua; abrir Liberar una licencia
  *                           (print licenses)
@@ -678,7 +679,8 @@ class Dev {
 
 	/** casillas con arrastrar y soltar abiertas (SlotGrid): las del stockage de la nave o las de la cantina; null = ninguna */
 	function openGrid( app : GalaxyApp ) : SlotGrid {
-		return app.storage != null ? app.storage.grid : app.chest != null ? app.chest.grid : null;
+		var gift = Std.downcast(@:privateAccess app.current, GiftScreen);
+		return app.storage != null ? app.storage.grid : app.chest != null ? app.chest.grid : gift != null ? gift.grid : null;
 	}
 
 	/** tipo de carga de un nombre: yellow|blue|pink|hexalite (CBonus) o el de ChargeKind (CYellow...); -1 = ninguno */
@@ -722,6 +724,10 @@ class Dev {
 			if( app.storage == null ) Sys.println("storage: no se ha abierto");
 		case "close": app.closeStorage();
 		case "forget": if( info != null ) info.storage = null;
+		case "claim":
+			// storage claim: Recevoir le cadeau (el regalo que se ensena), como al pulsarlo
+			if( app.storage == null || app.storage.gift == null ) Sys.println("storage claim: ningun regalo en el stockage");
+			else app.storage.onClaim(app.storage.gift.id);
 		case "put":
 			var st = StorageData.ensure(info);
 			var n = a.length > 3 ? Std.parseInt(a[3]) : 1;
@@ -874,6 +880,10 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
 			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
 			case w if( StringTools.startsWith(w, "mpon") ): @:privateAccess app.playersOn(Std.parseInt(w.substr(4))).length > 0;
+			// mpadminrowsN: Gestion de derechos tiene la respuesta del servidor con N jugadores o mas (SAdminPlayers)
+			case w if( StringTools.startsWith(w, "mpadminrows") ): app.mp != null && app.mp.adminPlayers != null && app.mp.adminPlayers.list.length >= Std.parseInt(w.substr(11));
+			// mpgiftsN: me esperan N regalos (SGifts)
+			case w if( StringTools.startsWith(w, "mpgifts") ): app.mp != null && app.mp.gifts.length == Std.parseInt(w.substr(7));
 			// mpatX: otro jugador esta en X en la lista de jugadores (NetPlayer.place sin "|planeta"): S espacio, H hangar, M nave
 			// nodriza, P un planeta o una cometa (su bioma)
 			case w if( StringTools.startsWith(w, "mpat") ): app.mp != null && Lambda.exists(app.mp.players, function( p ) {
@@ -1243,6 +1253,15 @@ class Dev {
 					else {
 						row.action = row.actions.indexOf(a[2]);
 						row.activate();
+					}
+				case "rowfocus":
+					// rowfocus N [ACCION]: la fila N con el foco y ACCION marcada, sin pulsarla
+					var l = Std.downcast(@:privateAccess app.current, MultiServers.ServerListScreen), i = Std.parseInt(a[1]);
+					var row = l == null || i == null || i < 0 || i >= l.rows.length ? null : l.rows[i];
+					if( row == null ) Sys.println("rowfocus: no hay fila " + a[1]);
+					else {
+						l.setFocus(l.widgets.indexOf(row));
+						if( a.length > 2 && row.actions.indexOf(a[2]) >= 0 ) row.action = row.actions.indexOf(a[2]);
 					}
 				case "button":
 					// button N: activa el control N de la ventana de confirmacion o del menu abierto (print menu los lista)
@@ -1882,7 +1901,8 @@ class Dev {
 	 * PID: mp invite PID ID (dar acceso al jugador ID), mp servervisit PID 0|1 (visita de todo el servidor), mp accessopen (la
 	 * pantalla Acceso al planeta del ordenador de a bordo, del planeta en el que estas); mp adminopen PANTALLA (Administracion:
 	 * adminrights, adminstats, adminhistory, pidiendo lo suyo al servidor; Rejoindre con rowact N goto y button 1), mp hide 1|0
-	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton)
+	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
+	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -1894,6 +1914,11 @@ class Dev {
 		case "join":
 			var m = MultiSession.join("127.0.0.1", Std.parseInt(a[2]), a.length > 3 ? a[3] : "", null, 0);
 			m.autoNewGame = false;
+			app.startMulti(m);
+		case "jointuto":
+			// mp jointuto PUERTO: como join, pero un jugador nuevo empieza con el tutorial
+			var m = MultiSession.join("127.0.0.1", Std.parseInt(a[2]), "", null, 1);
+			m.autoNewGame = true;
 			app.startMulti(m);
 		case "joinat":
 			// mp joinat HOST PUERTO: un servidor de otro equipo o sistema (pruebas entre Windows, Linux y macOS)
@@ -1927,6 +1952,11 @@ class Dev {
 		case "hide":
 			// mp hide 1|0: invisible para los demas o no (CHide, sin la paleta)
 			app.mp.client.send(CHide(a[2] == "1"));
+		case "giftsend":
+			// mp giftsend: Envoyer en la pantalla del regalo abierta (GiftScreen; despues button 0 = Oui en la confirmacion)
+			var gs = Std.downcast(@:privateAccess app.current, GiftScreen);
+			if( gs == null ) Sys.println("mp giftsend: la pantalla del regalo no esta abierta");
+			else gs.onSend();
 		case "leave":
 			app.mp.close();
 		default:
@@ -1970,6 +2000,14 @@ class Dev {
 			var info = app.curInfo(), u = info == null ? null : info.uni;
 			Sys.println("rejoindre: derechos " + @:privateAccess app.mpRights + " pos " + (u == null ? "-" : "" + u.pos) + " planeta "
 				+ (u == null ? "-" : "" + u.planetId) + " espacio " + (u == null ? "-" : "" + u.space));
+			return;
+		}
+		if( a[1] == "gifts" ) {
+			// regalos que me esperan (SGifts) y, si esta abierta, la pantalla para mandar uno
+			var gs = Std.downcast(@:privateAccess app.current, GiftScreen);
+			Sys.println(app.mp == null ? "regalos: sin multijugador" : "regalos: " + app.mp.gifts.length + " " + [for( g in app.mp.gifts ) "#" + g.id + " de " + g.from + " ["
+				+ [for( x in g.items ) x == null ? "-" : EditorKubes.label(Block.all[x.k]) + "x" + x.n].join(" ") + "]"].join(", ")
+				+ (gs == null ? "" : " | pantalla: " + gs.devInfo()) + " | aviso: " + app.giftNotify.devInfo());
 			return;
 		}
 		if( a[1] == "players" ) {

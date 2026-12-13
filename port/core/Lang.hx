@@ -739,6 +739,32 @@ class Lang {
 		"admin.hidden.on" => ["Eres invisible para los demás.", "You are invisible to others.", "Tu es invisible pour les autres."],
 		"admin.hidden.off" => ["Vuelves a ser visible.", "You are visible again.", "Tu es de nouveau visible."],
 		"admin.hidden.hud" => ["Invisible", "Invisible", "Invisible"],
+		// regalos de bloques (ServerGifts): Gestion de derechos > Cadeau (GiftScreen), el aviso al recibirlos y su parte del Stockage
+		"mp.act.gift" => ["Regalo", "Gift", "Cadeau"],
+		"gift.title" => ["Regalo para %n%", "Gift for %n%", "Cadeau pour %n%"],
+		"gift.blocks" => ["Bloques que enviar", "Blocks to send", "Blocs à envoyer"],
+		"gift.send" => ["Enviar", "Send", "Envoyer"],
+		"gift.cancel" => ["Cancelar", "Cancel", "Annuler"],
+		"gift.ask" => ["¿Enviar este regalo a %n%?", "Send this gift to %n%?", "Envoyer ce cadeau à %n% ?"],
+		"gift.noinv" => ["Desde el hangar no.", "Not from the hangar.", "Pas depuis le hangar."],
+		"gift.sent" => ["Regalo enviado a %n%.", "Gift sent to %n%.", "Cadeau envoyé à %n%."],
+		"gift.refused" => ["Regalo no enviado.", "Gift not sent.", "Cadeau non envoyé."],
+		"gift.self" => ["No se puede enviar un regalo a uno mismo.", "You can't send yourself a gift.", "Impossible de s'envoyer un cadeau."],
+		"gift.nobody" => ["Ese jugador no existe.", "No such player.", "Ce joueur n'existe pas."],
+		"gift.offline" => ["%n% no está en línea.", "%n% is not online.", "%n% n'est pas en ligne."],
+		"gift.tuto" => ["%n% aún está en el tutorial.", "%n% is still in the tutorial.", "%n% est encore dans le tutoriel."],
+		"gift.empty" => ["El regalo está vacío.", "The gift is empty.", "Le cadeau est vide."],
+		"gift.toomany" => ["%n% ya tiene demasiados regalos esperando.", "%n% already has too many gifts waiting.", "%n% a déjà trop de cadeaux en attente."],
+		"gift.error" => ["No se ha podido guardar el regalo.", "The gift could not be saved.", "Le cadeau n'a pas pu être enregistré."],
+		"gift.full" => ["No hay sitio en el inventario.", "Not enough room in your inventory.", "Pas assez de place dans l'inventaire."],
+		"gift.got" => ["Regalo de %n% recibido.", "Gift from %n% received.", "Cadeau de %n% récupéré."],
+		"gift.news.from" => ["Regalo de %n%", "Gift from %n%", "Cadeau de %n%"],
+		"gift.news.many" => ["%n% regalos", "%n% gifts", "%n% cadeaux"],
+		"gift.news.name" => ["¡Bloques recibidos!", "Blocks received!", "Blocs reçus !"],
+		"gift.news.text" => ["Se recogen en el Almacén del ordenador de a bordo.", "Collect them in Storage on the board computer.", "À récupérer dans le Stockage de l'ordinateur de bord."],
+		"gift.from" => ["Regalo de %n%", "Gift from %n%", "Cadeau de %n%"],
+		"gift.more" => ["+%n% esperando", "+%n% waiting", "+%n% en attente"],
+		"gift.claim" => ["Recibir el regalo", "Receive the gift", "Recevoir le cadeau"],
 		"mp.rights.title" => ["Derechos de %n%", "%n%'s rights", "Droits de %n%"],
 		"mp.grant.creative" => ["Modo creativo", "Creative mode", "Mode créatif"],
 		"mp.grant.licenses" => ["Licencias sin límite", "Unlimited licenses", "Licences illimitées"],
@@ -1042,6 +1068,19 @@ class Lang {
 	}
 
 	public static function code() : String return CODES[cur];
+
+	/** primeras letras de un nombre delante de las que el frances elide "de" (Cadeau d'Alba, d'Élodie, d'Hugo) */
+	static inline var ELIDE = "aeiouyhAEIOUYHàâäéèêëîïôöùûüÀÂÄÉÈÊËÎÏÔÖÙÛÜœŒæÆ";
+
+	/**
+	 * text con %n% = name. En frances, "de %n%" pasa a "d'%n%" delante de una vocal o de una h (Cadeau d'Alba): la h aspirada de
+	 * un pseudo no se puede saber y es rara en los nombres. En espanol e ingles no cambia nada
+	 */
+	public static function withName( text : String, name : String ) : String {
+		if( cur == 2 && name != null && name.length > 0 && ELIDE.indexOf(name.charAt(0)) >= 0 )
+			text = text.split("de %n%").join("d'%n%").split("De %n%").join("D'%n%");
+		return text.split("%n%").join(name == null ? "" : name);
+	}
 
 	/** 1h 05m / 12m 30s */
 	public static function duration( secs : Float ) : String {

@@ -8,6 +8,8 @@ class Theme {
 	public static inline var DIM = 0x8693B3;
 	public static inline var DISABLED = 0x4A5470;
 	public static inline var DANGER = 0xFF5C5C;
+	/** los regalos (aviso al recibirlos, su parte del Stockage, la pantalla para mandarlos) */
+	public static inline var VIOLET = 0xA678FF;
 
 	/** zona de diseno de la interfaz: la escena 2D usa LetterBox(W, H) (GalaxyApp) */
 	public static inline var W = 1280;

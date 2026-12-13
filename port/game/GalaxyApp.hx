@@ -319,6 +319,8 @@ class GalaxyApp extends hxd.App {
 	var toastFrame = -1;
 	/** avisos de la Base de datos ESCorp (arriba a la derecha) */
 	public var kubNotify : KubNotify;
+	/** multijugador: los regalos recibidos, arriba a la derecha (debajo de los de kubNotify) y en violeta (giftNews) */
+	public var giftNotify : KubNotify;
 	var orbit = 0.;
 	var autosaveTimer = 0.;
 	var frames = 0;
@@ -539,6 +541,7 @@ class GalaxyApp extends hxd.App {
 		// Base de datos ESCorp: lo nuevo se avisa arriba a la derecha, con un aviso ligero
 		kubNotify = new KubNotify(s2d, atlas);
 		Kubindex.onNews = function(n) if( state == Playing ) kubNotify.push(n);
+		giftNotify = new KubNotify(s2d, atlas);
 		// contrato especial cobrado (desde el panel de contratos): para que sirve el conteneur, al volver al juego
 		Contracts.onSpecial = function() kubNotify.later(Contracts.specialNews());
 
@@ -993,7 +996,8 @@ class GalaxyApp extends hxd.App {
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
-			var text = Lang.t(n.key).split("%n%").join(n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
+			// "de %n%" con elision en frances (Lang.withName: Cadeau d'Alba récupéré)
+			var text = Lang.withName(Lang.t(n.key), n.args.length > 0 ? n.args[0] : "").split("%b%").join(n.args.length > 1 ? n.args[1] : "");
 			// la muerte de alguien (DeathCause), la propia tambien: solo en el chat, en rojo (sin aviso abajo); Opciones > Chat las
 			// esconde, la propia aparte
 			if( DeathCause.isNotice(n.key) ) {
@@ -1001,6 +1005,17 @@ class GalaxyApp extends hxd.App {
 				continue;
 			}
 			showToast(text, 5);
+		}
+		// regalos recien llegados (los que esperaban al entrar, o uno mandado mientras se juega): el aviso violeta, al volver al juego.
+		// Al entrar se espera a tener la partida; en el tutorial (el Stockage no se abre) no se dice nada hasta acabarlo o pasarlo
+		var gi = curInfo();
+		if( mp.giftNews.length > 0 && gi != null ) {
+			if( Tutorial.active(gi) ) giftAfterTuto = true else giftNotify.later(giftNews(mp.giftNews));
+			mp.giftNews = [];
+		}
+		if( giftAfterTuto && gi != null && !Tutorial.active(gi) ) {
+			giftAfterTuto = false;
+			if( mp.gifts.length > 0 ) giftNotify.later(giftNews(mp.gifts));
 		}
 		// el historial guarda los ultimos (MultiSession.chatBase): lo quitado sin mostrar se salta
 		if( chatShown < mp.chatBase ) chatShown = mp.chatBase;
@@ -1428,6 +1443,9 @@ class GalaxyApp extends hxd.App {
 			// conectado y en un planeta (su sitio en la lista de jugadores, por su pseudo: unico en el servidor): Rejoindre
 			var on = p.online && !me ? onlinePlayer(p.name) : null;
 			if( on != null && joinable(on.place) ) acts.push("goto");
+			// Cadeau: a un jugador conectado (los administradores, ServerGifts.canSend; el servidor mira tambien que no este en el
+			// tutorial)
+			if( !me && admin && p.online ) acts.push("gift");
 			if( !me && p.role != (Owner : Int) ) {
 				if( admin ) {
 					acts.push(p.role == (Manager : Int) ? "demote" : "promote");
@@ -1441,7 +1459,8 @@ class GalaxyApp extends hxd.App {
 			if( p.grants & (GLicenses : Int) != 0 ) tags.push(Lang.t("mp.grant.licenses"));
 			if( p.bonus > 0 ) tags.push(Lang.t("mp.bonus.tag").split("%b%").join("" + p.bonus));
 			if( p.banned ) tags.push(Lang.t("mp.role.banned"));
-			var row = new ServerRow(s, p.name, tags.join("  ·  "), acts, false);
+			// con seis acciones (Rejoindre y Cadeau ademas de las de siempre) los botones se estrechan para no tapar el nombre
+			var row = new ServerRow(s, p.name, tags.join("  ·  "), acts, false, acts.length >= 6 ? 128 : 150);
 			row.setTitleColor(ServerRow.playerColor(p.role, me));
 			row.clickSelects = true;
 			row.setInfo(p.online ? Lang.t("adm.online") : Lang.t("adm.seen").split("%d%").join(admDate(p.last)), p.online ? 0x6EE07A : Theme.DIM);
@@ -1500,6 +1519,8 @@ class GalaxyApp extends hxd.App {
 				if( on != null ) askGoto(s, on.id, on.name) else showToast(Lang.t("mp.goto.gone"));
 			case "rights":
 				askRights(s, p.name, p.grants, p.bonus, send, function() haxe.Timer.delay(adminQueryPlayers, 300));
+			case "gift":
+				openGift(p);
 			case "promote", "demote", "kick", "ban", "unban":
 				var op : AdminOp = switch( a ) {
 					case "promote": APromote;
@@ -1515,6 +1536,55 @@ class GalaxyApp extends hxd.App {
 			default:
 			}
 		};
+	}
+
+	/**
+	 * Gestion de derechos > Cadeau: la pantalla para mandar un regalo a p (GiftScreen) desde el inventario de la partida, en un
+	 * planeta, a bordo o en el mapa (no en el hangar, que se juega con su inventario aparte). Envoyer pregunta antes y manda
+	 * CGiftSend; el servidor contesta con el inventario (SInventory) y el aviso "gift.sent" o por que no
+	 */
+	function openGift( p : NetAdminPlayer ) {
+		// el inventario vivo: el del juego en un planeta y a bordo (GameView trabaja sobre una copia de la partida), si no el de la partida
+		var info = curInfo();
+		var inv = game != null ? game.inv.inv : info == null ? null : info.inv;
+		if( inv == null || (game != null && game.hangar != null) ) {
+			showToast(Lang.t("gift.noinv"));
+			return;
+		}
+		closeGift();
+		var s = new GiftScreen(ui, atlas, inv, p.name);
+		var uid = p.uid, name = p.name;
+		s.onCancel = function() {
+			closeGift();
+			show("adminrights");
+		};
+		s.onSend = function() askConfirm(s, Lang.t("gift.ask").split("%n%").join(name), "", Theme.VIOLET, function() {
+			if( mp != null && mp.isPlaying() ) mp.client.send(CGiftSend(uid, giftSlots(s.gift), giftSlots(s.inv)));
+			closeGift();
+			show("adminrights");
+		});
+		screens.set("gift", s);
+		show("gift");
+	}
+
+	static function giftSlots( t : Protocol.BlockInventory ) return [for( x in t ) x == null || x.n <= 0 ? null : { k : x.k, n : x.n }];
+
+	/** quita la pantalla del regalo (no se guarda: la proxima se hace con el inventario de ese momento) */
+	function closeGift() {
+		var s = screens.get("gift");
+		if( s == null ) return;
+		screens.remove("gift");
+		s.remove();
+	}
+
+	/** regalos que esperan desde el tutorial (el Stockage esta desactivado): se anuncian al acabarlo o pasarlo (mpWatch) */
+	var giftAfterTuto = false;
+
+	/** el aviso de regalos recibidos: de quien (o cuantos) y donde se recogen, siempre con el Kube de Noel */
+	function giftNews( l : Array<NetGift> ) : Kubindex.KubNews {
+		var last = l[l.length - 1];
+		var title = l.length == 1 ? Lang.withName(Lang.t("gift.news.from"), last.from) : Lang.t("gift.news.many").split("%n%").join("" + l.length);
+		return { title : title, name : Lang.t("gift.news.name"), text : Lang.t("gift.news.text"), block : Block.get(BKubeNoel), time : 9, frame : Theme.VIOLET, bar : Theme.VIOLET };
 	}
 
 	/**
@@ -5121,8 +5191,30 @@ class GalaxyApp extends hxd.App {
 		// en el hangar no (su ordenador no se activa: WInShip): solo a bordo y en la nave nodriza
 		if( game == null || storage != null || game.hangar != null || Tutorial.active(game.info) ) return;
 		if( current != null ) resume();
-		storage = new ShipStorage(s2d, atlas, game.inv, StorageData.ensure(game.info), game.info);
+		makeStorage();
+		paletteOpen = true;
+		captureMouse(false);
+		// el panel tiene su ayuda: la de las teclas del juego (hud) no se ve detras
+		hud.visible = false;
+	}
+
+	/** los regalos que esperan han cambiado (SGifts): el panel del stockage abierto se rehace con ellos */
+	function refreshStorage() {
+		if( storage == null ) return;
+		var old = storage;
+		makeStorage();
+		old.remove();
+	}
+
+	/**
+	 * el panel del stockage con lo de ahora: en multijugador, con los regalos que esperan (Recevoir le cadeau: CGiftClaim; el
+	 * servidor contesta con el inventario, la lista y un aviso)
+	 */
+	function makeStorage() {
+		var gifts = mp != null && mp.isPlaying() ? mp.gifts : null;
+		storage = new ShipStorage(s2d, atlas, game.inv, StorageData.ensure(game.info), game.info, gifts);
 		storage.onClose = closeStorage;
+		storage.onClaim = function( id ) if( mp != null && mp.isPlaying() ) mp.client.send(CGiftClaim(id));
 		// multijugador: el stockage es del servidor (ServerShip.storage); cada cambio se le manda con el inventario
 		if( game.net != null ) {
 			var st = storage;
@@ -5140,10 +5232,6 @@ class GalaxyApp extends hxd.App {
 				mp.client.send(CStorage(0, ServerItems.netInv({ maxWeight : 0, t : st.store.t, charges : st.store.charges }), ServerItems.netInv(game.inv.inv)));
 			};
 		}
-		paletteOpen = true;
-		captureMouse(false);
-		// el panel tiene su ayuda: la de las teclas del juego (hud) no se ve detras
-		hud.visible = false;
 	}
 
 	public function closeStorage() {
@@ -5233,6 +5321,7 @@ class GalaxyApp extends hxd.App {
 		mp = m;
 		chatShown = 0;
 		hiddenToast = false;
+		giftAfterTuto = false;
 		mp.onMessage = onMpMessage;
 	}
 
@@ -5353,6 +5442,9 @@ class GalaxyApp extends hxd.App {
 			}
 		case SUserJoin(p) if( game != null && game.net != null && p.id == mp.myId ):
 			game.netSwitch = mp.has(GCreative);
+		case SGifts(_):
+			// MultiSession ya tiene la lista: el stockage abierto la ensena como queda
+			refreshStorage();
 		case SAdminPlayers(_, _):
 			refreshAdminRights();
 		case SAdminStats(_):
@@ -5368,13 +5460,16 @@ class GalaxyApp extends hxd.App {
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
 			if( game != null && game.hangar != null ) return;
 			var info = game != null ? game.info : spaceInfo != null ? spaceInfo : pendingLand != null ? pendingLand : loadInfo;
-			if( info != null && info.inv != null ) {
+			// en la nodriza, el inventario que se ve y se usa es el del juego (GameView trabaja sobre una copia de la partida): antes se
+			// cambiaba la partida y el juego seguia con el de antes (un regalo recogido alli no aparecia)
+			var live = game != null ? game.inv.inv : info != null ? info.inv : null;
+			if( live != null ) {
 				// sin bloques ni cargas que no existan aqui (NetSanitize.netSlot: un servidor roto u hostil)
-				var t = info.inv.t;
+				var t = live.t;
 				for( k in 0...t.length ) t[k] = k < inv.t.length ? NetSanitize.netSlot(inv.t[k]) : null;
-				info.inv.charges.splice(0, info.inv.charges.length);
-				for( c in inv.charges ) if( NetSanitize.netCharge(c.c) ) info.inv.charges.push({ c : c.c, n : c.n });
-				if( game != null && game.info == info ) game.inv.display();
+				live.charges.splice(0, live.charges.length);
+				for( c in inv.charges ) if( NetSanitize.netCharge(c.c) ) live.charges.push({ c : c.c, n : c.n });
+				if( game != null ) game.inv.display();
 			}
 		default:
 			if( game != null && game.net != null ) game.net.onMessage(m);
@@ -6177,6 +6272,10 @@ class GalaxyApp extends hxd.App {
 		kubNotify.update(dt);
 		// ni en los menus ni con un panel abierto (la tienda, los contratos, la propia base de datos)
 		kubNotify.visible = state == Playing && !paletteOpen;
+		giftNotify.update(dt);
+		// jugando o en el mapa, sin menu ni panel encima; arriba a la derecha, debajo de los avisos de la Base de datos ESCorp
+		giftNotify.visible = (state == Playing && !paletteOpen) || (state == Exploring && explorer != null && !explorer.paused && current == null);
+		giftNotify.top = 12 + (kubNotify.visible ? kubNotify.stackHeight() : 0);
 		if( toastTime > 0 ) {
 			toastTime -= dt;
 			if( toastTime < 0.6 ) toast.alpha = Math.max(0, toastTime / 0.6);

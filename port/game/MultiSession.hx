@@ -57,6 +57,11 @@ class MultiSession {
 	public var autoNewGame : Null<Bool>;
 	/** galaxias de otros con planetas abiertos para este jugador (SForeign: se anaden al mapa) */
 	public var foreign : Array<NetForeign> = [];
+	/** regalos que me esperan (SGifts), del mas viejo al mas nuevo; se recogen en el Stockage (ShipStorage) */
+	public var gifts : Array<NetGift> = [];
+	/** los recien llegados (no vistos en esta sesion): GalaxyApp los anuncia (giftNews) y vacia la lista */
+	public var giftNews : Array<NetGift> = [];
+	var giftSeen = new Map<Int, Bool>();
 
 	function new() {}
 
@@ -200,6 +205,14 @@ class MultiSession {
 				chatRules = l;
 			case SChatReplay(l):
 				replay(l);
+			case SGifts(list):
+				// sin bloques que no existan aqui (NetSanitize.netSlot: un servidor roto u hostil)
+				gifts = [for( g in list ) { id : g.id, from : g.from, t : g.t, items : [for( x in g.items ) NetSanitize.netSlot(x)] }];
+				for( g in gifts )
+					if( !giftSeen.exists(g.id) ) {
+						giftSeen.set(g.id, true);
+						giftNews.push(g);
+					}
 			default:
 			}
 			if( onMessage != null ) onMessage(m);
