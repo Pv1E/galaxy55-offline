@@ -275,6 +275,25 @@ class GameView {
 	function hangarCheck() {
 		hangarValid = hangar.check();
 		hangarMsg = hangarValid ? Lang.t("hangar.ship_valid").split("%speed%").join("" + hangar.speed) : Lang.t("hangar." + hangar.error);
+		// una cantina con algo dentro en una zona del sintetizador de a bordo: una nave nueva la quitaria con su contenido (ShipChests)
+		if( hangarValid && hangarSynth != null )
+			for( k in hangarSynth.keys() )
+				if( !ShipChests.isEmpty(ShipChests.find(info.chests, k)) ) {
+					hangarValid = false;
+					hangarMsg = Lang.t("hangar.chest_synth");
+					break;
+				}
+	}
+
+	/**
+	 * cantinas puestas a bordo en las zonas del sintetizador (ShipChests.inCraftZones, al entrar en el hangar): el hangar no las
+	 * tiene y una nave nueva las quitaria. Con algo dentro, la nave no se guarda
+	 */
+	var hangarSynth : Map<String, Bool>;
+
+	public function setHangarSynth( m : Map<String, Bool> ) {
+		hangarSynth = m;
+		if( hangar != null ) hangarCheck();
 	}
 	var hangarMsg = "";
 	/**
@@ -1601,9 +1620,7 @@ class GameView {
 			// cambio del port: en el hangar (EditShip) y en la nave nodriza no explota, para no romper la nave
 			case BArtiBomb: if( net != null && z < World.SHIP_Z ) net.sentActivate(x, y, z) else if( hangar == null && info.mothership != true ) explodeBomb(x, y, z);
 			default:
-				// multijugador: las cantinas son del servidor (las del planeta, una persona a la vez; las de la nave, ServerShip)
-				if( b.hasProp(PContainer) && net != null ) net.sentChestOpen(x, y, z);
-				else if( b.hasProp(PContainer) && onChest != null ) onChest(chestBox(x, y, z, b));
+				if( b.hasProp(PContainer) ) openContainer(x, y, z, b);
 			}
 		} else if( b.toggle != null && net != null && z < World.SHIP_Z ) {
 			// multijugador: la puerta del planeta la cambia el servidor (todos la ven)
@@ -2082,6 +2099,15 @@ class GameView {
 				}
 			}
 		}
+		// hangar: una cantina de la nave con algo dentro no se quita (su contenido es el de a bordo, ShipChests). Se avisa cuando el
+		// laser ya hace efecto, no con un toque (que la activa: openContainer)
+		if( canBreak && hangar != null && b.hasProp(PContainer) && !ShipChests.isEmpty(ShipChests.find(info.chests, chestKey(s.x, s.y, s.z))) ) {
+			canBreak = false;
+			if( s.power >= 0.15 ) {
+				hangarRefused = Lang.t("hangar.chest_full");
+				hangarRefusedTime = 90;
+			}
+		}
 		actionPause = 1;
 		if( s.power < 1 || !canBreak ) return;
 		if( laserCharge != null ) {
@@ -2250,6 +2276,36 @@ class GameView {
 		if( l != null ) return "s:" + l.x + "," + l.y + "," + l.z;
 		return "p" + (info.uni != null ? info.uni.planetId : 0) + ":" + wrapI(x) + "," + wrapI(y) + "," + z;
 	}
+
+	/**
+	 * Abrir una cantina. Multijugador: las del planeta y las de tu nave son del servidor (NetGame; las del planeta, una persona a la
+	 * vez), y en la nave nodriza las de tu nave aparcada tambien (onShipChest: alli no hay NetGame). En el hangar no se abre
+	 * ninguna: las de la nave tienen un solo contenido, el de a bordo (ShipChests), y alli el inventario se juega aparte
+	 */
+	function openContainer( x : Int, y : Int, z : Int, b : Block ) {
+		if( net != null ) {
+			net.sentChestOpen(x, y, z);
+			return;
+		}
+		if( hangar != null ) {
+			// sin tapar el aviso de una cantina llena que no se quita (mine): al soltar el laser tambien se activa
+			if( hangarRefusedTime <= 0 ) {
+				hangarRefused = Lang.t("hangar.chest_closed");
+				hangarRefusedTime = 120;
+			}
+			return;
+		}
+		if( onShipChest != null ) {
+			// nodriza en multijugador: las de tu nave aparcada, del servidor; una que no es de ella no la guardaria nadie
+			var l = info.mothership == true ? Mothership.shipLocal(wrapI(x), wrapI(y), z) : null;
+			if( l != null ) onShipChest(l.x, l.y, l.z);
+			return;
+		}
+		if( onChest != null ) onChest(chestBox(x, y, z, b));
+	}
+
+	/** nave nodriza en multijugador (GalaxyApp): abrir la cantina de tu nave aparcada de esa celda de la nave en vuelo */
+	public var onShipChest : Int -> Int -> Int -> Void;
 
 	/** contenido de la cantina (se crea vacia con las casillas de BFContainer) */
 	public function chestBox( x : Int, y : Int, z : Int, b : Block ) : Protocol.BlockInventory {

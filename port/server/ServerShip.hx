@@ -251,7 +251,8 @@ class ServerShip {
 	 * CSaveShip: al salir del hangar con una nave nueva. El hangar se juega en el cliente (como en solo) y aqui se mira el
 	 * resultado: que la nave sea valida (Hangar.serverCheck) y que el inventario no tenga mas de lo que daba la nave de antes
 	 * menos la nueva (Hangar.delta: lo quitado da lo suyo, lo puesto se gasta; lo que se quedo en el suelo del hangar se pierde,
-	 * como en solo). Nada de lo que no se tenia puede salir del hangar. Si vale, la nave de a bordo se rehace.
+	 * como en solo). Nada de lo que no se tenia puede salir del hangar. Las cantinas de la nave no se tocan alli: una con algo
+	 * dentro que hay a bordo tiene que seguir en la nave nueva (ShipChests). Si vale, la nave de a bordo se rehace.
 	 */
 	public static function saveShip( s : Session, worlds : ServerWorlds, seq : Int, ship : haxe.io.Bytes, ni : NetInv ) {
 		var info = s.record;
@@ -275,10 +276,19 @@ class ServerShip {
 				}
 			}
 		}
+		// cada cantina con algo dentro que hay a bordo (en el plano o en una zona del sintetizador) sigue en la nave nueva
+		// (ShipChests: su contenido es el de a bordo); si no, ese contenido se quedaria sin cantina. Las vacias que ya no estan se borran
+		var after = why == null ? ShipChests.containers(ShipData.load(ship)) : null;
+		if( why == null ) {
+			var w = worlds.shipOf(s).world;
+			for( c in ShipChests.lost(info.chests, k -> after.exists(k)) )
+				if( ShipChests.inWorld(w, c.key) ) why = "a canteen with something inside is gone (" + c.key + ")";
+		}
 		s.ack = seq;
 		if( why == null ) {
 			info.shipData = haxe.crypto.Base64.encode(ship);
 			info.shipEdits = [];
+			ShipChests.prune(info.chests, k -> after.exists(k));
 			for( i in 0...cur.t.length ) cur.t[i] = ni.t[i] == null ? null : { k : ni.t[i].k, n : ni.t[i].n };
 			s.ship = null;
 			worlds.markRecord(s);

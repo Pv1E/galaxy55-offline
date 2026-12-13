@@ -540,7 +540,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 24;
+	public static inline var PROTOCOL = 25;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;

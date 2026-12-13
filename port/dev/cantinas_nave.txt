@@ -1,0 +1,141 @@
+# Cantinas de la nave (ShipChests): cada una tiene un solo contenido, el de a bordo, el mismo en vuelo, en el hangar y en la nave
+# nodriza (la nave aparcada). En el hangar no se abre ("Ce conteneur s'ouvre a bord.") ni se quita con algo dentro ("Videz ce
+# conteneur a bord pour le retirer."); vacia, si. En la nodriza se abre la misma: antes, en una partida que aun no tenia ninguna
+# cantina abierta, lo dejado alli se perdia al salir. Partida guardada con la cantina y el stockage llenos y vuelta a cargar:
+# lo mismo, en su sitio y nada doble. Una cantina llena sobre las losas de ensamblaje (que el hangar no tiene) impide guardar una
+# nave nueva. Fuera de las pruebas: GALAXY55_DATA en una carpeta aparte (savegame). Capturas port/out/cantinas_nave_*.png
+wait 3
+ship
+wait 10
+hangar
+wait 60
+# una cantina dentro de la nave, en el suelo, dos casillas delante del ordenador del sintetizador (la nave sigue valida)
+find BCrafterComputer 30
+set fx fy+2 fz-1 BChest
+wait 5
+print hangar
+hangarexit
+waitfor planet
+wait 30
+print chest
+# 1) en la nodriza, sin haberla abierto a bordo (la partida aun no tiene cantinas): el congelador (casilla 1) a ella
+mothership
+wait 300
+find BChest 40
+activate fx fy fz
+wait 5
+chestclick 1 1
+chestclick 0 0
+wait 5
+print chest
+close
+wait 5
+hangarexit
+waitfor planet
+wait 30
+# 2) a bordo: el congelador esta en la cantina; se le anade el aluminio (casilla 3) y se pone hierro en el stockage
+ship
+wait 10
+activatel 61 64 3
+wait 5
+print chest
+chestclick 1 3
+chestclick 0 1
+wait 5
+print chest
+close
+wait 5
+storage put BIron 5
+print storage
+print inv
+# 3) hangar: la cantina no se abre y, llena, el laser no la quita
+hangar
+wait 60
+find BChest 30
+tp fx-0.5 fy-0.5 fz 0.7854 -0.5
+wait 10
+activate fx fy fz
+wait 5
+print msg
+print chest
+shot cantinas_nave_hangar_abrir
+lookat fx+0.5 fy+0.5 fz+0.5
+key dig
+wait 150
+print msg
+print block fx fy fz
+shot cantinas_nave_hangar_llena
+unkey
+wait 10
+print hangar
+hangarexit
+waitfor planet
+wait 30
+# 4) guardar y volver a cargar: la cantina, el stockage y el inventario como estaban
+savegame
+reload
+waitfor ready 6000
+wait 60
+ship
+wait 10
+activatel 61 64 3
+wait 5
+print chest
+print storage
+print inv
+# 5) a bordo se vacia (el congelador a su casilla, el aluminio a la ultima, libre); en el hangar, vacia, ya se quita
+chestclick 0 0
+chestclick 1 1
+chestclick 0 1
+chestclick 1 9
+wait 5
+print chest
+close
+wait 5
+hangar
+wait 60
+find BChest 30
+tp fx-0.5 fy-0.5 fz 0.7854 -0.5
+wait 10
+mine fx fy fz
+wait 150
+print block fx fy fz
+print msg
+unkey
+wait 10
+print hangar
+hangarexit
+waitfor planet
+wait 30
+print chest
+print inv
+# 6) una cantina puesta a bordo sobre las losas de ensamblaje (zona 0 del sintetizador: x 59-60, y 62-63, z 3), con el hierro
+# (casilla 4): el hangar no la tiene y una nave nueva la quitaria, asi que alli la nave no vale mientras tenga algo dentro; al
+# salir sin cambios sigue llena
+ship
+wait 10
+print zones
+setl 59 62 3 BChest
+wait 5
+activatel 59 62 3
+wait 5
+chestclick 1 4
+chestclick 0 0
+wait 5
+print chest
+close
+wait 5
+hangar
+wait 450
+print hangar
+shot cantinas_nave_hangar_sintetizador
+hangarexit
+waitfor planet
+wait 30
+ship
+wait 10
+activatel 59 62 3
+wait 5
+print chest
+close
+quit

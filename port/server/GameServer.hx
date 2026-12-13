@@ -784,6 +784,9 @@ class GameServer {
 			if( w == s.clientPlace ) return;
 			s.clientPlace = w;
 			whereChanged(s);
+			// el hangar se juega en el cliente: sus cantinas de la nave como estan aqui (las de a bordo, que mandan), para que no
+			// deje quitar una con algo dentro (ShipChests)
+			if( w == WHangar && s.record != null ) s.send(SPatch("chests", ShipChests.toJson(s.record.chests)));
 		case [SPlay, CGiftSend(uid, gift, inv)]:
 			gifts.send(s, uid, gift, inv);
 		case [SPlay, CGiftClaim(id)]:

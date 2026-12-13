@@ -68,6 +68,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo las cantinas de la nave (ShipChests): hl port/out/net_test.hl --cantinas
+		if( Sys.args().indexOf("--cantinas") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			shipChestsTest("port/out/net_test_cantinas");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -88,6 +95,7 @@ class NetTest {
 		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
 		hangarTest(Sys.args().length > 0 ? Sys.args()[0] + "_hangar" : "port/out/net_test_hangar");
+		shipChestsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cantinas" : "port/out/net_test_cantinas");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
 		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
@@ -2653,6 +2661,274 @@ class NetTest {
 		check("hangar: quitar una escalera girada devuelve la escalera de la paleta", until(() -> g.has(m -> m.match(SInventory(9, _))))
 			&& sd.b == stair && gs.record.shipData == haxe.crypto.Base64.encode(hangarBytes(cells)) && count(lastInv(g), stair.index) == s0 + 1);
 		server.stop();
+	}
+
+	/** el ultimo SChest de (x, y, z) que le ha llegado a c: version y contenido (null: ninguno) */
+	/** una celda libre del hangar (clave de cells) donde b deja la nave valida, ya puesta en cells; -1 si no hay */
+	static function shipCellFor( cells : Map<Int, Int>, b : Block ) : Int {
+		for( z in 1...Hangar.SZ + 1 ) for( y in 2...Hangar.SY + 2 ) for( x in 2...Hangar.SX + 2 ) {
+			var k = (((x + @:privateAccess Hangar.OX) & Common.Const.MASK) << 16) | (y << 8) | z;
+			if( cells.exists(k) ) continue;
+			cells.set(k, b.index);
+			if( Hangar.serverCheck(hangarBytes(cells), NetZip.inflate) == null ) return k;
+			cells.remove(k);
+		}
+		return -1;
+	}
+
+	static function chestAt( c : TestClient, x : Int, y : Int, z : Int ) : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } {
+		var r : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } = null;
+		for( m in c.msgs ) switch( m ) { case SChest(cx, cy, cz, v, t, _) if( cx == x && cy == y && cz == z ): r = { ver : v, t : t }; default: }
+		return r;
+	}
+
+	/** el inventario de c con n de b en la primera casilla libre (o sin ninguno de b si n = 0) */
+	static function invWith( i : NetInv, b : Block, n : Int ) : NetInv {
+		var t = [for( s in i.t ) s == null || (n == 0 && s.k == b.index) ? null : { k : s.k, n : s.n }];
+		if( n > 0 ) for( k in 0...t.length ) if( t[k] == null ) { t[k] = { k : b.index, n : n }; break; }
+		return { t : t, charges : i.charges };
+	}
+
+	/**
+	 * Cantinas de la nave (ShipChests): un solo contenido, el de a bordo, que manda. Al entrar en el hangar el servidor manda las
+	 * que tiene (SPatch "chests"), no la copia que el cliente recibio al entrar en el servidor; una nave del hangar que pierde una
+	 * cantina con algo dentro no pasa (vacia si, y se borra); en la nave nodriza la cantina de la nave aparcada es la del servidor
+	 * (CChestOpen con las coordenadas de la nave) y el mismo cambio repetido no saca nada dos veces. Migracion: lo que una version
+	 * de antes dejo en una cantina sin su bloque vuelve al entrar como regalos de la ESCorp (todo, una sola vez, y se recoge); con
+	 * la lista de regalos llena se queda donde estaba.
+	 */
+	static function shipChestsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55110);
+		clients = [];
+		var iv = add(new TestClient("Ivo", secret(150)));
+		iv.tcp(55110);
+		until(() -> iv.welcome != null);
+		iv.client.send(CSetMode(false));
+		iv.client.send(CNewGame(false));
+		until(() -> iv.has(m -> m.match(SRecord(_))) && lastInv(iv) != null);
+		var is = @:privateAccess server.sessionById(iv.id);
+		var uid = is.uid;
+		var chest = Block.get(BChest), rock = Block.get(BRock), iron = Block.get(BIron);
+		var full = rock.index + "x20,-,-,-";
+		// una cantina en una celda libre de la zona que deje la nave valida, con la del inventario
+		var cells = new Map<Int, Int>();
+		for( c in Hangar.shedData(ShipData.current(is.record)).cells ) cells.set((c.x << 16) | (c.y << 8) | c.z, c.id);
+		var at = shipCellFor(cells, chest);
+		check("cantinas: hay sitio para una cantina en la nave", at >= 0);
+		var withChest = hangarBytes(cells);
+		server.worlds.items.devGive(is, chest, 1);
+		until(() -> count(lastInv(iv), chest.index) == 1);
+		iv.client.send(CSaveShip(1, withChest, invWith(lastInv(iv), chest, 0)));
+		check("cantinas: la nave con su cantina vale", until(() -> iv.has(m -> m.match(SInventory(1, _)))) && is.record.shipData == haxe.crypto.Base64.encode(withChest));
+		// su clave: la celda en vuelo que le da el hangar (Hangar.flightCell, GameView.chestKey) es la del plano (ShipData, ServerShip)
+		var f = Hangar.flightCell(at >> 16, (at >> 8) & 0xFF, at & 0xFF, withChest);
+		var key = ShipChests.key(f.x, f.y, f.z);
+		var sz = f.z + WorldData.SHIP_Z;
+		check("cantinas: la celda del hangar es la de la nave en vuelo", ShipChests.containers(ShipData.load(withChest)).exists(key), key);
+		// a bordo: 20 piedras a la cantina
+		server.worlds.items.devGive(is, rock, 20);
+		until(() -> count(lastInv(iv), rock.index) == 20);
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		check("cantinas: a bordo se abre la del servidor, vacia", until(() -> chestAt(iv, f.x, f.y, sz) != null) && slotsText(chestAt(iv, f.x, f.y, sz).t) == "-,-,-,-");
+		var c0 = chestAt(iv, f.x, f.y, sz);
+		iv.client.send(CChestMove(f.x, f.y, sz, c0.ver, [{ k : rock.index, n : 20 }, null, null, null], invWith(lastInv(iv), rock, 0)));
+		check("cantinas: a bordo, las piedras a la cantina", until(() -> count(lastInv(iv), rock.index) == 0 && chestAt(iv, f.x, f.y, sz).ver > c0.ver)
+			&& slotsText(ShipChests.find(is.record.chests, key)) == full);
+		iv.client.send(CChestClose);
+		// la partida que el cliente recibio al entrar no tiene la cantina (la copia que abrian el hangar y la nodriza)
+		var stale : SaveData.SaveInfo = null;
+		for( m in iv.msgs ) switch( m ) { case SRecord(d): stale = SaveData.parse(haxe.Json.parse(NetZip.unpackString(d, 64 << 20)), "x"); default: }
+		check("cantinas: la copia del cliente no tiene las piedras", stale != null && ShipChests.find(stale.chests, key) == null);
+		// el hangar: el servidor manda sus cantinas, con las piedras
+		iv.client.send(CWhere(WHangar));
+		var patch : Array<Dynamic> = null;
+		check("cantinas: al entrar en el hangar llegan las del servidor", until(() -> {
+			for( m in iv.msgs ) switch( m ) { case SPatch("chests", j): patch = haxe.Json.parse(j); default: }
+			patch != null;
+		}));
+		var pt : Dynamic = patch == null ? null : Lambda.find(patch, c -> c.key == key);
+		check("cantinas: con las piedras de a bordo", pt != null && pt.t[0] != null && pt.t[0].k == rock.index && pt.t[0].n == 20, Std.string(patch));
+		// quitar en el hangar la cantina llena: la nave no pasa y nada cambia
+		cells.remove(at);
+		var noChest = hangarBytes(cells);
+		var cd = chest.getDrop();
+		iv.client.send(CSaveShip(2, noChest, invWith(lastInv(iv), cd.b, cd.count)));
+		check("cantinas: una nave del hangar sin la cantina llena no pasa", until(() -> iv.has(m -> m.match(SInventory(2, _))))
+			&& iv.has(m -> m.match(SPatch("ship", _))) && is.record.shipData == haxe.crypto.Base64.encode(withChest)
+			&& slotsText(ShipChests.find(is.record.chests, key)) == full && count(lastInv(iv), chest.index) == 0
+			&& sys.io.File.getContent(dir + "/serveur.log").indexOf("a canteen with something inside is gone") >= 0);
+		// la nave nodriza: la cantina de la nave aparcada es la de a bordo; sacar las piedras pasa una vez
+		iv.client.send(CWhere(WMother));
+		var n0 = Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		check("cantinas: en la nodriza se abre la de a bordo, con las piedras", until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > n0)
+			&& slotsText(chestAt(iv, f.x, f.y, sz).t) == full);
+		var move = CChestMove(f.x, f.y, sz, chestAt(iv, f.x, f.y, sz).ver, [null, null, null, null], invWith(lastInv(iv), rock, 20));
+		iv.client.send(move);
+		check("cantinas: en la nodriza las piedras salen de la cantina de a bordo", until(() -> count(lastInv(iv), rock.index) == 20)
+			&& ShipChests.isEmpty(ShipChests.find(is.record.chests, key)));
+		iv.client.send(move);
+		until(() -> false, 0.3);
+		var rocks = ServerItems.totals(is.record.inv.t, null, ServerItems.totals(ShipChests.find(is.record.chests, key), null)).get(rock.index);
+		check("cantinas: el mismo cambio repetido no saca nada dos veces", count(lastInv(iv), rock.index) == 20 && rocks == 20, "" + rocks);
+		iv.client.send(CChestClose);
+		// el hangar con un cliente trucado: alli las cantinas no se abren, pero sus mensajes llegan igual al servidor. La nave nueva
+		// solo puede llevar lo que el jugador tenia (en el inventario o en una cantina) y lo gasta una vez: nada sale dos veces
+		iv.client.send(CWhere(WHangar));
+		var total = () -> ServerItems.totals(is.record.inv.t, null, ServerItems.totals(ShipChests.find(is.record.chests, key), null)).get(rock.index);
+		var ver = () -> chestAt(iv, f.x, f.y, sz).ver;
+		var v0 = ver();
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		iv.client.send(CChestMove(f.x, f.y, sz, v0, [{ k : rock.index, n : 20 }, null, null, null], invWith(lastInv(iv), rock, 0)));
+		until(() -> ver() > v0 && count(lastInv(iv), rock.index) == 0);
+		// las piedras en la cantina y tambien en el inventario de la nave del hangar: no pasa
+		iv.client.send(CSaveShip(20, withChest, invWith(lastInv(iv), rock, 20)));
+		check("cantinas: trucado, lo guardado en una cantina no sigue en el inventario del hangar", until(() -> iv.has(m -> m.match(SInventory(20, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withChest) && count(is.record.inv, rock.index) == 0 && total() == 20);
+		// una piedra sacada de la cantina (por el servidor) y puesta en la nave: vale, se gasta
+		var rc = [for( k => v in cells ) k => v];
+		rc.set(at, chest.index);
+		var rat = shipCellFor(rc, rock);
+		var withRock = hangarBytes(rc);
+		var v1 = ver();
+		iv.client.send(CChestMove(f.x, f.y, sz, v1, [{ k : rock.index, n : 19 }, null, null, null], invWith(lastInv(iv), rock, 1)));
+		until(() -> ver() > v1 && count(lastInv(iv), rock.index) == 1);
+		iv.client.send(CSaveShip(21, withRock, invWith(lastInv(iv), rock, 0)));
+		check("cantinas: trucado, una piedra de la cantina puesta en la nave se gasta", rat >= 0 && until(() -> iv.has(m -> m.match(SInventory(21, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withRock) && count(is.record.inv, rock.index) == 0 && total() == 19);
+		// otra piedra mas en la nave, sin tenerla (la de la cantina ya se gasto): no pasa
+		var rc2 = [for( k => v in rc ) k => v];
+		var rat2 = shipCellFor(rc2, rock);
+		iv.client.send(CSaveShip(22, hangarBytes(rc2), invWith(lastInv(iv), rock, 0)));
+		check("cantinas: trucado, la misma piedra no se pone dos veces", rat2 >= 0 && until(() -> iv.has(m -> m.match(SInventory(22, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withRock) && total() == 19);
+		// como antes: las 19 al inventario y la nave con su cantina (la piedra de la nave vuelve). La nave guardada se rehizo: la
+		// cantina se vuelve a abrir
+		var n2 = Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		iv.client.send(CChestOpen(f.x, f.y, sz));
+		until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > n2);
+		var n3 = n2 + 1;
+		iv.client.send(CChestMove(f.x, f.y, sz, ver(), [null, null, null, null], invWith(lastInv(iv), rock, 19)));
+		until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) > n3 && count(lastInv(iv), rock.index) == 19);
+		iv.client.send(CChestClose);
+		iv.client.send(CSaveShip(23, withChest, invWith(invWith(lastInv(iv), rock, 0), rock, 20)));
+		check("cantinas: trucado, quitar la piedra de la nave la devuelve, 20 en total", until(() -> iv.has(m -> m.match(SInventory(23, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withChest) && count(is.record.inv, rock.index) == 20 && total() == 20
+			&& ShipChests.isEmpty(ShipChests.find(is.record.chests, key)));
+		iv.client.send(CWhere(WMother));
+		// vacia, se quita en el hangar y se borra
+		iv.client.send(CWhere(WHangar));
+		iv.client.send(CSaveShip(3, noChest, invWith(lastInv(iv), cd.b, cd.count)));
+		check("cantinas: vacia, se quita en el hangar y se borra", until(() -> iv.has(m -> m.match(SInventory(3, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(noChest) && ShipChests.find(is.record.chests, key) == null && count(lastInv(iv), chest.index) == 1);
+		iv.client.send(CWhere(WNone));
+		// una cantina puesta a bordo en la zona del sintetizador: no es del plano (el hangar no la tiene) y una nave nueva la quita
+		// (shipEdits = []). Con algo dentro, una nave nueva no pasa; vacia, si
+		var ship = server.worlds.shipOf(is);
+		var cz = ship.crafts[0];
+		server.worlds.items.devGive(is, chest, 2);
+		until(() -> count(lastInv(iv), chest.index) == 3);
+		var li = lastInv(iv), cslot = -1;
+		for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == chest.index ) cslot = i + 1;
+		var here = ship.world.block(cz.x, cz.y, cz.z);
+		iv.client.send(CShipSet(10, cz.x, cz.y, cz.z, here == null ? 0 : here.index, chest.index, cslot));
+		check("cantinas: una cantina en la zona del sintetizador", until(() -> iv.has(m -> m.match(SSetResult(10, true, _)))) && ship.world.block(cz.x, cz.y, cz.z) == chest);
+		var skey = ShipChests.key(cz.x, cz.y, cz.z), ssz = cz.z + WorldData.SHIP_Z;
+		iv.client.send(CChestOpen(cz.x, cz.y, ssz));
+		until(() -> chestAt(iv, cz.x, cz.y, ssz) != null && count(lastInv(iv), chest.index) == 2);
+		iv.client.send(CChestMove(cz.x, cz.y, ssz, chestAt(iv, cz.x, cz.y, ssz).ver, [null, { k : rock.index, n : 20 }, null, null], invWith(lastInv(iv), rock, 0)));
+		check("cantinas: las piedras a la cantina del sintetizador", until(() -> count(lastInv(iv), rock.index) == 0) && slotsText(ShipChests.find(is.record.chests, skey)) == "-," + rock.index + "x20,-,-");
+		iv.client.send(CChestClose);
+		iv.client.send(CWhere(WHangar));
+		check("cantinas: al entrar en el hangar, la del sintetizador con las piedras", until(() -> {
+			var l : Array<Dynamic> = null;
+			for( m in iv.msgs ) switch( m ) { case SPatch("chests", j): l = haxe.Json.parse(j); default: }
+			l != null && Lambda.exists(l, c -> c.key == skey && c.t[1] != null && c.t[1].n == 20);
+		}));
+		// una nave nueva (la de antes con su cantina del plano, gastando una del inventario) quitaria la del sintetizador llena
+		var withC = invWith(lastInv(iv), chest, 0);
+		for( i in 0...withC.t.length ) if( withC.t[i] == null ) { withC.t[i] = { k : chest.index, n : 1 }; break; }
+		iv.client.send(CSaveShip(11, withChest, withC));
+		check("cantinas: con la del sintetizador llena, una nave nueva no pasa", until(() -> iv.has(m -> m.match(SInventory(11, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(noChest) && slotsText(ShipChests.find(is.record.chests, skey)) == "-," + rock.index + "x20,-,-"
+			&& ship.world.block(cz.x, cz.y, cz.z) == chest);
+		iv.client.send(CWhere(WNone));
+		iv.client.send(CChestOpen(cz.x, cz.y, ssz));
+		var n1 = Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _)));
+		until(() -> Lambda.count(iv.msgs, m -> m.match(SChest(_, _, _, _, _, _))) >= n1);
+		iv.client.send(CChestMove(cz.x, cz.y, ssz, chestAt(iv, cz.x, cz.y, ssz).ver, [null, null, null, null], invWith(lastInv(iv), rock, 20)));
+		until(() -> count(lastInv(iv), rock.index) == 20);
+		iv.client.send(CChestClose);
+		iv.client.send(CWhere(WHangar));
+		withC = invWith(lastInv(iv), chest, 0);
+		for( i in 0...withC.t.length ) if( withC.t[i] == null ) { withC.t[i] = { k : chest.index, n : 1 }; break; }
+		iv.client.send(CSaveShip(12, withChest, withC));
+		check("cantinas: vacia, la nave nueva pasa y la del sintetizador se borra", until(() -> iv.has(m -> m.match(SInventory(12, _))))
+			&& is.record.shipData == haxe.crypto.Base64.encode(withChest) && ShipChests.find(is.record.chests, skey) == null);
+		iv.client.send(CWhere(WNone));
+		// otra en la zona del sintetizador, con hierro: no es una perdida (sigue a bordo) y al volver a entrar no pasa a regalo
+		ship = server.worlds.shipOf(is);
+		cz = ship.crafts[0];
+		li = lastInv(iv);
+		for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == chest.index ) cslot = i + 1;
+		here = ship.world.block(cz.x, cz.y, cz.z);
+		iv.client.send(CShipSet(13, cz.x, cz.y, cz.z, here == null ? 0 : here.index, chest.index, cslot));
+		until(() -> iv.has(m -> m.match(SSetResult(13, true, _))));
+		check("cantinas: otra en la zona del sintetizador", ship.world.block(cz.x, cz.y, cz.z) == chest && ShipChests.find(is.record.chests, skey) == null);
+		is.record.chests.push({ key : skey, t : [{ k : iron.index, n : 9 }, null, null, null] });
+		// migracion: una version de antes dejo dos cantinas de la nave sin su bloque, una de 4 casillas y otra de 6 (dos regalos), y una vacia
+		var lostA : Array<Null<{ k : Int, n : Int }>> = [{ k : iron.index, n : 7 }, null, { k : rock.index, n : 5 }, { k : chest.index, n : 1 }];
+		var lostB : Array<Null<{ k : Int, n : Int }>> = [for( i in 0...6 ) { k : rock.index, n : 10 + i }];
+		var keyA = ShipChests.key(3, 3, 3), keyB = ShipChests.key(1, 1, 1), keyC = ShipChests.key(2, 2, 2);
+		is.record.chests.push({ key : keyA, t : lostA });
+		is.record.chests.push({ key : keyB, t : lostB });
+		is.record.chests.push({ key : keyC, t : [null, null, null, null] });
+		server.worlds.markRecord(is);
+		var lostTotals = ServerItems.totals(lostA, null, ServerItems.totals(lostB, null));
+		server.stop();
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55111);
+		clients = [];
+		var iv2 = add(new TestClient("Ivo", secret(150)));
+		iv2.tcp(55111);
+		check("cantinas: Ivo vuelve", until(() -> iv2.welcome != null && iv2.has(m -> m.match(SRecord(_)))), iv2.lastEvent());
+		var gl : Array<NetGift> = null;
+		check("cantinas: lo que quedo sin cantina le espera, 3 regalos de la ESCorp", until(() -> (gl = lastGifts(iv2)) != null) && gl.length == 3
+			&& Lambda.foreach(gl, g -> g.from == "ESCorp"), Std.string(gl));
+		var giftTotals = new Map<Int, Int>();
+		if( gl != null ) for( g in gl ) giftTotals = ServerItems.totals(g.items, null, giftTotals);
+		check("cantinas: todo vuelve, ni mas ni menos", ServerItems.sameTotals(giftTotals, lostTotals));
+		var is2 = @:privateAccess server.sessionById(iv2.id);
+		var saved = SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		check("cantinas: la del sintetizador, a bordo, sigue con su hierro", slotsText(ShipChests.find(is2.record.chests, skey)) == iron.index + "x9,-,-,-");
+		check("cantinas: ya no estan en la partida (memoria y base), la vacia tampoco", ShipChests.find(is2.record.chests, keyA) == null
+			&& ShipChests.find(is2.record.chests, keyB) == null && ShipChests.find(is2.record.chests, keyC) == null
+			&& ShipChests.find(saved.chests, keyA) == null && ShipChests.find(saved.chests, keyB) == null);
+		check("cantinas: recogido, el regalo pasa al inventario", newNotice(iv2, "gift.got", () -> iv2.client.send(CGiftClaim(gl[0].id)))
+			&& until(() -> count(lastInv(iv2), iron.index) == 7));
+		// otra vez dentro: nada sale dos veces
+		server.stop();
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55112);
+		clients = [];
+		var iv3 = add(new TestClient("Ivo", secret(150)));
+		iv3.tcp(55112);
+		var gl3 : Array<NetGift> = null;
+		check("cantinas: al volver, los 2 regalos que quedan y nada mas", until(() -> (gl3 = lastGifts(iv3)) != null) && gl3.length == 2, Std.string(gl3));
+		// con la lista de regalos llena lo perdido espera en la partida (nada se pierde)
+		var is3 = @:privateAccess server.sessionById(iv3.id);
+		var box = server.gifts.load(uid);
+		while( box.l.length < Msg.GIFTS_MAX ) box.l.push({ id : box.next++, from : ServerGifts.ESCORP, name : "ESCorp", t : 0., items : [{ k : rock.index, n : 1 }, null, null, null] });
+		server.db.setMeta(ServerGifts.KEY + uid, haxe.Json.stringify(box));
+		is3.record.chests.push({ key : keyB, t : lostB });
+		server.gifts.recoverShipChests(is3);
+		check("cantinas: lista llena, la cantina perdida se queda donde estaba", slotsText(ShipChests.find(is3.record.chests, keyB)) == slotsText(lostB)
+			&& server.gifts.load(uid).l.length == Msg.GIFTS_MAX);
+		server.stop();
+		clients = [];
 	}
 
 	/**

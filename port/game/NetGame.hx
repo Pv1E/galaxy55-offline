@@ -30,8 +30,8 @@ class NetGame {
 	var predicted = new Array<{ seq : Int, slot : Int, n : Int }>();
 	/** sueltos del servidor en este mundo */
 	var loots = new Map<Int, Drops.Drop>();
-	/** cantina abierta del servidor: donde esta y su version */
-	var chest : { x : Int, y : Int, z : Int, ver : Int, box : Protocol.BlockInventory };
+	/** cantina abierta del servidor (NetChest: tambien la usa la nave nodriza) */
+	public var chests(default, null) : NetChest;
 	var stateAcc = 0.;
 	static inline var STATE_RATE = 0.05;
 	/** abrir y cerrar la ventana de una cantina (GalaxyApp) */
@@ -51,6 +51,10 @@ class NetGame {
 			var p = mp.players.get(id);
 			return p == null ? null : p.name;
 		};
+		chests = new NetChest(mp);
+		chests.onOpen = function( box ) if( onOpenChest != null ) onOpenChest(box);
+		chests.onClose = function() if( onCloseChest != null ) onCloseChest();
+		chests.onToast = function( t ) if( onToast != null ) onToast(t);
 	}
 
 	public function dispose() {
@@ -227,20 +231,13 @@ class NetGame {
 			x = c.x;
 			y = c.y;
 		}
-		mp.client.send(CChestOpen(x, y, z));
+		chests.request(x, y, z);
 	}
 
 	/** la cantina abierta ha cambiado (SlotGrid.onChange): cantina e inventario tal como quedan */
-	public function sentChestMove() {
-		if( chest == null ) return;
-		mp.client.send(CChestMove(chest.x, chest.y, chest.z, chest.ver, ServerItems.netInv({ maxWeight : 0, t : chest.box, charges : [] }).t, ServerItems.netInv(g.inv.inv)));
-	}
+	public function sentChestMove() chests.moved(g.inv.inv);
 
-	public function sentChestClose() {
-		if( chest == null ) return;
-		chest = null;
-		mp.client.send(CChestClose);
-	}
+	public function sentChestClose() chests.close();
 
 	// ---------------------------------------------------------------- lo que manda el servidor
 
@@ -302,26 +299,7 @@ class NetGame {
 				d.vx = d.vy = d.vz = 0;
 			}
 		case SChest(x, y, z, ver, t, busy):
-			if( busy != "" ) {
-				if( onToast != null ) onToast(Lang.t("mp.chest.busy").split("%n%").join(busy));
-				return;
-			}
-			if( ver < 0 ) {
-				// rota por otro: la ventana se cierra
-				if( chest != null && chest.x == x && chest.y == y && chest.z == z ) {
-					chest = null;
-					if( onCloseChest != null ) onCloseChest();
-				}
-				return;
-			}
-			if( chest != null && chest.x == x && chest.y == y && chest.z == z ) {
-				chest.ver = ver;
-				for( i in 0...chest.box.length ) chest.box[i] = i < t.length ? NetSanitize.netSlot(t[i]) : null;
-			} else {
-				var box : Protocol.BlockInventory = [for( s in t ) NetSanitize.netSlot(s)];
-				chest = { x : x, y : y, z : z, ver : ver, box : box };
-				if( onOpenChest != null ) onOpenChest(box);
-			}
+			chests.received(x, y, z, ver, t, busy);
 		case SShipMove(x, y):
 			g.netShipMoved(x, y);
 		case SHit(dmg):

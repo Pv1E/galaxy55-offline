@@ -1,0 +1,103 @@
+# multijugador: cantinas de la nave (ShipChests) en una partida hospedada. En el hangar se pone una cantina en la nave como al
+# jugar (gastando la del inventario: el servidor mira la nave al salir) y a bordo se le deja madera. A bordo, en el hangar y en la
+# nave nodriza es la misma, la del servidor: en el hangar no se abre ni se quita llena (el servidor le dice al entrar cuales
+# estan llenas, SPatch "chests"); en la nodriza se abre la del servidor (NetChest) y lo sacado alli ya no esta a bordo.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/mp_cantinas_nave.txt -Timeout 500
+waitfor planet
+mp host 55196
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+wait 20
+mp give 1 BChest 1
+mp give 1 BWood 10
+wait 20
+print inv
+# hangar: la cantina en el suelo, dos casillas delante del ordenador del sintetizador (casilla 1 del inventario en la mano)
+ship
+wait 10
+hangar
+wait 90
+find BCrafterComputer 30
+tp fx-0.5 fy+1.5 fz-1 0 0
+wait 10
+slot 1
+lookat fx+0.5 fy+2.5 fz-1.02
+key dig
+wait 4
+unkey
+wait 10
+print block fx fy+2 fz-1
+print hangar
+hangarexit
+waitfor planet
+wait 60
+print msg
+# a bordo: la madera (casilla 1 del inventario) a la cantina del servidor
+ship
+wait 10
+activatel 61 64 3
+wait 30
+chestclick 1 1
+chestclick 0 0
+wait 30
+print chest
+print inv
+close
+wait 5
+# hangar: no se abre y, llena, no se quita
+hangar
+wait 90
+find BChest 30
+tp fx-0.5 fy-0.5 fz 0.7854 -0.5
+wait 10
+activate fx fy fz
+wait 5
+print msg
+print chest
+lookat fx+0.5 fy+0.5 fz+0.5
+slot 0
+key dig
+wait 150
+print msg
+print block fx fy fz
+shot mp_cantinas_nave_hangar
+unkey
+wait 10
+hangarexit
+waitfor planet
+wait 30
+# nodriza: la cantina de la nave aparcada es la del servidor; la madera vuelve al inventario
+mothership
+wait 300
+find BChest 40
+activate fx fy fz
+wait 30
+print chest
+shot mp_cantinas_nave_nodriza
+chestclick 0 0
+chestclick 1 1
+wait 30
+print chest
+print inv
+close
+wait 10
+hangarexit
+waitfor planet
+wait 60
+# a bordo: vacia; la madera en el inventario (una vez)
+ship
+wait 10
+activatel 61 64 3
+wait 30
+print chest
+print inv
+close
+mp leave
+waitfor mpend 600
+quit
