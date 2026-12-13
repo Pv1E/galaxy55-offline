@@ -130,6 +130,9 @@ import EscorpUpgrades;
  *   shot nombre             captura en port/out/nombre.png ("%b" en el nombre = bioma del planeta); con GALAXY55_SHOTS (runall.ps1)
  *                           las capturas (shot, loadshot, expship, cover) van a esa carpeta
  *   loadshot nombre [N]     captura en la imagen N (5) de la siguiente carga de planeta (mientras carga el guion no corre)
+ *   boot print | boot shot nombre   solo en las primeras lineas: se hacen en la pantalla de arranque (Generando el planeta...,
+ *                           antes del menu): su texto y el idioma, o una captura. --syslang=fr: el sistema en frances (las
+ *                           pruebas no miran el del PC)
  *   find Bloque [radio]     el bloque mas cercano a los pies del jugador (a menos de radio, 64; Bloque = none: el aire); en las
  *                           ordenes siguientes fx, fy y fz (o fx+1, fz-2...) son su celda. Solo dice algo si no hay ninguno;
  *                           print found: la celda encontrada. Sitios en vez de un bloque: find ship (donde aterrizo la nave),
@@ -972,6 +975,24 @@ class Dev {
 		if( loadShot == null || --loadShotWait > 0 ) return;
 		app.capture(shotPath(loadShot), false);
 		loadShot = null;
+	}
+
+	/**
+	 * pantalla de arranque (Generando el planeta..., hasta que esta el planeta del fondo del menu): las primeras lineas del guion
+	 * que empiezan por "boot" se hacen aqui, una por imagen. boot print: su texto, el idioma y si es la primera vez (sin
+	 * settings.json); boot shot NOMBRE: captura. Con -Data en una carpeta vacia es el primer arranque (port/dev/arranque_idioma.txt)
+	 */
+	public function bootFrame( app : GalaxyApp ) @:privateAccess {
+		if( pc >= lines.length || !StringTools.startsWith(lines[pc], "boot ") ) return;
+		var a = lines[pc++].split(" ").filter(function(s) return s != "");
+		switch( a[1] ) {
+		case "print":
+			Sys.println("arranque: '" + (app.barText != null ? app.barText.text : "") + "' idioma " + Lang.code() + " ajustes " + Settings.lang + (Settings.firstRun ? " (primera vez)" : ""));
+		case "shot":
+			app.capture(shotPath(a[2]), false);
+		default:
+			Sys.println("orden desconocida: " + a.join(" "));
+		}
 	}
 
 	/** una orden por actualizacion; devuelve true al terminar */
@@ -1942,6 +1963,9 @@ class Dev {
 					app.capture(shotPath(w != null ? StringTools.replace(a[1], "%b", w.biomeName) : a[1]), false);
 				case "quit":
 					return true;
+				case "boot":
+					// solo al principio del guion, en la pantalla de arranque (bootFrame)
+					Sys.println(l + ": el arranque ya habia terminado");
 				default:
 					Sys.println("orden desconocida: " + l);
 				}
