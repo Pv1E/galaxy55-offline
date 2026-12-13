@@ -62,7 +62,7 @@ private class SnowPrim extends h3d.prim.Primitive {
 class Snow {
 
 	static inline var N = 1100;
-	/** tamano de la red de copos alrededor de la camara */
+	/** tamano de la red de copos alrededor de la camara (en x e y, el lado que cabe un numero entero de veces en el planeta mas cercano a LX: gridSize) */
 	static inline var LX = 44.;
 	static inline var LZ = 26.;
 	/** distancia de atenuacion en el borde de la red */
@@ -78,6 +78,8 @@ class Snow {
 	var sf = new Array<Float>();
 	var sz = new Array<Float>();
 	var t = 0.;
+	/** Dev (snowtime): t fijo, los copos quietos; null = avanza con dt */
+	public var devTime : Null<Float>;
 	var pt = new h3d.Vector();
 	/**
 	 * nieve solo sobre una zona (anadido del port: la de una anomalia con efecto snow, Structures): la red de copos se centra en
@@ -94,10 +96,21 @@ class Snow {
 	/** lo pone GalaxyApp en cada imagen; con true, update coloca los copos en la escena del mundo que nieva */
 	public var visible(default, set) = false;
 
+	/**
+	 * Lado de la red en x e y: el planeta da la vuelta (GameView.clampPos: al cruzar su borde la camara salta de un lado al
+	 * otro), asi que la red tiene que repetirse un numero entero de veces en su tamano. Cambio del port: con 44 en un planeta
+	 * de 128, 256 o 384 bloques, al cruzar el borde todos los copos se corrian 4 bloques (128 = 2 x 44 + 40) y se veia nevar
+	 * de otra manera de golpe. Ahora 42.67 (128 / 3) en todos ellos y 48 en una cometa (96 / 2)
+	 */
+	static inline function gridSize( size : Int ) : Float {
+		return size / Math.max(1, Math.round(size / LX));
+	}
+
 	public function new() {
 		for( i in 0...N ) {
-			bx.push(Math.random() * LX);
-			by.push(Math.random() * LX);
+			// en x e y, la parte de la red (0..1, por gridSize); en z, bloques
+			bx.push(Math.random());
+			by.push(Math.random());
 			bz.push(Math.random() * LZ);
 			// caida de 1.6 a 3.4 bloques por segundo; copos mas grandes caen un poco mas rapido
 			var s = 0.05 + Math.random() * Math.random() * 0.12;
@@ -155,7 +168,7 @@ class Snow {
 		if( mesh == null ) makeMesh();
 		if( mesh.parent != world.root ) world.root.addChild(mesh);
 		mesh.visible = true;
-		t += dt;
+		t = devTime != null ? devTime : t + dt;
 		roofAge += dt;
 		if( roofAge > 0.5 ) {
 			roofAge = 0;
@@ -189,19 +202,20 @@ class Snow {
 
 		// centro de la red: la camara o la zona (area)
 		var ax = area != null ? area.x : cx, ay = area != null ? area.y : cy, az = area != null ? area.z : cz;
+		var lx = gridSize(world.size);
 		for( i in 0...N ) {
 			// posicion sin envolver (caida y balanceo) y despues envuelta alrededor del centro
-			var ux0 = bx[i] + Math.sin(t * sf[i] + sp[i]) * 0.4;
-			var uy0 = by[i] + Math.cos(t * sf[i] * 0.8 + sp[i]) * 0.4;
+			var ux0 = bx[i] * lx + Math.sin(t * sf[i] + sp[i]) * 0.4;
+			var uy0 = by[i] * lx + Math.cos(t * sf[i] * 0.8 + sp[i]) * 0.4;
 			var uz0 = bz[i] - t * vs[i];
-			var wx = wrap(ux0, ax, LX), wy = wrap(uy0, ay, LX), wz = wrap(uz0, az, LZ);
+			var wx = wrap(ux0, ax, lx), wy = wrap(uy0, ay, lx), wz = wrap(uz0, az, LZ);
 
 			var dx = wx - cx, dy = wy - cy, dz = wz - cz;
 			// atenuar cerca del borde de la red (o de la zona)
 			var fade = if( area != null ) {
 				var hx = wx - ax, hy = wy - ay;
 				Math.min(1, Math.min((area.r - Math.sqrt(hx * hx + hy * hy)) / AREA_FADE, (LZ * 0.5 - Math.abs(wz - az)) / FADE));
-			} else Math.min(1, Math.min((LX * 0.5 - Math.abs(dx)) / FADE, Math.min((LX * 0.5 - Math.abs(dy)) / FADE, (LZ * 0.5 - Math.abs(dz)) / FADE)));
+			} else Math.min(1, Math.min((lx * 0.5 - Math.abs(dx)) / FADE, Math.min((lx * 0.5 - Math.abs(dy)) / FADE, (LZ * 0.5 - Math.abs(dz)) / FADE)));
 			if( fade <= 0 ) continue;
 			// donde se dibuja: bajado por la curvatura
 			var vz = wz - (dx * dx + dy * dy) * curve;
