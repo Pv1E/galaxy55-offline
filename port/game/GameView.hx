@@ -764,7 +764,7 @@ class GameView {
 
 	/**
 	 * Anadido del port: la vida ha llegado a 0 por cause. Vuelta a la nave (returnToShip, que avisa de lo del equipo) y el aviso
-	 * de la muerte (onDeath); en multijugador el servidor lo cuenta a todos (CDied)
+	 * de la muerte (onDeath, solo en solo); en multijugador el servidor lo cuenta a todos en el chat (CDied)
 	 */
 	function die( cause : DeathCause ) {
 		returnToShip(false);

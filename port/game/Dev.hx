@@ -30,8 +30,8 @@ import EscorpUpgrades;
  *   print deathdrops        equipo dejado al morir o con Mayus+K (DeathDrops): inventario y cargas, creditos, contenedores
  *                           guardados en la partida y los que hay en el mundo
  *   die [CAUSA]             morir de verdad de esa causa (DeathCause: other, fall, lava, acid, drown, sand, embers, dryad, bomb;
- *                           sin CAUSA, other), como el dano que mata: su aviso (print toast) y, en multijugador, el de todos en el
- *                           chat (print chat). En creativo no se muere
+ *                           sin CAUSA, other), como el dano que mata: en solo su aviso (print toast); en multijugador la linea de
+ *                           todos en el chat (print chat), sin aviso. En creativo no se muere
  *   drop x y z Bloque [vida] soltar un bloque quieto (vida en segundos, 180)
  *   hand Bloque             poner ese bloque en la casilla elegida (como la paleta creativa)
  *   charge Tipo N           contador de cargas de ese tipo (CYellow, CBlue, CPink, CBonus) a N; 0 lo quita (print charges)

@@ -1,6 +1,6 @@
 # multijugador (anadido del port), con port/dev/mp_muertes_guest.txt: los avisos al morir (DeathCause). Cada uno en su planeta:
-# la muerte del invitado llega al anfitrion (aviso abajo y linea roja en el chat) y la del anfitrion al invitado; el que muere
-# ve su propia frase en el aviso y la de los demas en su chat. multirun.ps1 -ScriptList "a,b"
+# la muerte del invitado llega al anfitrion y la del anfitrion al invitado, solo como linea roja en el chat (la propia tambien);
+# abajo de la pantalla no sale nada (print toast: -). multirun.ps1 -ScriptList "a,b"
 waitfor planet
 mp host 55231
 waitfor map 6000
