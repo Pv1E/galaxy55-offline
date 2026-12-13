@@ -126,6 +126,15 @@ html.on-about #page-play, html.on-play #page-about { display: none; }
 
 /* ---- page Jouer ---- */
 .gameClient { padding: 8px; }
+/* En una pantalla ancha el marco sale de la columna de 1000 px y ocupa la ventana. La interfaz esta dibujada para 1280 x 720 y la
+   escena 2D se adapta (LetterBox, GalaxyApp): a 984 x 553 todo queda al 77 % y los numeros pequenos no se leen. Ancho = la ventana
+   menos 20 px de margen a cada lado, sin pasar de lo que deja el encabezado (126 px), el marco y la barra de debajo (44 px) enteros en
+   pantalla (16/9 de la altura que queda); nunca menos que la columna. Sin transform: haria del marco la referencia del plein ecran
+   de reserva (html.g55-full, position fixed) */
+@media (min-width: 1040px) {
+	html.on-play { --gw: min(100vw - 40px, max(1000px, (100vh - 190px) * 16 / 9 + 16px)); }
+	html.on-play .gameClient { width: var(--gw); margin-left: calc(50% - var(--gw) / 2); }
+}
 .gameFrame { position: relative; aspect-ratio: 16 / 9; background: #05070d; border-radius: 2px; overflow: hidden; box-shadow: inset 0 0 1px #000; }
 .gameFrame canvas { width: 100%; height: 100%; display: block; outline: none; }
 .gameFrame:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; border-radius: 0; }
