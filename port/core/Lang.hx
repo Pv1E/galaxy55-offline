@@ -62,7 +62,6 @@ class Lang {
 		"computer.contracts" => ["Contratos", "Contracts", "Contrats"],
 		// stockage de la nave (ShipStorage, anadido del port)
 		"computer.storage" => ["Almacén", "Storage", "Stockage"],
-		"computer.back" => ["Volver a tu nave", "Back to your ship", "Retourner au vaisseau"],
 		"storage.title" => ["Almacén de la nave", "Ship storage", "Stockage du vaisseau"],
 		"storage.blocks" => ["Bloques guardados", "Stored blocks", "Blocs stockés"],
 		"storage.charges" => ["Cargas guardadas", "Stored charges", "Charges stockées"],

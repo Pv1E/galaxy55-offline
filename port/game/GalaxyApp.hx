@@ -3461,19 +3461,22 @@ class GalaxyApp extends hxd.App {
 		return s;
 	}
 
-	/** ordenador de tu nave aparcada en la nave nodriza (anadido del port): volver a la nave o abrir su stockage */
+	/**
+	 * ordenador de tu nave aparcada en la nave nodriza (anadido del port): despegar o abrir su stockage. Ya se esta en la nave:
+	 * Despegar como en el ordenador de a bordo, y se sale al mapa, donde te acoplaste (backFromMothership)
+	 */
 	function buildMotherComputer() : Screen {
 		var h = 312 + 2 * 62;
 		var s = panelFor(640, h, Lang.t("computer.title"));
 		var x = (W - 540) * 0.5;
 		var y = (H - h) * 0.5 + 135;
-		var back = new Button(s, Lang.t("computer.back"));
+		var takeoff = new Button(s, Lang.t("computer.takeoff"));
 		var storageBtn = new Button(s, Lang.t("computer.storage"));
 		var close = new Button(s, Lang.t("computer.close"));
-		s.add(back, x, y);
+		s.add(takeoff, x, y);
 		s.add(storageBtn, x, y + 62);
 		s.add(close, x, y + 2 * 62 + 14);
-		back.onActivate = function() {
+		takeoff.onActivate = function() {
 			current = null;
 			ui.removeChildren();
 			screens = new Map();
@@ -4818,13 +4821,13 @@ class GalaxyApp extends hxd.App {
 	function openComputer() {
 		if( state != Playing ) return;
 		game.stopSounds();
-		// en la nave nodriza: el ordenador del puesto del robot abre la tienda; el de tu nave aparcada te devuelve a ella
+		// en la nave nodriza: el ordenador del puesto del robot abre la tienda; el de tu nave aparcada la hace despegar
 		if( game != null && game.info.mothership == true ) {
 			if( game.isRobotComputer() ) {
 				openShop();
 				return;
 			}
-			// el de tu nave aparcada: volver a ella o abrir su stockage (ShipStorage), en un menu como el del ordenador de a bordo
+			// el de tu nave aparcada: despegar o abrir su stockage (ShipStorage), en un menu como el del ordenador de a bordo
 			state = Paused;
 			captureMouse(false);
 			hud.visible = false; msgText.visible = false;
