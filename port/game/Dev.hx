@@ -2001,6 +2001,29 @@ class Dev {
 			Sys.println(k == null ? "kube: el editor de kubes no esta abierto" : k.devInfo());
 			return;
 		}
+		if( a[1] == "kubeshapes" ) {
+			// bloques de la lista del editor de kubes que, cargados en el (KubeData.fromBlock), no dan la misma malla que en el juego:
+			// los vertices de IconMesh.polygon del bloque y del de la vista previa, al pixel (1/32) por las cajas redondeadas
+			function shape( b : Block ) : String {
+				var p = IconMesh.polygon(b, true);
+				if( p == null ) return "-";
+				var l = [for( v in p.points ) [v.x, v.y, v.z].map(c -> "" + Math.round(c * 32)).join(",")];
+				p.dispose();
+				l.sort(Reflect.compare);
+				var u = [];
+				for( s in l ) if( u.length == 0 || u[u.length - 1] != s ) u.push(s);
+				return u.join(" ");
+			}
+			var n = 0, bad = [];
+			for( b in Block.all ) {
+				if( !@:privateAccess KubeEditor.listed(b) ) continue;
+				n++;
+				var k = KubeData.fromBlock(b);
+				if( shape(b) != shape(k.previewBlock()) ) bad.push(Type.enumConstructor(b.k) + "(" + k.shape.id + ")");
+			}
+			Sys.println("kubeshapes: " + n + " bloques, " + bad.length + " con otra forma en el editor" + (bad.length == 0 ? "" : ": " + bad.join(" ")));
+			return;
+		}
 		if( a[1] == "shots" ) {
 			// capturas de F2: tamano del PNG, si es el de la ventana y si es opaca
 			var dir = Settings.dir() + "/screenshots";

@@ -162,7 +162,7 @@ class KubeEditor extends Screen {
 	static inline var PV = 206;
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
-	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe"];
+	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe", "stairs"];
 	/** paginas del centro: el dibujo (herramientas, lienzo, colores) y el bloque (nombres, craftable, receta: KubeBlockPage) */
 	public static inline var MODEL = 0;
 	public static inline var BLOCK = 1;

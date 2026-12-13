@@ -889,6 +889,7 @@ class Lang {
 		"kube.shape.pipe" => ["Tubo", "Pipe", "Tuyau"],
 		"kube.shape.cage" => ["Jaula con cruz", "Cage with cross", "Cage avec croix"],
 		"kube.shape.painting" => ["Cuadro (en la pared)", "Painting (on a wall)", "Tableau (au mur)"],
+		"kube.shape.stairs" => ["Escalera", "Stairs", "Escalier"],
 		"kube.shape.examples" => ["En el juego: %l%", "In the game: %l%", "Dans le jeu : %l%"],
 		"kube.opaqueholes" => ["Aspecto opaco: el juego pinta de negro los píxeles vacíos. Para huecos (una cara vacía, un marco...), elige Calado o Translúcido.", "Opaque look: the game paints empty pixels black. For holes (an empty face, a frame...), choose Cut-out or Translucent.", "Rendu opaque : le jeu affiche les pixels vides en noir. Pour des trous (une face vide, un cadre...), choisis Ajouré ou Translucide."],
 		"kube.shape.unused" => ["Ningún bloque del juego usa todavía esta forma (el juego original la tenía preparada).", "No game block uses this shape yet (the original game had it ready).", "Aucun bloc du jeu n'utilise encore cette forme (le jeu original l'avait prévue)."],
