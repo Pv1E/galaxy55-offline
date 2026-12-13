@@ -10,7 +10,8 @@
 	// esta pagina (port/tools/web.ps1): sirve tambien con un servidor de ficheros sin mas, y la direccion queda en /play
 	(function() {
 		var p = location.pathname;
-		if( p.length > 1 && p.charAt(p.length - 1) == "/" ) { location.replace(p.replace(/\/+$/, "") + location.search + location.hash); return; }
+		// una sola barra delante: con //otro.sitio/ la direccion quedaria relativa al protocolo y llevaria a otro sitio
+		if( p.length > 1 && p.charAt(p.length - 1) == "/" ) { location.replace("/" + p.replace(/^\/+|\/+$/g, "") + location.search + location.hash); return; }
 		if( p == "/play.html" ) {
 			try { history.replaceState(null, "", "/play" + location.search + location.hash); } catch( e ) {}
 			p = "/play";
