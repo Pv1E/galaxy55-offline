@@ -111824,8 +111824,31 @@ WebPage.toggleFullscreen = function() {
 	var el = d.getElementById("game");
 	(el != null ? el : d.documentElement).requestFullscreen().then(function(_) {
 		var kb = $global.navigator.keyboard;
+		var keys = ["ControlLeft","ControlRight","ShiftLeft","ShiftRight","AltLeft","AltRight","Tab","Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
+		var _g = 0;
+		while(_g < 26) {
+			var i = _g++;
+			keys.push("Key" + String.fromCodePoint((65 + i)));
+		}
+		keys.push("Digit" + 0);
+		keys.push("Digit" + 1);
+		keys.push("Digit" + 2);
+		keys.push("Digit" + 3);
+		keys.push("Digit" + 4);
+		keys.push("Digit" + 5);
+		keys.push("Digit" + 6);
+		keys.push("Digit" + 7);
+		keys.push("Digit" + 8);
+		keys.push("Digit" + 9);
+		keys.push("F" + 1);
+		keys.push("F" + 2);
+		keys.push("F" + 3);
+		keys.push("F" + 4);
+		keys.push("F" + 5);
+		keys.push("F" + 6);
+		keys.push("F" + 7);
 		if(kb != null && kb.lock != null) {
-			kb.lock().catchError(function(_) {
+			kb.lock(keys).catchError(function(_) {
 			});
 		}
 	}).catch(function(_) {
