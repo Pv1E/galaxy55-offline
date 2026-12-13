@@ -34,8 +34,9 @@ class NetGame {
 	public var chests(default, null) : NetChest;
 	var stateAcc = 0.;
 	static inline var STATE_RATE = 0.05;
-	/** abrir y cerrar la ventana de una cantina (GalaxyApp) */
+	/** abrir y cerrar la ventana de una cantina (GalaxyApp); onWaitChest: la de tu nave en espera de su contenido (NetChest.onWait) */
 	public var onOpenChest : Protocol.BlockInventory -> Void;
+	public var onWaitChest : Protocol.BlockInventory -> Void;
 	public var onCloseChest : Void -> Void;
 	public var onToast : String -> Void;
 	/** el jugador es el propietario o un gestionnaire del servidor (operador: PortRules.operatorBreaks) */
@@ -53,6 +54,7 @@ class NetGame {
 		};
 		chests = new NetChest(mp);
 		chests.onOpen = function( box ) if( onOpenChest != null ) onOpenChest(box);
+		chests.onWait = function( box ) if( onWaitChest != null ) onWaitChest(box);
 		chests.onClose = function() if( onCloseChest != null ) onCloseChest();
 		chests.onToast = function( t ) if( onToast != null ) onToast(t);
 	}
@@ -224,14 +226,11 @@ class NetGame {
 	/** progresion (tienda, contratos, planeta principal): ya hecha en la partida; el servidor la repite (ServerEcon) */
 	public function sentEcon( op : EconOp, a : String, n : Int ) mp.client.send(CEcon(++seq, op, a, n));
 
-	/** abrir una cantina; las de la nave van en sus coordenadas (z con SHIP_Z) */
-	public function sentChestOpen( x : Int, y : Int, z : Int ) {
-		if( z >= WorldData.SHIP_Z ) {
-			var c = shipCoords(x, y, z);
-			x = c.x;
-			y = c.y;
-		}
-		chests.request(x, y, z);
+	/** coordenadas del servidor de una cantina (NetChest): las del planeta; las de la nave, las suyas (con z + SHIP_Z) */
+	public function chestCoords( x : Int, y : Int, z : Int ) : { x : Int, y : Int, z : Int } {
+		if( z < WorldData.SHIP_Z ) return { x : x, y : y, z : z };
+		var c = shipCoords(x, y, z);
+		return { x : c.x, y : c.y, z : z };
 	}
 
 	/** la cantina abierta ha cambiado (SlotGrid.onChange): cantina e inventario tal como quedan */

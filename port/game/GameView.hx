@@ -2046,6 +2046,8 @@ class GameView {
 				var a = activatePending;
 				activatePending = null;
 				if( a == select ) activateBlock(a.x, a.y, a.z, a.b);
+				// la pedida al pulsar y no abierta (openContainer la ha tomado si era esta)
+				cancelChestAim();
 			}
 			if( select != null ) select.power = 0;
 			return;
@@ -2068,6 +2070,7 @@ class GameView {
 		// mantiene el laser hasta el final se rompen, como en el original (checkAction no los distingue)
 		if( b.activable != null || b.toggle != null ) {
 			if( s.power == 0 ) s.power = 1e-8;
+			if( activatePending != s ) aimActivable(s);
 			activatePending = s;
 		}
 		// en una zona de sintetizador se excava x4 y sin necesitar cargas (ShipLogic.checkSelect)
@@ -2137,6 +2140,8 @@ class GameView {
 			if( net != null ) net.sentCharge(laserCharge);
 		}
 		activatePending = null;
+		// una cantina pedida al pulsar (aimActivable) que se rompe no se abre: el servidor la suelta
+		cancelChestAim();
 		breakBlock(s.x, s.y, s.z, b);
 		Kubindex.broke(info, b);
 		if( creative ) actionPause = 8;
@@ -2301,12 +2306,20 @@ class GameView {
 
 	/**
 	 * Abrir una cantina. Multijugador: las del planeta y las de tu nave son del servidor (NetGame; las del planeta, una persona a la
-	 * vez), y en la nave nodriza las de tu nave aparcada tambien (onShipChest: alli no hay NetGame). En el hangar no se abre
+	 * vez), y en la nave nodriza las de tu nave aparcada tambien (motherChests: alli no hay NetGame). En el hangar no se abre
 	 * ninguna: las de la nave tienen un solo contenido, el de a bordo (ShipChests), y alli el inventario se juega aparte
 	 */
 	function openContainer( x : Int, y : Int, z : Int, b : Block ) {
-		if( net != null ) {
-			net.sentChestOpen(x, y, z);
+		var c = serverChest(x, y, z);
+		if( c != null ) {
+			// una de tu nave sale ya, en espera, si su contenido aun no ha llegado (NetChest.onWait): el de la partida, que es el del
+			// servidor al entrar (sin entrada: vacia, como la crea el servidor)
+			var guess : Protocol.BlockInventory = null;
+			if( c.z >= World.SHIP_Z ) {
+				guess = ShipChests.find(info.chests, ShipChests.key(c.x, c.y, c.z - World.SHIP_Z));
+				if( guess == null ) guess = [for( _ in 0...ServerItems.chestSlots(b) ) null];
+			}
+			c.link.request(c.x, c.y, c.z, guess);
 			return;
 		}
 		if( hangar != null ) {
@@ -2317,17 +2330,42 @@ class GameView {
 			}
 			return;
 		}
-		if( onShipChest != null ) {
-			// nodriza en multijugador: las de tu nave aparcada, del servidor; una que no es de ella no la guardaria nadie
-			var l = info.mothership == true ? Mothership.shipLocal(wrapI(x), wrapI(y), z) : null;
-			if( l != null ) onShipChest(l.x, l.y, l.z);
-			return;
-		}
+		// nodriza en multijugador: una que no es de tu nave aparcada no la guardaria nadie
+		if( motherChests != null ) return;
 		if( onChest != null ) onChest(chestBox(x, y, z, b));
 	}
 
-	/** nave nodriza en multijugador (GalaxyApp): abrir la cantina de tu nave aparcada de esa celda de la nave en vuelo */
-	public var onShipChest : Int -> Int -> Int -> Void;
+	/** nave nodriza en multijugador (GalaxyApp): las cantinas de tu nave aparcada, las del servidor (alli no hay NetGame) */
+	public var motherChests : NetChest;
+
+	/**
+	 * La cantina del servidor de una celda: con quien se pide (NetChest) y sus coordenadas alli. null en solo, en el hangar (no se
+	 * abren) y en la nodriza fuera de tu nave aparcada
+	 */
+	function serverChest( x : Int, y : Int, z : Int ) : { link : NetChest, x : Int, y : Int, z : Int } {
+		if( net != null ) {
+			var c = net.chestCoords(x, y, z);
+			return { link : net.chests, x : c.x, y : c.y, z : c.z };
+		}
+		if( hangar != null || motherChests == null || info.mothership != true ) return null;
+		var l = Mothership.shipLocal(wrapI(x), wrapI(y), z);
+		return l == null ? null : { link : motherChests, x : l.x, y : l.y, z : l.z + World.SHIP_Z };
+	}
+
+	/**
+	 * Boton pulsado sobre lo que se activa (mine): una cantina del servidor se pide ya (NetChest.prefetch) y se abre al soltar
+	 * (openContainer). Un clic dura mas o menos lo que la ida y vuelta al servidor: al soltar, su contenido suele estar aqui
+	 */
+	function aimActivable( s : Select ) {
+		var c = s.b.hasProp(PContainer) ? serverChest(s.x, s.y, s.z) : null;
+		if( c != null ) c.link.prefetch(c.x, c.y, c.z) else cancelChestAim();
+	}
+
+	/** la cantina pedida al pulsar no se ha abierto al soltar (se miraba a otra cosa, se rompio): el servidor la suelta */
+	function cancelChestAim() {
+		if( net != null ) net.chests.cancel();
+		if( motherChests != null ) motherChests.cancel();
+	}
 
 	/** contenido de la cantina (se crea vacia con las casillas de BFContainer) */
 	public function chestBox( x : Int, y : Int, z : Int, b : Block ) : Protocol.BlockInventory {

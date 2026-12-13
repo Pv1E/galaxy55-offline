@@ -117,6 +117,11 @@ class NetClient {
 		return channel.send(Msg.encodeClient(m));
 	}
 
+	/** manda ya lo apuntado (send), sin esperar a la siguiente vuelta (pump): abrir una cantina (NetChest) */
+	public function flush() {
+		if( state == CPlaying && channel != null ) channel.flush();
+	}
+
 	public function pump() {
 		if( state == CDone ) return;
 		if( state == CConnecting ) {

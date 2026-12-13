@@ -42,6 +42,9 @@ class MultiSession {
 	public var kubes = new Array<KubeCore.NetKube>();
 	/** lo ultimo dicho al servidor con CWhere (GalaxyApp.mpWhere): en una conexion nueva, nada */
 	public var whereSent : ClientPlace = WNone;
+	/** lo ultimo que ha mandado el servidor de cada cantina de tu nave en esta conexion (NetChest, clave "x,y,z" con z + SHIP_Z):
+	    la ventana en espera la ensena mientras llega su SChest, a bordo y en la nodriza */
+	public var shipChests = new Map<String, Protocol.BlockInventory>();
 	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
 	public var hidden(default, null) = false;
 	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */
