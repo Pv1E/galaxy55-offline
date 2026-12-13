@@ -851,6 +851,8 @@ class Dev {
 			case w if( StringTools.startsWith(w, "mpremotes") ): g != null && g.net != null && g.net.remotes.count() >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpplayers") ): app.mp != null && Lambda.count(app.mp.players) >= Std.parseInt(w.substr(9));
 			case w if( StringTools.startsWith(w, "mpchat") ): app.mp != null && app.mp.chat.length >= Std.parseInt(w.substr(6));
+			// mpsaidTEXTO: ha llegado un mensaje del chat con TEXTO (sin espacios); para que dos guiones vayan a la par
+			case w if( StringTools.startsWith(w, "mpsaid") ): app.mp != null && Lambda.exists(app.mp.chat, c -> c.msg.indexOf(w.substr(6)) >= 0);
 			// mpgrantN: tengo los derechos N del servidor (Msg.Grant: 1 creativo, 2 licencias sin limite, 3 los dos; 0 ninguno)
 			case w if( StringTools.startsWith(w, "mpgrant") ): app.mp != null && app.mp.grants == Std.parseInt(w.substr(7));
 			// mponN: otro jugador esta en tu planeta N (lo que ve Liberar una licencia)
@@ -1292,6 +1294,8 @@ class Dev {
 					g.debugSpeed = f(a[1]) * 0.15;
 					g.debugStrafe = a.length > 2 ? f(a[2]) * 0.15 : 0;
 				case "jet": g.debugJet = a[1] == "1";
+				// el pseudo del multijugador (antes de mp host o mp join): los guiones del chat escriben a un pseudo conocido
+				case "pseudo": Settings.pseudo = a[1];
 				case "press", "release":
 					// eventos de teclado de la ventana: hxd.Key los ve como si se hubieran pulsado (isPressed en la siguiente actualizacion)
 					for( n in a.slice(1) ) keyEvent(a[0] == "press", keyCode(n));

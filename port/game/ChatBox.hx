@@ -2,34 +2,73 @@ import Ui;
 import Msg;
 
 /**
- * Chat del multijugador (anadido del port): los ultimos mensajes abajo a la izquierda, que se apagan solos, y con T una linea
- * para escribir. Se escribe al canal del mundo o al del planeta (Tab mientras se escribe cambia de uno a otro); "/m pseudo
- * texto" es un mensaje privado. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo
- * apunta el servidor (chat.log).
+ * Chat del multijugador (anadido del port): los ultimos mensajes abajo a la izquierda, con su hora y el pseudo de cada uno en
+ * el color de su papel (el tuyo en verde), que se apagan solos, y con T una linea para escribir. Escribiendo se ve mas
+ * historial, que sube con la rueda o con RePag/AvPag. Se escribe al canal del mundo o al del planeta (Tab mientras se escribe
+ * cambia de uno a otro); "/m pseudo texto" es un mensaje privado, "/r texto" contesta al ultimo que te ha escrito en privado y
+ * "/help" lista todo esto (solo para ti; otra orden con "/" tampoco se manda); las flechas arriba y abajo recuperan lo ya
+ * mandado. Las llegadas y salidas de los demas tambien salen aqui. Mientras se escribe el juego sigue pero sin controles
+ * (GalaxyApp). Todo lo que se manda lo apunta el servidor (chat.log).
  */
 class ChatBox extends h2d.Object {
 
+	/** sin escribir: las ultimas, que se apagan */
 	static inline var LINES = 7;
+	/** las que se guardan para el historial (las mas viejas se quitan) */
+	static inline var KEEP = 100;
+	/** lo ya mandado que se recupera con la flecha arriba */
+	static inline var SENT = 30;
+	/** lo que sube o baja cada paso de la rueda */
+	static inline var WHEEL = 3;
 	static inline var LIFE = 14.;
 	static inline var X = 20;
 	static inline var BOTTOM = 600;
+	/** escribiendo, el historial llega hasta aqui */
+	static inline var TOP = 200;
+	static inline var WIDTH = 760;
 	static inline var SCALE = 1.6;
+	static inline var HINT_SCALE = 1.2;
+	/**
+	 * colores de los pseudos, en el chat y en la lista de jugadores (los mismos que la pantalla de administracion): el tuyo en
+	 * verde; los demas, por su papel: administrador (el propietario) naranja, moderador (gestionnaire) amarillo, miembro blanco
+	 */
+	public static inline var COL_ME = 0x6EE07A;
+	public static inline var COL_ADMIN = 0xFF9A1F;
+	public static inline var COL_MODERATOR = 0xFFD84A;
+	public static inline var COL_MEMBER = 0xFFFFFF;
+	/** el texto de los privados (el naranja es el de los administradores) */
+	static inline var COL_PRIVATE = 0xE88CF0;
 
-	var lines : Array<{ t : h2d.Text, age : Float }> = [];
+	public var mp(default, null) : MultiSession;
+	var lines : Array<{ t : h2d.HtmlText, age : Float }> = [];
 	var input : h2d.TextInput;
 	var chanText : h2d.Text;
+	/** la ayuda en la linea vacia */
+	var hint : h2d.Text;
 	var bg : h2d.Graphics;
+	/** lineas subidas en el historial (0: las ultimas); more: quedan mas arriba; shown: las que se ven */
+	var scroll = 0;
+	var more = false;
+	var shown = 0;
+	/** lo ya mandado (flechas): histPos, por donde se va (-1: lo que se estaba escribiendo, draft) */
+	var sent : Array<String> = [];
+	var histPos = -1;
+	var draft = "";
+	/** el ultimo que te ha escrito en privado (/r) */
+	var replyTo : String;
+	/** privados mandados que esperan su eco del servidor, para poner a quien iban: el eco (STalk) solo dice quien lo manda */
+	var pending : Array<{ to : String, id : Int, msg : String }> = [];
 	public var typing(default, null) = false;
 	public var chan(default, null) : ChatChan = CWorld;
-	/** mandar: canal, pseudo del destinatario (privado) y texto */
-	public var onSend : ChatChan -> String -> String -> Void;
 	/** fotograma en que se dejo de escribir (el Intro o el Esc no deben servir tambien al juego) */
 	public var stoppedFrame(default, null) = -1;
 
-	public function new( parent : h2d.Object ) {
+	public function new( parent : h2d.Object, mp : MultiSession ) {
 		super(parent);
+		this.mp = mp;
 		bg = new h2d.Graphics(this);
 		chanText = Theme.text(this, "", SCALE, Theme.ACCENT, X, BOTTOM + 8);
+		hint = Theme.text(this, Lang.t("mp.chat.help"), HINT_SCALE, Theme.DIM, 0, BOTTOM + 8 + Std.int(Theme.font.lineHeight * (SCALE - HINT_SCALE) * 0.5));
 		input = new h2d.TextInput(Theme.font, this);
 		input.setScale(SCALE);
 		input.textColor = Theme.TEXT;
@@ -50,30 +89,150 @@ class ChatBox extends h2d.Object {
 			case hxd.Key.TAB:
 				chan = chan == CWorld ? CPlanet : CWorld;
 				drawInput();
+			case hxd.Key.UP:
+				recall(1);
+			case hxd.Key.DOWN:
+				recall(-1);
+			case hxd.Key.PGUP:
+				scrollBy(shown > 1 ? shown - 1 : 1);
+			case hxd.Key.PGDOWN:
+				scrollBy(shown > 1 ? 1 - shown : -1);
 			default:
 			}
 		};
 		close();
 	}
 
-	/** una linea mas (la de mas abajo); col: su color */
-	public function add( text : String, col : Int ) {
-		var t = Theme.text(this, text, SCALE, col, X, 0);
-		t.maxWidth = 760 / SCALE;
+	/** el color del pseudo de un jugador: el tuyo o el de su papel */
+	public static function roleColor( role : Int, me : Bool ) : Int {
+		return me ? COL_ME : role == (Owner : Int) ? COL_ADMIN : role == (Manager : Int) ? COL_MODERATOR : COL_MEMBER;
+	}
+
+	/** el de uno que habla o al que se escribe, por su sesion (MultiSession.players); uno que ya no esta, de miembro */
+	function playerColor( id : Int ) : Int {
+		var p = mp.players.get(id);
+		return id == mp.myId ? COL_ME : p == null ? COL_MEMBER : roleColor(p.role, false);
+	}
+
+	/** un trozo de la linea en un color (HtmlText: el texto de los jugadores, escapado) */
+	static function span( col : Int, s : String ) : String {
+		return s == "" ? "" : "<font color=\"#" + StringTools.hex(col, 6) + "\">" + StringTools.htmlEscape(s) + "</font>";
+	}
+
+	/** la hora (hh:mm, la del PC) de un mensaje */
+	static function clock( at : Float ) : String {
+		var d = Date.fromTime(at);
+		return StringTools.lpad("" + d.getHours(), "0", 2) + ":" + StringTools.lpad("" + d.getMinutes(), "0", 2);
+	}
+
+	/**
+	 * un mensaje de la partida (MultiSession.chat): de alguien (el texto del color de su canal), de la consola del servidor
+	 * (from -1) o, en CServer, una llegada o una salida de otro
+	 */
+	public function addTalk( c : { from : Int, name : String, chan : Int, msg : String, at : Float } ) {
+		var time = span(Theme.DIM, clock(c.at)) + " ";
+		if( c.chan == CServer ) {
+			if( (c.msg == "join" || c.msg == "leave") && c.name != mp.myName ) addLine(time + span(Theme.DIM, Lang.t("mp." + c.msg).split("%n%").join(c.name)));
+			return;
+		}
+		var col = c.chan == CPrivate ? COL_PRIVATE : c.chan == CPlanet ? Theme.CYAN : Theme.TEXT;
+		var tag = c.chan == CPlanet ? "[" + Lang.t("mp.chat.planet") + "] " : c.chan == CPrivate ? "[" + Lang.t("mp.chat.private") + "] " : "";
+		var who = span(c.from < 0 ? Theme.ACCENT : playerColor(c.from), c.name);
+		if( c.chan == CPrivate && c.from == mp.myId ) {
+			// el eco de uno mandado: "a pseudo"; los de antes que no han vuelto (el servidor no los ha mandado) se olvidan
+			for( i in 0...pending.length )
+				if( pending[i].msg == c.msg ) {
+					var to = pending[i].to, p = Lang.t("mp.chat.to").split("%n%");
+					who = span(col, p[0]) + span(playerColor(pending[i].id), to) + span(col, p.length > 1 ? p[1] : "");
+					pending.splice(0, i + 1);
+					break;
+				}
+		} else if( c.chan == CPrivate )
+			replyTo = c.name;
+		addLine(time + span(col, tag) + who + span(col, " : " + c.msg));
+	}
+
+	/** una linea solo para ti (pseudo que no esta, nadie a quien contestar) */
+	function info( text : String ) {
+		addLine(span(Theme.DIM, text));
+	}
+
+	function addLine( html : String ) {
+		var t = new h2d.HtmlText(Theme.font, this);
+		t.condenseWhite = false;
+		t.setScale(SCALE);
+		t.maxWidth = WIDTH / SCALE;
+		t.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.6 };
+		try t.text = html catch( e : Dynamic ) {
+			t.remove();
+			return;
+		}
+		t.x = X;
 		lines.push({ t : t, age : 0. });
-		while( lines.length > LINES ) lines.shift().t.remove();
+		while( lines.length > KEEP ) lines.shift().t.remove();
+		// subido en el historial, lo que se esta leyendo no se mueve
+		if( scroll > 0 ) scroll++;
 		layout();
 	}
 
+	/** coloca las lineas de abajo arriba: sin escribir, las ultimas; escribiendo, desde donde se ha subido hasta TOP */
 	function layout() {
-		var y = BOTTOM;
-		var i = lines.length - 1;
-		while( i >= 0 ) {
-			var l = lines[i];
-			y -= Std.int(l.t.textHeight * l.t.scaleY) + 2;
-			l.t.y = y;
+		for( l in lines ) l.t.visible = false;
+		if( scroll > lines.length - 1 ) scroll = lines.length > 0 ? lines.length - 1 : 0;
+		var y = BOTTOM, i = lines.length - 1 - (typing ? scroll : 0);
+		shown = 0;
+		while( i >= 0 && (typing || shown < LINES) ) {
+			var t = lines[i].t;
+			var h = Std.int(t.textHeight * t.scaleY) + 2;
+			if( typing && shown > 0 && y - h < TOP ) break;
+			y -= h;
+			t.y = y;
+			t.visible = true;
+			shown++;
 			i--;
 		}
+		more = i >= 0;
+		bg.clear();
+		if( !typing ) return;
+		// escribiendo: un fondo detras del historial, la linea de escribir y una flecha si hay mas arriba o mas abajo
+		if( shown > 0 ) Theme.rect(bg, X - 6, y - 6, WIDTH + 60, BOTTOM - y + 8, 0x000000, 0.4);
+		Theme.rect(bg, X - 6, BOTTOM + 4, WIDTH + 60, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, 0.55);
+		if( more ) arrow(X + WIDTH + 36, y - 2, true);
+		if( scroll > 0 ) arrow(X + WIDTH + 36, BOTTOM - 10, false);
+	}
+
+	function arrow( x : Float, y : Float, up : Bool ) {
+		bg.beginFill(Theme.DIM, 0.9);
+		if( up ) {
+			bg.moveTo(x, y + 7);
+			bg.lineTo(x + 7, y);
+			bg.lineTo(x + 14, y + 7);
+		} else {
+			bg.moveTo(x, y);
+			bg.lineTo(x + 14, y);
+			bg.lineTo(x + 7, y + 7);
+		}
+		bg.endFill();
+	}
+
+	/** sube (n > 0) o baja (n < 0) en el historial, escribiendo */
+	function scrollBy( n : Int ) {
+		if( !typing ) return;
+		while( n > 0 && more ) {
+			scroll++;
+			n--;
+			layout();
+		}
+		while( n < 0 && scroll > 0 ) {
+			scroll--;
+			n++;
+		}
+		layout();
+	}
+
+	/** la rueda del raton mientras se escribe (GalaxyApp.onWindowEvent): hacia arriba, lo mas viejo */
+	public function wheel( delta : Float ) {
+		scrollBy(delta > 0 ? -WHEEL : WHEEL);
 	}
 
 	public function open() {
@@ -82,6 +241,8 @@ class ChatBox extends h2d.Object {
 		input.text = "";
 		input.visible = true;
 		chanText.visible = true;
+		scroll = 0;
+		histPos = -1;
 		drawInput();
 		input.focus();
 	}
@@ -91,29 +252,85 @@ class ChatBox extends h2d.Object {
 		typing = false;
 		input.visible = false;
 		chanText.visible = false;
-		bg.clear();
+		hint.visible = false;
+		scroll = 0;
+		layout();
 		if( input.hasFocus() ) input.blur();
 	}
 
 	function drawInput() {
 		chanText.text = "[" + Lang.t(chan == CWorld ? "mp.chat.world" : "mp.chat.planet") + "]";
 		input.x = X + chanText.textWidth * chanText.scaleX + 10;
-		bg.clear();
-		Theme.rect(bg, X - 6, BOTTOM + 4, 820, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, 0.55);
+		hint.x = input.x + 2;
+		layout();
+	}
+
+	/** flecha arriba (dir 1) y abajo (-1): lo ya mandado, del ultimo al primero, y de vuelta a lo que se estaba escribiendo */
+	function recall( dir : Int ) {
+		if( sent.length == 0 || (histPos < 0 && dir < 0) ) return;
+		if( histPos < 0 ) draft = input.text;
+		histPos += dir;
+		if( histPos >= sent.length ) histPos = sent.length - 1;
+		var s = histPos < 0 ? draft : sent[sent.length - 1 - histPos];
+		input.text = s;
+		input.cursorIndex = s.length;
+		input.selectionRange = null;
 	}
 
 	function send() {
 		var s = StringTools.trim(input.text);
-		if( s == "" || onSend == null ) return;
-		// "/m pseudo texto": privado
-		if( StringTools.startsWith(s, "/m ") ) {
-			var rest = StringTools.trim(s.substr(3));
-			var i = rest.indexOf(" ");
-			if( i <= 0 ) return;
-			onSend(CPrivate, rest.substr(0, i), StringTools.trim(rest.substr(i + 1)));
+		if( s == "" || !mp.isPlaying() ) return;
+		if( sent.length == 0 || sent[sent.length - 1] != s ) sent.push(s);
+		if( sent.length > SENT ) sent.shift();
+		if( s.charAt(0) != "/" ) {
+			mp.say(s, chan);
 			return;
 		}
-		onSend(chan, "", s);
+		// una orden: la palabra con "/" y lo que sigue; ninguna se manda tal cual (una mal escrita no sale en el chat de todos)
+		var sp = s.indexOf(" ");
+		var cmd = (sp < 0 ? s : s.substr(0, sp)).toLowerCase();
+		var arg = sp < 0 ? "" : StringTools.trim(s.substr(sp + 1));
+		switch( cmd ) {
+		case "/m":
+			// "/m pseudo texto": privado; sin texto, como se usa
+			var i = arg.indexOf(" ");
+			if( i > 0 ) whisper(arg.substr(0, i), StringTools.trim(arg.substr(i + 1)));
+			else info(Lang.t("mp.chat.help.m"));
+		case "/r":
+			// "/r texto": al ultimo que te ha escrito en privado
+			if( replyTo == null ) info(Lang.t("mp.chat.noreply"));
+			else if( arg == "" ) info(Lang.t("mp.chat.help.r"));
+			else whisper(replyTo, arg);
+		case "/help", "/aide", "/ayuda", "/?":
+			help();
+		default:
+			info(Lang.t("mp.chat.unknown"));
+		}
+	}
+
+	/** /help: las ordenes y teclas del chat, solo para ti; cada una con lo que hace en gris */
+	function help() {
+		addLine(span(Theme.TEXT, Lang.t("mp.chat.help.title")));
+		for( k in ["tab", "m", "r", "up", "wheel", "help"] ) {
+			var l = Lang.t("mp.chat.help." + k), i = l.indexOf(":");
+			// "/m pseudo texto : ..." en frances, "/m pseudo texto: ..." en los demas: lo de antes de los dos puntos, en claro
+			if( i > 0 && l.charAt(i - 1) == " " ) i--;
+			addLine(i < 0 ? span(Theme.DIM, "  " + l) : span(Theme.TEXT, "  " + l.substr(0, i)) + span(Theme.DIM, l.substr(i)));
+		}
+	}
+
+	function whisper( name : String, text : String ) {
+		if( text == "" ) return;
+		var to : NetPlayer = null;
+		for( p in mp.players ) if( p.name.toLowerCase() == name.toLowerCase() ) to = p;
+		if( to == null ) {
+			info(Lang.t("mp.chat.nobody"));
+			return;
+		}
+		// el eco del servidor trae el texto limpio (GameServer.clean)
+		pending.push({ to : to.name, id : to.id, msg : SafeText.clean(text, Msg.CHAT_MAX) });
+		if( pending.length > 8 ) pending.shift();
+		mp.say(text, CPrivate, to.id);
 	}
 
 	public function update( dt : Float ) {
@@ -122,13 +339,15 @@ class ChatBox extends h2d.Object {
 			// escribiendo se ven todas; si no, se apagan
 			l.t.alpha = typing ? 1 : l.age < LIFE - 2 ? 1 : Math.max(0, (LIFE - l.age) / 2);
 		}
+		hint.visible = typing && input.text == "";
 		if( typing && !input.hasFocus() ) input.focus();
 	}
 }
 
 /**
- * Lista de jugadores (anadido del port): con Tab mantenido. Pseudo, papel (propietario, gestionnaire) y donde esta: "Espacio"
- * (en el espacio o la nodriza), "???" (un planeta al que no puedes ir) o el planeta de quien es (NetPlayer.place, del servidor).
+ * Lista de jugadores (anadido del port): con Tab mantenido. Pseudo (el tuyo en verde, los demas del color de su papel, como en
+ * el chat: ChatBox.roleColor), papel (propietario, gestionnaire) y donde esta: "Espacio" (en el espacio o la nodriza), "???" (un
+ * planeta al que no puedes ir) o el planeta de quien es (NetPlayer.place, del servidor).
  */
 class PlayerList extends h2d.Object {
 
@@ -159,7 +378,8 @@ class PlayerList extends h2d.Object {
 		var yy = y + 56;
 		for( p in l ) {
 			var me = p.id == myId;
-			Theme.text(this, p.name + (me ? "  " + Lang.t("mp.you") : ""), 1.7, me ? Theme.ACCENT : Theme.TEXT, x + 20, yy);
+			// el tuyo en verde, los demas del color de su papel (como en el chat)
+			Theme.text(this, p.name, 1.7, ChatBox.roleColor(p.role, me), x + 20, yy);
 			var role = p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : "";
 			if( role != "" ) Theme.text(this, role, 1.5, Theme.CYAN, x + 300, yy + 3);
 			var t = Theme.text(this, placeName(p.place), 1.5, Theme.DIM, 0, yy + 3);

@@ -987,15 +987,12 @@ class GalaxyApp extends hxd.App {
 		if( chatShown < mp.chatBase ) chatShown = mp.chatBase;
 		while( chatShown < mp.chatBase + mp.chat.length ) {
 			var c = mp.chat[chatShown - mp.chatBase];
-			// un mensaje de alguien espera a que haya chat (al empezar a jugar)
-			if( c.chan != CServer && chatBox == null ) break;
+			// los mensajes, las llegadas y las salidas esperan a que haya chat (al empezar a jugar)
+			if( chatBox == null ) break;
 			chatShown++;
-			if( c.chan == CServer ) {
-				if( (c.msg == "join" || c.msg == "leave") && c.name != mp.myName ) showToast(Lang.t("mp." + c.msg).split("%n%").join(c.name), 4);
-			} else if( chatBox != null ) {
-				var tag = c.chan == CPlanet ? "[" + Lang.t("mp.chat.planet") + "] " : c.chan == CPrivate ? "[" + Lang.t("mp.chat.private") + "] " : "";
-				chatBox.add(tag + c.name + " : " + c.msg, c.chan == CPrivate ? Theme.ACCENT : c.chan == CPlanet ? Theme.CYAN : Theme.TEXT);
-			}
+			chatBox.addTalk(c);
+			// lo que dice uno del mismo planeta sale tambien encima de su cabeza (RemotePlayers.say)
+			if( (c.chan == CWorld || c.chan == CPlanet) && c.from >= 0 && game != null && game.net != null ) game.net.remotes.say(c.from, c.msg);
 		}
 		if( joining != null && mp.fingerprint != null && joining.fp != mp.fingerprint ) {
 			joining.fp = mp.fingerprint;
@@ -1031,10 +1028,14 @@ class GalaxyApp extends hxd.App {
 	var chatWasTyping = false;
 	var listStamp = -1.;
 
-	/** cada imagen: el chat (T para escribir, jugando) y la lista de jugadores (Tab mantenido), jugando y en el mapa */
+	/**
+	 * cada imagen: el chat (T para escribir, jugando) y la lista de jugadores (Tab mantenido), jugando y en el mapa. El chat dura
+	 * toda la sesion (su historial, a quien contestar y lo ya mandado no se pierden al ir de un planeta a otro): en las cargas
+	 * y en el menu no se ve
+	 */
 	function mpOverlay( dt : Float ) {
-		var on = mp != null && mp.isPlaying() && (state == Playing || state == Exploring || state == Paused);
-		if( !on ) {
+		// (el de una sesion anterior se quita: manda por la suya)
+		if( mp == null || !mp.isPlaying() || (chatBox != null && chatBox.mp != mp) ) {
 			if( chatBox != null ) {
 				chatBox.remove();
 				chatBox = null;
@@ -1046,20 +1047,16 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		if( chatBox == null ) {
-			chatBox = new ChatBox(s2d);
-			chatBox.onSend = function( chan, to, text ) {
-				if( mp == null || !mp.isPlaying() ) return;
-				if( chan == CPrivate ) {
-					var id = -1;
-					for( p in mp.players ) if( p.name.toLowerCase() == to.toLowerCase() ) id = p.id;
-					if( id < 0 ) {
-						showToast(Lang.t("mp.chat.nobody"), 3);
-						return;
-					}
-					mp.say(text, CPrivate, id);
-				} else mp.say(text, chan);
-			};
+			chatBox = new ChatBox(s2d, mp);
 			playerList = new PlayerList(s2d);
+		}
+		if( state != Playing && state != Exploring && state != Paused ) {
+			if( chatBox.typing ) chatBox.close();
+			chatWasTyping = false;
+			chatBox.visible = false;
+			playerList.visible = false;
+			tabHeld = 0;
+			return;
 		}
 		chatBox.visible = state != Paused;
 		chatBox.update(dt);
@@ -4454,6 +4451,11 @@ class GalaxyApp extends hxd.App {
 		}
 		if( state == Menu && current != null && current.active && Std.isOfType(current, LoadScreen) ) {
 			cast(current, LoadScreen).scroll(e.wheelDelta > 0 ? 1 : -1);
+			return;
+		}
+		// escribiendo en el chat, la rueda sube y baja su historial
+		if( chatBox != null && chatBox.typing ) {
+			chatBox.wheel(e.wheelDelta);
 			return;
 		}
 		// Administracion: la lista de jugadores (y la de los conectados) y el Historial

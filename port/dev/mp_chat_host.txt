@@ -1,6 +1,9 @@
-# multijugador (anadido del port), con port/dev/mp_chat_guest.txt: el chat (mundo y privado, abajo a la izquierda) y la lista
-# de jugadores con Tab mantenido (el invitado en el planeta del anfitrion). multirun.ps1 -ScriptList "a,b"
+# multijugador (anadido del port), con port/dev/mp_chat_guest.txt: el chat (hora, pseudos en color, privados con /m y /r, la
+# flecha arriba, el historial con la rueda, un pseudo que no esta, la salida del otro), el bocadillo encima del que habla y la
+# lista de jugadores con Tab mantenido (el invitado en el planeta del anfitrion, los dos frente a frente).
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_chat_host.txt,port/dev/mp_chat_guest.txt" -Timeout 400
 waitfor planet
+pseudo Alba
 mp host 55198
 waitfor map 6000
 waitfor system
@@ -9,21 +12,82 @@ waitfor window
 expbutton
 waitfor planet 6000
 mp access 0 1
+tp 64 64 top 0 -0.12
 waitfor mpplayers2 9000
 wait 60
 mp invite 0 2 0
 waitfor mpremotes1 9000
-wait 60
-mp say Hola a todos
+# el invitado esta en su sitio: lo dice en el chat del mundo (y sale en su bocadillo)
+waitfor mpsaidprete 6000
+wait 10
+print remotes
+shot mp_chat_bocadillo
+# como un jugador: T, el texto e Intro
+tap t
+wait 2
+type Salut, je suis à la grotte !
+tap enter
 wait 30
-mp pm 2 Esto es privado
-wait 200
+tap t
+wait 2
+type /m brune ça reste entre nous
+tap enter
+# contesta con /r; nombrada gestionnaire (moderadora), sus 12 lineas para el historial salen en amarillo, y se va
+waitfor mpsaidmerci 3000
+mp admin 0 2
+waitfor mpsaid12 3000
+wait 10
 press tab
 wait 30
 shot mp_chat_lista
 release tab
+wait 200
+tap t
+wait 2
+type /m Personne bonjour
+tap enter
+wait 20
+# /help y una orden que no existe: solo para uno, nada va al servidor
+tap t
+wait 2
+type /help
+tap enter
 wait 10
+tap t
+wait 2
+type /dance
+tap enter
+wait 10
+shot mp_chat_ayuda
+# escribiendo: la flecha arriba recupera lo ultimo mandado; la rueda sube en el historial
+tap t
+wait 2
+tap up
+wait 5
+shot mp_chat_escribir
+wheel -1
+wheel -1
+wait 5
+shot mp_chat_historial
+tap esc
+wait 20
 shot mp_chat_lineas
-wait 300
+wait 10
+# a la carta y de vuelta (dos cargas): el historial y lo ya mandado siguen
+explore
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+tap t
+wait 2
+tap up
+wait 5
+shot mp_chat_tras_viaje
+tap esc
+wait 10
 mp leave
 waitfor mpend 600

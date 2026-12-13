@@ -6,6 +6,12 @@ private class Remote {
 	public var name : String;
 	public var root : h3d.scene.Object;
 	public var label : h2d.Text;
+	/** lo ultimo que ha dicho en el chat (mundo o planeta), en un bocadillo encima del nombre, y cuanto le queda */
+	public var bubble : h2d.Object;
+	public var bubbleLife = 0.;
+	/** su alto, de la punta a lo de arriba, y la mitad de su ancho */
+	public var bubbleH = 0;
+	public var bubbleHalf = 0;
 	public var beam : { root : h3d.scene.Object, mesh : h3d.scene.Mesh, uv : h3d.shader.UVDelta, tex : Array<h3d.mat.Texture> };
 	public var beamId = -1;
 	/** lo que se dibuja (suavizado hacia el ultimo estado recibido, como ent/OnlineHero.hx) */
@@ -27,8 +33,16 @@ private class Remote {
  * El cono lleva la niebla del planeta (Sky.FogShader, con su curvatura), como el original (SharpModelShader con fogPower);
  * cambio del port: el nombre y el laser se apagan con ella, lejos, donde ya no se ve el terreno, tampoco se ve el jugador. Y el
  * nombre sale entero a cualquier distancia (el original ponia "?" a partir de unos 14 bloques).
+ * Lo que dicen en el chat sale unos segundos en un bocadillo encima del nombre, si estan cerca y en la pantalla.
  */
 class RemotePlayers {
+
+	static inline var BUBBLE_W = 190;
+	static inline var BUBBLE_SCALE = 1.3;
+	static inline var BUBBLE_PAD = 6;
+	static inline var BUBBLE_TAIL = 7;
+	/** bloques hasta los que sale el bocadillo de lo que dice (cerca: donde el original aun ponia el nombre en vez de "?") */
+	static inline var BUBBLE_DIST = 14;
 
 	var g : GameView;
 	var s2d : h2d.Object;
@@ -101,9 +115,42 @@ class RemotePlayers {
 		if( r == null ) return;
 		r.root.remove();
 		r.label.remove();
+		if( r.bubble != null ) r.bubble.remove();
 		// las mallas sueltan su buffer al quitarlas (Mesh.onRemove); las texturas del rayo son las de todos (Fx.beamTextures)
 		r.beam.root.remove();
 		remotes.remove(id);
+	}
+
+	/**
+	 * lo que dice un jugador (chat del mundo o del planeta): un bocadillo encima de su nombre, mas tiempo si es largo; el
+	 * siguiente reemplaza al anterior. Su punta (el 0,0) va encima del nombre (update)
+	 */
+	public function say( id : Int, text : String ) {
+		var r = remotes.get(id);
+		if( r == null ) return;
+		if( r.bubble != null ) r.bubble.remove();
+		// donde el nombre: por debajo de lo que se abra despues (inventario, menus)
+		r.bubble = new h2d.Object();
+		s2d.addChildAt(r.bubble, s2d.getChildIndex(r.label));
+		r.bubble.visible = false;
+		var bg = new h2d.Graphics(r.bubble);
+		var t = new h2d.Text(hxd.res.DefaultFont.get(), r.bubble);
+		t.maxWidth = BUBBLE_W;
+		t.textColor = 0xFFFFFF;
+		t.setScale(BUBBLE_SCALE);
+		t.text = text;
+		var w = Math.ceil(t.textWidth * BUBBLE_SCALE), h = Math.ceil(t.textHeight * BUBBLE_SCALE);
+		var top = -h - BUBBLE_PAD * 2 - BUBBLE_TAIL;
+		t.setPosition(-(w >> 1), top + BUBBLE_PAD);
+		bg.beginFill(0x0E1526, 0.82);
+		bg.drawRect(-(w >> 1) - BUBBLE_PAD, top, w + BUBBLE_PAD * 2, h + BUBBLE_PAD * 2);
+		bg.moveTo(-BUBBLE_TAIL, -BUBBLE_TAIL);
+		bg.lineTo(BUBBLE_TAIL, -BUBBLE_TAIL);
+		bg.lineTo(0, 0);
+		bg.endFill();
+		r.bubbleLife = Math.min(10, 4 + text.length * 0.05);
+		r.bubbleH = -top;
+		r.bubbleHalf = (w >> 1) + BUBBLE_PAD;
 	}
 
 	public function dispose() {
@@ -176,6 +223,20 @@ class RemotePlayers {
 				r.label.alpha = Math.min(1, r.fog * 2);
 				r.label.setScale(size);
 				r.label.setPosition(p.x, p.y - r.label.textHeight * size * 0.5);
+			}
+			// el bocadillo: encima del nombre, solo si se lee (cerca y en la pantalla); se apaga al final
+			if( r.bubble != null ) {
+				r.bubbleLife -= dt;
+				if( r.bubbleLife <= 0 ) {
+					r.bubble.remove();
+					r.bubble = null;
+				} else {
+					r.bubble.visible = r.label.visible && shown == name && dist < BUBBLE_DIST;
+					r.bubble.alpha = Math.min(1, r.bubbleLife * 2);
+					// un nombre en un borde (arriba: el otro mas alto y cerca): el bocadillo entra lo justo para verse entero
+					var bx = Math.min(Math.max(p.x, r.bubbleHalf + 4), w - r.bubbleHalf - 4);
+					r.bubble.setPosition(Std.int(bx), Std.int(Math.max(r.label.y - 2, r.bubbleH + 4)));
+				}
 			}
 			// su laser: de la cabeza (girada con su mirada) al punto que apunta
 			if( !hidden && (t.flags & FLaser) != 0 ) {
