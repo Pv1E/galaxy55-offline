@@ -1,0 +1,56 @@
+# multijugador: vender y comprar al robot de la nave nodriza en una partida hospedada. Lo vendido sale del inventario (del juego y
+# del servidor) y da creditos; lo comprado entra y los cuesta; el stockage de la nave aparcada tambien va al servidor. Al volver a la
+# nave (ordenador de la nave aparcada) el inventario y los creditos son los del servidor: nada de lo vendido vuelve, nada de lo
+# pagado se devuelve. Cada "mp sync 1" tiene que decir "coinciden" (antes, la tienda de la nodriza no mandaba nada al servidor:
+# "NO coinciden" desde la primera venta y, al volver, lo vendido reaparecia con el siguiente inventario del servidor).
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/mp_nodriza_venta.txt -Timeout 400 -Data port/out/testdata_venta
+waitfor planet
+mp host 55197
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+wait 20
+mp give 1 BMinIron 20
+wait 20
+mp sync 1
+mothership
+wait 300
+mp sync 1
+shop
+wait 5
+sell BMinIron 10
+wait 30
+print inv
+mp serverinv 1
+mp sync 1
+buy BWood 5
+wait 30
+print inv
+mp serverinv 1
+mp sync 1
+shopclose
+wait 5
+# el stockage de la nave aparcada (ordenador de la nave): la madera al stockage
+storage open
+wait 5
+print slots
+slots drag 2:1 0:0
+wait 30
+print storage
+mp sync 1
+tap esc
+wait 10
+hangarexit
+waitfor planet
+wait 60
+print inv
+mp serverinv 1
+mp sync 1
+mp leave
+waitfor mpend 600
+quit

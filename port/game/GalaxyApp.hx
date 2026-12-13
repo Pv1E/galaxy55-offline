@@ -5583,10 +5583,15 @@ class GalaxyApp extends hxd.App {
 		var m = game.market;
 		shop = new Shop(s2d, atlas, m, game.inv, game.info.credits);
 		shop.onCredits = function(c) game.info.credits = c;
-		// multijugador: el servidor repite la compra o la venta (ServerEcon)
-		if( game.net != null ) shop.onTrade = function( buy, w, n ) if( game != null && game.net != null ) game.net.sentEcon(buy ? EBuy : ESell, w.key, n);
-		// en la nodriza (sin NetGame) tambien
-		else if( mp != null && mp.isPlaying() ) shop.onTrade = function( buy, w, n ) if( mp != null && mp.isPlaying() ) mp.client.send(CEcon(0, buy ? EBuy : ESell, w.key, n));
+		// multijugador: el servidor repite la compra o la venta (ServerEcon) y contesta con los creditos y el inventario de verdad. Con
+		// llaves: sin ellas el else de la nodriza era el del if de dentro de la funcion, alli no habia onTrade y lo comprado o vendido
+		// solo cambiaba la copia del juego (el servidor no se enteraba: lo vendido volvia y los creditos eran falsos)
+		if( game.net != null ) {
+			shop.onTrade = function( buy, w, n ) if( game != null && game.net != null ) game.net.sentEcon(buy ? EBuy : ESell, w.key, n);
+		} else if( mp != null && mp.isPlaying() ) {
+			// en la nodriza (sin NetGame) tambien
+			shop.onTrade = function( buy, w, n ) if( mp != null && mp.isPlaying() ) mp.client.send(CEcon(0, buy ? EBuy : ESell, w.key, n));
+		}
 		shop.onClose = closeShop;
 		paletteOpen = true;
 		captureMouse(false);
@@ -5999,8 +6004,13 @@ class GalaxyApp extends hxd.App {
 				netToInv(live, inv);
 				if( game != null ) game.inv.display();
 			}
+			// la tienda abierta ensena lo que dice el servidor (llega tras los creditos y el mercado, ServerEcon)
+			if( shop != null ) shop.refresh();
 		default:
-			if( game != null && game.net != null ) game.net.onMessage(m);
+			if( game != null && game.net != null ) {
+				game.net.onMessage(m);
+				if( shop != null && m.match(SInventory(_, _)) ) shop.refresh();
+			}
 			// aterrizando o cargando: lo del planeta (sueltos que ya hay, cambios de los demas...) se guarda para NetGame
 			else if( planetMsg(m) && mpHeld.length < 200000 ) mpHeld.push(m);
 		}
