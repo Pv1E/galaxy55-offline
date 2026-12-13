@@ -1,0 +1,54 @@
+# multijugador (anadido del port), con port/dev/mp_chat_lisible_guest.txt: el chat se lee sobre lo que haya detras (franja oscura
+# detras de cada linea, gris mas claro) y el invitado ve su propia entrada. El invitado entra (su entrada, pseudo en blanco) y
+# aterriza aqui (llegada, con [Planete]); capturas mirando al cielo y al suelo, sin escribir y escribiendo; el invitado despega
+# (salida del planeta, con [Planete]) y se va (salida).
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_chat_lisible_host.txt,port/dev/mp_chat_lisible_guest.txt" -Timeout 400
+# (antes/despues: -Hl port/out/base.hl con la version de antes)
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55266
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+waitfor mpsaidarrive 9000
+wait 30
+mp say Salut Brune, bienvenue chez moi
+waitfor mpsaidmerci 9000
+wait 10
+print chat
+look 0 1.2
+wait 10
+shot mp_chatlis_hote_1_ciel
+look 0 -1.45
+wait 10
+shot mp_chatlis_hote_2_sol
+tap t
+wait 5
+shot mp_chatlis_hote_3_sol_ecrire
+tap esc
+look 0 1.2
+wait 5
+tap t
+wait 5
+shot mp_chatlis_hote_4_ciel_ecrire
+tap esc
+mp say fin
+# el invitado despega (salida del planeta, con [Planete]) y despues se va de la partida (salida)
+waitfor mpsaiddepart 30000
+wait 10
+shot mp_chatlis_hote_5_ciel_despegue
+waitfor mpsaidleave 30000
+wait 20
+print chat
+shot mp_chatlis_hote_6_ciel_salida
+wait 10
+mp leave
+waitfor mpend 600

@@ -57,6 +57,12 @@ class Settings {
 	/** teclas cambiadas (Keys, en el juego): las pone GalaxyApp antes de load; el servidor no tiene teclas */
 	public static var keysLoad : Dynamic -> Void;
 	public static var keysSave : Void -> Dynamic;
+	/**
+	 * el idioma de la primera vez (sin settings.json), hasta que el jugador elija uno: lo pone GalaxyApp antes de load (el de la
+	 * pagina en el navegador, el del sistema en el PC). Sin el, o si devuelve null, el espanol de siempre. La primera pantalla
+	 * (Generando el planeta...) sale antes de la eleccion: salia en espanol para todos
+	 */
+	public static var firstLang : Void -> Null<String>;
 
 	/**
 	 * los ajustes tal como estan en settings.json (leidos o escritos por ultima vez), con el formato de save: save no vuelve a
@@ -79,6 +85,11 @@ class Settings {
 		var path = dir() + "/settings.json";
 		if( !sys.FileSystem.exists(path) ) {
 			firstRun = true;
+			var l = firstLang != null ? firstLang() : null;
+			if( l != null && Lang.CODES.indexOf(l) >= 0 ) {
+				lang = l;
+				Lang.setCode(lang);
+			}
 			return;
 		}
 		try {

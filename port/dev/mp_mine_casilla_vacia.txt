@@ -1,0 +1,43 @@
+# multijugador (anadido del port): un jugador en su propio servidor, en supervivencia, excava el suelo con una casilla vacia
+# elegida (la 1: el inventario del modo aventura empieza vacio). Lo roto lo suelta el servidor (ServerItems) y entra en la
+# primera casilla libre (SInventory), la elegida. Con el boton aun pulsado no se vuelve a poner (GameView.handBlock): sin
+# "place en" en la traza hasta soltar el boton; al volver a pulsar, se pone (el bloque de la casilla baja en 1).
+# Antes: "place en" con el boton pulsado y la casilla vacia otra vez. Version solo: port/dev/mine_casilla_vacia.txt
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_mine_casilla_vacia.txt
+waitfor planet
+mp host 55219
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+wait 20
+planet
+wait 30
+tp 63.5 63.5 top 0 -0.9
+wait 10
+slot 1
+wait 5
+print mode
+print inv
+print select
+trace
+# 1) el boton pulsado mucho despues de recoger el bloque
+press e
+wait 90
+print inv
+release e
+wait 30
+print inv
+# 2) un clic nuevo: se pone lo recogido
+press e
+wait 10
+release e
+wait 30
+print inv
+mp leave
+waitfor mpend 600
+quit

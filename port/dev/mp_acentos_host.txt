@@ -1,0 +1,54 @@
+# multijugador (anadido del port), con port/dev/mp_acentos_guest.txt: letras con acento en los pseudos y en el chat (fix/accents).
+# El anfitrion escribe su pseudo en Multijoueur, por el campo (Zoé Núñez), y habla en frances y en espanol, con una letra y su
+# acento en dos pulsaciones (e y despues U+0301, como el teclado vietnamita de Windows: el campo los junta) y letras que la fuente
+# no tiene (checo, polaco, oe: se pintan con la mas parecida). La invitada entra como Begoña Noël con las marcas por separado y contesta en espanol. Cada uno lo ve tal cual
+# (print chat, print players) y en las capturas: el campo, los dos chats, el bocadillo y la lista de jugadores.
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_acentos_host.txt,port/dev/mp_acentos_guest.txt" -Timeout 400
+setlang fr
+waitfor planet
+screen multi
+wait 30
+# el campo del pseudo (Multijoueur, abajo a la derecha): todo elegido y escrito encima, Intro lo guarda
+mouse 1020 580 click
+wait 2
+press ctrl
+tap a
+release ctrl
+type Zoé Núñez
+wait 2
+shot mp_acentos_pseudo
+tap enter
+wait 5
+mp host 55213
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+waitfor mpremotes1 9000
+waitfor mpsaidlista 6000
+wait 10
+tap t
+wait 2
+type Ça va ? Fenêtre, île, Noël, e\u{301}te\u{301}. ¿Qué tal, señor? Dvořák, Łódź, cœur
+wait 2
+shot mp_acentos_escribir
+tap enter
+waitfor mpsaidping 6000
+wait 20
+print chat
+print players
+shot mp_acentos_anfitrion
+press tab
+wait 30
+shot mp_acentos_lista
+release tab
+# la invitada se va primero
+wait 250
+mp leave
+waitfor mpend 600

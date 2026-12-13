@@ -3,14 +3,16 @@ import Msg;
 
 /**
  * Chat del multijugador (anadido del port): los ultimos mensajes abajo a la izquierda, con su hora y el pseudo de cada uno en
- * el color de su papel (el tuyo en verde), que se apagan solos, y con T una linea para escribir. Escribiendo se ve mas
+ * el color de su papel (el tuyo en verde), cada uno sobre una franja oscura (se lee sobre el cielo o la nieve), que se apagan
+ * solos, y con T una linea para escribir. Escribiendo se ve mas
  * historial, que sube con la rueda o con RePag/AvPag. Se escribe al canal del mundo o al del planeta (Tab mientras se escribe
  * cambia de uno a otro); "/m pseudo texto" es un mensaje privado, "/r texto" contesta al ultimo que te ha escrito en privado y
  * "/clear" vacia el chat (solo para ti, y lo de antes ya no vuelve al entrar) y "/help" lista todo esto (solo para ti; otra orden
  * con "/" tampoco se manda); las flechas arriba y abajo recuperan lo ya mandado. Las llegadas y salidas de los demas (de la
- * partida y del planeta donde estas, si el servidor las deja: ChatRules), las muertes y las anomalias muy raras descubiertas
- * (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las tres primeras (ChatKind, Settings),
- * solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada uno en su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
+ * partida y del planeta donde estas, si el servidor las deja: ChatRules), tu propia entrada en la partida, las muertes y las
+ * anomalias muy raras descubiertas (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las
+ * llegadas, las salidas y las muertes (ChatKind, Settings), solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada
+ * uno en su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
  * servidor (chat.log).
  */
 class ChatBox extends h2d.Object {
@@ -43,6 +45,18 @@ class ChatBox extends h2d.Object {
 	public static inline var COL_PRIVATE = 0xE88CF0;
 	/** el de los anuncios de una anomalia muy rara descubierta (RareFind) */
 	public static inline var COL_FIND = 0xFFBE2E;
+	/**
+	 * las lineas del juego (entradas, salidas, bienvenida, ayuda) y la hora: mas claras que Theme.DIM, que sobre la franja oscura
+	 * (BACK) y un fondo claro detras (cielo, nieve) ya no se leia
+	 */
+	static inline var COL_SYSTEM = 0xC3CDE6;
+	static inline var COL_TIME = 0xA3AFCB;
+	/**
+	 * la franja negra detras de cada linea (sin escribir, se apaga con ella) y del historial al escribir: el chat se lee sobre lo
+	 * que haya detras; antes, sin escribir, no habia fondo y el texto claro desaparecia sobre el cielo o la nieve
+	 */
+	static inline var BACK = 0.7;
+	static inline var BACK_INPUT = 0.8;
 
 	public var mp(default, null) : MultiSession;
 	/** las lineas, por su hora (at, ms: los mensajes de antes, SChatReplay, van en su sitio) */
@@ -82,9 +96,11 @@ class ChatBox extends h2d.Object {
 		input.textColor = Theme.TEXT;
 		input.y = BOTTOM + 8;
 		input.inputWidth = Std.int(700 / SCALE);
-		// por caracteres, como los cuenta el servidor, y sin medio emoji (SafeText): un texto pegado no se corta en mitad de un par
+		Theme.joinMarks(input);
+		// por caracteres, como los cuenta el servidor, y sin medio emoji (SafeText): un texto pegado no se corta en mitad de un par; con
+		// las letras y sus acentos por separado, junto (Accents.compose)
 		input.onChange = function() {
-			var t = SafeText.cut(input.text, Msg.CHAT_MAX);
+			var t = SafeText.cut(Accents.compose(input.text), Msg.CHAT_MAX);
 			if( t != input.text ) input.text = t;
 		};
 		input.onKeyDown = function( e : hxd.Event ) {
@@ -142,11 +158,11 @@ class ChatBox extends h2d.Object {
 	 * bienvenida de un jugador nuevo o una anomalia muy rara que alguien acaba de descubrir
 	 */
 	public function addTalk( c : { from : Int, name : String, chan : Int, msg : String, at : Float, ?role : Int, ?to : String, ?toRole : Int } ) {
-		var time = span(Theme.DIM, clock(c.at)) + " ";
+		var time = span(COL_TIME, clock(c.at)) + " ";
 		if( c.chan == CServer && c.msg == Msg.TALK_WELCOME ) {
 			// la bienvenida de un jugador nuevo (GameServer.welcome), con las conexiones: tambien la tuya, con tu pseudo en verde
 			var p = Lang.t("mp.welcome").split("%n%");
-			addLine(time + span(Theme.DIM, p[0]) + span(playerColor(c.from), c.name) + span(Theme.DIM, p.length > 1 ? p[1] : ""), KJoin, c.at);
+			addLine(time + span(COL_SYSTEM, p[0]) + span(playerColor(c.from), c.name) + span(COL_SYSTEM, p.length > 1 ? p[1] : ""), KJoin, c.at);
 			return;
 		}
 		var find = c.chan == CServer ? RareFind.parse(c.msg) : null;
@@ -157,9 +173,15 @@ class ChatBox extends h2d.Object {
 			return;
 		}
 		if( c.chan == CServer ) {
-			// las de la partida (MultiSession) y las del planeta donde estas (ServerWorlds.planetTalk); ninguna de ti mismo
+			// las de la partida (MultiSession) y las del planeta donde estas (ServerWorlds.planetTalk, con la etiqueta [Planete] del
+			// canal del planeta), con el pseudo en el color de su papel (role: el que tenia, en la de salida ya no esta); de ti mismo,
+			// solo tu entrada (MultiSession, al entrar)
 			var kind = c.msg == "join" || c.msg == "leave" ? KJoin : c.msg == Msg.TALK_ARRIVE || c.msg == Msg.TALK_DEPART ? KPlanet : KTalk;
-			if( kind != KTalk && c.name != mp.myName ) addLine(time + span(Theme.DIM, Lang.t("mp." + c.msg).split("%n%").join(c.name)), kind, c.at);
+			if( kind == KTalk || (c.name == mp.myName && c.msg != "join") ) return;
+			var p = Lang.t("mp." + c.msg).split("%n%");
+			var tag = kind == KPlanet ? span(Theme.CYAN, "[" + Lang.t("mp.chat.planet") + "] ") : "";
+			var who = span(c.role != null ? roleColor(c.role, c.from == mp.myId) : playerColor(c.from), c.name);
+			addLine(time + tag + span(COL_SYSTEM, p[0]) + who + span(COL_SYSTEM, p.length > 1 ? p[1] : ""), kind, c.at);
 			return;
 		}
 		var col = c.chan == CPrivate ? COL_PRIVATE : c.chan == CPlanet ? Theme.CYAN : Theme.TEXT;
@@ -196,12 +218,12 @@ class ChatBox extends h2d.Object {
 
 	/** un aviso del servidor que tambien sale en el chat (la muerte de alguien: DeathCause, kind KMyDeath o KDeath), con la hora y en su color */
 	public function notice( text : String, col : Int, kind : ChatKind ) {
-		addLine(span(Theme.DIM, clock(Date.now().getTime())) + " " + span(col, text), kind);
+		addLine(span(COL_TIME, clock(Date.now().getTime())) + " " + span(col, text), kind);
 	}
 
 	/** una linea solo para ti (pseudo que no esta, nadie a quien contestar) */
 	function info( text : String ) {
-		addLine(span(Theme.DIM, text));
+		addLine(span(COL_SYSTEM, text));
 	}
 
 	/** una linea (de que es: kind) a la hora at (ms; por defecto ahora): al final, o en su sitio si es de antes */
@@ -210,7 +232,7 @@ class ChatBox extends h2d.Object {
 		t.condenseWhite = false;
 		t.setScale(SCALE);
 		t.maxWidth = WIDTH / SCALE;
-		t.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.6 };
+		t.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.9 };
 		try t.text = html catch( e : Dynamic ) {
 			t.remove();
 			return;
@@ -256,12 +278,30 @@ class ChatBox extends h2d.Object {
 		}
 		more = i >= 0;
 		bg.clear();
-		if( !typing ) return;
+		if( !typing ) {
+			drawBands();
+			return;
+		}
 		// escribiendo: un fondo detras del historial, la linea de escribir y una flecha si hay mas arriba o mas abajo
-		if( shown > 0 ) Theme.rect(bg, X - 6, y - 6, WIDTH + 60, BOTTOM - y + 8, 0x000000, 0.4);
-		Theme.rect(bg, X - 6, BOTTOM + 4, WIDTH + 60, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, 0.55);
+		if( shown > 0 ) Theme.rect(bg, X - 6, y - 6, WIDTH + 60, BOTTOM - y + 8, 0x000000, BACK);
+		Theme.rect(bg, X - 6, BOTTOM + 4, WIDTH + 60, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, BACK_INPUT);
 		if( more ) arrow(X + WIDTH + 36, y - 2, true);
 		if( scroll > 0 ) arrow(X + WIDTH + 36, BOTTOM - 10, false);
+	}
+
+	/**
+	 * sin escribir: una franja negra detras de cada linea que se ve, del ancho de su texto y que se apaga con ella (update la
+	 * vuelve a pintar en cada fotograma); seguidas, las franjas se tocan
+	 */
+	function drawBands() {
+		bg.clear();
+		for( l in lines ) {
+			var t = l.t;
+			if( !t.visible || t.alpha <= 0 ) continue;
+			bg.beginFill(0x000000, BACK * t.alpha);
+			bg.drawRect(X - 6, t.y - 1, t.textWidth * t.scaleX + 12, t.textHeight * t.scaleY + 2);
+			bg.endFill();
+		}
 	}
 
 	function arrow( x : Float, y : Float, up : Bool ) {
@@ -382,7 +422,7 @@ class ChatBox extends h2d.Object {
 			var l = Lang.t("mp.chat.help." + k), i = l.indexOf(":");
 			// "/m pseudo texto : ..." en frances, "/m pseudo texto: ..." en los demas: lo de antes de los dos puntos, en claro
 			if( i > 0 && l.charAt(i - 1) == " " ) i--;
-			addLine(i < 0 ? span(Theme.DIM, "  " + l) : span(Theme.TEXT, "  " + l.substr(0, i)) + span(Theme.DIM, l.substr(i)));
+			addLine(i < 0 ? span(COL_SYSTEM, "  " + l) : span(Theme.TEXT, "  " + l.substr(0, i)) + span(COL_SYSTEM, l.substr(i)));
 		}
 	}
 
@@ -408,6 +448,7 @@ class ChatBox extends h2d.Object {
 			// escribiendo se ven todas; si no, se apagan
 			l.t.alpha = typing ? 1 : l.age < LIFE - 2 ? 1 : Math.max(0, (LIFE - l.age) / 2);
 		}
+		if( !typing ) drawBands();
 		hint.visible = typing && input.text == "";
 		if( typing && !input.hasFocus() ) input.focus();
 	}

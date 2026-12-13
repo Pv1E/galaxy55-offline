@@ -62,6 +62,8 @@ class WebMain {
 			status("");
 			Sys.println("web: recursos y datos en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
 			@:privateAccess GalaxyApp.main();
+			// lo que se escribe en los campos pasa por un textarea (teclas muertas, IME, pegar): WebTextInput
+			WebTextInput.install();
 			// el juego esta dentro de la pagina: al bajarla, Heaps tiene que saber donde queda el canvas (si no, los clics caen
 			// donde estaba antes)
 			js.Browser.window.addEventListener("scroll", function() @:privateAccess hxd.Window.getInstance().checkResize(), { passive : true });

@@ -10,7 +10,9 @@ conocidos, ver `ERRORES.md` en la raíz); el juego original en Flash, con sus ar
 **En el navegador**, sin instalar nada: [galaxy55.eternaltwin.org](https://galaxy55.eternaltwin.org), con una cuenta de
 Eternaltwin. El menú abre el mundo multijugador de Eternaltwin (un mundo de aventura compartido por todos, que guarda el
 servidor) y hasta 3 mundos en solitario guardados en la cuenta; el servidor y su despliegue se explican en
-[`eternaltwin/README.md`](eternaltwin/README.md).
+[`eternaltwin/README.md`](eternaltwin/README.md). En un móvil o una tableta el juego muestra controles táctiles (palanca a la
+izquierda, deslizar para mirar, botones de acción, salto, inventario, chat y pausa; una casilla se elige tocándola en la barra);
+el botón Pantalla completa ocupa toda la pantalla, o toda la página si el navegador no tiene pantalla completa (iPhone).
 
 Compila (ver abajo) y haz doble clic en `jugar.bat`. Abre el menú de inicio: Continuar (la lista de partidas: jugar, modificar o borrar; cada una dice con qué versión del juego se creó y se guardó), Nueva partida, Multijugador (añadido del port, ver más abajo), Editor de kubes (añadido del port: dibujar bloques nuevos y guardarlos como `.kube` en la carpeta `kubes` de los datos), Opciones y Salir.
 En Nueva partida eliges nombre y modo: **Aventura** (como el original, con el inventario vacío) o **Creativo** (añadido nuestro, con bioma y tamaño).
@@ -159,7 +161,7 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   `Math.ceil`/`floor`/`round` sin -0): los planetas salen iguales. Se despliega `build/` con el `package.json` de la raíz
   (ver `eternaltwin/README.md`).
 - `web/` la versión del navegador (`web.hxml`, `WebMain`, `WebPage`): archivos en memoria guardados en IndexedDB y en la
-  cuenta de Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), el WebSocket al servidor (`WsTransport`) y el sitio
+  cuenta de Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), el WebSocket al servidor (`WsTransport`), los controles táctiles (`TouchPad`) y el sitio
   (`index.html`, `site/`).
 - `explore/` el mapa de estrellas (`Explorer`, con el robot comerciante y las flechas GPS).
 - `shim/` capa de compatibilidad `flash.*` para que los generadores originales compilen en HashLink.

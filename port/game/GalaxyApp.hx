@@ -408,6 +408,7 @@ class GalaxyApp extends hxd.App {
 		// lo del juego que usan los datos (port/core) sin depender de la interfaz
 		Settings.keysLoad = function( o ) Keys.load(o);
 		Settings.keysSave = function() return Keys.save();
+		Settings.firstLang = firstLang;
 		SaveData.serverEncode = EditorKubes.encodeForServer;
 		Settings.load();
 		// tarjeta grafica y driver (anadido del port), para los reportes de fallos de dibujo: gpu.txt junto a las partidas
@@ -430,7 +431,8 @@ class GalaxyApp extends hxd.App {
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
-			if( to != Absolute || !captured || state != Playing ) return null;
+			// con el dedo (TouchPad) no hay captura que perder: captureMouse deja el modo en absoluto, sin pausa
+			if( to != Absolute || !captured || state != Playing || TouchPad.active ) return null;
 			// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa, y el raton vuelve con un clic: el modo se queda
 			// en relativo. Heaps lo pasaba a absoluto, donde un clic no pide la captura: "Clique pour jouer" no se iba nunca
 			if( game != null && game.piloting ) {
@@ -448,6 +450,7 @@ class GalaxyApp extends hxd.App {
 			if( hxd.Window.getInstance().mouseMode.match(Absolute) ) d.exitPointerLock();
 			else lockedAt = haxe.Timer.stamp();
 		});
+		initTouch();
 		#else
 		if( Settings.fullscreen && shotPath == null ) win.displayMode = Borderless;
 		else win.resize(W, H);
@@ -463,7 +466,8 @@ class GalaxyApp extends hxd.App {
 		liquidVeil = new h2d.Bitmap(h2d.Tile.fromColor(0xFFFFFF, W, H), s2d);
 		liquidVeil.visible = false;
 		dim = new h2d.Bitmap(h2d.Tile.fromColor(0x000000, W, H, 0.0), s2d);
-		snow = new Snow(s2d);
+		// nieve (Snow): en la escena 3D del mundo que nieva, por debajo de la interfaz y del casco
+		snow = new Snow();
 		// orden del original (Render.render): el mundo y el bloque en la mano, los fundidos (golpes, teletransporte y liquido, en
 		// Game.getEffects) y el casco con el brillo del jetpack, todo en la escena 3D; encima, la interfaz Flash (la barra de
 		// inventario, las barras, la mira) y sus menus. Antes el casco iba encima de los menus y los fundidos encima del casco.
@@ -570,6 +574,26 @@ class GalaxyApp extends hxd.App {
 
 		hxd.Pad.wait(function(p) pad = p);
 		if( frameTime ) Sys.println("init: " + Std.int((haxe.Timer.stamp() - tInit) * 1000) + " ms");
+	}
+
+	/**
+	 * el idioma de la primera vez (Settings.firstLang), antes de que el jugador elija: --lang= si lo hay; si no, en el navegador
+	 * el de la pagina (site.js: el elegido en el sitio o el del navegador) y en el PC el del sistema, o el ingles si el sistema
+	 * esta en otro idioma (como el sitio). Las pruebas (--script, --shot) no miran el del sistema, para salir igual en cualquier
+	 * PC: --syslang=fr hace como si el sistema estuviera en frances
+	 */
+	function firstLang() : Null<String> {
+		var system : String = null;
+		for( a in Sys.args() ) {
+			if( StringTools.startsWith(a, "--lang=") ) return a.substr(7);
+			if( StringTools.startsWith(a, "--syslang=") ) system = a.substr(10);
+		}
+		#if web
+		return WebMain.lang;
+		#else
+		if( system == null && !TEST_RUN ) system = hxd.System.lang.toLowerCase();
+		return system == null ? null : Lang.CODES.indexOf(system) >= 0 ? system : "en";
+		#end
 	}
 
 	// ---------------------------------------------------------------- utilidades de pantalla
@@ -5259,6 +5283,12 @@ class GalaxyApp extends hxd.App {
 		// (warpMouse), y la ventana de prueba esta minimizada mientras se usa el PC; los guiones no miran con el raton
 		if( TEST_RUN ) return;
 		#if web
+		// con el dedo (TouchPad, en un movil) no hay raton que capturar: se mira deslizando el dedo
+		if( TouchPad.active ) {
+			lockAfterEsc = -1;
+			hxd.Window.getInstance().mouseMode = Absolute;
+			return;
+		}
 		// navegador: Chrome (sin Keyboard Lock) tambien mira Echap al soltarla y, si el raton esta capturado, lo suelta. Echap
 		// cierra la pausa o un menu al pulsarla: capturado en ese momento, se perdia al soltarla y volvia la pausa, en bucle. Con
 		// Echap abajo, la captura espera a que se suelte (update)
@@ -5976,7 +6006,7 @@ class GalaxyApp extends hxd.App {
 		var w = engine.width, h = engine.height;
 		var tex = new h3d.mat.Texture(w, h, [Target]);
 		tex.depthBuffer = new h3d.mat.Texture(w, h, [Target], Depth24Stencil8);
-		var scene : Array<h2d.Object> = [liquidVeil, @:privateAccess snow.batch, fadeRect, hurtRect];
+		var scene : Array<h2d.Object> = [liquidVeil, fadeRect, hurtRect];
 		var hidden2d = [for( o in s2d ) if( o.visible && scene.indexOf(o) < 0 ) o];
 		var hidden3d = [for( o in game.screenShotHidden() ) if( o.visible ) o];
 		for( o in hidden2d ) o.visible = false;
@@ -6539,6 +6569,8 @@ class GalaxyApp extends hxd.App {
 
 		// planeta de fondo del menu
 		if( state == Boot ) {
+			// pruebas: las primeras ordenes "boot" del guion, en esta pantalla (Generando el planeta...)
+			if( dev != null ) dev.bootFrame(this);
 			bgUpdate(dt);
 			var p = bgBuilding != null ? bgBuilding.progress : (bgWorlds.length > 0 ? 1.0 : 0.0);
 			setProgress(p);
@@ -6547,10 +6579,9 @@ class GalaxyApp extends hxd.App {
 				ui.removeChildren();
 				bar = null;
 				#if web
-				// navegador: la primera vez, el idioma de la pagina (se cambia luego en Opciones), sin la pantalla de idiomas
+				// navegador: la primera vez, el idioma de la pagina, puesto ya al leer los ajustes (Settings.firstLang: la pantalla de
+				// arranque sale en el), se guarda sin la pantalla de idiomas (se cambia luego en Opciones)
 				if( Settings.firstRun && WebMain.lang != null && Lang.CODES.indexOf(WebMain.lang) >= 0 ) {
-					Settings.lang = WebMain.lang;
-					Lang.setCode(Settings.lang);
 					Settings.firstRun = false;
 					Settings.save();
 				}
@@ -6754,7 +6785,7 @@ class GalaxyApp extends hxd.App {
 
 		// nombre del bloque apuntado
 		var tn = "";
-		if( Settings.targetName && state == Playing && game != null && game.select != null && game.inv.getCurrentBlock() == null ) {
+		if( Settings.targetName && state == Playing && game != null && game.select != null && game.handBlock() == null ) {
 			var n = game.select.b.getName();
 			if( n != null && n != "-" && n.charAt(0) != "#" ) tn = n;
 		}
@@ -6789,7 +6820,7 @@ class GalaxyApp extends hxd.App {
 			var ww = engine.width, wh = engine.height;
 			var scale = Math.min(ww / W, wh / H);
 			var visW = ww / scale, visH = wh / scale;
-			snow.update(dt, s3d.camera, snowWorld, (W - visW) * 0.5, (H - visH) * 0.5, visW, visH);
+			snow.update(dt, s3d.camera, snowWorld, visW, visH);
 		}
 
 		// cuenta atras de la cometa (añadido del port): con el resto del HUD; en rojo el ultimo medio minuto y al acabarse
@@ -6814,7 +6845,8 @@ class GalaxyApp extends hxd.App {
 		#if web
 		// el navegador no da el raton sin un clic (al entrar en la partida, o al volver con Echap despues de que el navegador lo
 		// soltara): un clic en el juego lo captura (hxd.Window, sin que el clic cuente en el juego)
-		var noLock = captured && state == Playing && game != null && lockAfterEsc < 0 && js.Browser.document.pointerLockElement == null;
+		var noLock = captured && state == Playing && game != null && lockAfterEsc < 0 && js.Browser.document.pointerLockElement == null
+			&& !TouchPad.active;
 		lockMissing = noLock ? lockMissing + dt : 0;
 		lockHint.visible = lockMissing > 0.4;
 		if( lockHint.visible ) {
@@ -6827,8 +6859,56 @@ class GalaxyApp extends hxd.App {
 		// F2 (Interface.hx del original): en el planeta, la nave, el hangar y la nodriza, tambien con un menu abierto; no en el mapa
 		if( game != null && (state == Playing || state == Paused) && Keys.pressed("screenshot") && !choosingKey() ) takeScreen();
 
+		#if web
+		TouchPad.update(touchMode(), game != null && game.net != null);
+		#end
 		testShot();
 	}
+
+	#if web
+	/** commandes tactiles (TouchPad, en un movil o una tableta): mirar, la barra de casillas y los campos de texto del juego */
+	function initTouch() {
+		TouchPad.init();
+		TouchPad.onLook = function( dx, dy ) if( game != null && captured && state == Playing ) game.look(dx, dy);
+		// un toque en la barra de arriba elige la casilla (con el raton, la rueda y 1-0)
+		TouchPad.onTap = function( x, y ) {
+			if( game == null || !captured || state != Playing || invBar == null ) return;
+			var p = new h2d.col.Point(x, y);
+			s2d.camera.screenToCamera(p);
+			var i = invBar.slotAt(p.x, p.y);
+			if( i >= 0 ) game.inv.select(i);
+		};
+		// de raton a dedo o al reves con la partida en marcha: la captura se pide o se deja, sin pausa
+		TouchPad.onActive = function() if( captured ) captureMouse(true);
+		TouchPad.focusedText = function() {
+			var f = s2d.getFocus();
+			var t = f == null ? null : Std.downcast(f.parent, h2d.TextInput);
+			return t == null || !t.canEdit ? null : t.text;
+		};
+		TouchPad.caretToEnd = function() {
+			var f = s2d.getFocus();
+			var t = f == null ? null : Std.downcast(f.parent, h2d.TextInput);
+			if( t == null || t.cursorIndex == t.text.length ) return;
+			t.cursorIndex = t.text.length;
+			t.selectionRange = null;
+		};
+		TouchPad.textAt = function( x, y ) {
+			var p = new h2d.col.Point(x, y);
+			s2d.camera.screenToCamera(p);
+			var i = s2d.getInteractive(p.x, p.y);
+			var t = i == null ? null : Std.downcast(i.parent, h2d.TextInput);
+			return t == null || !t.canEdit || !t.visible ? null : t.text;
+		};
+	}
+
+	/** lo que ensenan las commandes tactiles: a pie o pilotando con la partida capturada, si no los menus */
+	function touchMode() : TouchPad.TouchMode {
+		if( state == Boot || state == Loading ) return TouchPad.TouchMode.Hidden;
+		if( state == Menu ) return TouchPad.TouchMode.Main;
+		if( captured && state == Playing && game != null ) return game.piloting ? TouchPad.TouchMode.Pilot : TouchPad.TouchMode.Play;
+		return TouchPad.TouchMode.Menu;
+	}
+	#end
 
 	/** Configurar las teclas espera una tecla: es para ella, no para el juego */
 	function choosingKey() : Bool {

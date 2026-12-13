@@ -1,0 +1,38 @@
+# la nieve al cruzar el borde del planeta (Snow.gridSize): el jugador, en x = 0.1, mira un muro de bois Frimas al otro lado de
+# una explanada que cruza el borde (x = 0 y x = 127 son vecinos en un planeta de 128); da 0.2 bloques hacia -x, pasa a x = 127.9
+# (GameView.clampPos) y vuelve. La nieve esta parada (snowtime) y los tres sitios estan a 0.2 bloques: las tres capturas deben
+# ver los mismos copos en el mismo sitio. Antes, en vuelta_2 todos los copos estaban en otro sitio (la red de 44 bloques se
+# corria 4 al cruzar) y en vuelta_3 volvian.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/nieve_vuelta.txt -Extra "--bgbiome=BIWinterPeaks --size=1"
+wait 3
+planet
+winsize 1280 720
+wait 30
+creative
+helptext 0
+tap h
+filla 112 30 127 96 99 127 none
+filla 0 30 14 96 99 127 none
+filla 116 40 127 90 100 100 BWinterRock
+filla 0 40 12 90 100 100 BWinterRock
+filla 116 80 127 80 101 114 BWinterWood
+filla 0 80 12 80 101 114 BWinterWood
+wait 30
+tp 0.1 60.5 101 0 0
+wait 60
+lookat 0.1 80 105
+snowtime 20
+wait 30
+shot nieve_vuelta_1
+wait 1
+tp 127.9 60.5 101
+lookat 127.9 80 105
+wait 1
+shot nieve_vuelta_2
+wait 1
+tp 0.1 60.5 101
+lookat 0.1 80 105
+wait 1
+shot nieve_vuelta_3
+print pos
+quit

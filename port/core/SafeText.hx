@@ -9,7 +9,8 @@
  * Un emoji puede ser de varios caracteres (familia unida con ZWJ, color de piel, bandera de dos letras regionales, selector de
  * variacion, tecla): cut no deja un trozo al final, quita el emoji entero. clean quita ademas lo que no se ve y sirve para enganar
  * (anchura nula, cambio de sentido U+202E, U+FEFF, controles C1, etiquetas) y deja como mucho MARKS marcas seguidas sobre una
- * letra (zalgo); los saltos de linea pasan a un espacio (chat.log y los demas registros: una linea por mensaje).
+ * letra (zalgo); los saltos de linea pasan a un espacio (chat.log y los demas registros: una linea por mensaje). Una letra seguida
+ * de su acento (e + U+0301) pasa a ser la letra con acento en un caracter (Accents.compose): la fuente no pinta las marcas.
  */
 class SafeText {
 
@@ -68,10 +69,12 @@ class SafeText {
 	/**
 	 * s sin caracteres de control ni invisibles (invisible), sin sustitutos sueltos ni el caracter skip, con los saltos de linea y
 	 * tabulaciones en un espacio, los espacios de otros tipos en espacios normales, como mucho MARKS marcas seguidas, ZWJ solo entre
-	 * dos caracteres, sin espacios a los lados y con max caracteres como mucho (pseudos, chat, nombres del servidor y de los kubes)
+	 * dos caracteres, sin espacios a los lados y con max caracteres como mucho (pseudos, chat, nombres del servidor y de los kubes).
+	 * Cada letra con las marcas que la siguen, en un caracter si Unicode lo tiene (Accents.compose)
 	 */
 	public static function clean( s : String, max : Int, skip = -1 ) : String {
 		if( s == null ) return "";
+		s = Accents.compose(s);
 		var out = new StringBuf(), i = 0, len = s.length;
 		// el ultimo caracter puesto (-1: ninguno), las marcas seguidas desde la ultima letra y un ZWJ que espera: solo se pone entre
 		// dos caracteres (ni al principio, ni al final, ni junto a un espacio o una marca)
@@ -121,10 +124,13 @@ class SafeText {
 	/**
 	 * s para una fuente de mapa de bits (has: los caracteres que tiene): cada emoji o letra que no tiene, con todas sus piezas (ZWJ,
 	 * color de piel, la otra letra de una bandera), un solo repl; las marcas que se combinan se quitan (la fuente las pinta como una
-	 * letra mas). Un emoji ya no sale como "??" ni una letra con marcas apiladas como una fila de "?"
+	 * letra mas). Un emoji ya no sale como "??" ni una letra con marcas apiladas como una fila de "?". Una letra y su acento van
+	 * juntos (Accents.compose: e + U+0301 ya no sale "e"), y una letra con acento que la fuente no tiene sale con la mas parecida
+	 * que tenga (Accents.base: la c con caron como c, no como "?")
 	 */
 	public static function shown( s : String, has : Int -> Bool, repl : Int ) : String {
 		if( s == null ) return "";
+		s = Accents.compose(s);
 		var out = new StringBuf(), i = 0, len = s.length;
 		// joined: lo que sigue a un ZWJ es del mismo emoji; flag: la letra regional de antes empieza una bandera
 		var joined = false, flag = false;
@@ -151,11 +157,18 @@ class SafeText {
 				continue;
 			}
 			flag = regional(c);
-			if( !has(c) ) out.addChar(repl);
+			if( !has(c) ) out.addChar(like(c, has, repl));
 			else if( units == 2 ) out.addSub(s, at, 2);
 			else out.addChar(c);
 		}
 		return out.toString();
+	}
+
+	/** lo que se pinta en lugar de c, que la fuente no tiene: la letra sin sus acentos que tenga (Accents.base), si no repl */
+	static function like( c : Int, has : Int -> Bool, repl : Int ) : Int {
+		var b = Accents.base(c);
+		while( b >= 0 && !has(b) ) b = Accents.base(b);
+		return b >= 0 ? b : repl;
 	}
 
 	/** s con max caracteres como mucho; repl: el caracter que va en lugar de un sustituto suelto (-1: ninguno) */

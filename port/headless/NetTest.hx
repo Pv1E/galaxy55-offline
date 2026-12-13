@@ -71,6 +71,7 @@ class NetTest {
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
+			accentsTest("port/out/net_test_acentos");
 			chatSafetyTest("port/out/net_test_securite");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
@@ -93,6 +94,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
+		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
 		chatSafetyTest(Sys.args().length > 0 ? Sys.args()[0] + "_securite" : "port/out/net_test_securite");
 		dbNamesTest(Sys.args().length > 0 ? Sys.args()[0] + "_noms" : "port/out/net_test_noms");
 		planetListTest(Sys.args().length > 0 ? Sys.args()[0] + "_planetes" : "port/out/net_test_planetes");
@@ -5109,6 +5111,45 @@ class NetTest {
 	}
 
 	/**
+	 * Letras con acento (fix/accents): Accents.compose junta una letra y su marca (e + U+0301) en la letra entera, tambien con dos
+	 * marcas (vietnamita), y deja lo demas (una marca que no se junta, un emoji, un sustituto suelto); SafeText.clean y shown lo
+	 * hacen antes que nada, y shown pinta una letra que la fuente no tiene con la mas parecida. Por el servidor, pseudos y chat en
+	 * frances y en espanol llegan tal cual a los demas, y con las marcas por separado llegan juntas.
+	 */
+	static function accentsTest( dir : String ) {
+		var emoji = "\u{1F600}", hi = emoji.substr(0, 1);
+		var nfd = "Begon\u0303a Noe\u0308l", nfc = "Bego\u00F1a No\u00EBl";
+		check("acentos: una letra y su marca, juntas", Accents.compose("e\u0301te\u0301") == "\u00E9t\u00E9" && Accents.compose(nfd) == nfc
+			&& Accents.compose("E\u0301l") == "\u00C9l", Accents.compose(nfd));
+		check("acentos: dos marcas sobre una letra (vietnamita)", Accents.compose("a\u0323\u0302") == "\u1EAD" && Accents.compose("a\u0302\u0301") == "\u1EA5");
+		check("acentos: lo demas no cambia", Accents.compose("ok") == "ok" && Accents.compose("x\u0336y") == "x\u0336y" && Accents.compose("\u0301a") == "\u0301a"
+			&& Accents.compose(emoji + "e\u0301") == emoji + "\u00E9" && Accents.compose(hi + "\u0301") == hi + "\u0301" && Accents.compose(" \u0301") == " \u0301");
+		check("acentos: la letra sin su ultima marca", Accents.base(0x1EA5) == 0xE2 && Accents.base(0x10D) == "c".code && Accents.base(0x142) == "l".code
+			&& Accents.base("a".code) == -1);
+		check("acentos: clean junta las marcas", SafeText.clean("  Noe\u0308l ", Msg.NAME_MAX) == "No\u00EBl" && SafeText.length(SafeText.clean(nfd, Msg.NAME_MAX)) == 11);
+		var shown = SafeText.shown("e\u0301 \u010D \u0151 \u0142 \u1EA5 \u4E2D", c -> c < 0x100, "?".code);
+		check("acentos: una fuente latina pinta la letra mas parecida", shown == "\u00E9 c o l \u00E2 ?", shown);
+
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		clients = [];
+		var fr = add(new TestClient("Zo\u00E9 N\u00FA\u00F1ez", secret(90)));
+		fr.local(server.connectLocal());
+		check("acentos: pseudo en frances y espanol, tal cual", until(() -> fr.welcome != null) && fr.name == "Zo\u00E9 N\u00FA\u00F1ez", fr.lastEvent());
+		var es = add(new TestClient(nfd, secret(91)));
+		es.local(server.connectLocal());
+		check("acentos: pseudo con las marcas por separado, junto", until(() -> es.welcome != null) && es.name == nfc, es.lastEvent());
+		var msg = "\u00C7a va ? Fen\u00EAtre, \u00EEle, No\u00EBl, c\u0153ur \u2014 \u00BFQu\u00E9 tal, se\u00F1or? \u00A1\u00C9l gan\u00F3! Dvo\u0159\u00E1k, \u0141\u00F3d\u017A";
+		fr.client.send(CTalk(CWorld, 0, msg));
+		check("acentos: chat en frances y espanol, tal cual", until(() -> es.heard(msg)));
+		es.client.send(CTalk(CWorld, 0, "pingu\u0308ino, nin\u0303o, e\u0301l"));
+		check("acentos: chat con las marcas por separado, junto", until(() -> fr.heard("ping\u00FCino, ni\u00F1o, \u00E9l")));
+		check("acentos: el nombre de quien habla", fr.has(m -> switch( m ) { case STalk(_, n, _, t): n == nfc && t == "ping\u00FCino, ni\u00F1o, \u00E9l"; default: false; }));
+		server.stop();
+	}
+
+	/**
 	 * Seguridad de los textos que vienen de los jugadores (chat, pseudos, privados, Administracion) y de lo que el servidor manda:
 	 * emojis de varias piezas (familia con ZWJ, color de piel, banderas, selector de variacion, tecla) cortados en el limite sin
 	 * dejar un trozo; letras con marcas apiladas (zalgo), caracteres invisibles (anchura nula, U+202E, U+FEFF, C1, U+2028) y saltos
@@ -5186,9 +5227,10 @@ class NetTest {
 		a.client.send(CTalk(CWorld, 0, fake));
 		check("seguridad: salto de linea en un mensaje: una sola linea", until(() -> b.heard("hola 2026-12-12 10:00:00 [world] Admin (x): falso [private] otra")),
 			b.lastEvent());
-		// (en HashLink un "\x00" escrito en el codigo corta ahi la cadena: el NUL se hace con su codigo)
+		// (en HashLink un "\x00" escrito en el codigo corta ahi la cadena: el NUL se hace con su codigo). La primera marca se junta
+		// con la c (Accents.compose: la c con agudo, U+0107) y siguen como mucho 4
 		a.client.send(CTalk(CWorld, 0, "a" + String.fromCharCode(0) + "b\u202Ec" + rep("\u0301", 20)));
-		check("seguridad: NUL, U+202E y marcas apiladas fuera del chat", until(() -> b.heard("abc" + rep("\u0301", 4))), b.lastEvent());
+		check("seguridad: NUL, U+202E y marcas apiladas fuera del chat", until(() -> b.heard("ab\u0107" + rep("\u0301", 4))), b.lastEvent());
 		var tags = "<font color=\"#ff8800\">Admin</font> <img src=\"x.png\"> <a href=\"http://x\">y</a><br>&lt;&amp; <b \"\\";
 		a.client.send(CTalk(CWorld, 0, tags));
 		check("seguridad: balizas y entidades llegan tal cual (se escapan al pintarlas)", until(() -> b.heard(tags)), b.lastEvent());

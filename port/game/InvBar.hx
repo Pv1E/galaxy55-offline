@@ -68,6 +68,21 @@ class InvBar extends h2d.Object {
 		return [for( s in inv.inv.t ) s == null ? "" : s.k + ":" + s.n];
 	}
 
+	/**
+	 * la casilla en (x, y) de la escena (0 = el excavador), o -1. Anadido del port para las commandes tactiles del navegador
+	 * (TouchPad): un toque en la barra elige la casilla. Cada casilla cubre hasta la siguiente, y algo mas por debajo (el dedo)
+	 */
+	public function slotAt( x : Float, y : Float ) : Int {
+		if( !visible ) return -1;
+		var ly = y - this.y;
+		if( ly < 0 || ly > STEP + 16 ) return -1;
+		for( i in 0...slotObjs.length ) {
+			var sx = this.x + slotObjs[i].x;
+			if( x >= sx - (STEP - 40) * 0.5 && x < sx + 40 + (STEP - 40) * 0.5 ) return i;
+		}
+		return -1;
+	}
+
 	public function refresh() {
 		removeChildren();
 		slotObjs = [];

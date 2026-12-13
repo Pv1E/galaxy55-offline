@@ -120,6 +120,8 @@ import EscorpUpgrades;
  *   date AAAA-MM-DD|MM-DD|off otro dia para los eventos del calendario desde ahora (como --date; off = el del reloj): el mundo
  *                           cargado no cambia, ni los planetas ya visitados (SaveInfo.events); lo que mira la fecha cada vez
  *                           si (la nieve sobre el Sapin de Noel) y los planetas que se pisan por primera vez
+ *   snowtime S|off          la nieve que cae (Snow) parada en el instante S (segundos): los copos no caen ni se mecen, asi dos
+ *                           capturas solo cambian por la camara (port/dev/nieve_vuelta.txt); off = sigue con el reloj
  *   seaflood [N]            dejar el contador de inundacion a N bloques (1) de la bajada del mar; seadrop la hace ya
  *   print sea|lightcheck    estado del mar; luz actual comparada con recalcular todo el planeta
  *   print prune             poda de los cambios (World.prune): pone una lampara en el suelo delante del jugador y lo vuelve a
@@ -128,6 +130,9 @@ import EscorpUpgrades;
  *   shot nombre             captura en port/out/nombre.png ("%b" en el nombre = bioma del planeta); con GALAXY55_SHOTS (runall.ps1)
  *                           las capturas (shot, loadshot, expship, cover) van a esa carpeta
  *   loadshot nombre [N]     captura en la imagen N (5) de la siguiente carga de planeta (mientras carga el guion no corre)
+ *   boot print | boot shot nombre   solo en las primeras lineas: se hacen en la pantalla de arranque (Generando el planeta...,
+ *                           antes del menu): su texto y el idioma, o una captura. --syslang=fr: el sistema en frances (las
+ *                           pruebas no miran el del PC)
  *   find Bloque [radio]     el bloque mas cercano a los pies del jugador (a menos de radio, 64; Bloque = none: el aire); en las
  *                           ordenes siguientes fx, fy y fz (o fx+1, fz-2...) son su celda. Solo dice algo si no hay ninguno;
  *                           print found: la celda encontrada. Sitios en vez de un bloque: find ship (donde aterrizo la nave),
@@ -970,6 +975,24 @@ class Dev {
 		if( loadShot == null || --loadShotWait > 0 ) return;
 		app.capture(shotPath(loadShot), false);
 		loadShot = null;
+	}
+
+	/**
+	 * pantalla de arranque (Generando el planeta..., hasta que esta el planeta del fondo del menu): las primeras lineas del guion
+	 * que empiezan por "boot" se hacen aqui, una por imagen. boot print: su texto, el idioma y si es la primera vez (sin
+	 * settings.json); boot shot NOMBRE: captura. Con -Data en una carpeta vacia es el primer arranque (port/dev/arranque_idioma.txt)
+	 */
+	public function bootFrame( app : GalaxyApp ) @:privateAccess {
+		if( pc >= lines.length || !StringTools.startsWith(lines[pc], "boot ") ) return;
+		var a = lines[pc++].split(" ").filter(function(s) return s != "");
+		switch( a[1] ) {
+		case "print":
+			Sys.println("arranque: '" + (app.barText != null ? app.barText.text : "") + "' idioma " + Lang.code() + " ajustes " + Settings.lang + (Settings.firstRun ? " (primera vez)" : ""));
+		case "shot":
+			app.capture(shotPath(a[2]), false);
+		default:
+			Sys.println("orden desconocida: " + a.join(" "));
+		}
 	}
 
 	/** una orden por actualizacion; devuelve true al terminar */
@@ -1894,6 +1917,7 @@ class Dev {
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
 				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
 				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
+				case "snowtime": @:privateAccess app.snow.devTime = a[1] == "off" ? null : f(a[1]);
 				case "deliver":
 					// deliver i: da lo que llevas a la linea i del tablero; deliver a J: al contrato en curso J (con el panel abierto, como
 					// su boton)
@@ -1939,6 +1963,9 @@ class Dev {
 					app.capture(shotPath(w != null ? StringTools.replace(a[1], "%b", w.biomeName) : a[1]), false);
 				case "quit":
 					return true;
+				case "boot":
+					// solo al principio del guion, en la pantalla de arranque (bootFrame)
+					Sys.println(l + ": el arranque ya habia terminado");
 				default:
 					Sys.println("orden desconocida: " + l);
 				}
