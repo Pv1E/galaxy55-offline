@@ -2074,7 +2074,7 @@ class GameView {
 		// cambio del port: en el hangar tambien, a proposito, para editar la nave con comodidad (alli la velocidad y las cargas
 		// no importan). En el original (EditShip) se excava x1 y con las cargas, como en el planeta
 		var inCraft = inCraftZone(s.x, s.y, s.z);
-		var matter = b.matter;
+		var matter = b; // la dureza y la carga salen de la familia del propio bloque (Block.resolveMining), no de su matter
 		var req = b.requiredPower != null ? b.requiredPower : matter.requiredPower;
 		if( req == null ) req = 1;
 		// cambio del port: un operador en creativo rompe la roca madre puesta por un jugador, como cualquier bloque en creativo

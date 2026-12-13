@@ -497,7 +497,7 @@ class KubData {
 
 	/** carga que hace falta para romperla (null = ninguna) */
 	public function chargeFor( e : Block ) : ChargeKind {
-		var m = e.matter;
+		var m = e; // la carga es la de la familia del propio bloque (Block.resolveMining), no la de su matter
 		if( m == null || !m.hasProp(PRequireCharge) || m.quickBreaks == null || m.quickBreaks.length == 0 ) return null;
 		return m.quickBreaks[0].c;
 	}

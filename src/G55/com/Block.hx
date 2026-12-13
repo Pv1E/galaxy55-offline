@@ -2,6 +2,16 @@ import Common;
 
 private typedef Table = #if flash flash.Vector<Block> #else Array<Block> #end;
 
+/** de donde sale la familia de minado de un bloque (Block.resolveMining) */
+enum FamilyFrom {
+	/** la que lleva en DataGen.BLOCKS (family), o la que le da Block.setFamily */
+	FFOwn;
+	/** la de su bloque principal (getMain): giros, puertas abiertas, tierra con hierba... */
+	FFMain;
+	/** FStandard: no lleva ninguna. Un bloque que se mina no debe quedarse aqui (MineFamiliesTool) */
+	FFDefault;
+}
+
 enum BlockProp {
 	PCanPick;
 	PCollide;
@@ -53,7 +63,16 @@ class Block {
 	 */
 	public var stair : Int;
 
+	/**
+	 * dureza resuelta (la de DataGen.FAMILIES o el power propio del bloque, Block.resolveMining): un bloque se rompe en
+	 * requiredPower x 1.25 s (HeroStats.mineSeconds); <= 0 no se rompe nunca. Los que no pasan por initBlocks la reciben de setFamily
+	 */
 	public var requiredPower : Null<Float>;
+	/** anadido del port: familia de minado resuelta (DataGen.FAMILIES) y de donde sale; la carga que pide (PRequireCharge, quickBreaks) es la suya */
+	public var family : FamilyKind;
+	public var familyFrom : FamilyFrom;
+	/** el bloque lleva un power propio en DataGen.BLOCKS: una excepcion a la dureza de su familia */
+	public var powerOwn : Bool;
 	/** precio base en créditos (los datos originales lo traen; el juego original lo usaba en la tienda ESCorp, web) */
 	public var basePrice : Null<Int>;
 	public var model : BlockModel;
@@ -91,6 +110,8 @@ class Block {
 		magnets = 7;
 		wall = -1;
 		stair = -1;
+		family = FStandard;
+		familyFrom = FFDefault;
 		drop = this;
 		dropCount = 1;
 	}
@@ -239,19 +260,10 @@ class Block {
 			blocks.push(b);
 		}
 		all = blocks;
-		for( c in Data.getAllCharges() )
-			for( fx in c.effects )
-				switch( fx ) {
-				case CEFast(k, s):
-					var b = get(k);
-					if( b.quickBreaks == null ) b.quickBreaks = [];
-					b.quickBreaks.push( { c : c.id, v : s } );
-				case CECanBreak(k):
-					var b = get(k);
-					b.props.set(PRequireCharge);
-					if( b.quickBreaks == null ) b.quickBreaks = [];
-					b.quickBreaks.push( { c : c.id, v : 1. } );
-				}
+		var fams = Data.getAllFamilies();
+		if( fams.length != Type.getEnumConstructs(FamilyKind).length ) throw "DataGen.FAMILIES: una linea por FamilyKind";
+		for( i in 0...fams.length )
+			if( Type.enumIndex(fams[i].id) != i ) throw "DataGen.FAMILIES: " + fams[i].id + " no esta en el orden de FamilyKind";
 		var bdata = Data.getBlocksData();
 		for( b in blocks ) {
 			var d = bdata[b.index];
@@ -260,8 +272,6 @@ class Block {
 			b.flags = d.flags;
 			if( d.name != "-" )
 				b.name = d.name;
-			if( b.quickBreaks != null )
-				b.quickBreaks.sort(function(b1, b2) return b2.v == b1.v ? Type.enumIndex(b1.c) - Type.enumIndex(b2.c) : Reflect.compare(b2.v,b1.v));
 			var tex = if( d.texture.length > 0 ) getTexture(b, d.texture) else 0xFFF;
 			b.tlr = b.tu = b.td = tex;
 			if( d.texUp.length > 0 )
@@ -276,8 +286,6 @@ class Block {
 				b.shadeUp = d.shadeUp;
 			if( d.shadeDown != null )
 				b.shadeDown = d.shadeDown;
-			if( d.power != null )
-				b.requiredPower = d.power;
 			b.basePrice = d.basePrice;
 			if( d.weight != null )
 				b.weight = d.weight;
@@ -366,7 +374,50 @@ class Block {
 					// nothing
 				}
 		}
+		// la dureza y la carga, al final: la familia de un bloque puede ser la de su bloque principal (getMain), que necesita todas las banderas
+		for( b in blocks ) resolveMining(b, bdata[b.index]);
 		return blocks;
+	}
+
+	/**
+	 * Dureza (requiredPower) y carga (PRequireCharge, quickBreaks) de un bloque de DataGen.BLOCKS. Orden: su power propio (una
+	 * excepcion: solo la dureza) > su family > la family de su bloque principal (getMain; su power no se hereda) > FStandard. matter
+	 * no cuenta: es de otras cosas. Ver DataGen.FAMILIES para la tabla y como cambiarla
+	 */
+	static function resolveMining( b : Block, d : BlockData ) {
+		var f = d.family, from = FFOwn;
+		if( f == null ) {
+			var m = b.getMain();
+			var md = m == b ? null : Data.getBlocksData()[m.index];
+			if( md != null && md.family != null ) {
+				f = md.family;
+				from = FFMain;
+			} else {
+				f = FStandard;
+				from = FFDefault;
+			}
+		}
+		applyFamily(b, f, from, d.power);
+	}
+
+	static function applyFamily( b : Block, f : FamilyKind, from : FamilyFrom, power : Null<Float> ) {
+		var fd = Data.getFamily(f);
+		b.family = f;
+		b.familyFrom = from;
+		b.powerOwn = power != null;
+		b.requiredPower = power != null ? power : fd.power;
+		if( fd.charge != null ) {
+			b.props.set(PRequireCharge);
+			b.quickBreaks = [{ c : fd.charge, v : fd.chargeSpeed != null ? fd.chargeSpeed : 1. }];
+		} else {
+			if( b.hasProp(PRequireCharge) ) b.props.unset(PRequireCharge);
+			b.quickBreaks = null;
+		}
+	}
+
+	/** la familia de un bloque que no sale de DataGen.BLOCKS (kubes del editor, bloques de remplazo de SaveNames), sin power propio */
+	public static function setFamily( b : Block, f : FamilyKind ) {
+		applyFamily(b, f, FFOwn, null);
 	}
 
 }

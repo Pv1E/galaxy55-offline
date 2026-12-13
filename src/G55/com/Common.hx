@@ -550,6 +550,12 @@ typedef BlockData = {
 	var matter : Null<BlockKind>;
 	var name : Null<String>;
 	var basePrice : Null<Int>;
+	/**
+	 * anadido del port: familia de minado del bloque (DataGen.FAMILIES): su dureza y la carga que pide. Opcional: sin ella el bloque
+	 * sigue a su bloque principal (Block.getMain: giros de escaleras y cuadros, tierra con hierba, puertas abiertas) o, si no, es
+	 * FStandard. power sigue siendo la excepcion del bloque (gana a la familia). Ver Block.resolveMining
+	 */
+	@:optional var family : Null<FamilyKind>;
 }
 
 @:native('_BK')
@@ -586,16 +592,59 @@ enum ChargeKind {
 	CBonus;
 }
 
-enum ChargeEffect {
-	CECanBreak( c : BlockKind );
-	CEFast( c : BlockKind, speed : Float );
-}
-
 typedef ChargeData = {
 	var id : ChargeKind;
 	var max : Int;
-	@:sep("+")
-	var effects : Array<ChargeEffect>;
+}
+
+/**
+ * Familias de minado (anadido del port): lo que un bloque tarda en romperse y la carga que pide, en una sola tabla (DataGen.FAMILIES).
+ * Antes cada bloque llevaba su power y la carga salia de ChargeData.effects por su matter, que sirve a otras cosas (Kubindex, casco de la nave).
+ * Para anadir una familia: un valor aqui, una linea en DataGen.FAMILIES (en este mismo orden) y family : <valor> en los bloques.
+ */
+@:native('_FK')
+enum FamilyKind {
+	FBedrock;
+	FStandard;
+	FKube;
+	FHerb;
+	FDecor;
+	FIce;
+	FLeaves;
+	FGlass;
+	FHexalite;
+	FDebris;
+	FSoil;
+	FCactus;
+	FWood;
+	FWoodwork;
+	FRaw;
+	FShipHull;
+	FShed;
+	FMetal;
+	FDevice;
+	FRock;
+	FRockBroken;
+	FRockCut;
+	FRockCutBiome;
+	FCrystal;
+	FHardRock;
+	FHardRockCut;
+	FAlienRock;
+	FOre;
+	FBlackHeart;
+}
+
+typedef FamilyData = {
+	var id : FamilyKind;
+	/** nombre en frances (herramientas, tabla de ajuste) */
+	var name : String;
+	/** dureza sin bonus (el power de antes): un bloque se rompe en power x 1.25 s (HeroStats.mineSeconds); <= 0: no se rompe nunca */
+	var power : Float;
+	/** carga que hace falta para romperla (PRequireCharge); null = ninguna */
+	var charge : Null<ChargeKind>;
+	/** multiplicador de la velocidad con esa carga (el CEFast de antes); null = 1, sin aceleracion */
+	@:optional var chargeSpeed : Null<Float>;
 }
 
 enum CraftSchema {
@@ -630,8 +679,11 @@ class Data {
 	static var BLOCKS = DataGen.BLOCKS;
 	static var BIOMES = DataGen.BIOMES;
 	static var CHARGES = DataGen.CHARGES;
+	static var FAMILIES = DataGen.FAMILIES;
 	
 	public static function getAllCharges() return CHARGES;
+	public static function getAllFamilies() return FAMILIES;
+	public static function getFamily( f : FamilyKind ) return FAMILIES[Type.enumIndex(f)];
 	public static function getBiome( b : BiomeKind ) return BIOMES[Type.enumIndex(b)];
 	public static function getCharge( c : ChargeKind ) return CHARGES[Type.enumIndex(c)];
 	public static function getBlocksData() return BLOCKS;

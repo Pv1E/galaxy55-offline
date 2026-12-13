@@ -950,7 +950,7 @@ class ServerAnticheat {
 	public function mine( s : Session, b : Block, x : Int, y : Int, z : Int ) : Bool {
 		if( !watched(s) ) return true;
 		var tr = track(s);
-		var m = b.matter != null ? b.matter : b;
+		var m = b; // la dureza y la carga salen de la familia del propio bloque (Block.resolveMining), no de su matter
 		var req : Null<Float> = b.requiredPower != null ? b.requiredPower : m.requiredPower;
 		if( req == null ) req = 1;
 		if( req <= 0 ) return true;

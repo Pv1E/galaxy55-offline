@@ -262,7 +262,7 @@ class Inventory {
 	
 	public function useChargeForBlock( b : Block ) {
 		var charge = null;
-		var matter = b.matter;
+		var matter = b; // la carga es la de la familia del propio bloque (Block.resolveMining), no la de su matter
 		if( matter.quickBreaks != null )
 			for( k in matter.quickBreaks )
 				if( useCharge(k.c) )
