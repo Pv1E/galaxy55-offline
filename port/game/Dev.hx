@@ -2282,8 +2282,10 @@ class Dev {
 			// lo que se ve encima del juego en multijugador: el chat y los nombres de los demas (no con una pantalla encima, menuOpen)
 			var c = @:privateAccess app.chatBox;
 			var names = g == null || g.net == null ? null : @:privateAccess g.net.remotes.s2d;
+			// escribiendo: si la linea de escribir esta abierta y su canal; abrible: T o Intro lo abririan ahora (GalaxyApp.chatCanOpen)
 			Sys.println("encima: menu=" + (@:privateAccess app.menuOpen() ? 1 : 0) + " chat=" + (c == null ? "-" : c.visible ? "1" : "0")
-				+ " nombres=" + (names == null ? "-" : names.visible ? "1" : "0"));
+				+ " nombres=" + (names == null ? "-" : names.visible ? "1" : "0")
+				+ (c == null ? "" : " escribiendo=" + (c.typing ? "1 " + @:privateAccess c.chanText.text : "0") + " abrible=" + (@:privateAccess app.chatCanOpen() ? 1 : 0)));
 			return;
 		}
 		if( a[1] == "screen" ) {

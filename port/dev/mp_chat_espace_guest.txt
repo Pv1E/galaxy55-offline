@@ -1,0 +1,108 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_chat_espace_host.txt, que se queda en el espacio (el mapa de
+# estrellas). Lee el chat, lo abre con T y con Intro, escribe y manda; Esc lo cierra sin abrir la pausa del mapa; escribiendo, un
+# clic en el mapa no mueve la nave y Tab cambia de canal (el del planeta, en el espacio: Espace); contesta al privado con /r.
+# Despues, lo mismo en el sector (entre los sistemas)
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55318
+waitfor mapready 9000
+wait 60
+waitfor mpsaidBonjour 9000
+wait 10
+print chat
+print overlay
+shot mp_chatesp_invite_1_espace
+# T abre el chat en el espacio
+tap t
+wait 5
+print overlay
+type Oui, je le vois depuis l'espace
+shot mp_chatesp_invite_2_ecrire
+tap enter
+wait 5
+print overlay
+print screen
+# Intro lo abre; Esc lo cierra y no abre la pausa del mapa
+tap enter
+wait 5
+print overlay
+tap esc
+wait 10
+print overlay
+print screen
+# escribiendo, un clic en el mapa no mueve la nave
+expangle
+tap enter
+wait 5
+mouse 900 200 down
+wait 3
+mouse 900 200 up
+wait 10
+expangle
+# Tab: el canal del planeta, que en el espacio es el de los que estan en el espacio (el anfitrion, en su planeta, no lo recibe)
+tap tab
+wait 5
+print overlay
+shot mp_chatesp_invite_3_canal
+type Quelqu'un dans l'espace ?
+tap enter
+wait 10
+tap enter
+wait 5
+type /help
+tap enter
+wait 10
+print overlay
+print chat
+# el privado del anfitrion: /r le contesta
+waitfor mpsaidsecret 9000
+wait 10
+tap enter
+wait 5
+type /r merci pour le secret
+tap enter
+wait 10
+print chat
+shot mp_chatesp_invite_4_historial
+# lo mismo en el sector (el espacio entre los sistemas): sale del sistema
+expinfo
+expgo 2400 1000
+waitfor sector 3000
+wait 30
+expinfo
+print overlay
+shot mp_chatesp_invite_5_secteur
+tap enter
+wait 5
+print overlay
+tap tab
+wait 5
+print overlay
+type Bonjour depuis le secteur
+shot mp_chatesp_invite_6_secteur_ecrire
+tap enter
+wait 10
+print overlay
+print screen
+expangle
+tap enter
+wait 5
+mouse 300 200 down
+wait 3
+mouse 300 200 up
+wait 10
+expangle
+tap esc
+wait 10
+print overlay
+print screen
+print chat
+shot mp_chatesp_invite_7_secteur_lu
+waitfor mpsaidfin 30000
+wait 10
+mp say aurevoir
+wait 30
+mp leave
+waitfor mpend 600

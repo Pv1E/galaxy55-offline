@@ -1116,7 +1116,7 @@ class GalaxyApp extends hxd.App {
 	var listStamp = -1.;
 
 	/**
-	 * cada imagen: el chat (T para escribir, jugando) y la lista de jugadores (Tab mantenido), jugando y en el mapa. El chat dura
+	 * cada imagen: el chat (T o Intro para escribir) y la lista de jugadores (Tab mantenido), jugando y en el mapa. El chat dura
 	 * toda la sesion (su historial, a quien contestar y lo ya mandado no se pierden al ir de un planeta a otro): en las cargas
 	 * y en el menu no se ve
 	 */
@@ -1150,9 +1150,12 @@ class GalaxyApp extends hxd.App {
 		var menu = menuOpen();
 		if( menu ) chatBox.visible = false;
 		if( game != null && game.net != null ) game.net.remotes.show(!menu);
+		chatBox.inSpace = state == Exploring;
 		chatBox.update(dt);
-		if( !chatBox.typing && state == Playing && game != null && !paletteOpen && chest == null && (modal == null || modal.parent == null)
-			&& hxd.Key.isPressed(hxd.Key.T) && chatBox.stoppedFrame != hxd.Timer.frameCount ) {
+		// T o Intro (no el Intro que acaba de mandar un mensaje); pilotando, Intro deja la nave (Keys "leave") y solo vale T
+		var K = hxd.Key;
+		var key = K.isPressed(K.T) || ((K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER)) && !(state == Playing && game != null && game.piloting));
+		if( !chatBox.typing && key && chatCanOpen() && chatBox.stoppedFrame != hxd.Timer.frameCount ) {
 			chatBox.open();
 			captureMouse(false);
 		}
@@ -1167,6 +1170,20 @@ class GalaxyApp extends hxd.App {
 		}
 		playerList.visible = show;
 		if( show ) s2d.addChild(playerList);
+	}
+
+	/**
+	 * el chat se puede abrir: jugando, sin la paleta (ni sus paneles), la cantina ni una ventana de confirmacion; en el espacio (el
+	 * mapa de estrellas), sin su pausa ni una pantalla o una ventana encima (robot comerciante, renunciar a un planeta...)
+	 */
+	function chatCanOpen() : Bool {
+		if( state == Playing ) return game != null && !paletteOpen && chest == null && (modal == null || modal.parent == null);
+		return state == Exploring && explorer != null && !explorer.paused && !menuOpen();
+	}
+
+	/** escribiendo en el chat, o el Intro o el Esc que acaba de cerrarlo: no son para el juego ni para el mapa */
+	function chatKeys() : Bool {
+		return chatBox != null && (chatBox.typing || chatBox.stoppedFrame == hxd.Timer.frameCount);
 	}
 
 	/**
@@ -6796,8 +6813,10 @@ class GalaxyApp extends hxd.App {
 			else setProgress(explorer.progress());
 		}
 		if( state == Exploring && explorer != null ) {
-			if( !explorer.paused && current == null && pad != null && pad.isPressed(pad.config.start) ) explorer.escape();
-			explorer.update(dt);
+			// escribiendo en el chat, el mapa sigue sin entrada (ni clics, ni Esc, ni el mando)
+			var chatting = chatKeys();
+			if( !chatting && !explorer.paused && current == null && pad != null && pad.isPressed(pad.config.start) ) explorer.escape();
+			explorer.update(dt, !chatting);
 			if( takeoffSave > 0 && (takeoffSave -= dt) <= 0 ) saveGame(false);
 			if( foreignStale && explorer != null ) refreshForeign();
 		}
@@ -6913,7 +6932,7 @@ class GalaxyApp extends hxd.App {
 		if( game != null && (state == Playing || state == Paused) && Keys.pressed("screenshot") && !choosingKey() ) takeScreen();
 
 		#if web
-		TouchPad.update(touchMode(), game != null && game.net != null);
+		TouchPad.update(touchMode(), chatBox != null && chatBox.visible && !chatBox.typing && chatCanOpen());
 		#end
 		testShot();
 	}

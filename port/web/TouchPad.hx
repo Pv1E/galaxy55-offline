@@ -84,7 +84,8 @@ class TouchPad {
 	static var keyFrames = new Map<Int, Int>();
 
 	static var mode = Hidden;
-	static var online = false;
+	/** el chat se puede abrir (en linea, a pie en un planeta o en el mapa de estrellas): su boton */
+	static var chat = false;
 	static var hasText = false;
 	static var full = false;
 	static var portrait = false;
@@ -128,8 +129,8 @@ class TouchPad {
 		}, { capture : true, passive : true });
 	}
 
-	/** cada imagen, al final de GalaxyApp.update: lo que se ensena segun m (online: el chat) */
-	public static function update( m : TouchMode, isOnline : Bool ) {
+	/** cada imagen, al final de GalaxyApp.update: lo que se ensena segun m (canChat: el boton del chat) */
+	public static function update( m : TouchMode, canChat : Bool ) {
 		if( pending.length > 0 ) pending = [for( p in pending ) if( !p() ) p];
 		if( root == null ) return;
 		var text = focusedText != null ? focusedText() : null;
@@ -139,14 +140,14 @@ class TouchPad {
 		if( !active ) m = Hidden;
 		var u = Math.max(2.4, Math.min(game.clientWidth, game.clientHeight) / 100);
 		var f = WebPage.isFullscreen(), p = window.innerHeight > window.innerWidth * 1.1;
-		var key = (cast m : Int) + "," + isOnline + "," + (text != null) + "," + keyboardOpen() + "," + f + "," + p + "," + u;
+		var key = (cast m : Int) + "," + canChat + "," + (text != null) + "," + keyboardOpen() + "," + f + "," + p + "," + u;
 		if( key == lastKey ) return;
 		lastKey = key;
 		if( m != mode ) {
 			releaseAll();
 			mode = m;
 		}
-		online = isOnline;
+		chat = canChat;
 		hasText = text != null;
 		portrait = p;
 		if( f != full ) {
@@ -200,7 +201,8 @@ class TouchPad {
 		hold(button(root, "tp-small tp-drop", ICON_DROP, playing), function() Keys.touchPress("drop"), function() releaseAction("drop"));
 		// arriba a la derecha: inventario, chat, pausa y pantalla completa
 		hold(button(right, "tp-small", ICON_INV, playing), function() Keys.touchPress("palette"), function() releaseAction("palette"));
-		chatBtn = button(right, "tp-small", ICON_CHAT, function() return mode == Play && online);
+		// a pie y en el mapa (Menu), si el chat se puede abrir; pilotando no
+		chatBtn = button(right, "tp-small", ICON_CHAT, function() return (mode == Play || mode == Menu) && chat);
 		chatBtn.addEventListener("pointerdown", function( e : PointerEvent ) e.preventDefault());
 		// al soltar: T abre el chat y el teclado se abre ya, durante el toque (el iPhone no lo abre despues); el texto viene del input
 		chatBtn.addEventListener("click", function( _ ) {

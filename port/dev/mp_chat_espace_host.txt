@@ -1,0 +1,68 @@
+# multijugador (anadido del port), con port/dev/mp_chat_espace_guest.txt: el chat en el espacio (el mapa de estrellas) y la
+# tecla Intro. El anfitrion, en su planeta, abre el chat con Intro (el mismo Intro que lo manda no lo vuelve a abrir) y escribe en
+# privado al invitado, que esta en el espacio y contesta con /r. Pilotando la nave, Intro sigue dejando la nave (no abre el chat).
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_chat_espace_host.txt,port/dev/mp_chat_espace_guest.txt" -Timeout 500
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55318
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+tp 64 64 top 0 -0.12
+waitfor mpplayers2 9000
+wait 120
+mp say Bonjour Brune, vous voyez le chat dans l'espace ?
+waitfor mpsaidOui 9000
+wait 10
+print chat
+# Intro abre el chat en el planeta; el Intro que manda el mensaje no lo vuelve a abrir
+tap enter
+wait 5
+print overlay
+shot mp_chatesp_hote_1_intro
+type Parfait, bien recu depuis le sol
+tap enter
+wait 5
+print overlay
+# un privado (/m) al invitado, que contesta con /r desde el espacio
+tap t
+wait 5
+type /m Brune un secret pour vous
+tap enter
+wait 5
+print overlay
+waitfor mpsaidmerci 9000
+wait 10
+print chat
+# pilotando: T abre el chat y Esc lo cierra sin dejar la nave; Intro deja la nave como antes (aterriza sola) sin abrir el chat
+ship
+wait 20
+pilot
+wait 30
+tap t
+wait 5
+print overlay
+tap esc
+wait 5
+print overlay
+print pilot
+tap enter
+wait 5
+print overlay
+wait 300
+print pilot
+# lo dicho en el canal del espacio no llega a los que estan en un planeta; lo dicho al mundo desde el sector, si
+waitfor mpsaidsecteur 30000
+wait 10
+print chat
+mp say fin
+waitfor mpsaidaurevoir 30000
+waitfor mpsaidleave 3000
+wait 20
+shot mp_chatesp_hote_2_fin
+mp leave
+waitfor mpend 600

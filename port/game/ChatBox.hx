@@ -4,7 +4,7 @@ import Msg;
 /**
  * Chat del multijugador (anadido del port): los ultimos mensajes abajo a la izquierda, con su hora y el pseudo de cada uno en
  * el color de su papel (el tuyo en verde), cada uno sobre una franja oscura (se lee sobre el cielo o la nieve), que se apagan
- * solos, y con T una linea para escribir. Escribiendo se ve mas
+ * solos, y con T o Intro una linea para escribir, en un planeta y en el espacio (el mapa de estrellas). Escribiendo se ve mas
  * historial, que sube con la rueda o con RePag/AvPag. Se escribe al canal del mundo o al del planeta (Tab mientras se escribe
  * cambia de uno a otro); "/m pseudo texto" es un mensaje privado, "/r texto" contesta al ultimo que te ha escrito en privado y
  * "/clear" vacia el chat (solo para ti, y lo de antes ya no vuelve al entrar) y "/help" lista todo esto (solo para ti; otra orden
@@ -13,7 +13,8 @@ import Msg;
  * anomalias muy raras descubiertas (RareFind, en dorado) tambien salen aqui; las opciones de Opciones > Chat esconden las
  * llegadas, las salidas y las muertes (ChatKind, Settings), solo aqui. Al entrar llegan los mensajes de antes (SChatReplay), cada
  * uno en su sitio por la hora. Mientras se escribe el juego sigue pero sin controles (GalaxyApp). Todo lo que se manda lo apunta el
- * servidor (chat.log).
+ * servidor (chat.log). En el espacio, el canal del planeta es el de los que estan en el espacio (GameServer.talk: a los que estan
+ * donde tu) y se llama Espacio (inSpace).
  */
 class ChatBox extends h2d.Object {
 
@@ -84,6 +85,11 @@ class ChatBox extends h2d.Object {
 	public var chan(default, null) : ChatChan = CWorld;
 	/** fotograma en que se dejo de escribir (el Intro o el Esc no deben servir tambien al juego) */
 	public var stoppedFrame(default, null) = -1;
+	/**
+	 * en el espacio (GalaxyApp, en cada imagen): el canal del planeta llega a los que estan en el espacio, y la linea de escribir,
+	 * su ayuda y los mensajes de ese canal que llegan entonces dicen Espacio en vez de Planeta
+	 */
+	public var inSpace(default, set) = false;
 
 	public function new( parent : h2d.Object, mp : MultiSession ) {
 		super(parent);
@@ -126,6 +132,17 @@ class ChatBox extends h2d.Object {
 		};
 		close();
 	}
+
+	function set_inSpace( v : Bool ) {
+		if( v == inSpace ) return v;
+		inSpace = v;
+		hint.text = Lang.t(v ? "mp.chat.help.space" : "mp.chat.help");
+		if( typing ) drawInput();
+		return v;
+	}
+
+	/** el nombre del canal del planeta: Espacio en el espacio */
+	function planetName() : String return Lang.t(inSpace ? "mp.place.space" : "mp.chat.planet");
 
 	/** el color del pseudo de un jugador: el tuyo o el de su papel */
 	public static function roleColor( role : Int, me : Bool ) : Int {
@@ -185,7 +202,7 @@ class ChatBox extends h2d.Object {
 			return;
 		}
 		var col = c.chan == CPrivate ? COL_PRIVATE : c.chan == CPlanet ? Theme.CYAN : Theme.TEXT;
-		var tag = c.chan == CPlanet ? "[" + Lang.t("mp.chat.planet") + "] " : c.chan == CPrivate ? "[" + Lang.t("mp.chat.private") + "] " : "";
+		var tag = c.chan == CPlanet ? "[" + planetName() + "] " : c.chan == CPrivate ? "[" + Lang.t("mp.chat.private") + "] " : "";
 		var old = c.from == MultiSession.REPLAY && c.role != null;
 		var who = span(old ? roleColor(c.role, c.name == mp.myName) : c.from < 0 ? Theme.ACCENT : playerColor(c.from), c.name);
 		if( old && c.chan == CPrivate && c.name == mp.myName ) {
@@ -362,7 +379,7 @@ class ChatBox extends h2d.Object {
 	}
 
 	function drawInput() {
-		chanText.text = "[" + Lang.t(chan == CWorld ? "mp.chat.world" : "mp.chat.planet") + "]";
+		chanText.text = "[" + (chan == CWorld ? Lang.t("mp.chat.world") : planetName()) + "]";
 		input.x = X + chanText.textWidth * chanText.scaleX + 10;
 		hint.x = input.x + 2;
 		layout();
@@ -419,7 +436,7 @@ class ChatBox extends h2d.Object {
 	function help() {
 		addLine(span(Theme.TEXT, Lang.t("mp.chat.help.title")));
 		for( k in ["tab", "m", "r", "clear", "up", "wheel", "help"] ) {
-			var l = Lang.t("mp.chat.help." + k), i = l.indexOf(":");
+			var l = Lang.t("mp.chat.help." + (k == "tab" && inSpace ? "tab.space" : k)), i = l.indexOf(":");
 			// "/m pseudo texto : ..." en frances, "/m pseudo texto: ..." en los demas: lo de antes de los dos puntos, en claro
 			if( i > 0 && l.charAt(i - 1) == " " ) i--;
 			addLine(i < 0 ? span(COL_SYSTEM, "  " + l) : span(Theme.TEXT, "  " + l.substr(0, i)) + span(COL_SYSTEM, l.substr(i)));

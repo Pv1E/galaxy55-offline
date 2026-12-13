@@ -2115,7 +2115,8 @@ class Explorer extends h2d.Object {
 		} else onPause();
 	}
 
-	public function update( dt : Float ) {
+	/** input false: sin entrada, sin pararse (anadido del port: el jugador escribe en el chat del multijugador) */
+	public function update( dt : Float, input = true ) {
 		// en pausa el mapa se sigue dibujando (y recolocando, y termina su animacion de entrada), pero no hay entrada y
 		// ni la nave ni el robot avanzan
 		var tmod = dt * 30;
@@ -2130,7 +2131,7 @@ class Explorer extends h2d.Object {
 		if( spinner.visible && spinner.alpha > 0 ) spinner.rotation += 25 * Math.PI / 180 * tmod;
 
 		// entrada: clic en un objeto o en un punto libre (Manager.onMouseDown / onMouseUp)
-		if( !paused && !locked && !serverLock && getScene() != null ) {
+		if( input && !paused && !locked && !serverLock && getScene() != null ) {
 			var K = hxd.Key;
 			var m = mouseInMap();
 			var overButton = false;
@@ -2147,6 +2148,8 @@ class Explorer extends h2d.Object {
 			}
 			if( K.isPressed(K.ESCAPE) ) escape();
 		}
+		// un clic empezado antes de escribir no cuenta al soltarlo
+		if( !input ) down = null;
 
 		if( !paused ) {
 			var ox = ship.x, oy = ship.y;
