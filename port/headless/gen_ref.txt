@@ -78,3 +78,28 @@
 5 BIAcidForest 1 3 9344FCF0 christmastree events=christmas
 1234 BIAutumn 2 3 7C40384B cavegarden,cavelava events=christmas
 4242 BIWinterPeaks 2 3 09E8071A cavecascade,cavelava,crater events=christmas
+# Version 4 (la terre fertile del bosquet solo sustituye un bloque lleno: DetailsGenerator.detForest; sin el relieve pilars, la
+# aguja de roca: Structures until 4): los mismos casos. Solo cambia 808 BIAutumn 3 (tenia agujas). Despues, dos casos con lo que
+# cambia, en las dos versiones: 19 BIAutumn 2 (bosquet con terre fertile en el aire en la 3) y 26 BIAcidForest 2 (aguja en la 3).
+1234 BIAutumn 2 4 7C40384B cavegarden,cavelava
+5 BIAutumn 1 4 861CBEE4 -
+808 BIAutumn 3 4 9A7BC72F cavegarden,cavecascade,cavecascade,cavegarden,cavecascade,largepit,crater,invisible,invisible
+7 BIMoon 2 4 8A7EBC0B fence
+321 BIMoon 1 4 C9709F42 burned
+9001 BIMoon 3 4 E77C4620 artifact,invisible
+99 BIMars 2 4 93C4AD4E cavelava,cavecascade,ice
+4040 BIMars 1 4 8D273E8C capsule
+2077 BIMars 3 4 546351D5 caveveins,cavegarden,burned,largepit
+4242 BIWinterPeaks 2 4 09E8071A cavecascade,cavelava,crater
+15 BIWinterPeaks 1 4 0531EDD3 meadow
+2026 BIWinterPeaks 3 4 723CEFC6 cavelava,cavecascade,cavegarden,cavelava,cavelava,cavegarden,artifact,tree,meadow
+31 BIAcidForest 2 4 220F13D1 -
+600 BIAcidForest 1 4 EC1F694C -
+123 BIAcidForest 3 4 6AA49A23 ruins,invisible
+5 BIShed 3 4 E1BE6430 -
+1 BICometCinder 1 4 82E465F3 -
+777 BICometCinder 1 4 81C8742F -
+19 BIAutumn 2 3 D845EA97 caveruins,cavegarden,ruins,heal,grove,ice
+19 BIAutumn 2 4 C6921EB2 caveruins,cavegarden,ruins,heal,grove,ice
+26 BIAcidForest 2 3 64E3193E volcano,robot
+26 BIAcidForest 2 4 F4F86369 volcano,robot

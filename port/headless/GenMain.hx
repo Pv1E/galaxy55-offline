@@ -31,6 +31,8 @@ import Common;
 	  hl port/out/gen.hl --registry                     tipos de las estructuras (Structures) frente a las anomalias de kubindex.json
 	  hl port/out/gen.hl --liquidos [CASOS]             lava y cascadas paradas junto a algo que romperian al pasar (hierbas...):
 	                                                    cuantas por planeta y bloque (sale con codigo 1 si hay alguna)
+	  hl port/out/gen.hl --bosquet [CASOS]              terre fertile que los bosquets ponen en el aire y agujas de roca (relieve
+	                                                    pilars): ninguna desde la version 4 (sale con codigo 1 si hay alguna)
 	CASOS: --seeds A-B (o una sola), --biomes B1,B2 (todos menos BITest y BIShed; las cometas miden COMET_SIZE con cualquier
 	tamano), --sizes 1,2,3 (en trozos), --version N (Generator.VERSION), --events E1,E2 (eventos del calendario activos,
 	CalendarEvents: ninguno por defecto). Por defecto: --profile 1-5 de tamano 3, --steps 1-100
@@ -771,6 +773,39 @@ class GenMain {
 		out(bad == 0 ? 'LIQUIDOS OK (${cases.length} casos)' : 'LIQUIDOS PARADOS ($total en $bad de ${cases.length} casos)');
 		Sys.exit(bad == 0 ? 0 : 1);
 	}
+
+	/**
+	 * --bosquet [CASOS] (generador version 4): la terre fertile que los bosquets (detForest) ponen en una celda sin bloque lleno
+	 * (vacia, hierba...: queda en el aire) y los relieves pilars (la aguja de roca). Cuenta lo que pone el bosquet, con el
+	 * generador vigilado (GroveWatch): una costra del terreno que ya colgaba sobre una gruta y que la terre fertile sustituye no
+	 * cuenta. Con la version 4 no hay ninguna; con --version 3 salen las de antes (19 BIAutumn 2: una capa sobre 15 bloques de
+	 * vacio; 26 BIAcidForest 2: la aguja). Sale con codigo 1 si hay alguna
+	 */
+	static function grove( args : Array<String> ) {
+		var cases = parseCases(args, "1-60", "2");
+		var bad = 0, groves = 0, inAir = 0, needles = 0;
+		for( c in cases ) {
+			if( isComet(c.biome) ) continue;
+			var biome : BiomeKind = Type.createEnum(BiomeKind, c.biome);
+			var g = new GroveWatch(c.size << Const.BITS, c.seed);
+			g.version = versionOf(c);
+			g.events = events;
+			g.reserveBlocks(biome);
+			g.startGenerate(biome);
+			while( g.process(1000000) ) {}
+			var pil = [for( p in g.poses ) if( p.id == "pilars" ) p.x + " " + p.y];
+			groves += g.groves;
+			inAir += g.inAir;
+			needles += pil.length;
+			if( g.inAir == 0 && pil.length == 0 ) continue;
+			bad++;
+			out("MAL    " + caseName(c) + (g.inAir == 0 ? "" : ": terre fertile en el aire " + g.inAir + " (la primera: " + g.firstAir + ")")
+				+ (pil.length == 0 ? "" : " pilars en " + pil.join(", ")));
+		}
+		out(bad == 0 ? 'BOSQUET OK (${cases.length} casos, $groves bosquets)'
+			: 'BOSQUET MAL ($inAir terre fertile en el aire, $needles agujas, en $bad de ${cases.length} casos; $groves bosquets)');
+		Sys.exit(bad == 0 ? 0 : 1);
+	}
 	#end
 
 	#if (sys || nodejs)
@@ -844,6 +879,7 @@ class GenMain {
 			case "--fuzz": fuzz(args);
 			case "--registry": registry();
 			case "--liquidos": liquids(args);
+			case "--bosquet": grove(args);
 			default:
 				// un solo caso: --events E1,E2 en cualquier sitio despues de los tres primeros
 				var at = args.indexOf("--events");
@@ -863,3 +899,43 @@ class GenMain {
 		#end
 	}
 }
+
+#if (sys || nodejs)
+/**
+ * GenMain --bosquet: el generador con cada bosquet vigilado. Antes de detForest guarda que celdas tienen un bloque lleno
+ * (isSolidAt) alrededor (su circulo mide 39 de radio como mucho, sus copas 9 mas) y despues cuenta la terre fertile que ha quedado
+ * donde no lo habia
+ */
+@:access(gen.Generator)
+@:access(gen.DetailsGenerator)
+private class GroveWatch extends gen.DetailsGenerator {
+	static inline var R = 48;
+	public var groves = 0;
+	public var inAir = 0;
+	public var firstAir : String = null;
+
+	public function new( size : Int, seed : Int ) {
+		super(size, seed);
+	}
+
+	override function detForest( x : Int, y : Int, z : Int ) : Bool {
+		var side = 2 * R + 1, solid = haxe.io.Bytes.alloc(side * side * Const.ZSIZE);
+		for( dy in -R...R + 1 )
+			for( dx in -R...R + 1 )
+				for( zz in 0...Const.ZSIZE )
+					if( isSolidAt(x + dx, y + dy, zz) ) solid.set(((dy + R) * side + dx + R) * Const.ZSIZE + zz, 1);
+		var ok = super.detForest(x, y, z);
+		if( !ok ) return ok;
+		groves++;
+		for( dy in -R...R + 1 )
+			for( dx in -R...R + 1 )
+				for( zz in 0...Const.ZSIZE ) {
+					var v = get(x + dx, y + dy, zz);
+					if( v == 0 || (v & 127) >= blocks.length || blocks[v & 127].k != BPlantSoil ) continue;
+					if( solid.get(((dy + R) * side + dx + R) * Const.ZSIZE + zz) != 0 ) continue;
+					if( inAir++ == 0 ) firstAir = real(x + dx) + " " + real(y + dy) + " " + zz;
+				}
+		return ok;
+	}
+}
+#end
