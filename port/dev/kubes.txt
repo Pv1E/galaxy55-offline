@@ -4,8 +4,8 @@
 # Capturas port/out/kubes_*.png
 wait 3
 setlang fr
-# en el planeta, la cantina (una caja) ensena su "ES" al derecho por las caras +x y -y; un cubo entero lo ensenaria al reves
-# (sus UV van al contrario): el lienzo del editor tiene que ensenar las caras como el bloque (kubes_cantina_*)
+# en el planeta, la cantina (una caja) ensena su "ES" al derecho por las caras +x y -y, como lo haria un cubo entero (World.addQuad4):
+# el lienzo del editor tiene que ensenar las caras como el bloque (kubes_cantina_*)
 planet
 wait 30
 filla 44 52 84 76 46 56 BRock

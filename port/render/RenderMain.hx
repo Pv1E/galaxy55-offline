@@ -162,10 +162,10 @@ class RenderMain extends hxd.App {
 		m.pts.push(new h3d.col.Point(p[3], p[4], p[5]));
 		m.pts.push(new h3d.col.Point(p[6], p[7], p[8]));
 		m.pts.push(new h3d.col.Point(p[9], p[10], p[11]));
-		m.uvs.push(new h3d.prim.UV(u0, v1));
-		m.uvs.push(new h3d.prim.UV(u1, v1));
-		m.uvs.push(new h3d.prim.UV(u1, v0));
-		m.uvs.push(new h3d.prim.UV(u0, v0));
+		// la casilla en el sentido del original, como en el juego (World.addQuad4): arriba, abajo o un lado por la normal
+		var nz = (p[3] - p[0]) * (p[7] - p[1]) - (p[4] - p[1]) * (p[6] - p[0]);
+		var corners = nz > 1e-6 ? [u0, v1, u0, v0, u1, v0, u1, v1] : nz < -1e-6 ? [u1, v1, u1, v0, u0, v0, u0, v1] : [u1, v1, u0, v1, u0, v0, u1, v0];
+		for( k in 0...4 ) m.uvs.push(new h3d.prim.UV(corners[k * 2], corners[k * 2 + 1]));
 		for( i in 0...4 ) m.cols.push(new h3d.col.Point(shade, shade, shade));
 		m.idx.push(b); m.idx.push(b + 1); m.idx.push(b + 2);
 		m.idx.push(b); m.idx.push(b + 2); m.idx.push(b + 3);
