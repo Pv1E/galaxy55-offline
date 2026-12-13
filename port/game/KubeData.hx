@@ -201,6 +201,9 @@ class KubeData {
 			// el primero de los 4 (pared en +y): se ve de frente desde la camara de la vista previa y de los iconos
 			b.size = Painting.sizes(box)[0];
 			b.wall = 0;
+		case "stairs":
+			// el primero de los 4 giros (respaldo en +y), como el de la paleta
+			b.stair = 0;
 		case "box", "door":
 			b.size = { x1 : box[0] / SIZE, y1 : box[1] / SIZE, z1 : box[2] / SIZE, x2 : box[3] / SIZE, y2 : box[4] / SIZE, z2 : box[5] / SIZE };
 			if( open ) {
@@ -226,6 +229,8 @@ class KubeData {
 	/** forma del editor que corresponde a un bloque del juego */
 	public static function shapeOf( b : Block ) : KubeCore.KubeShape {
 		if( b.wall >= 0 ) return shapeById("painting");
+		// antes que BTReduced: una escalera salia como una caja entera (su BFSize no existe, ocupa la celda)
+		if( b.stair >= 0 ) return shapeById("stairs");
 		return shapeById(switch( b.type ) {
 			case BTExtended: "cube6";
 			case BTReduced: b.toggle != null && b.toggle.model != null ? "door" : "box";
@@ -527,6 +532,10 @@ class KubeData {
 				// los giros sin precio: no salen en la paleta (solo el primero)
 				lines.push(line(id + (t == 0 ? "" : "Turn" + t), BTModel, tile(SIDE), "[]", "[]", flags.concat(['BFOnWall($t)', bs, "BFMagnet(None)"]), t == 0 ? quoted : '"-"', t == 0 ? "100" : "null"));
 			}
+		case "stairs":
+			// como BWoodStairs: 4 bloques seguidos, uno por giro (BFStair), el primero con el respaldo en +y
+			for( t in 0...4 )
+				lines.push(line(id + (t == 0 ? "" : "Turn" + t), BTReduced, tile(SIDE), tile(UP), tile(DOWN), flags.concat(['BFStair($t)']), t == 0 ? quoted : '"-"', t == 0 ? "100" : "null"));
 		case "plane":
 			// como BWoodWindow: la X gira a la Y (la siguiente) con BFFlip
 			lines.push(line(id, BTModel2Side, tile(SIDE), "[]", "[]", flags.concat(["BFModel(MPlanX)", "BFFlip"]), quoted));
