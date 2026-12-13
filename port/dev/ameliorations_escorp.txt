@@ -1,7 +1,7 @@
 # Mejoras de la ESCorp (EscorpUpgrades, anadido del port). Aventura sin tutorial, semilla 4242 (sistema 0: planetas 0 y 1,
 # cometa forzada 9). Con -Extra "--lang=fr" -Timeout 900. "print upgrades" = cada mejora (oculta, nivel, comprada, encendida,
 # precio, se puede, bloqueada), keepMain, stockage y la opcion de perder el equipo; "print menu" = los botones de la pantalla.
-# 1) el planeta 0 es el principal. Pantalla sin hexalita: los seis botones desactivados (solo Retour)
+# 1) el planeta 0 es el principal. Pantalla sin hexalita: los siete botones desactivados (solo Retour)
 # 2) con hexalita: comprar el nivel 1 del stockage (confirmacion; Oui) deja el foco en su boton; una bouee (Quantite 1, Oui) y
 #    tres de una vez con el teclado (Intro, derecha dos veces = 3, abajo dos veces = Oui, Intro): 4 bouees, 120 de hexalita;
 #    interruptor: se compra encendido, se apaga y se enciende sin confirmacion ni pago
@@ -48,7 +48,7 @@ button 1
 wait 5
 print menu
 print upgrades
-button 5
+button 6
 wait 3
 print menu
 button 2
@@ -71,16 +71,16 @@ wait 5
 print menu
 print upgrades
 print buoys
-button 3
+button 4
 wait 3
 button 1
 wait 5
 print upgrades
-button 3
+button 4
 wait 3
 print upgrades
 shot amelio_interrupteur_off
-button 3
+button 4
 wait 3
 print upgrades
 close

@@ -1,0 +1,76 @@
+# Detector de anomalias (mejora ESCorp EscorpUpgrades.ANOMALY_DETECTOR, Kubindex.approach). Aventura sin tutorial, semilla 25:
+# el planeta 0 (Otono, tamano 3) tiene 10 anomalias (print kub), entre ellas cuatro jardines de gruta (0, 1, 4 y 6) y un robot
+# abandonado (8). Con -Extra "--lang=fr" -Timeout 600. "print kub": anomalias = tipos identificados, cerca = las anomalias cerca
+# de las que se ha pasado (planeta/semilla:numero), avisos = los de arriba a la derecha ("titulo > nombre").
+# 1) sin el detector: el robot y el primer jardin, "Anomalie identifiee"; el segundo jardin, nada (tipo ya identificado)
+# 2) la pantalla de las mejoras con las siete (cabe en 1280 x 720); el detector comprado (encendido): el robot otra vez, nada
+#    (ya visto); el tercer jardin, "Anomalie a proximite" (captura); el mismo otra vez, nada
+# 3) apagado: el cuarto jardin, nada (pero queda apuntado); encendido otra vez, el cuarto jardin, nada
+wait 3
+tuto notuto 25
+waitfor map
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+print kub
+# 1) sin el detector
+kub goanomaly 8
+wait 20
+print kub
+wait 80
+kub goanomaly 0
+wait 20
+print kub
+wait 80
+kub goanomaly 1
+wait 20
+print kub
+wait 80
+# 2) la pantalla y la compra
+escorp hexalite 2000
+escorp upgrades
+wait 5
+print menu
+shot detecteur_ecran
+button 3
+wait 3
+print menu
+button 1
+wait 5
+print menu
+print upgrades
+shot detecteur_achete
+close
+wait 5
+kub goanomaly 8
+wait 20
+print kub
+wait 80
+kub goanomaly 4
+wait 12
+shot detecteur_avis
+wait 8
+print kub
+wait 80
+kub goanomaly 8
+wait 20
+kub goanomaly 4
+wait 20
+print kub
+wait 80
+# 3) apagado y encendido
+upgrade off anomaly_detector
+kub goanomaly 6
+wait 20
+print kub
+wait 80
+upgrade on anomaly_detector
+kub goanomaly 8
+wait 20
+kub goanomaly 6
+wait 20
+print kub
+print upgrades
