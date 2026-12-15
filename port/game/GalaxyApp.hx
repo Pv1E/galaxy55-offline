@@ -335,6 +335,9 @@ class GalaxyApp extends hxd.App {
 	#if web
 	/** navegador: segundos esperando a que se suelte Echap para capturar el raton (captureMouse); -1 = nada en espera */
 	var lockAfterEsc = -1.;
+	/** web: el puntero se perdio en el plein ecran (hora); se decide a los 0,3 s si fue la salida del plein ecran o no (update) */
+	var lockLostAt = 0.;
+	var escapeOwnedLast = false;
 	/** "Clic para jugar": el juego quiere el raton y el navegador no se lo ha dado (lockMissing: desde hace cuanto) */
 	var lockHint : h2d.Text;
 	var lockMissing = 0.;
@@ -448,6 +451,13 @@ class GalaxyApp extends hxd.App {
 		win.onMouseModeChange = function( from, to ) {
 			// con el dedo (TouchPad) no hay captura que perder: captureMouse deja el modo en absoluto, sin pausa
 			if( to != Absolute || !captured || state != Playing || TouchPad.active ) return null;
+			// plein ecran: Echap (sin menu abierto), F11 o el boton salen de el y sueltan el puntero con el mismo gesto: no es una pausa.
+			// El modo se queda en relativo (un clic captura de nuevo); sin salir del plein ecran en 0,3 s, el puntero se perdio por otra
+			// cosa y se pausa (update)
+			if( WebPage.fullscreenLeaving() ) {
+				lockLostAt = haxe.Timer.stamp();
+				return Relative(onMouse, true);
+			}
 			// pilotando la nave, Echap la deja donde esta (como en el PC), sin pausa, y el raton vuelve con un clic: el modo se queda
 			// en relativo. Heaps lo pasaba a absoluto, donde un clic no pide la captura: "Clique pour jouer" no se iba nunca
 			if( game != null && game.piloting ) {
@@ -1190,7 +1200,7 @@ class GalaxyApp extends hxd.App {
 		chatBox.update(dt);
 		// T o Intro (no el Intro que acaba de mandar un mensaje); pilotando, Intro deja la nave (Keys "leave") y solo vale T
 		var K = hxd.Key;
-		var key = K.isPressed(K.T) || ((K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER)) && !(state == Playing && game != null && game.piloting));
+		var key = K.isPressed(K.T) || ((K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER)) && !K.isDown(K.ALT) && !(state == Playing && game != null && game.piloting));
 		if( !chatBox.typing && key && chatCanOpen() && chatBox.stoppedFrame != hxd.Timer.frameCount ) {
 			chatBox.open();
 			captureMouse(false);
@@ -1227,6 +1237,19 @@ class GalaxyApp extends hxd.App {
 	 * del mapa, el inventario, la paleta, la tienda, los contratos, la Base de datos, el almacen o una ventana de confirmacion.
 	 * La cantina no: el juego sigue alrededor
 	 */
+	/**
+	 * Echap tiene algo que cerrar: el chat, una pantalla (no el menu principal, que la ignora), una ventana, un panel, la paleta, la
+	 * cantina, el pilotaje o una ventana del mapa. Sin nada de eso es del navegador: en el plein ecran sale de el, sin pausa
+	 */
+	function escapeOwned() : Bool {
+		if( state == Boot || state == Loading ) return false;
+		if( chatBox != null && chatKeys() ) return true;
+		if( (modal != null && modal.parent != null) || paletteOpen || state == Paused || chest != null ) return true;
+		if( current != null && current.visible && current.parent != null && currentName != "main" ) return true;
+		if( state == Playing ) return game != null && game.piloting;
+		return state == Exploring && explorer != null && (explorer.paused || explorer.hasWindow());
+	}
+
 	function menuOpen() : Bool {
 		return state == Paused || paletteOpen || (current != null && current.visible && current.parent != null) || (modal != null && modal.parent != null);
 	}
@@ -6894,6 +6917,27 @@ class GalaxyApp extends hxd.App {
 				lockAfterEsc = -1;
 				hxd.Window.getInstance().mouseMode = Relative(onMouse, true);
 			}
+		}
+		// puntero perdido en el plein ecran (onMouseModeChange): si el plein ecran sigue, no fue su salida: pausa (o, pilotando, deja la nave)
+		if( lockLostAt > 0 && haxe.Timer.stamp() - lockLostAt > 0.3 ) {
+			lockLostAt = 0;
+			if( captured && state == Playing && game != null && WebPage.isFullscreen() && js.Browser.document.pointerLockElement == null ) {
+				if( game.piloting ) game.stopPiloting();
+				else pause();
+			}
+		}
+		// Echap llega al juego mientras tiene algo que cerrar (el navegador no sale del plein ecran con ella); si no, es del navegador
+		var owned = escapeOwned();
+		if( owned != escapeOwnedLast ) {
+			escapeOwnedLast = owned;
+			WebPage.escapeLock(owned);
+		}
+		#else
+		// F11 o Alt+Intro: el plein ecran, como Opciones > Graficos (Echap nunca lo toca). No al elegir una tecla (KeysScreen)
+		if( !choosingKey() && (hxd.Key.isPressed(hxd.Key.F11) || (hxd.Key.isPressed(hxd.Key.ENTER) && hxd.Key.isDown(hxd.Key.ALT))) ) {
+			Settings.fullscreen = !Settings.fullscreen;
+			hxd.Window.getInstance().displayMode = Settings.fullscreen ? Borderless : Windowed;
+			Settings.save();
 		}
 		#end
 		var tp1 = haxe.Timer.stamp();
