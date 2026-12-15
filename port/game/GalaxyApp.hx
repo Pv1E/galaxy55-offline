@@ -393,6 +393,8 @@ class GalaxyApp extends hxd.App {
 		// primer clic o la primera tecla, el primer sonido ya no espera a que se abra la salida de audio
 		Snd.open();
 		#end
+		// la pasada opaca de cerca a lejos (GameRenderer)
+		s3d.renderer = new GameRenderer();
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();

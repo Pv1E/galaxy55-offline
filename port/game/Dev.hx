@@ -80,6 +80,7 @@ import EscorpUpgrades;
  *   print meshstats         triangulos de las mallas del planeta por tipo de material (opaco, hojas, alpha...): todos y los que
  *                           se dibujan en esta imagen (los de los trozos a la vista)
  *   print meshhide TIPO|none  oculta las mallas de ese tipo (opaco, hojas-7, hojas-1, alpha) para ver cuanto cuestan; none las muestra
+ *   chunksort on|off        la pasada opaca de cerca a lejos (GameRenderer) o en el orden de la escena, como --nochunksort
  *   print mallas            casillas de World.meshes del planeta y de la nave: las que tienen malla y las libres, que se
  *                           reutilizan al rehacer un trozo (no crecen al fabricar una y otra vez con el sintetizador)
  *   key NOMBRE / unkey      pulsar y soltar una accion: dig, place, jump
@@ -1716,6 +1717,9 @@ class Dev {
 					}
 				case "maxfps": Settings.maxFps = Std.parseInt(a[1]);
 				case "fps": Sys.println("fps " + Std.int(hxd.Timer.fps()));
+				case "chunksort":
+					// chunksort on|off: la pasada opaca de cerca a lejos (GameRenderer) o en el orden de la escena, como --nochunksort
+					GameRenderer.sortChunks = a[1] != "off";
 				case "perf":
 					// perf start | perf stop ETIQUETA: media, mediana, p95 y maximo del intervalo entre imagenes (GalaxyApp.perfStop)
 					if( a[1] == "start" ) app.perfStart();

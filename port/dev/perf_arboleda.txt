@@ -1,0 +1,29 @@
+# Coste por imagen en un planeta con una Arboleda (muchas hojas): media, mediana, p95 y maximo, triangulos y llamadas de dibujo en
+# tres sitios (donde se aterriza, bajo el bosque y entre sus troncos), y los triangulos por tipo de malla.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/perf_arboleda.txt -Timeout 150 -Extra "--seed=291856 --bgbiome=BIAutumn --size=1 --genversion=3 --events=christmas --novsync"
+# --novsync: con VSync la ventana minimizada se queda en ~36 ms por imagen y no se ve nada. Con --nochunksort, lo mismo con la pasada
+# opaca en el orden de la escena (sin GameRenderer.nearToFar). Alternar las dos compilaciones varias veces: el PC mete ruido.
+wait 30
+planet
+wait 100
+waitfor ground
+wait 150
+print meshstats
+perf start
+wait 400
+perf stop aterrizaje
+tp 100 100 top
+wait 60
+waitfor ground
+wait 150
+perf start
+wait 400
+perf stop bajo_el_bosque
+tp 7 65 top
+wait 60
+waitfor ground
+wait 150
+perf start
+wait 400
+perf stop sobre_las_hojas
+quit
