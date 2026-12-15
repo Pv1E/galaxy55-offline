@@ -155,7 +155,7 @@ class LoadScreen extends Screen {
 	static inline var STEP = 112;
 	public var listX = 130.;
 	public var listY = 140.;
-	var bar : h2d.Graphics;
+	var bar : ScrollBar;
 
 	override function setFocus( i : Int ) {
 		super.setFocus(i);
@@ -167,8 +167,11 @@ class LoadScreen extends Screen {
 	}
 
 	/** rueda del raton: desplaza la lista una fila; si la fila con el foco sale de la vista, el foco pasa a la mas cercana */
-	public function scroll( d : Int ) {
-		var t = top + d, max = rows.length - VISIBLE;
+	public function scroll( d : Int ) scrollTo(top + d);
+
+	/** la fila de arriba (la rueda, la barra); si la fila con el foco sale de la vista, el foco pasa a la mas cercana */
+	public function scrollTo( t : Int ) {
+		var max = rows.length - VISIBLE;
 		if( t > max ) t = max;
 		if( t < 0 ) t = 0;
 		if( t == top ) return;
@@ -199,14 +202,12 @@ class LoadScreen extends Screen {
 			r.y = listY + (i - top) * STEP;
 		}
 		// barra de desplazamiento a la derecha de las filas, solo si no caben todas
-		if( bar == null ) bar = new h2d.Graphics(this);
-		bar.clear();
-		if( rows.length > VISIBLE ) {
-			var x = listX + SaveRow.W + 12, h = VISIBLE * STEP - 8;
-			var th = h * VISIBLE / rows.length;
-			Theme.rect(bar, x, listY, 6, h, 0xFFFFFF, 0.08);
-			Theme.rect(bar, x, listY + (h - th) * top / (rows.length - VISIBLE), 6, th, Theme.ACCENT, 0.8);
+		if( bar == null ) {
+			bar = new ScrollBar(this, VISIBLE * STEP - 8);
+			bar.onScroll = function( p ) scrollTo(Math.round(p));
 		}
+		bar.setPosition(listX + SaveRow.W + 12, listY);
+		bar.set(rows.length, VISIBLE, top);
 	}
 }
 
@@ -5528,11 +5529,11 @@ class GalaxyApp extends hxd.App {
 		if( e.kind != EWheel || e.wheelDelta == 0 ) return;
 		// la lista de teclas (Opciones, desde el menu, la pausa o el mapa)
 		if( current != null && current.active && Std.isOfType(current, KeysScreen) ) {
-			cast(current, KeysScreen).scroll(e.wheelDelta > 0 ? 1 : -1);
+			cast(current, KeysScreen).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
 			return;
 		}
 		if( state == Menu && current != null && current.active && Std.isOfType(current, LoadScreen) ) {
-			cast(current, LoadScreen).scroll(e.wheelDelta > 0 ? 1 : -1);
+			cast(current, LoadScreen).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
 			return;
 		}
 		// escribiendo en el chat, la rueda sube y baja su historial
@@ -5540,9 +5541,9 @@ class GalaxyApp extends hxd.App {
 			chatBox.wheel(e.wheelDelta);
 			return;
 		}
-		// Administracion: la lista de jugadores (y la de los conectados) y el Historial
-		if( current != null && current.active && (currentName == "adminrights" || currentName == "mpoptions") && Std.isOfType(current, ServerListScreen) ) {
-			cast(current, ServerListScreen).scroll(e.wheelDelta > 0 ? 1 : -1);
+		// las listas de filas (Multijugador, Acceso al planeta, Liberar una licencia, Opciones multijugador, Administracion) y el Historial
+		if( current != null && current.active && Std.isOfType(current, ServerListScreen) ) {
+			cast(current, ServerListScreen).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
 			return;
 		}
 		if( current != null && current.active && currentName == "adminhistory" && admHistList != null ) {

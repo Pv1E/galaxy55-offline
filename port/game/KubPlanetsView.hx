@@ -193,4 +193,8 @@ class KubPlanetsView extends KubView {
 	}
 
 	override function scroll( delta : Float ) scrollUnder(delta, [left, right]);
+
+	override function scrollPage( d : Int ) right.page(d);
+
+	override function scrollStick( v : Float, dt : Float ) right.scrollTo(right.top + v * dt * KubScroll.STICK);
 }

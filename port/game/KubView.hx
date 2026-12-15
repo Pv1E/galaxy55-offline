@@ -14,7 +14,7 @@ class KubView extends h2d.Object {
 	/** flechas o cruceta */
 	public function nav( dx : Int, dy : Int ) {}
 
-	/** RePag/AvPag o X del mando: otra categoria o seccion */
+	/** Mayus + RePag/AvPag o X del mando: otra categoria o seccion */
 	public function page( d : Int ) {}
 
 	/** Intro o A */
@@ -22,6 +22,12 @@ class KubView extends h2d.Object {
 
 	/** rueda del raton: desplaza la zona que esta bajo el raton */
 	public function scroll( delta : Float ) {}
+
+	/** Re Pag / Av Pag: una pagina de la ficha (d > 0 = hacia abajo) */
+	public function scrollPage( d : Int ) {}
+
+	/** stick derecho del mando: v (-1...1) x la velocidad, dt en segundos */
+	public function scrollStick( v : Float, dt : Float ) {}
 
 	/** varias zonas desplazables: la que tiene el raton encima */
 	function scrollUnder( delta : Float, boxes : Array<KubScroll> ) {

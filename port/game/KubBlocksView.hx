@@ -131,4 +131,8 @@ class KubBlocksView extends KubView {
 	override function page( d : Int ) setCat((cat + d + CATS.length) % CATS.length);
 
 	override function scroll( delta : Float ) scrollUnder(delta, [grid, detail.box]);
+
+	override function scrollPage( d : Int ) detail.box.page(d);
+
+	override function scrollStick( v : Float, dt : Float ) detail.box.scrollTo(detail.box.top + v * dt * KubScroll.STICK);
 }

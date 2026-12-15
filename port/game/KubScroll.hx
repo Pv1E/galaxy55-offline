@@ -16,7 +16,11 @@ class KubScroll extends h2d.Object {
 	public var w(default, null) : Int;
 	public var h(default, null) : Int;
 	var mask : h2d.Mask;
-	var bar : h2d.Graphics;
+	var bar : ScrollBar;
+	/** pixeles por segundo con el stick del mando a fondo */
+	public static inline var STICK = 900.;
+	/** lo que baja o sube un paso de rueda (una fila del contenido); Mayus, x4 */
+	public var step = 60.;
 	/** hijos que se construyen la primera vez que entran en la zona (lazy) */
 	var pending : Array<{ o : h2d.Object, build : h2d.Object -> Void }> = [];
 
@@ -26,7 +30,9 @@ class KubScroll extends h2d.Object {
 		this.h = h;
 		mask = new h2d.Mask(w, h, this);
 		content = new h2d.Object(mask);
-		bar = new h2d.Graphics(this);
+		bar = new ScrollBar(this, h, true);
+		bar.x = w - ScrollBar.W;
+		bar.onScroll = function( p ) scrollTo(p);
 	}
 
 	public function clear() {
@@ -69,8 +75,13 @@ class KubScroll extends h2d.Object {
 		}
 	}
 
-	/** rueda: delta > 0 = hacia abajo */
-	public function scroll( delta : Float ) scrollTo(top + (delta > 0 ? 60 : -60));
+	/** rueda: delta > 0 = hacia abajo (un paso de 0 no mueve nada) */
+	public function scroll( delta : Float ) {
+		if( delta != 0 ) scrollTo(top + (delta > 0 ? 1 : -1) * step * ScrollBar.wheelMul());
+	}
+
+	/** una pagina (Re Pag / Av Pag, mando): dir > 0 = hacia abajo, con un poco de solape */
+	public function page( dir : Int ) scrollTo(top + dir * Math.max(step, h - step));
 
 	/** desplaza lo justo para que se vea la franja y..y+hh del contenido */
 	public function ensure( y : Float, hh : Float ) {
@@ -89,12 +100,5 @@ class KubScroll extends h2d.Object {
 	/** se termina de llenar: barra de desplazamiento a la derecha si no cabe */
 	public function done() scrollTo(top);
 
-	function drawBar() {
-		bar.clear();
-		if( contentH <= h ) return;
-		var bh = Math.max(24, h * h / contentH);
-		var by = (h - bh) * top / (contentH - h);
-		Theme.rect(bar, w - 4, 0, 4, h, 0xFFFFFF, 0.06);
-		Theme.rect(bar, w - 4, by, 4, bh, Theme.ACCENT, 0.7);
-	}
+	function drawBar() bar.set(contentH, h, mask.scrollY);
 }

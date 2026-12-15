@@ -402,7 +402,7 @@ class ServerListScreen extends Screen {
 	public var listX = 130.;
 	public var listY = 130.;
 	public var onTick : Float -> Void;
-	var bar : h2d.Graphics;
+	var bar : ScrollBar;
 
 	override function setFocus( i : Int ) {
 		super.setFocus(i);
@@ -413,8 +413,11 @@ class ServerListScreen extends Screen {
 		}
 	}
 
-	public function scroll( d : Int ) {
-		var t = top + d, max = rows.length - VISIBLE;
+	public function scroll( d : Int ) scrollTo(top + d);
+
+	/** la fila de arriba (la rueda, la barra); si la fila con el foco sale de la vista, el foco pasa a la mas cercana */
+	public function scrollTo( t : Int ) {
+		var max = rows.length - VISIBLE;
 		if( t > max ) t = max;
 		if( t < 0 ) t = 0;
 		if( t == top ) return;
@@ -438,13 +441,16 @@ class ServerListScreen extends Screen {
 			r.x = listX;
 			r.y = listY + (i - top) * STEP;
 		}
-		if( bar == null ) bar = new h2d.Graphics(this);
-		bar.clear();
-		if( rows.length > VISIBLE ) {
-			var x = listX + ServerRow.W + 12, h = VISIBLE * STEP - 8;
-			var th = h * VISIBLE / rows.length;
-			Theme.rect(bar, x, listY, 6, h, 0xFFFFFF, 0.08);
-			Theme.rect(bar, x, listY + (h - th) * top / (rows.length - VISIBLE), 6, th, Theme.ACCENT, 0.8);
+		// VISIBLE se puede cambiar antes de la primera colocacion: la barra se rehace si ya no mide lo mismo
+		if( bar != null && bar.length != VISIBLE * STEP - 8 ) {
+			bar.remove();
+			bar = null;
 		}
+		if( bar == null ) {
+			bar = new ScrollBar(this, VISIBLE * STEP - 8);
+			bar.onScroll = function( p ) scrollTo(Math.round(p));
+		}
+		bar.setPosition(listX + ServerRow.W + 12, listY);
+		bar.set(rows.length, VISIBLE, top);
 	}
 }
