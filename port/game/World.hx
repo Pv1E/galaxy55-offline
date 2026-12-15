@@ -258,6 +258,21 @@ class MeshJobs {
 #end
 
 /**
+ * Un objeto de malla de un trozo del mundo (anadido del port): con la distancia horizontal a la camara de su caja (key, la pone
+ * World.cullChunks en cada imagen) para que GameRenderer pinte los trozos de cerca a lejos
+ */
+class ChunkMesh extends h3d.scene.Mesh {
+	public var key = 0.;
+	/** se descartan los pixeles transparentes (hojas, plantas): sus fragmentos no se pueden descartar antes de pintarlos, van despues de lo opaco */
+	public var cutout : Bool;
+
+	public function new( prim : h3d.prim.Primitive, mat : h3d.mat.Material, parent : h3d.scene.Object ) {
+		super(prim, mat, parent);
+		cutout = mat.textureShader != null && mat.textureShader.killAlpha;
+	}
+}
+
+/**
  * Malla de un trozo del mundo (anadido del port): un Polygon que solo guarda los floats ya preparados (ofBuf: los de ChunkBuf; si
  * no, al subirse a la tarjeta suelta sus puntos, normales, uvs y colores), por si hubiera que volver a subirlos. Con los objetos
  * de todo el planeta vivos, cada pasada del recolector de memoria de HashLink tardaba decenas de ms (al construir los trozos en la
@@ -360,9 +375,9 @@ class World extends WorldData {
 	var atlas : h3d.mat.Texture;
 	var phase = 0;
 	var chunk = 0;
-	var meshes = new Array<h3d.scene.Mesh>();
+	var meshes = new Array<ChunkMesh>();
 	static inline var VIEW_RADIUS = 180.;
-	var meshExtra = new Array<Array<h3d.scene.Mesh>>();
+	var meshExtra = new Array<Array<ChunkMesh>>();
 	var meshCx = new Array<Float>();
 	var meshCy = new Array<Float>();
 	/**
@@ -1937,7 +1952,7 @@ class World extends WorldData {
 	}
 
 	function addChunkMesh( poly : ChunkPrim, mat : h3d.mat.Material ) {
-		var m = new h3d.scene.Mesh(poly, mat, root);
+		var m = new ChunkMesh(poly, mat, root);
 		var i = freeMeshes.pop();
 		if( i == null ) {
 			i = meshes.length;
@@ -2025,7 +2040,7 @@ class World extends WorldData {
 
 	var cullPt = new h3d.col.Point();
 
-	function chunkInView( m : h3d.scene.Mesh, fr : h3d.col.Frustum, t : h3d.Matrix, ex : Float, ey : Float, k : Float ) : Bool @:privateAccess {
+	function chunkInView( m : ChunkMesh, fr : h3d.col.Frustum, t : h3d.Matrix, ex : Float, ey : Float, k : Float ) : Bool @:privateAccess {
 		var b = m.primitive.getBounds();
 		if( b == null || b.isEmpty() ) return true;
 		// centro de la caja en la raiz, y despues en el mundo; las mitades del giro de la caja salen de |t| (sin giro: las mismas)
@@ -2040,6 +2055,8 @@ class World extends WorldData {
 		var r = Math.sqrt(hx * hx + hy * hy);
 		var dx = cx - ex, dy = cy - ey;
 		var d = Math.sqrt(dx * dx + dy * dy);
+		// la distancia que ordena la pasada opaca de cerca a lejos (GameRenderer)
+		m.key = d;
 		var dn = d > r ? d - r : 0., df = d + r;
 		// lo mas bajo y lo mas alto del trozo una vez curvado (las olas del agua: 1 de margen)
 		var z0 = cz - bz - df * df * k - 1, z1 = cz + bz - dn * dn * k + 1;
@@ -2086,7 +2103,7 @@ class World extends WorldData {
 					var c = ex != null ? ex[k] : null;
 					if( show && c == null ) {
 						if( ex == null ) ex = meshExtra[i] = [for( _ in 0...8 ) null];
-						c = ex[k] = new h3d.scene.Mesh(m.primitive, m.material, root);
+						c = ex[k] = new ChunkMesh(m.primitive, m.material, root);
 					}
 					if( c != null ) {
 						c.visible = show;

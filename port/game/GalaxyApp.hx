@@ -393,6 +393,8 @@ class GalaxyApp extends hxd.App {
 		// primer clic o la primera tecla, el primer sonido ya no espera a que se abra la salida de audio
 		Snd.open();
 		#end
+		// la pasada opaca de cerca a lejos (GameRenderer)
+		s3d.renderer = new GameRenderer();
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();
@@ -6813,9 +6815,61 @@ class GalaxyApp extends hxd.App {
 	 */
 	var snowAreaBuf = { x : 0., y : 0., z : 0., r : 0. };
 
+	/**
+	 * Mediciones por imagen (anadido del port, dev `perf start` / `perf stop ETIQUETA`): el intervalo entre imagenes, lo que tardaron
+	 * el update y el render de la anterior (profUpdate, profRender) y sus llamadas de dibujo y triangulos (h3d.Engine), para comparar
+	 * dos planetas o dos compilaciones sin el VSync (--novsync) escondiendo el coste real
+	 */
+	var perfT : Array<Float> = null;
+	var perfU : Array<Float>;
+	var perfR : Array<Float>;
+	var perfC : Array<Float>;
+	var perfTri : Array<Float>;
+	var perfLast = 0.;
+
+	public function perfStart() {
+		perfT = [];
+		perfU = [];
+		perfR = [];
+		perfC = [];
+		perfTri = [];
+		perfLast = 0;
+	}
+
+	function perfSample( now : Float ) {
+		if( perfLast > 0 ) {
+			perfT.push((now - perfLast) * 1000);
+			perfU.push(profUpdate);
+			perfR.push(profRender);
+			perfC.push(engine.drawCalls);
+			perfTri.push(engine.drawTriangles);
+		}
+		perfLast = now;
+	}
+
+	/** la linea de resumen de lo medido desde perfStart (media, mediana, percentil 95 y maximo del intervalo entre imagenes en ms) */
+	public function perfStop( label : String ) : String {
+		if( perfT == null || perfT.length == 0 ) return "perf " + label + ": sin imagenes";
+		function avg( l : Array<Float> ) : Float {
+			var t = 0.;
+			for( v in l ) t += v;
+			return t / l.length;
+		}
+		function r( v : Float, ?d = 100. ) : Float return Math.round(v * d) / d;
+		var sorted = perfT.copy();
+		sorted.sort(Reflect.compare);
+		var n = sorted.length;
+		var out = "perf " + label + ": " + n + " imagenes, " + r(avg(perfT)) + " ms de media (" + Std.int(1000 / avg(perfT)) + " fps), mediana " + r(sorted[n >> 1])
+			+ ", p95 " + r(sorted[Std.int(n * 0.95)]) + ", max " + r(sorted[n - 1]) + " | update " + r(avg(perfU)) + " ms, render " + r(avg(perfR))
+			+ " ms | " + r(avg(perfC), 1) + " llamadas de dibujo, " + Std.int(avg(perfTri)) + " triangulos";
+		perfT = null;
+		return out;
+	}
+
 	override function update( dt : Float ) {
 		var tFrame = haxe.Timer.stamp();
 		limitFps();
+		if( perfT != null ) perfSample(tFrame);
 		frames++;
 		// diagnostico (--frametime): fotogramas lentos y en que estado estaba el juego
 		if( frameTime ) {
