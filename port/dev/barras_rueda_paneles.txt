@@ -1,0 +1,40 @@
+# Rueda con un panel abierto (Inventario, Stockage, Contratos, ...): no debe cambiar la casilla de la barra de detras
+wait 3
+tuto notuto 4242
+waitfor map
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+slot 0
+wheel 1
+wait 3
+print inv
+invscreen open
+wait 10
+wheel 1
+wheel 1
+wait 3
+print inv
+tap esc
+wait 10
+storage open
+wait 10
+wheel 1
+wait 3
+print inv
+close
+wait 5
+contracts
+wait 10
+wheel 1
+wait 3
+print inv
+contracts close
+wait 5
+wheel 1
+wait 3
+print inv
+quit

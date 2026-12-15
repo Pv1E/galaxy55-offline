@@ -950,11 +950,20 @@ class GalaxyApp extends hxd.App {
 	function reopenMulti() {
 		var old = screens.get("multi");
 		var at = old != null ? old.focus : 0;
+		var top = old != null && Std.isOfType(old, ServerListScreen) ? cast(old, ServerListScreen).top : 0;
 		screens.remove("multi");
 		if( old != null ) old.remove();
 		show("multi");
 		var s = cast(current, ServerListScreen);
+		keepTop(s, top);
 		if( at < s.rows.length ) s.setFocus(at);
+	}
+
+	/** una lista de filas reconstruida (sondas, cambios en el servidor) sigue por donde iba, sin pasarse del final */
+	function keepTop( s : ServerListScreen, top : Int ) {
+		var max = s.rows.length - s.VISIBLE;
+		s.top = top < max ? top : max < 0 ? 0 : max;
+		s.layout();
 	}
 
 	/** anadir (e = null, con from si viene de la red local) o modificar un servidor guardado: nombre y direccion */
@@ -2285,9 +2294,11 @@ class GalaxyApp extends hxd.App {
 		accessDirty = false;
 		var old = screens.get("mpaccess");
 		var focus = old != null && !force ? old.focus : 0;
+		var top = old != null && !force && Std.isOfType(old, ServerListScreen) ? cast(old, ServerListScreen).top : 0;
 		screens.remove("mpaccess");
 		if( old != null ) old.remove();
 		show("mpaccess");
+		if( top > 0 && Std.isOfType(current, ServerListScreen) ) keepTop(cast current, top);
 		if( focus > 0 && current != null && current.widgets.length > 0 ) current.setFocus(Std.int(Math.min(focus, current.widgets.length - 1)));
 	}
 
@@ -5634,7 +5645,8 @@ class GalaxyApp extends hxd.App {
 		if( shop != null ) shop.scroll(e.wheelDelta);
 		else if( database != null ) database.scroll(e.wheelDelta);
 		else if( paletteOpen && palette != null ) palette.scroll(e.wheelDelta);
-		else game.scrollInventory(e.wheelDelta > 0 ? -1 : 1);
+		// con un panel abierto (Inventario, Stockage, Contratos, la ventana del robot...) la rueda no toca la barra de detras
+		else if( !menuOpen() && robotDialog == null ) game.scrollInventory(e.wheelDelta > 0 ? -1 : 1);
 	}
 
 	function openPalette() {

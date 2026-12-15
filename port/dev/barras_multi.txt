@@ -1,0 +1,23 @@
+# Multijugador con 8 servidores guardados (port/out/testdata_a/Galaxy55/multijoueur.json, ver barras_multi.ps1): rueda, arrastre y
+# la lista sigue por donde iba cuando se reconstruye (las sondas)
+wait 3
+menu
+waitfor menu
+screen multi
+wait 10
+print menu
+shot multi_0
+wheel 1
+wheel 1
+wait 3
+print menu
+shot multi_1_rueda
+mouse 1145 520
+wait 2
+wait 120
+print menu
+shot multi_2_despues_de_sondas
+mouse 1145 150 click
+wait 3
+print menu
+quit
