@@ -75,6 +75,11 @@ import EscorpUpgrades;
  *   waitfor jump            esperar a que la nave salte en el mapa (entrada o salida de un sistema); exprsys pulsa el sistema
  *                           abierto mas cercano al robot comerciante; exprinfo dice donde esta el robot y como se dibuja
  *   print land              aterrizaje: suelo, gravedad, aturdimiento (stun), cabeceo del casco (bobY), temblor y fundido
+ *   perf start | perf stop ETIQUETA   mediciones por imagen desde start: media, mediana, p95 y maximo del intervalo entre imagenes (ms),
+ *                           update y render, llamadas de dibujo y triangulos (GalaxyApp.perfStop); con --novsync dan el coste real
+ *   print meshstats         triangulos de las mallas del planeta por tipo de material (opaco, hojas, alpha...): todos y los que
+ *                           se dibujan en esta imagen (los de los trozos a la vista)
+ *   print meshhide TIPO|none  oculta las mallas de ese tipo (opaco, hojas-7, hojas-1, alpha) para ver cuanto cuestan; none las muestra
  *   print mallas            casillas de World.meshes del planeta y de la nave: las que tienen malla y las libres, que se
  *                           reutilizan al rehacer un trozo (no crecen al fabricar una y otra vez con el sintetizador)
  *   key NOMBRE / unkey      pulsar y soltar una accion: dig, place, jump
@@ -1711,6 +1716,10 @@ class Dev {
 					}
 				case "maxfps": Settings.maxFps = Std.parseInt(a[1]);
 				case "fps": Sys.println("fps " + Std.int(hxd.Timer.fps()));
+				case "perf":
+					// perf start | perf stop ETIQUETA: media, mediana, p95 y maximo del intervalo entre imagenes (GalaxyApp.perfStop)
+					if( a[1] == "start" ) app.perfStart();
+					else Sys.println(app.perfStop(a.length > 2 ? a.slice(2).join(" ") : ""));
 				case "helptext":
 					// helptext 0|1: opcion de ayuda en pantalla (no se guarda); helptext old: settings.json como el de una version
 					// anterior (showHelp true, sin helpText), que se lee la proxima vez que se abra el juego
@@ -2268,6 +2277,13 @@ class Dev {
 		return out;
 	}
 
+	/** el tipo de una malla del planeta por su material, para print meshstats y meshhide: opaco, hojas-7(back), hojas-1(2 caras) o alpha(...) */
+	static function meshKind( m : h3d.scene.Mesh ) : String {
+		var mt = m.material, ps = mt.mainPass;
+		if( mt.textureShader != null && mt.textureShader.killAlpha ) return ps.culling == Back ? "hojas-7(back)" : "hojas-1(2 caras)";
+		return ps.name == "alpha" ? "alpha(" + mt.blendMode + ",layer" + ps.layer + ")" : "opaco";
+	}
+
 	function print( a : Array<String>, g : GameView, app : GalaxyApp ) {
 		if( a[1] == "mploots" ) {
 			// el anfitrion: los sueltos de su servidor (id bloque x n en x,y,z; espera; contenedor)
@@ -2768,6 +2784,41 @@ class Dev {
 			var ic = @:privateAccess app.statusIcon;
 			Sys.println("potencia " + g.miningPower + " icono " + (ic.visible ? "visible alfa " + Math.round(ic.alpha * 100) / 100 : "no"));
 		case "parts": Sys.println(@:privateAccess g.parts.devInfo(g.px, g.py));
+		case "meshstats":
+			// triangulos de las mallas del planeta por tipo de material (todas / las que se dibujan en esta imagen, sin cullChunks)
+			var st : Map<String, { n : Int, tris : Int, vis : Int }> = new Map();
+			function add( m : h3d.scene.Mesh ) {
+				if( m == null ) return;
+				var kind = meshKind(m);
+				var e = st.get(kind);
+				if( e == null ) st.set(kind, e = { n : 0, tris : 0, vis : 0 });
+				var t = Std.int(m.primitive.triCount());
+				e.n++;
+				e.tris += t;
+				if( !m.culled ) e.vis += t;
+			}
+			@:privateAccess {
+				for( m in w.meshes ) add(m);
+				for( l in w.meshExtra ) if( l != null ) for( m in l ) add(m);
+			}
+			var tot = 0, vis = 0;
+			for( k in st.keys() ) {
+				var e = st.get(k);
+				tot += e.tris;
+				vis += e.vis;
+				Sys.println("meshstats " + k + ": " + e.n + " mallas, " + e.tris + " triangulos, " + e.vis + " visibles");
+			}
+			Sys.println("meshstats total: " + tot + " triangulos, " + vis + " visibles");
+		case "meshhide":
+			// meshhide TIPO|none: oculta las mallas cuyo tipo (meshKind) empieza por TIPO, para ver cuanto cuestan; none las muestra
+			var which = a.slice(2).join(" ");
+			function hide( m : h3d.scene.Mesh ) {
+				if( m != null ) m.visible = which == "none" || !StringTools.startsWith(meshKind(m), which);
+			}
+			@:privateAccess {
+				for( m in w.meshes ) hide(m);
+				for( l in w.meshExtra ) if( l != null ) for( m in l ) hide(m);
+			}
 		case "mallas":
 			var out = [];
 			var worlds = g.ship != null ? [g.world, g.ship.world] : [g.world];
