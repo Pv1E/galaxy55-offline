@@ -64,10 +64,14 @@ class Generator {
 	 * - 4: la terre fertile del bosquet (DetailsGenerator.detForest) solo sustituye un bloque lleno del suelo (no sus arboles): antes
 	 *   quedaba en el aire donde los agujeros 3D o un crater habian vaciado el suelo. Sin el relieve pilars (Structures: until 4), la
 	 *   aguja de roca recta.
+	 * - 5: un cratere (bigcrater, crater) que cava hasta el agua de un lago rellena de tierra el agua que queda bajo su suelo
+	 *   (DetailsGenerator.dryCraterFloor). Antes checkWater la subia hasta el nivel del mar y sellaba con tierra las columnas de
+	 *   al lado, una de cada dos: un tablero de columnas de agua y de tierra en medio del cratere. Y un arbol que el cratere ha cortado
+	 *   ya no deja su copa en el aire (DetailsGenerator.dropFloatingTrees).
 	 * Reglas: lo que cambie lo que genera el generador sube VERSION y solo se aplica con version >= la nueva (Structures: since /
 	 * until); port/headless/gen_ref.txt: las lineas de las versiones que ya han salido no cambian nunca.
 	 */
-	public static inline var VERSION = 4;
+	public static inline var VERSION = 5;
 
 	/**
 	 * Anadido del port: la version mas antigua que se sigue generando tal cual. Un planeta de una anterior (la 0) se genera con
