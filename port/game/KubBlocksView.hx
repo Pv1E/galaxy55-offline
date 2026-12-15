@@ -134,7 +134,5 @@ class KubBlocksView extends KubView {
 
 	override function zones() return [grid, detail.box];
 
-	override function scrollPage( d : Int ) detail.box.page(d);
-
 	override function scrollStick( v : Float, dt : Float ) detail.box.scrollTo(detail.box.top + v * dt * KubScroll.STICK);
 }

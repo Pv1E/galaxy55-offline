@@ -80,9 +80,6 @@ class KubScroll extends h2d.Object {
 		if( delta != 0 ) scrollTo(top + (delta > 0 ? 1 : -1) * step * ScrollBar.wheelMul());
 	}
 
-	/** una pagina (Re Pag / Av Pag, mando): dir > 0 = hacia abajo, con un poco de solape */
-	public function page( dir : Int ) scrollTo(top + dir * Math.max(step, h - step));
-
 	/** desplaza lo justo para que se vea la franja y..y+hh del contenido */
 	public function ensure( y : Float, hh : Float ) {
 		if( y < top ) scrollTo(y);

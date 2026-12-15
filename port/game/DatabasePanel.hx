@@ -122,13 +122,7 @@ class DatabasePanel extends h2d.Object {
 		if( K.isPressed(K.DOWN) ) dy = 1;
 		if( K.isPressed(K.TAB) ) dt2 = K.isDown(K.SHIFT) ? -1 : 1;
 		var ok = K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER), back = K.isPressed(K.ESCAPE);
-		// Re Pag / Av Pag desplazan la ficha; con Mayus (o X del mando), otra categoria o seccion
 		var page = K.isPressed(K.PGUP) ? -1 : K.isPressed(K.PGDOWN) ? 1 : 0;
-		var turn = 0;
-		if( K.isDown(K.SHIFT) ) {
-			turn = page;
-			page = 0;
-		}
 		if( pad != null ) {
 			if( pad.isPressed(pad.config.dpadLeft) ) dx = -1;
 			if( pad.isPressed(pad.config.dpadRight) ) dx = 1;
@@ -138,7 +132,7 @@ class DatabasePanel extends h2d.Object {
 			if( pad.isPressed(pad.config.LB) ) dt2 = -1;
 			if( pad.isPressed(pad.config.A) ) ok = true;
 			if( pad.isPressed(pad.config.B) ) back = true;
-			if( pad.isPressed(pad.config.X) ) turn = 1;
+			if( pad.isPressed(pad.config.X) ) page = 1;
 			var ry = pad.ryAxis;
 			if( Math.abs(ry) > 0.25 ) view.scrollStick(ry, dt);
 		}
@@ -148,8 +142,7 @@ class DatabasePanel extends h2d.Object {
 		}
 		if( dt2 != 0 ) setTab((tab + dt2 + TABS.length) % TABS.length);
 		if( dx != 0 || dy != 0 ) view.nav(dx, dy);
-		if( page != 0 ) view.scrollPage(page);
-		if( turn != 0 ) view.page(turn);
+		if( page != 0 ) view.page(page);
 		if( ok ) view.activate();
 	}
 }
