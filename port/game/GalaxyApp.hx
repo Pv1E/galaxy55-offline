@@ -152,7 +152,7 @@ class LoadScreen extends Screen {
 	public var rows = new Array<SaveRow>();
 	public var top = 0;
 	public static inline var VISIBLE = 4;
-	static inline var STEP = 112;
+	public static inline var STEP = 112;
 	public var listX = 130.;
 	public var listY = 140.;
 	var bar : ScrollBar;
@@ -7319,6 +7319,8 @@ class GalaxyApp extends hxd.App {
 	/** commandes tactiles (TouchPad, en un movil o una tableta): mirar, la barra de casillas y los campos de texto del juego */
 	function initTouch() {
 		TouchPad.init();
+		TouchPad.pickScroll = touchScroller;
+		WebMain.wheelWanted = wheelWanted;
 		// un dedo en la pantalla (la palanca, los botones, mirar): el jugador hace algo (ServerIdle); antes que la capa tactil lo pare
 		var touched = function( _ ) if( mp != null ) mp.noteInput();
 		js.Browser.window.addEventListener("touchstart", touched, { capture : true, passive : true });
@@ -7353,6 +7355,71 @@ class GalaxyApp extends hxd.App {
 			var t = i == null ? null : Std.downcast(i.parent, h2d.TextInput);
 			return t == null || !t.canEdit || !t.visible ? null : t.text;
 		};
+	}
+
+	/**
+	 * la rueda es del juego (jugando, o con algo que desplazar) o de la pagina (WebMain.wheel): en el menu principal, un submenu sin
+	 * listas largas o la lista de otro tipo de pantalla la deja pasar. Con el raton encima de una zona desplazable, es del juego
+	 */
+	function wheelWanted() : Bool {
+		if( state != Menu ) return true;
+		if( modal != null && modal.parent != null ) return modalScroll != null && modalScroll.contentH > modalScroll.h;
+		if( current == null || !current.visible || !current.active ) return false;
+		function scrolls( b : KubScroll ) return b != null && b.getScene() != null && b.contentH > b.h;
+		if( Std.isOfType(current, KeysScreen) || Std.isOfType(current, KubeEditor) ) return true;
+		var ls = Std.downcast(current, LoadScreen);
+		if( ls != null ) return ls.rows.length > LoadScreen.VISIBLE;
+		var ss = Std.downcast(current, ServerListScreen);
+		if( ss != null ) return ss.rows.length > ss.VISIBLE;
+		var sc = Std.downcast(current, ScrollScreen);
+		if( sc != null && scrolls(sc.box) ) return true;
+		for( b in [admHistList, admChatList, admCheatList, admStatsList] ) if( scrolls(b) ) return true;
+		return scrolls(webNewsList) && webNewsList.mouseIn();
+	}
+
+	/**
+	 * deslizar con el dedo en un menu (TouchPad.pickScroll): lo desplazable que hay donde empezo el dedo, o null. wx, wy: pixeles de
+	 * la ventana; lo que se devuelve recibe dy en pixeles de la ventana (> 0: el dedo baja, el contenido con el)
+	 */
+	function touchScroller( wx : Float, wy : Float ) : Null<Float -> Void> {
+		if( ScrollBar.busy ) return null;
+		var p = new h2d.col.Point(wx, wy), q = new h2d.col.Point(wx, wy + 100);
+		s2d.camera.screenToCamera(p);
+		s2d.camera.screenToCamera(q);
+		// pixeles de la escena por pixel de la ventana
+		var k = (q.y - p.y) / 100;
+		function inBox( b : KubScroll ) : Bool {
+			if( b == null || b.getScene() == null || b.contentH <= b.h ) return false;
+			var l = b.globalToLocal(new h2d.col.Point(p.x, p.y));
+			return l.x >= 0 && l.y >= 0 && l.x < b.w && l.y < b.h;
+		}
+		function boxScroller( b : KubScroll ) : Float -> Void return function( dy ) b.scrollTo(b.top - dy * k);
+		// listas de filas: el dedo recorre una fila entera por cada STEP pixeles
+		function rowScroller( step : Float, scroll : Int -> Void ) : Float -> Void {
+			var rem = 0.;
+			return function( dy ) {
+				rem -= dy * k / step;
+				var n = Std.int(rem);
+				rem -= n;
+				if( n != 0 ) scroll(n);
+			};
+		}
+		if( modal != null && modal.parent != null ) return inBox(modalScroll) ? boxScroller(modalScroll) : null;
+		if( current != null && current.visible && current.active ) {
+			var ks = Std.downcast(current, KeysScreen);
+			if( ks != null ) return rowScroller(KeysScreen.STEP, ks.scroll);
+			var ls = Std.downcast(current, LoadScreen);
+			if( ls != null ) return ls.rows.length > LoadScreen.VISIBLE ? rowScroller(LoadScreen.STEP, ls.scroll) : null;
+			var ss = Std.downcast(current, ServerListScreen);
+			if( ss != null ) return ss.rows.length > ss.VISIBLE ? rowScroller(ServerListScreen.STEP, ss.scroll) : null;
+			var sc = Std.downcast(current, ScrollScreen);
+			if( sc != null && inBox(sc.box) ) return boxScroller(sc.box);
+			var ke = Std.downcast(current, KubeEditor);
+			if( ke != null ) return ke.touchList(p.x, p.y);
+			for( b in [admHistList, admChatList, admCheatList, admStatsList, webNewsList] ) if( inBox(b) ) return boxScroller(b);
+		}
+		if( database != null ) for( b in database.view.zones() ) if( inBox(b) ) return boxScroller(b);
+		return null;
 	}
 
 	/** lo que ensenan las commandes tactiles: a pie o pilotando con la partida capturada, si no los menus */

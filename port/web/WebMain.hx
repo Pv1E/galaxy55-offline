@@ -84,6 +84,9 @@ class WebMain {
 		});
 	}
 
+	/** GalaxyApp: el juego usa la rueda ahora (jugando, o una lista que se desplaza); false: se deja a la pagina */
+	public static var wheelWanted : Void -> Bool;
+
 	/**
 	 * rueda del raton sobre el juego: Heaps daba un paso por evento (deltaY / 120) y un trackpad o un Magic Mouse mandan decenas por
 	 * gesto. WheelSteps los pasa a pasos y Heaps ya no lo ve (hacia lo mismo: preventDefault y el evento EWheel). Fuera del canvas la
@@ -94,6 +97,12 @@ class WebMain {
 		if( win == null ) return;
 		var el : Dynamic = @:privateAccess win.element;
 		if( el != js.Browser.window && e.target != el ) return;
+		// un menu sin nada que desplazar bajo el raton: la rueda es de la pagina (index.html sigue bajo el juego)
+		if( wheelWanted != null && !wheelWanted() ) {
+			// (sin preventDefault: la pagina se desplaza; Heaps tampoco la ve, que la habria cancelado)
+			e.stopImmediatePropagation();
+			return;
+		}
 		e.preventDefault();
 		e.stopImmediatePropagation();
 		// deltaMode antes que deltaY: Firefox pasa las lineas a pixeles si se lee deltaY primero

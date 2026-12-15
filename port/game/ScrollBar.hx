@@ -29,6 +29,8 @@ class ScrollBar extends h2d.Object {
 	var dragging = false;
 	var grab = 0.;
 	var cap : h2d.Scene;
+	/** hay una barra agarrada (TouchPad: el dedo que la arrastra no desliza ademas la lista) */
+	public static var busy(default, null) = false;
 
 	/**
 	 * length: alto del canal. inside: la barra esta dentro de lo que se desplaza (KubScroll): crece hacia la izquierda; si no, hacia
@@ -94,6 +96,7 @@ class ScrollBar extends h2d.Object {
 		var s = getScene();
 		if( s == null ) return;
 		dragging = true;
+		busy = true;
 		cap = s;
 		grab = e.relY - hd.y;
 		paint();
@@ -109,6 +112,7 @@ class ScrollBar extends h2d.Object {
 			}
 		}, function() {
 			dragging = false;
+			busy = false;
 			hot = false;
 			paint();
 		});

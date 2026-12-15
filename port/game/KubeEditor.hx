@@ -1882,6 +1882,17 @@ class KubeEditor extends Screen {
 		if( listInfo.text == "" || d == 0 ) listHint();
 	}
 
+	/** el dedo en la pantalla tactil (GalaxyApp.touchScroller): la lista de kubes si el punto (de la escena) cae en ella */
+	public function touchList( x : Float, y : Float ) : Null<Float -> Void> {
+		if( x < LX || x >= LX + COLS * CELL + 12 || y < LY || y >= LY + ROWS * CELL || listHeight() <= ROWS * CELL ) return null;
+		var t = tab;
+		return function( dy ) {
+			var max = Math.max(0, listHeight() - ROWS * CELL);
+			scrollTarget[t] = Math.max(0, Math.min(max, scrollTarget[t] - dy));
+			scrollPos[t] = scrollTarget[t];
+		};
+	}
+
 	/** la linea de debajo de la lista: lo que hay bajo el raton y, si nada, la ayuda de la rueda (solo si la lista se desplaza) */
 	function listHint() {
 		listInfo.text = listHeight() > ROWS * CELL ? Lang.t("kube.list.scroll") : "";

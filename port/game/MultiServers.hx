@@ -398,7 +398,7 @@ class ServerListScreen extends Screen {
 	public var top = 0;
 	/** filas a la vista */
 	public var VISIBLE = 4;
-	static inline var STEP = 100;
+	public static inline var STEP = 100;
 	public var listX = 130.;
 	public var listY = 130.;
 	public var onTick : Float -> Void;
