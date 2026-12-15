@@ -42,7 +42,7 @@ class ScrollBar extends h2d.Object {
 		this.inside = inside;
 		g = new h2d.Graphics(this);
 		var x0 = inside ? W - W_HOT : -4;
-		hit = new h2d.Interactive(inside ? W_HOT : W + 12, length, this);
+		hit = new h2d.Interactive(inside ? W_HOT : W + 4, length, this);
 		hit.x = x0;
 		hit.cursor = Button;
 		hit.onOver = function(_) { hot = true; paint(); };
