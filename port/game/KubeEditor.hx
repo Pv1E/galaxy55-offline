@@ -326,6 +326,7 @@ class KubeEditor extends Screen {
 	var tabButtons = new Array<KButton>();
 	/** las dos listas se crean una vez dentro de una mascara: la rueda solo las desplaza (los iconos ya pintados se quedan) */
 	var listMask : h2d.Mask;
+	var listBar : ScrollBar;
 	var gameList : h2d.Object;
 	var mineList : h2d.Object;
 	var listInfo : h2d.Text;
@@ -462,12 +463,19 @@ class KubeEditor extends Screen {
 		area.cursor = Default;
 		area.propagateEvents = true;
 		// 0 = gesto lento del trackpad, ni arriba ni abajo (GalaxyApp.onWindowEvent)
-		area.onWheel = function(e : hxd.Event) if( e.wheelDelta != 0 ) scrollList(e.wheelDelta > 0 ? CELL : -CELL);
+		area.onWheel = function(e : hxd.Event) if( e.wheelDelta != 0 ) scrollList((e.wheelDelta > 0 ? CELL : -CELL) * ScrollBar.wheelMul());
 		listMask = new h2d.Mask(COLS * CELL, ROWS * CELL, this);
 		listMask.setPosition(LX, LY);
 		gameList = new h2d.Object(listMask);
 		mineList = new h2d.Object(listMask);
 		listInfo = Theme.text(this, "", 1.3, Theme.CYAN, LX, 672);
+		// la barra, en el margen del panel a la derecha de la lista; arrastrarla lleva la lista de golpe (sin el lisado de la rueda)
+		listBar = new ScrollBar(this, ROWS * CELL);
+		listBar.setPosition(LX + COLS * CELL, LY);
+		listBar.onScroll = function( p ) {
+			scrollTarget[tab] = p;
+			scrollPos[tab] = p;
+		};
 	}
 
 	function buildTools() {
@@ -1791,6 +1799,7 @@ class KubeEditor extends Screen {
 			it.onOut = function(_) {
 				g.clear();
 				Theme.rect(g, 1, 1, CELL - 2, CELL - 2, 0xFFFFFF, 0.05);
+				listHint();
 			};
 			// en la pagina Bloque, el clic da el ingrediente de la capa elegida de la receta
 			it.onClick = function(_) if( overList() ) {
@@ -1836,6 +1845,7 @@ class KubeEditor extends Screen {
 			var it = new h2d.Interactive(COLS * CELL - 2, CELL - 2, r);
 			it.propagateEvents = true;
 			it.onOver = function(_) listInfo.text = hint;
+			it.onOut = function(_) listHint();
 			it.onClick = function(_) if( overList() ) onClick();
 		}
 		row(0, "+  " + Lang.t("kube.mine.new"), null, false, "", newKube);
@@ -1869,7 +1879,12 @@ class KubeEditor extends Screen {
 	function scrollList( d : Float ) {
 		var max = Math.max(0, listHeight() - ROWS * CELL);
 		scrollTarget[tab] = Math.max(0, Math.min(max, scrollTarget[tab] + d));
-		if( listInfo.text == "" || d == 0 ) listInfo.text = max > 0 ? Lang.t("kube.list.scroll") : "";
+		if( listInfo.text == "" || d == 0 ) listHint();
+	}
+
+	/** la linea de debajo de la lista: lo que hay bajo el raton y, si nada, la ayuda de la rueda (solo si la lista se desplaza) */
+	function listHint() {
+		listInfo.text = listHeight() > ROWS * CELL ? Lang.t("kube.list.scroll") : "";
 	}
 
 	function updateList( dt : Float ) {
@@ -1881,6 +1896,7 @@ class KubeEditor extends Screen {
 		list.y = -Math.round(p);
 		// las filas fuera de la mascara se esconden: sin eso seguirian recibiendo clics sobre las pestanas y el texto de abajo
 		for( c in list ) c.visible = c.y + list.y > -CELL && c.y + list.y < ROWS * CELL;
+		listBar.set(listHeight(), ROWS * CELL, p);
 	}
 
 

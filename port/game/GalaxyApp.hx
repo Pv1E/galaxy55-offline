@@ -796,35 +796,41 @@ class GalaxyApp extends hxd.App {
 
 	/** el recuadro de Novedades del menu principal: las 2 ultimas actualizaciones (version, fecha y sus grandes temas) */
 	function webNews( box : h2d.Object, list : Array<{ date : String, version : Null<String>, lines : Array<String> }> ) {
-		var w = 440, x = W - w - 60, y = 300., pad = 16;
-		// el recuadro acaba encima de la version (abajo a la derecha): lo que no cabe ya no se pone (news.json no tiene limite de
-		// lineas y cada una puede ocupar dos)
+		var w = 440, x = W - w - 60, top = 300., pad = 16;
+		// el recuadro acaba encima de la version (abajo a la derecha); si las lineas no caben, la zona de las actualizaciones se
+		// desplaza (rueda con el raton encima, o la barra) en vez de cortarlas
 		var bottom = H - 44. - pad + 10;
 		var bg = new h2d.Graphics(box);
-		var top = y;
-		y += pad;
-		Theme.text(box, Lang.t("web.news"), 2.0, Theme.ACCENT, x + pad, y);
-		y += 34;
+		Theme.text(box, Lang.t("web.news"), 2.0, Theme.ACCENT, x + pad, top + pad);
+		var y0 = top + pad + 34;
+		var rows = new h2d.Object();
+		var y = 0.;
 		for( i in 0...Std.int(Math.min(2, list.length)) ) {
 			var e = list[i], d = e.date.split("-");
-			if( y + 24 + 22 > bottom ) break;
 			var day = d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date;
-			Theme.text(box, e.version != null ? "v" + e.version + "  ·  " + day : day, 1.35, Theme.DIM, x + pad, y);
+			Theme.text(rows, e.version != null ? "v" + e.version + "  ·  " + day : day, 1.35, Theme.DIM, pad, y);
 			y += 24;
 			for( line in e.lines ) {
-				var t = Theme.text(box, "·  " + line, 1.4, Theme.TEXT, x + pad, y);
-				t.maxWidth = (w - pad * 2) / 1.4;
-				if( y + t.textHeight * 1.4 > bottom ) {
-					t.remove();
-					break;
-				}
+				var t = Theme.text(rows, "·  " + line, 1.4, Theme.TEXT, pad, y);
+				t.maxWidth = (w - pad * 2 - ScrollBar.W_HOT) / 1.4;
 				y += t.textHeight * 1.4 + 3;
 			}
 			y += 10;
 		}
-		Theme.rect(bg, x, top, w, y - top + pad - 10, Theme.PANEL, 0.82);
-		Theme.rect(bg, x, top, 4, y - top + pad - 10, Theme.ACCENT, 0.9);
+		var h = Std.int(Math.min(y, bottom - y0));
+		webNewsList = new KubScroll(box, w - 6, h);
+		webNewsList.setPosition(x, y0);
+		webNewsList.step = 40;
+		for( c in [for( c in rows ) c] ) webNewsList.content.addChild(c);
+		webNewsList.contentH = y;
+		webNewsList.done();
+		var ph = y0 + h - top + pad - 10;
+		Theme.rect(bg, x, top, w, ph, Theme.PANEL, 0.82);
+		Theme.rect(bg, x, top, 4, ph, Theme.ACCENT, 0.9);
 	}
+
+	/** la zona de Novedades del menu principal (web): la rueda la recorre con el raton encima */
+	var webNewsList : KubScroll;
 
 	/** al mundo de Eternaltwin: el servidor de la misma pagina, por WebSocket (MultiSession.join) */
 	function joinEternaltwin() joinServer({ name : "Eternaltwin", host : js.Browser.location.host, port : 0 });
@@ -1188,6 +1194,7 @@ class GalaxyApp extends hxd.App {
 		if( menu ) chatBox.visible = false;
 		if( game != null && game.net != null ) game.net.remotes.show(!menu);
 		chatBox.inSpace = state == Exploring;
+		chatBox.canBrowse = !menu && chatCanOpen();
 		chatBox.update(dt);
 		// T o Intro (no el Intro que acaba de mandar un mensaje); pilotando, Intro deja la nave (Keys "leave") y solo vale T
 		var K = hxd.Key;
@@ -1732,6 +1739,7 @@ class GalaxyApp extends hxd.App {
 	 */
 	function buildAdminStats() : Screen {
 		var s = new Screen(ui);
+		admStatsList = null;
 		var bg = new h2d.Graphics(s);
 		Theme.fullRect(bg, 0x000000, 0.4);
 		Theme.rect(bg, 110, 30, 1060, 660, Theme.PANEL, 0.96);
@@ -1763,21 +1771,24 @@ class GalaxyApp extends hxd.App {
 		inline function get( k : String ) return v.exists(k) ? v.get(k) : 0.;
 		// tres columnas que acaban encima de "Compte depuis": con los diez mejores jugadores (cinco por tiempo de juego y cinco por
 		// descubrimientos) o muchos tipos de planeta, la columna bajaba hasta los botones. Si una no cabe, todo un poco mas pequeno
-		var body = new h2d.Object(s);
-		var cols = [134., 484., 834.], ys = [104., 104., 104.], bottom = 584., k = 1.;
+		// (si la mas larga no cabe, la zona se desplaza: antes todo se reducia hasta un 0.7 y de ahi no pasaba)
+		admStatsList = new KubScroll(s, 1060, 480);
+		admStatsList.setPosition(110, 104);
+		var body = admStatsList.content;
+		var cols = [24., 374., 724.], ys = [0., 0., 0.];
 		function line( c : Int, text : String, col : Int, scale = 1.45 ) {
-			var tx = Theme.text(body, text, scale * k, col, cols[c], ys[c]);
-			tx.maxWidth = 330 / (scale * k);
-			ys[c] += tx.textHeight * scale * k + 4 * k;
+			var tx = Theme.text(body, text, scale, col, cols[c], ys[c]);
+			tx.maxWidth = 320 / scale;
+			ys[c] += tx.textHeight * scale + 4;
 		}
 		function head( c : Int, key : String ) {
-			if( ys[c] > 110 ) ys[c] += 10 * k;
+			if( ys[c] > 6 ) ys[c] += 10;
 			line(c, Lang.t(key), Theme.ACCENT, 1.75);
 		}
 		function stat( c : Int, key : String, n : String ) line(c, Lang.t(key).split("%n%").join(n), Theme.TEXT);
 		function columns() {
 			body.removeChildren();
-			ys = [104., 104., 104.];
+			ys = [0., 0., 0.];
 			// jugadores
 			head(0, "adm.st.players");
 			stat(0, "adm.st.total", admNum(get("players.total")));
@@ -1818,14 +1829,14 @@ class GalaxyApp extends hxd.App {
 			for( p in topFinds ) line(2, Lang.t("adm.st.bestfinds").split("%p%").join(p.k).split("%n%").join(admNum(p.v)), Theme.TEXT, 1.35);
 		}
 		columns();
-		while( Math.max(ys[0], Math.max(ys[1], ys[2])) > bottom && k > 0.7 ) {
-			k -= 0.05;
-			columns();
-		}
+		admStatsList.contentH = Math.max(ys[0], Math.max(ys[1], ys[2]));
+		admStatsList.done();
 		var since = Theme.text(s, Lang.t("adm.st.since").split("%d%").join(admDate(get("since"))), 1.3, Theme.DIM, 134, 590);
 		since.maxWidth = 1000 / 1.3;
 		return s;
 	}
+
+	var admStatsList : KubScroll;
 
 	/** Historial: los filtros elegidos (indice en sus listas) y el jugador buscado */
 	var admHistAnomaly = 0;
@@ -3845,7 +3856,8 @@ class GalaxyApp extends hxd.App {
 	 */
 	function buildUpgrades() : Screen {
 		var PW = 1000;
-		var s = new Screen(ui);
+		var s = new ScrollScreen(ui);
+		s.extra = 44;
 		var bg = new h2d.Graphics(s);
 		var title = Theme.text(s, Lang.t("upgrades.title"), 3.2, Theme.TEXT);
 		var px = (W - PW) * 0.5 + 40, y = 84.;
@@ -3873,13 +3885,17 @@ class GalaxyApp extends hxd.App {
 			y += none.textHeight * none.scaleY + 34;
 		}
 		upgradeButtons = new Map();
+		// los botones se colocan aqui (x relativa a la zona, y desde 0) y luego pasan a la zona que se desplaza
+		var rows = new h2d.Object();
+		var ry = 0.;
 		for( u in list ) {
 			var b = new InfoButton(s, upgradeLabel(gi, u), PW - 80, 38);
 			b.setValue(upgradeValue(gi, u));
 			var toggle = u.kind == KSwitch && EscorpUpgrades.has(gi, u.id);
 			b.enabled = toggle ? EscorpUpgrades.open(gi) : EscorpUpgrades.canBuy(gi, inv, u, ctx);
 			b.onActivate = function() if( toggle ) switchUpgrade(u) else askUpgrade(s, u);
-			s.add(b, px, y);
+			s.add(b, 40, ry);
+			rows.addChild(b);
 			upgradeButtons.set(u.id, b);
 			// la bouee de Kube junto al nombre, como en la barra (InvBar)
 			if( u.id == EscorpUpgrades.BUOY ) {
@@ -3890,10 +3906,19 @@ class GalaxyApp extends hxd.App {
 				ic.y = Std.int((b.h - 32) * 0.5);
 			}
 			var why = EscorpUpgrades.blocked(gi, u);
-			var d = Theme.text(s, Lang.t(why != null ? why : "upgrade." + u.id + ".desc"), 1.25, why != null ? Theme.ACCENT : Theme.DIM, px + 22, y + 40);
+			var d = Theme.text(rows, Lang.t(why != null ? why : "upgrade." + u.id + ".desc"), 1.25, why != null ? Theme.ACCENT : Theme.DIM, 62, ry + 40);
 			d.maxWidth = (PW - 80 - 22) / d.scaleX;
-			y += 40 + d.textHeight * d.scaleY + 4;
+			ry += 40 + d.textHeight * d.scaleY + 4;
 		}
+		// la zona: todo el alto de las mejoras o, si el panel no cabe en la ventana, lo que quede (con barra para el resto)
+		var boxH = Std.int(Math.min(ry, H - 40 - y - 74));
+		s.box = new KubScroll(s, PW, boxH);
+		s.box.setPosition((W - PW) * 0.5, y);
+		s.box.step = 80;
+		for( c in [for( c in rows ) c] ) s.box.content.addChild(c);
+		s.box.contentH = ry;
+		s.box.done();
+		y += boxH;
 		var back = new Button(s, Lang.t("back"), 460, 48);
 		s.add(back, (W - 460) * 0.5, y + 6);
 		var h = Std.int(y + 6 + 48 + 20);
@@ -4172,6 +4197,9 @@ class GalaxyApp extends hxd.App {
 
 	/** ventana de confirmacion (como askSkip): titulo, aviso (de color col) y No / Si. parent queda inactivo mientras tanto.
 	    host: donde se pone (ui; los paneles que van encima de ui, como los contratos, la ponen en s2d para que se vea) */
+	/** la zona de texto de la ventana de confirmacion abierta, si no cabe (askConfirm) */
+	var modalScroll : KubScroll;
+
 	function askConfirm( parent : Screen, title : String, warn : String, col : Int, onYes : Void -> Void, ?onClose : Void -> Void, ?host : h2d.Object, ?yesLabel : String, ?noLabel : String, ?onNo : Void -> Void ) {
 		if( modal != null && modal.parent != null ) return;
 		if( parent != null ) parent.active = false;
@@ -4186,12 +4214,31 @@ class GalaxyApp extends hxd.App {
 		// 300 de alto, o lo que pidan la pregunta y el aviso (en varias lineas llegaban a los botones)
 		var textH = t.textHeight * t.scaleY + (StringTools.trim(warn) != "" ? 20 + n.textHeight * n.scaleY : 0);
 		var h = Std.int(Math.max(300, 26 + textH + 30 + 52 + 28));
+		// con un texto que no cabe en la ventana, el alto se queda en la ventana y el texto se desplaza
+		var scrolls = h > H - 40;
+		if( scrolls ) h = H - 40;
 		var y0 = Std.int((H - h) * 0.5);
 		Theme.fullRect(bg, 0x000000, 0.55);
 		Theme.rect(bg, 260, y0, 760, h, Theme.PANEL, 1);
 		Theme.rect(bg, 260, y0, 760, 4, col);
 		t.y = y0 + 26;
 		n.y = t.y + t.textHeight * t.scaleY + 20;
+		modalScroll = null;
+		if( scrolls ) {
+			// entre el borde de arriba y los botones: el texto en una zona de 760 de ancho (la barra al borde)
+			var box = new KubScroll(m, 760, h - 26 - 108);
+			box.setPosition(260, y0 + 22);
+			box.step = 40;
+			t.maxWidth = (700 - ScrollBar.W_HOT) / t.scaleX;
+			n.maxWidth = (700 - ScrollBar.W_HOT) / n.scaleX;
+			t.setPosition(30, 4);
+			n.setPosition(30, 4 + t.textHeight * t.scaleY + 20);
+			box.content.addChild(t);
+			box.content.addChild(n);
+			box.contentH = n.y + n.textHeight * n.scaleY + 10;
+			box.done();
+			modalScroll = box;
+		}
 		var no = new Button(m, noLabel != null ? noLabel : Lang.t("no"), 210, 52);
 		var yes = new Button(m, yesLabel != null ? yesLabel : Lang.t("yes"), 210, 52);
 		m.add(no, 410, y0 + h - 80);
@@ -5537,13 +5584,38 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		// escribiendo en el chat, la rueda sube y baja su historial
-		if( chatBox != null && chatBox.typing ) {
+		if( chatBox != null && (chatBox.typing || chatBox.browsing) ) {
 			chatBox.wheel(e.wheelDelta);
+			return;
+		}
+		// una ventana de confirmacion con un texto que no cabe: la rueda lo recorre (y nada de lo que hay detras)
+		if( modal != null && modal.parent != null ) {
+			if( modalScroll != null && modalScroll.getScene() != null ) modalScroll.scroll(e.wheelDelta);
+			return;
+		}
+		#if web
+		// Novedades del menu principal (web): con el raton encima
+		if( webNewsList != null && webNewsList.getScene() != null && state == Menu && current != null && current.active && webNewsList.contentH > webNewsList.h && webNewsList.mouseIn() ) {
+			webNewsList.scroll(e.wheelDelta);
+			return;
+		}
+		#end
+		// la lista de jugadores (Tab mantenido) cuando no cabe: la rueda la recorre
+		if( playerList != null && playerList.canScroll() ) {
+			playerList.scroll(e.wheelDelta);
 			return;
 		}
 		// las listas de filas (Multijugador, Acceso al planeta, Liberar una licencia, Opciones multijugador, Administracion) y el Historial
 		if( current != null && current.active && Std.isOfType(current, ServerListScreen) ) {
 			cast(current, ServerListScreen).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
+			return;
+		}
+		if( current != null && current.active && currentName == "upgrades" && Std.isOfType(current, ScrollScreen) && cast(current, ScrollScreen).box != null ) {
+			cast(current, ScrollScreen).box.scroll(e.wheelDelta);
+			return;
+		}
+		if( current != null && current.active && currentName == "adminstats" && admStatsList != null ) {
+			admStatsList.scroll(e.wheelDelta);
 			return;
 		}
 		if( current != null && current.active && currentName == "adminhistory" && admHistList != null ) {
