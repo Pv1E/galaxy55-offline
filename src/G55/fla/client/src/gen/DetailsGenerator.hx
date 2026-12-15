@@ -509,6 +509,77 @@ class DetailsGenerator extends BiomeGenerator {
 		return true;
 	}
 		
+	/**
+	 * Version 5: el suelo de una columna que un cratere acaba de cavar hasta el agua de un lago (z: la celda mas baja cavada, que
+	 * era agua). Lo que queda de agua debajo, hasta el fondo del lago, se rellena de tierra. Antes se quedaba: checkWater sube el
+	 * agua hasta el nivel del mar donde hay aire encima y sella con tierra las celdas de al lado que pueden dejar pasar el agua,
+	 * columna tras columna: la que acaba de subir sellaba la siguiente, que ya no subia, y asi una de cada dos, en un tablero de
+	 * columnas de agua y de tierra en medio del cratere. Asi, con el suelo seco, solo se sella el borde con el lago, una pared
+	 */
+	function dryCraterFloor( x : Int, y : Int, z : Int ) {
+		while( get(x, y, z) == WATER )
+			set(x, y, z--, SOIL);
+	}
+
+	/** madera u hojas de un arbol (materia BWood o BGreenLeaves: troncos, hojas y lianas de todos los biomas) */
+	function isTreeBlock( b : Int ) : Bool {
+		if( b == EMPTY || b >= blocks.length ) return false;
+		var m = blocks[b].matter.k;
+		return m == BWood || m == BGreenLeaves;
+	}
+
+	/**
+	 * Version 5: quita lo que queda de un arbol que el cratere ha cortado. El cratere vacia un cilindro (hasta lo alto del
+	 * planeta) y, si el tronco quedaba dentro, la copa que se sale del cilindro se quedaba en el aire (el cratere pequeno solo
+	 * vacia una elipse: lo que queda encima, igual). Mira las columnas de la huella del cratere (centro x, y; radios xx, yy) y 2
+	 * bloques mas alla, desde z0: cada grupo de madera y hojas pegadas que encuentra y toca lo cavado (carved: dx, dy desde el
+	 * centro y z de una celda, si el cratere la ha vaciado) y ya no toca nada macizo (ni el suelo ni otro bloque que no sea de
+	 * arbol) se quita. Lo que ya flotaba sin tocar lo cavado se queda como estaba
+	 */
+	function dropFloatingTrees( x : Int, y : Int, xx : Float, yy : Float, z0 : Int, carved : Int -> Int -> Int -> Bool ) {
+		var ix = Math.ceil(xx) + 2, iy = Math.ceil(yy) + 2;
+		var seen = new haxe.ds.IntMap<Bool>();
+		inline function key( x : Int, y : Int, z : Int ) return ((real(x) + real(y) * size) << Generator.HBITS) | z;
+		for( dx in -ix...ix + 1 )
+			for( dy in -iy...iy + 1 ) {
+				if( (dx / (xx + 2)) * (dx / (xx + 2)) + (dy / (yy + 2)) * (dy / (yy + 2)) > 1 ) continue;
+				for( z in (z0 < 1 ? 1 : z0)...HEIGHT ) {
+					if( !isTreeBlock(get(x + dx, y + dy, z)) || seen.exists(key(x + dx, y + dy, z)) ) continue;
+					// el grupo entero (celdas pegadas por una cara), tres numeros por celda: x, y, z
+					var cells = [x + dx, y + dy, z];
+					seen.set(key(x + dx, y + dy, z), true);
+					var grounded = false, cut = false, i = 0;
+					while( i < cells.length ) {
+						var cx = cells[i], cy = cells[i + 1], cz = cells[i + 2];
+						i += 3;
+						for( d in 0...6 ) {
+							var nx = cx + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = cy + (d == 2 ? 1 : d == 3 ? -1 : 0), nz = cz + (d == 4 ? 1 : d == 5 ? -1 : 0);
+							var b = get(nx, ny, nz);
+							if( isTreeBlock(b) ) {
+								var k = key(nx, ny, nz);
+								if( !seen.exists(k) ) {
+									seen.set(k, true);
+									cells.push(nx);
+									cells.push(ny);
+									cells.push(nz);
+								}
+							} else if( b == EMPTY ) {
+								if( !cut && carved(realDist(nx - x), realDist(ny - y), nz) ) cut = true;
+							} else if( b < btrans.length && isSolid(b) )
+								grounded = true;
+						}
+					}
+					if( cut && !grounded ) {
+						i = 0;
+						while( i < cells.length ) {
+							set(cells[i], cells[i + 1], cells[i + 2], EMPTY);
+							i += 3;
+						}
+					}
+				}
+			}
+	}
+
 	function detBigCrater(x, y, z) {
 		if( z <= waterLevel )
 			return false;
@@ -518,7 +589,15 @@ class DetailsGenerator extends BiomeGenerator {
 			for( i in z...HEIGHT )
 				set(x + dx, y + dy, i, EMPTY);
 		});
+		var lastDx = 0x7fffffff, lastDy = 0;
 		elipse(size, ysize, size / 3, function(dx, dy, dz) {
+			// la primera celda de cada columna (dz de menor a mayor) es la mas baja
+			if( version >= 5 && (dx != lastDx || dy != lastDy) ) {
+				lastDx = dx;
+				lastDy = dy;
+				if( get(x + dx, y + dy, z + dz) == WATER )
+					dryCraterFloor(x + dx, y + dy, z + dz - 1);
+			}
 			set(x + dx, y + dy, z + dz, EMPTY);
 		});
 		
@@ -535,7 +614,15 @@ class DetailsGenerator extends BiomeGenerator {
 				var x = x +dx, y = y + dy, z = z +dz - Math.ceil(size/3);
 				if( get(x,y,z-1) != EMPTY ) set(x, y, z, Generator.MINERAL_RARE);
 			});
-		
+
+		if( version >= 5 )
+			dropFloatingTrees(x, y, size, ysize, z - Math.ceil(size / 3) - 1, function(dx, dy, nz) {
+				var d = (dx / size) * (dx / size) + (dy / ysize) * (dy / ysize);
+				if( d > 1 ) return false;
+				if( nz >= z ) return true;
+				var dz = (nz - z) / (size / 3);
+				return d + dz * dz <= 1;
+			});
 		return true;
 	}
 	
@@ -786,7 +873,15 @@ class DetailsGenerator extends BiomeGenerator {
 		var ry = rx + rnd.random(5);
 		var h = 4 + rnd.random(3);
 		
+		var lastDx = 0x7fffffff, lastDy = 0;
 		elipse(rx, ry, h, function(dx,dy,dz) {
+			// version 5: como el cratere grande, el agua que queda bajo el suelo cavado hasta un lago (detBigCrater)
+			if( version >= 5 && (dx != lastDx || dy != lastDy) ) {
+				lastDx = dx;
+				lastDy = dy;
+				if( get(x+dx, y+dy, z+dz) == WATER )
+					dryCraterFloor(x+dx, y+dy, z+dz-1);
+			}
 			var x=x+dx, y=y+dy, z=z+dz;
 			set(x, y, z, EMPTY);
 		});
@@ -799,6 +894,11 @@ class DetailsGenerator extends BiomeGenerator {
 		var core = randomBlock( [BAlienRock, BLavaRock, BBlackLight, BPinkCharge, BArtiBomb] );
 		set(x,y,z-h, coal);
 		set(x,y,z-h+1, core);
+		if( version >= 5 )
+			dropFloatingTrees(x, y, rx, ry, z - h - 1, function(dx, dy, nz) {
+				var dz = (nz - z) / h;
+				return (dx / rx) * (dx / rx) + (dy / ry) * (dy / ry) + dz * dz <= 1;
+			});
 		return true;
 	}
 	

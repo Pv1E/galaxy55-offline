@@ -103,3 +103,32 @@
 19 BIAutumn 2 4 C6921EB2 caveruins,cavegarden,ruins,heal,grove,ice
 26 BIAcidForest 2 3 64E3193E volcano,robot
 26 BIAcidForest 2 4 F4F86369 volcano,robot
+# Version 5 (un cratere que cava hasta un lago rellena de tierra el agua que le queda bajo el suelo, sin el tablero de columnas de
+# agua y de tierra de checkWater: DetailsGenerator.dryCraterFloor; y quita la copa de un arbol que corta y deja en el aire:
+# DetailsGenerator.dropFloatingTrees): los mismos casos, ninguno cambia (ninguno tiene un cratere sobre un lago ni que corte un arbol).
+# Despues, dos casos con lo que cambia, en las dos versiones: 602240 BIAutumn 2 con el evento de Navidad (cratere grande sobre un
+# lago: tablero de agua en la 4, y una copa en el aire) y 18 BIAcidForest 2 (cratere pequeno en el agua).
+1234 BIAutumn 2 5 7C40384B cavegarden,cavelava
+5 BIAutumn 1 5 861CBEE4 -
+808 BIAutumn 3 5 9A7BC72F cavegarden,cavecascade,cavecascade,cavegarden,cavecascade,largepit,crater,invisible,invisible
+7 BIMoon 2 5 8A7EBC0B fence
+321 BIMoon 1 5 C9709F42 burned
+9001 BIMoon 3 5 E77C4620 artifact,invisible
+99 BIMars 2 5 93C4AD4E cavelava,cavecascade,ice
+4040 BIMars 1 5 8D273E8C capsule
+2077 BIMars 3 5 546351D5 caveveins,cavegarden,burned,largepit
+4242 BIWinterPeaks 2 5 09E8071A cavecascade,cavelava,crater
+15 BIWinterPeaks 1 5 0531EDD3 meadow
+2026 BIWinterPeaks 3 5 723CEFC6 cavelava,cavecascade,cavegarden,cavelava,cavelava,cavegarden,artifact,tree,meadow
+31 BIAcidForest 2 5 220F13D1 -
+600 BIAcidForest 1 5 EC1F694C -
+123 BIAcidForest 3 5 6AA49A23 ruins,invisible
+5 BIShed 3 5 E1BE6430 -
+1 BICometCinder 1 5 82E465F3 -
+777 BICometCinder 1 5 81C8742F -
+19 BIAutumn 2 5 C6921EB2 caveruins,cavegarden,ruins,heal,grove,ice
+26 BIAcidForest 2 5 F4F86369 volcano,robot
+602240 BIAutumn 2 4 418E6B86 caveveins,cavecharges,cavecascade,cavelava,cascade,bigcrater,grove events=christmas
+602240 BIAutumn 2 5 64C325AC caveveins,cavecharges,cavecascade,cavelava,cascade,bigcrater,grove events=christmas
+18 BIAcidForest 2 4 B1369090 crater,fence
+18 BIAcidForest 2 5 B0D9FF74 crater,fence

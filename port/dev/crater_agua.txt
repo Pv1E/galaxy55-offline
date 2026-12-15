@@ -1,0 +1,33 @@
+# Cratere que corta un lago (generador version 5: DetailsGenerator.detBigCrater / detSmallCrater): el agua que el cratere deja
+# bajo su suelo ya no sube a llenarlo (checkWater) en un tablero de columnas de agua y de tierra: el suelo del cratere queda seco
+# y la tierra que sella el agua solo esta en su borde, una pared seguida. El cratere grande de esta semilla esta en 136,26
+# (radio 58) y corta el lago por su lado este (x 173..196).
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/crater_agua.txt -Extra "--seed=602240 --bgbiome=BIAutumn --size=2 --genversion=5 --events=christmas --novsync --fixeddt=0.0166667"
+# Con --genversion=4: el tablero de antes. Las tres capturas miran al mismo sitio: desde arriba, desde el borde del lago y desde
+# el suelo seco del cratere.
+wait 3
+planet
+winsize 1280 720
+wait 30
+creative
+helptext 0
+tap h
+wait 300
+# desde arriba: la franja del borde este del cratere (x 170..200, y 26)
+tp 186 8 75
+lookat 186 26 31
+wait 20
+print pos
+shot crater_agua_arriba
+# desde encima del lago, mirando a su borde oeste (el agua llega a z 32)
+tp 215 26 42
+lookat 185 26 29
+wait 20
+print pos
+shot crater_agua_lago
+# desde dentro del cratere, mirando al este
+tp 150 26 30
+lookat 190 26 31
+wait 20
+print pos
+shot crater_agua_dentro
