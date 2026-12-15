@@ -23,6 +23,12 @@ class KubView extends h2d.Object {
 	/** rueda del raton: desplaza la zona que esta bajo el raton */
 	public function scroll( delta : Float ) {}
 
+	/** stick derecho del mando: v (-1...1) x la velocidad, dt en segundos */
+	public function scrollStick( v : Float, dt : Float ) {}
+
+	/** las zonas desplazables de la vista (el dedo en la pantalla tactil: TouchPad) */
+	public function zones() : Array<KubScroll> return [];
+
 	/** varias zonas desplazables: la que tiene el raton encima */
 	function scrollUnder( delta : Float, boxes : Array<KubScroll> ) {
 		for( b in boxes )

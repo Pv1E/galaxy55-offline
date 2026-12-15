@@ -1,0 +1,15 @@
+# Ventana de confirmacion con texto que no cabe (askConfirm: zona desplazable). Solo se ve el recorte con un tope de alto menor
+wait 3
+devsaves 3
+menu
+waitfor menu
+screen load
+wait 5
+ask newgen
+wait 5
+shot ask_0
+wheel 1
+wheel 1
+wait 3
+shot ask_1
+quit

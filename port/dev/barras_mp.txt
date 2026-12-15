@@ -1,0 +1,57 @@
+# Multijugador, en solitario como anfitrion: la lista de jugadores (Tab mantenido) con 30 jugadores (tope de alto + barra + rueda con
+# Tab) y el historial del chat releido sin escribir (Re Pag, rueda, Av Pag) y escribiendo (barra). Mira los barra_mp_*.png
+waitfor planet
+pseudo Alba
+mp host 56500
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp fakeplayers 30
+press tab
+wait 40
+shot barra_mp_lista
+wheel 1
+wheel 1
+wheel 1
+wait 10
+shot barra_mp_lista_rueda
+wait 90
+shot barra_mp_lista_rueda_despues
+release tab
+wait 5
+mp chatfill 45
+wait 20
+shot barra_mp_chat_normal
+tap pgup
+wait 5
+shot barra_mp_chat_releido
+wheel 1
+wait 5
+shot barra_mp_chat_rueda
+tap pgdown
+tap pgdown
+tap pgdown
+tap pgdown
+wait 5
+shot barra_mp_chat_vuelta
+tap t
+wait 5
+shot barra_mp_chat_escribiendo
+tap pgup
+wait 5
+shot barra_mp_chat_escribiendo_arriba
+tap esc
+wait 5
+mp fakestats
+wait 15
+shot barra_mp_stats
+mouse 640 400
+wheel 1
+wheel 1
+wait 5
+shot barra_mp_stats_rueda
+quit

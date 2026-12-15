@@ -29,6 +29,8 @@ class ChatBox extends h2d.Object {
 	/** lo que sube o baja cada paso de la rueda */
 	static inline var WHEEL = 3;
 	static inline var LIFE = 14.;
+	/** segundos sin tocarlo y el historial releido se cierra */
+	static inline var BROWSE_IDLE = 12.;
 	static inline var X = 20;
 	static inline var BOTTOM = 600;
 	/** escribiendo, el historial llega hasta aqui */
@@ -84,6 +86,14 @@ class ChatBox extends h2d.Object {
 	/** privados mandados que esperan su eco del servidor, para poner a quien iban: el eco (STalk) solo dice quien lo manda */
 	var pending : Array<{ to : String, id : Int, msg : String }> = [];
 	public var typing(default, null) = false;
+	/**
+	 * releyendo el historial sin escribir (Re Pag, ver update): lo que se escribe no se abre, el juego sigue y la rueda recorre el
+	 * historial; Av Pag hasta abajo, o unos segundos sin tocarlo, lo cierra. canBrowse: GalaxyApp, en cada imagen
+	 */
+	public var browsing(default, null) = false;
+	public var canBrowse = false;
+	var browseIdle = 0.;
+	var bar : ScrollBar;
 	public var chan(default, null) : ChatChan = CWorld;
 	/** fotograma en que se dejo de escribir (el Intro o el Esc no deben servir tambien al juego) */
 	public var stoppedFrame(default, null) = -1;
@@ -100,6 +110,14 @@ class ChatBox extends h2d.Object {
 		super(parent);
 		this.mp = mp;
 		bg = new h2d.Graphics(this);
+		// el historial: de TOP a BOTTOM, a la derecha de las lineas; mueve el chat por lineas (la posicion es la linea de arriba)
+		bar = new ScrollBar(this, BOTTOM - TOP + 8);
+		bar.setPosition(X + WIDTH + 44, TOP - 6);
+		bar.onScroll = function( p ) {
+			var vis = visibleLines().length;
+			scroll = Std.int(Math.max(0, Math.min(vis - 1, vis - shown - Math.round(p))));
+			layout();
+		};
 		chanText = Theme.text(this, "", SCALE, Theme.ACCENT, X, BOTTOM + 8);
 		hint = Theme.text(this, Lang.t("mp.chat.help"), HINT_SCALE, Theme.DIM, 0, BOTTOM + 8 + Std.int(Theme.font.lineHeight * (SCALE - HINT_SCALE) * 0.5));
 		input = new h2d.TextInput(Theme.font, this);
@@ -297,12 +315,13 @@ class ChatBox extends h2d.Object {
 		for( l in lines ) l.t.visible = false;
 		var vis = visibleLines();
 		if( scroll > vis.length - 1 ) scroll = vis.length > 0 ? vis.length - 1 : 0;
-		var y = BOTTOM, i = vis.length - 1 - (typing ? scroll : 0);
+		var hist = typing || browsing;
+		var y = BOTTOM, i = vis.length - 1 - (hist ? scroll : 0);
 		shown = 0;
-		while( i >= 0 && (typing || shown < LINES) ) {
+		while( i >= 0 && (hist || shown < LINES) ) {
 			var t = vis[i];
 			var h = Std.int(t.textHeight * t.scaleY) + 2;
-			if( typing && shown > 0 && y - h < TOP ) break;
+			if( hist && shown > 0 && y - h < TOP ) break;
 			y -= h;
 			t.y = y;
 			t.visible = true;
@@ -311,15 +330,15 @@ class ChatBox extends h2d.Object {
 		}
 		more = i >= 0;
 		bg.clear();
-		if( !typing ) {
+		if( !hist ) {
+			bar.set(0, 0, 0);
 			drawBands();
 			return;
 		}
-		// escribiendo: un fondo detras del historial, la linea de escribir y una flecha si hay mas arriba o mas abajo
+		// escribiendo o releyendo: un fondo detras del historial y su barra; escribiendo, tambien el de la linea de escribir
 		if( shown > 0 ) Theme.rect(bg, X - 6, y - 6, WIDTH + 60, BOTTOM - y + 8, 0x000000, BACK);
-		Theme.rect(bg, X - 6, BOTTOM + 4, WIDTH + 60, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, BACK_INPUT);
-		if( more ) arrow(X + WIDTH + 36, y - 2, true);
-		if( scroll > 0 ) arrow(X + WIDTH + 36, BOTTOM - 10, false);
+		if( typing ) Theme.rect(bg, X - 6, BOTTOM + 4, WIDTH + 60, Std.int(Theme.font.lineHeight * SCALE) + 8, 0x000000, BACK_INPUT);
+		bar.set(vis.length, shown, vis.length - shown - scroll);
 	}
 
 	/**
@@ -337,23 +356,10 @@ class ChatBox extends h2d.Object {
 		}
 	}
 
-	function arrow( x : Float, y : Float, up : Bool ) {
-		bg.beginFill(Theme.DIM, 0.9);
-		if( up ) {
-			bg.moveTo(x, y + 7);
-			bg.lineTo(x + 7, y);
-			bg.lineTo(x + 14, y + 7);
-		} else {
-			bg.moveTo(x, y);
-			bg.lineTo(x + 14, y);
-			bg.lineTo(x + 7, y + 7);
-		}
-		bg.endFill();
-	}
-
-	/** sube (n > 0) o baja (n < 0) en el historial, escribiendo */
+	/** sube (n > 0) o baja (n < 0) en el historial, escribiendo o releyendo */
 	function scrollBy( n : Int ) {
-		if( !typing ) return;
+		if( !typing && !browsing ) return;
+		browseIdle = 0;
 		while( n > 0 && more ) {
 			scroll++;
 			n--;
@@ -366,14 +372,24 @@ class ChatBox extends h2d.Object {
 		layout();
 	}
 
-	/** la rueda del raton mientras se escribe (GalaxyApp.onWindowEvent): hacia arriba, lo mas viejo */
+	/** la rueda del raton mientras se escribe o se relee (GalaxyApp.onWindowEvent): hacia arriba, lo mas viejo; Mayus, x4. Cada paso
+	    son WHEEL lineas (las del chat son pequenas: con una sola, un historial de KEEP lineas costaria mucho) */
 	public function wheel( delta : Float ) {
-		scrollBy(delta > 0 ? -WHEEL : WHEEL);
+		if( delta == 0 ) return;
+		scrollBy((delta > 0 ? -WHEEL : WHEEL) * ScrollBar.wheelMul());
+	}
+
+	function stopBrowse() {
+		if( !browsing ) return;
+		browsing = false;
+		scroll = 0;
+		layout();
 	}
 
 	public function open() {
 		if( typing ) return;
 		typing = true;
+		browsing = false;
 		input.text = "";
 		input.visible = true;
 		chanText.visible = true;
@@ -386,6 +402,7 @@ class ChatBox extends h2d.Object {
 	public function close() {
 		if( typing ) stoppedFrame = hxd.Timer.frameCount;
 		typing = false;
+		browsing = false;
 		input.visible = false;
 		chanText.visible = false;
 		hint.visible = false;
@@ -494,9 +511,25 @@ class ChatBox extends h2d.Object {
 		for( l in lines ) {
 			l.age += dt;
 			// escribiendo se ven todas; si no, se apagan
-			l.t.alpha = typing ? 1 : l.age < LIFE - 2 ? 1 : Math.max(0, (LIFE - l.age) / 2);
+			l.t.alpha = typing || browsing ? 1 : l.age < LIFE - 2 ? 1 : Math.max(0, (LIFE - l.age) / 2);
 		}
-		if( !typing ) drawBands();
+		if( !typing ) {
+			// Re Pag: releer el historial sin abrir la linea de escribir; Av Pag lo baja y, abajo del todo, lo cierra
+			var K = hxd.Key;
+			if( browsing && (!canBrowse || (browseIdle += dt) > BROWSE_IDLE) ) stopBrowse();
+			else if( canBrowse && K.isPressed(K.PGUP) ) {
+				if( !browsing ) {
+					browsing = true;
+					scroll = 0;
+					layout();
+				}
+				scrollBy(shown > 1 ? shown - 1 : 1);
+			} else if( browsing && K.isPressed(K.PGDOWN) ) {
+				if( scroll == 0 ) stopBrowse();
+				else scrollBy(shown > 1 ? 1 - shown : -1);
+			}
+		}
+		if( !typing && !browsing ) drawBands();
 		hint.visible = typing && input.text == "";
 		if( typing && !input.hasFocus() ) input.focus();
 	}
@@ -532,6 +565,16 @@ enum abstract ChatKind(Int) {
 class PlayerList extends h2d.Object {
 
 	static inline var WID = 760;
+	/** la lista nunca baja de aqui: con mas jugadores se desplaza (rueda con Tab mantenido) */
+	static inline var BOTTOM_MARGIN = 40;
+	var box : KubScroll;
+
+	/** mas jugadores de los que caben: la rueda (GalaxyApp.onWindowEvent) recorre la lista en vez de cambiar de casilla */
+	public function canScroll() : Bool return visible && box != null && box.contentH > box.h;
+
+	public function scroll( delta : Float ) {
+		if( box != null ) box.scroll(delta);
+	}
 
 	public function new( parent : h2d.Object ) {
 		super(parent);
@@ -556,25 +599,41 @@ class PlayerList extends h2d.Object {
 	}
 
 	public function refresh( players : Iterable<NetPlayer>, myId : Int ) {
+		// se vuelve a hacer cada segundo: la posicion del desplazamiento se guarda
+		var keep = box != null ? box.top : 0.;
 		removeChildren();
+		box = null;
 		var l = [for( p in players ) p];
 		l.sort(function(a, b) return a.role != b.role ? b.role - a.role : Reflect.compare(a.name.toLowerCase(), b.name.toLowerCase()));
 		var rowH = 34, h = 70 + l.length * rowH;
 		var x = (Theme.W - WID) >> 1, y = Std.int(Math.max(40, (Theme.H - h) * 0.4));
+		// tope de alto: los ultimos jugadores salian de la ventana (de 18 en adelante)
+		var maxH = Theme.H - y - BOTTOM_MARGIN;
+		if( h > maxH ) {
+			y = BOTTOM_MARGIN;
+			h = Theme.H - 2 * BOTTOM_MARGIN;
+		}
 		var bg = new h2d.Graphics(this);
 		Theme.rect(bg, x, y, WID, h, Theme.PANEL, 0.92);
 		Theme.rect(bg, x, y, WID, 4, Theme.ACCENT);
 		Theme.text(this, Lang.t("mp.players").split("%n%").join("" + l.length), 2.0, Theme.TEXT, x + 20, y + 14);
-		var yy = y + 56;
+		var yy = 0;
+		box = new KubScroll(this, WID, h - 70);
+		box.setPosition(x, y + 56);
+		box.step = rowH;
+		var content = box.content;
 		for( p in l ) {
 			var me = p.id == myId;
 			// el tuyo en verde, los demas del color de su papel (como en el chat)
-			Theme.text(this, p.name, 1.7, ChatBox.roleColor(p.role, me), x + 20, yy);
+			Theme.text(content, p.name, 1.7, ChatBox.roleColor(p.role, me), 20, yy);
 			var role = p.role == (Owner : Int) ? Lang.t("mp.role.owner") : p.role == (Manager : Int) ? Lang.t("mp.role.manager") : "";
-			if( role != "" ) Theme.text(this, role, 1.5, Theme.CYAN, x + 300, yy + 3);
-			var t = Theme.text(this, placeName(p.place), 1.5, Theme.DIM, 0, yy + 3);
-			t.x = x + WID - 20 - t.textWidth * t.scaleX;
+			if( role != "" ) Theme.text(content, role, 1.5, Theme.CYAN, 300, yy + 3);
+			var t = Theme.text(content, placeName(p.place), 1.5, Theme.DIM, 0, yy + 3);
+			t.x = WID - 20 - t.textWidth * t.scaleX;
 			yy += rowH;
 		}
+		box.contentH = yy;
+		box.done();
+		box.scrollTo(keep);
 	}
 }

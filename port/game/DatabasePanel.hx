@@ -133,6 +133,8 @@ class DatabasePanel extends h2d.Object {
 			if( pad.isPressed(pad.config.A) ) ok = true;
 			if( pad.isPressed(pad.config.B) ) back = true;
 			if( pad.isPressed(pad.config.X) ) page = 1;
+			var ry = pad.ryAxis;
+			if( Math.abs(ry) > 0.25 ) view.scrollStick(ry, dt);
 		}
 		if( back ) {
 			if( onClose != null ) onClose();

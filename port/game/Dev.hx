@@ -190,6 +190,7 @@ import EscorpUpgrades;
  *                           anterior (vale al abrir el juego la proxima vez); print wheelwrap: la opcion y lo que dice settings.json
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
+ *   mp fakeplayers N        multijugador: N jugadores inventados en la lista del cliente (Tab) para probar listas largas
  *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
  *   print join              multijugador, Rejoindre: derechos en el planeta, donde sale la nave al despegar y planeta de la partida
  *   print mouse             donde cree el juego que esta el puntero (pixeles de la ventana, zona 1280x720) y el cursor del sistema
@@ -2204,6 +2205,13 @@ class Dev {
 		case "adminopen":
 			// mp adminopen PANTALLA: una pantalla de la Administracion pidiendo lo suyo al servidor (adminrights, adminstats...)
 			@:privateAccess app.openAdmin(a[2]);
+		case "fakeplayers":
+			// mp fakeplayers N: N jugadores inventados en la lista del cliente (Tab, Acceso...) para probar listas largas; ya no se
+			// quitan hasta salir de la sesion (solo los ve este cliente)
+			for( i in 0...Std.parseInt(a[2]) ) app.mp.players.set(9000 + i, { id : 9000 + i, name : "Jugador" + (i + 1), role : 0, grants : 0, bonus : 0, place : "" });
+		case "chatfill":
+			// mp chatfill N: N lineas locales en el chat (el servidor no deja mandar tantas seguidas) para probar el historial
+			for( i in 0...Std.parseInt(a[2]) ) @:privateAccess app.chatBox.local("Linea " + (i + 1) + " del historial");
 		case "fakestats":
 			// mp fakestats: Statistiques con lo que puede mandar el servidor de mas largo (diez mejores jugadores de pseudo largo, un
 			// tipo de planeta de cada, cifras grandes), sin pedirlo

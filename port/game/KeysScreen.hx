@@ -126,7 +126,7 @@ class KeysScreen extends Screen {
 	var top = 0;
 	var listX = 0.;
 	var listY = 0.;
-	var bar : h2d.Graphics;
+	var bar : ScrollBar;
 	var info : h2d.Text;
 	var capture : KeyRow;
 	var captureFrame = -1;
@@ -155,7 +155,9 @@ class KeysScreen extends Screen {
 				rows.push(r);
 			}
 		}
-		bar = new h2d.Graphics(this);
+		bar = new ScrollBar(this, VISIBLE * STEP - 4);
+		bar.setPosition(x + KeyRow.W + 12, y);
+		bar.onScroll = function( p ) scrollTo(Math.round(p));
 		var by = y + VISIBLE * STEP;
 		info = Theme.text(this, "", 1.6, Theme.DIM, x, by + 6);
 		var reset = new Button(this, Lang.t("keys.reset"), 620, 50);
@@ -193,7 +195,13 @@ class KeysScreen extends Screen {
 	/** rueda del raton: desplaza la lista; si la fila con el foco sale de la vista, el foco pasa a la mas cercana */
 	public function scroll( d : Int ) {
 		if( capture != null ) return;
-		var t = top + d * 2, max = lines.length - VISIBLE;
+		scrollTo(top + d);
+	}
+
+	/** la linea de arriba (la rueda, la barra) */
+	public function scrollTo( t : Int ) {
+		if( capture != null ) return;
+		var max = lines.length - VISIBLE;
 		if( t > max ) t = max;
 		if( t < 0 ) t = 0;
 		if( t == top ) return;
@@ -227,13 +235,7 @@ class KeysScreen extends Screen {
 				t.y = ly + Std.int((STEP - t.textHeight * t.scaleY) * 0.5) + 4;
 			}
 		}
-		bar.clear();
-		if( lines.length > VISIBLE ) {
-			var bx = listX + KeyRow.W + 12, h = VISIBLE * STEP - 4;
-			var th = h * VISIBLE / lines.length;
-			Theme.rect(bar, bx, listY, 6, h, 0xFFFFFF, 0.08);
-			Theme.rect(bar, bx, listY + (h - th) * top / (lines.length - VISIBLE), 6, th, Theme.ACCENT, 0.8);
-		}
+		bar.set(lines.length, VISIBLE, top);
 	}
 
 	override function update( dt : Float, pad : hxd.Pad ) {

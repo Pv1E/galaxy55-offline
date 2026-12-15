@@ -49,6 +49,20 @@ class TouchPad {
 	/** con el teclado del movil abierto: el cursor del campo del juego al final, donde escribe el input escondido */
 	public static var caretToEnd : Void -> Void;
 
+	/**
+	 * en los menus, un dedo que se desliza sobre una lista la desplaza (con inercia): dado el punto donde empezo (pixeles de la ventana
+	 * de Heaps) devuelve lo que desplaza, que recibe cada movimiento del dedo (dy en pixeles de la ventana, > 0 = hacia abajo), o null
+	 * si ahi no hay nada que desplazar (el dedo sigue siendo del juego: un toque, un boton)
+	 */
+	public static var pickScroll : Float -> Float -> Null<Float -> Void>;
+	/** el deslizamiento en curso (y la inercia que le sigue) */
+	static var drag : { id : Int, x0 : Float, y0 : Float, ly : Float, lt : Float, v : Float, on : Bool, scroll : Null<Float -> Void> } = null;
+	static var fling = 0.;
+	static var flingScroll : Null<Float -> Void>;
+	static var flingStamp = 0.;
+	/** inercia: velocidad (px/s) bajo la que se para, y lo que queda de ella tras un segundo */
+	static inline var FLING_MIN = 60.;
+	static inline var FLING_KEEP = 0.03;
 	/** un movil o una tableta dibuja como mucho 1.5 pixeles por pixel CSS (los de 3 pintaban 4 veces mas que en un PC) */
 	static inline var MAX_PIXEL_RATIO = 1.5;
 	/** mirar: un deslizamiento de todo el ancho del marco gira unos 290 grados (con la sensibilidad del raton a 1) */
@@ -116,6 +130,11 @@ class TouchPad {
 			if( onActive != null ) onActive();
 		}, true);
 		build();
+		// deslizar listas en los menus: antes que followFinger (si el dedo desliza algo, Heaps ya no lo ve)
+		game.addEventListener("touchstart", dragStart, { capture : true, passive : true });
+		game.addEventListener("touchmove", dragMove, { capture : true, passive : false });
+		game.addEventListener("touchend", dragEnd, { capture : true, passive : false });
+		game.addEventListener("touchcancel", dragEnd, { capture : true, passive : false });
 		// los menus se tocan en el canvas: Heaps no mueve su raton con los dedos (s2d.mouseX, que leen el mapa de la galaxia o la
 		// cantina) ni pasa por encima antes de pulsar. Antes que Heaps (#game, en captura): el raton va al dedo y se mueve alli
 		game.addEventListener("touchstart", followFinger, { capture : true, passive : true });
@@ -133,6 +152,7 @@ class TouchPad {
 	public static function update( m : TouchMode, canChat : Bool ) {
 		if( pending.length > 0 ) pending = [for( p in pending ) if( !p() ) p];
 		if( root == null ) return;
+		inertia();
 		var text = focusedText != null ? focusedText() : null;
 		// el juego ya no escribe (chat enviado, ventana cerrada): el teclado del movil se cierra
 		if( text == null && keyboardOpen() ) field.blur();
@@ -469,6 +489,79 @@ class TouchPad {
 	static function winX( x : Float ) : Float return (x - canvas.getBoundingClientRect().left) * ratio();
 	static function winY( y : Float ) : Float return (y - canvas.getBoundingClientRect().top) * ratio();
 	static function ratio() : Float return @:privateAccess hxd.Window.getInstance().getPixelRatio();
+
+	static function touchById( e : js.html.TouchEvent, id : Int ) : Null<js.html.Touch> {
+		for( i in 0...e.changedTouches.length ) {
+			var t = e.changedTouches.item(i);
+			if( t.identifier == id ) return t;
+		}
+		return null;
+	}
+
+	static function dragStart( e : js.html.TouchEvent ) {
+		fling = 0;
+		drag = null;
+		if( !active || (mode != Main && mode != Menu) || e.target != canvas || pickScroll == null || e.touches.length != 1 ) return;
+		var t = e.changedTouches.item(0);
+		drag = { id : t.identifier, x0 : t.clientX, y0 : t.clientY, ly : t.clientY, lt : e.timeStamp, v : 0, on : false, scroll : null };
+	}
+
+	static function dragMove( e : js.html.TouchEvent ) {
+		if( drag == null ) return;
+		var t = touchById(e, drag.id);
+		if( t == null ) return;
+		if( !drag.on ) {
+			if( Math.abs(t.clientY - drag.y0) < TAP_MOVE ) return;
+			// pasa de un toque a un deslizamiento: la lista que hay donde empezo el dedo, si hay
+			var sc = pickScroll(winX(drag.x0), winY(drag.y0));
+			if( sc == null ) {
+				drag = null;
+				return;
+			}
+			drag.on = true;
+			drag.scroll = sc;
+			// el toque que empezo ya no es un clic: Heaps lo ve soltarse fuera de todo (sin clic)
+			var win = hxd.Window.getInstance();
+			var ev = new hxd.Event(ERelease, -10000, -10000);
+			ev.touchId = drag.id;
+			win.event(ev);
+			drag.ly = drag.y0;
+			drag.lt = e.timeStamp;
+		}
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		var dy = (t.clientY - drag.ly) * ratio();
+		var dt = (e.timeStamp - drag.lt) / 1000;
+		drag.scroll(dy);
+		if( dt > 0 ) drag.v = drag.v * 0.6 + (dy / dt) * 0.4;
+		drag.ly = t.clientY;
+		drag.lt = e.timeStamp;
+	}
+
+	static function dragEnd( e : js.html.TouchEvent ) {
+		if( drag == null || touchById(e, drag.id) == null ) return;
+		if( drag.on ) {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			// un dedo que ya estaba quieto al soltar no lanza nada
+			var still = e.timeStamp - drag.lt > 120;
+			fling = still || Math.abs(drag.v) < FLING_MIN ? 0 : drag.v;
+			flingScroll = drag.scroll;
+			flingStamp = haxe.Timer.stamp();
+		}
+		drag = null;
+	}
+
+	/** cada imagen: lo que sigue desplazandose tras soltar el dedo, frenando */
+	static function inertia() {
+		if( fling == 0 || flingScroll == null ) return;
+		var now = haxe.Timer.stamp();
+		var dt = Math.min(0.05, now - flingStamp);
+		flingStamp = now;
+		flingScroll(fling * dt);
+		fling *= Math.pow(FLING_KEEP, dt);
+		if( Math.abs(fling) < FLING_MIN ) fling = 0;
+	}
 
 	static function followFinger( e : js.html.TouchEvent ) {
 		if( e.target != canvas || e.changedTouches.length == 0 ) return;

@@ -1,0 +1,33 @@
+# Mejoras ESCorp (ScrollScreen): con las siete cabe sin barra; teclado hasta la ultima. Se compara con la compilacion de antes
+wait 3
+tuto notuto 4242
+waitfor map
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+escorp hexalite 500
+wait 5
+escorp upgrades
+wait 15
+shot escorp_0
+mouse 640 400
+wheel 1
+wheel 1
+wheel 1
+wait 5
+shot escorp_rueda
+print menu
+tap down
+tap down
+tap down
+tap down
+tap down
+tap down
+tap down
+wait 10
+shot escorp_1_final
+print menu
+quit

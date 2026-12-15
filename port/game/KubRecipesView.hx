@@ -40,4 +40,8 @@ class KubRecipesView extends KubView {
 	override function nav( dx : Int, dy : Int ) list.scroll(dy != 0 ? dy : dx);
 
 	override function scroll( delta : Float ) list.scroll(delta);
+
+	override function zones() return [list];
+
+	override function scrollStick( v : Float, dt : Float ) list.scrollTo(list.top + v * dt * KubScroll.STICK);
 }
