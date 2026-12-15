@@ -2106,6 +2106,9 @@ class Explorer extends h2d.Object {
 		gpsCount = list.length;
 	}
 
+	/** una ventana del mapa abierta (Echap la cierra, en vez de abrir la pausa del mapa) */
+	public function hasWindow() : Bool return win != null;
+
 	/** Esc (o Start del mando): cierra la ventana abierta o abre el menu de pausa. No durante un viaje animado */
 	public function escape() {
 		if( paused || locked || serverLock ) return;

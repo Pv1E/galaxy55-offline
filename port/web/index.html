@@ -157,20 +157,46 @@
 <script>
 if( document.documentElement.className == "on-play" ) (function() {
 	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock, solo las teclas
-	// del juego: Echap y F11 siguen siendo del navegador, para salir del plein ecran). Sin la API
-	// (iPhone) o si el navegador la niega, el marco ocupa toda la ventana (html.g55-full): se juega igual, nada se bloquea. En una
-	// pantalla tactil el movil se pone a lo ancho si el navegador lo deja. El juego lo usa tambien (WebPage.toggleFullscreen)
+	// del juego). Sin la API (iPhone) o si el navegador la niega, el marco ocupa toda la ventana (html.g55-full): se juega igual,
+	// nada se bloquea. En una pantalla tactil el movil se pone a lo ancho si el navegador lo deja. El juego lo usa tambien
+	// (WebPage.toggleFullscreen). Echap: del navegador (sale del plein ecran) salvo con un menu, el chat... abierto (full.escape)
 	var root = document.documentElement, frame = document.getElementById("game");
 	function nativeFull() { return document.fullscreenElement || document.webkitFullscreenElement; }
-	// Keyboard Lock sin lista bloquea todas las teclas, Echap y F11 incluidas: Chrome ya no sale del plein ecran con Echap (hay que
-	// mantenerla 2 s) y F11 no llega al navegador. Con esta lista (letras, cifras, Ctrl, Mayus, Alt, Tab, Espacio, flechas, F1-F7) solo
-	// se captan las teclas del juego y los atajos Ctrl+W, T, N...; Echap y F11 quedan libres
+	// Keyboard Lock sin lista bloquea todas las teclas, Echap y F11 incluidas. Con esta lista (letras, cifras, Ctrl, Mayus, Alt, Tab,
+	// Espacio, flechas, F1-F7) solo se captan las teclas del juego y los atajos Ctrl+W, T, N...; Echap y F11 quedan libres. Echap
+	// se anade mientras el juego tiene algo que cerrar (full.escape): llega al juego, cierra el menu y no sale del plein ecran
 	var lockKeys = ["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], i;
 	for( i = 0; i < 26; i++ ) lockKeys.push("Key" + String.fromCharCode(65 + i));
 	for( i = 0; i < 10; i++ ) lockKeys.push("Digit" + i);
 	for( i = 1; i <= 7; i++ ) lockKeys.push("F" + i);
+	var wantEsc = false, escHeld = false, escTimer = 0, exitedAt = -1e9;
+	function applyLock() {
+		if( !nativeFull() || !navigator.keyboard || !navigator.keyboard.lock ) return;
+		navigator.keyboard.lock(wantEsc ? lockKeys.concat(["Escape"]) : lockKeys).catch(function() {});
+	}
+	// Echap se devuelve al navegador despues de soltarla (+ 400 ms; 2 s si no se suelta): la misma pulsacion que cierra el menu no
+	// debe salir tambien del plein ecran
+	function freeEscape() { escTimer = 0; if( !wantEsc ) applyLock(); }
+	document.addEventListener("keydown", function( e ) { if( e.key == "Escape" ) escHeld = true; }, true);
+	document.addEventListener("keyup", function( e ) {
+		if( e.key != "Escape" ) return;
+		escHeld = false;
+		if( escTimer ) { clearTimeout(escTimer); escTimer = setTimeout(freeEscape, 400); }
+	}, true);
+	document.addEventListener("fullscreenchange", function() { if( !nativeFull() ) exitedAt = performance.now(); });
+	document.addEventListener("webkitfullscreenchange", function() { if( !nativeFull() ) exitedAt = performance.now(); });
 	var full = window.galaxy55Fullscreen = {
 		on: function() { return !!nativeFull() || root.classList.contains("g55-full"); },
+		// el plein ecran se esta dejando o se dejo hace un instante: el juego no pausa por el puntero que se pierde con el
+		leaving: function() { return full.on() || performance.now() - exitedAt < 400; },
+		escape: function( on ) {
+			if( on == wantEsc ) return;
+			wantEsc = on;
+			clearTimeout(escTimer);
+			escTimer = 0;
+			if( on ) applyLock();
+			else escTimer = setTimeout(freeEscape, escHeld ? 2000 : 400);
+		},
 		toggle: function() {
 			if( full.on() ) {
 				root.classList.remove("g55-full");
@@ -181,7 +207,7 @@ if( document.documentElement.className == "on-play" ) (function() {
 			var touch = matchMedia("(any-pointer: coarse)").matches;
 			function fallback() { if( !nativeFull() ) { root.classList.add("g55-full"); window.scrollTo(0, 0); } }
 			function done() {
-				if( navigator.keyboard && navigator.keyboard.lock ) navigator.keyboard.lock(lockKeys).catch(function() {});
+				applyLock();
 				if( touch && screen.orientation && screen.orientation.lock ) screen.orientation.lock("landscape").catch(function() {});
 			}
 			var req = frame.requestFullscreen || frame.webkitRequestFullscreen;
@@ -193,6 +219,12 @@ if( document.documentElement.className == "on-play" ) (function() {
 			} catch( e ) { fallback(); }
 		}
 	};
+	// F11: el plein ecran del marco del juego (el que ve el juego), no el de la ventana del navegador
+	document.addEventListener("keydown", function( e ) {
+		if( e.key != "F11" || e.repeat ) return;
+		e.preventDefault();
+		full.toggle();
+	}, true);
 	document.getElementById("fullscreen").onclick = function() {
 		full.toggle();
 		document.getElementById("webgl").focus();

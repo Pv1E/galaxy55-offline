@@ -95,7 +95,7 @@ class WebPage {
 		var el = d.getElementById("game");
 		(el != null ? el : d.documentElement).requestFullscreen().then(function( _ ) {
 			var kb : Dynamic = (js.Browser.navigator : Dynamic).keyboard;
-			// solo las teclas del juego: Echap y F11 siguen siendo del navegador (salir del plein ecran); como en index.html
+			// solo las teclas del juego: Echap y F11 siguen siendo del navegador (salir del plein ecran); como en index.html (sin el cierre de menus: la pagina Jouer siempre lo tiene)
 			var keys = ["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 			for( i in 0...26 ) keys.push("Key" + String.fromCharCode(65 + i));
 			for( i in 0...10 ) keys.push("Digit" + i);
@@ -119,6 +119,18 @@ class WebPage {
 		} catch( e : Dynamic ) return false;
 		js.Browser.location.reload();
 		return true;
+	}
+
+	/** Echap llega al juego (en el plein ecran el navegador no la daria): el juego tiene algo que cerrar; la pagina la devuelve al navegador despues */
+	public static function escapeLock( on : Bool ) {
+		var page : Dynamic = js.Lib.global.galaxy55Fullscreen;
+		if( page != null && page.escape != null ) page.escape(on);
+	}
+
+	/** en el plein ecran o saliendo de el: el puntero que se pierde ahora es de Echap o de F11, no del jugador (sin pausa) */
+	public static function fullscreenLeaving() : Bool {
+		var page : Dynamic = js.Lib.global.galaxy55Fullscreen;
+		return page != null && page.leaving != null ? page.leaving() == true : isFullscreen();
 	}
 
 	public static function isFullscreen() : Bool {

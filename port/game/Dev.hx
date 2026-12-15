@@ -921,6 +921,7 @@ class Dev {
 			case "delete": K.DELETE;
 			case "alt": K.ALT;
 			case "f2": K.F2;
+			case "f11": K.F11;
 			case "f5": K.F5;
 			case "up": K.UP;
 			case "down": K.DOWN;
