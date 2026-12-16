@@ -14,7 +14,7 @@
 			"online.version": "En ligne",
 			"modified": "Modifié",
 			"new": "Nouveau",
-			"by": "par", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
+			"by": "par", "front": "Devant", "back": "Derrière et dessous", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
 			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "ajout prévu", "impl.declined": "ajout non prévu", "impl.done": "implémenté",
 			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
 			"error": "Le serveur n'a pas pu le faire.",
@@ -30,7 +30,7 @@
 			"online.version": "Online",
 			"modified": "Modified",
 			"new": "New",
-			"by": "by", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
+			"by": "by", "front": "Front", "back": "Back and bottom", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
 			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "planned", "impl.declined": "not planned", "impl.done": "implemented",
 			"changed": "This kube changed in the meantime: the list is reloaded.",
 			"error": "The server could not do it.",
@@ -46,7 +46,7 @@
 			"online.version": "Publicado",
 			"modified": "Modificado",
 			"new": "Nuevo",
-			"by": "de", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
+			"by": "de", "front": "Delante", "back": "Detrás y abajo", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
 			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "previsto", "impl.declined": "no previsto", "impl.done": "implementado",
 			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
 			"error": "El servidor no ha podido hacerlo.",
@@ -66,10 +66,14 @@
 		".staffKube .head .tag { padding: 0 6px; border-radius: 2px; background: var(--gold); color: #2a1406; font: bold 11px/16px Arial, sans-serif; }",
 		".staffKube .head .tag.new { background: var(--key); color: #fff; }",
 		".staffKube .versions { display: flex; gap: 10px; flex-wrap: wrap; }",
-		".staffKube .ver { width: 230px; background: var(--box-dark); border-radius: 2px; padding: 6px; text-align: center; font-size: 11px; }",
+		".staffKube .ver { width: 392px; background: var(--box-dark); border-radius: 2px; padding: 6px; text-align: center; font-size: 11px; }",
+		".staffKube .ver .views { display: flex; justify-content: center; gap: 4px; margin: 4px 0; }",
+		".staffKube .ver figure { margin: 0; }",
+		".staffKube .ver figcaption { font-size: 10px; opacity: 0.75; }",
+		".staffKube .ver .noback { display: flex; align-items: center; justify-content: center; width: 186px; height: 186px; opacity: 0.6; }",
 		".staffKube .ver.cur { box-shadow: 0 0 0 1px var(--gold); }",
 		".staffKube .ver .st { font: 700 15px var(--cond); color: #fff; }",
-		".staffKube .ver img { display: block; width: 206px; height: 206px; margin: 4px auto; background: radial-gradient(#3d4448, #24282b 70%); }",
+		".staffKube .ver img { display: block; width: 186px; height: 186px; background: radial-gradient(#3d4448, #24282b 70%); }",
 		".staffKube .ver .smallButton { margin-top: 4px; }",
 		".staffKube .ver .desc { margin: 4px 2px; font-style: italic; color: #fff; overflow-wrap: anywhere; }",
 		".staffKube .ver .desc.none { color: inherit; opacity: 0.6; }",
@@ -136,10 +140,21 @@
 		var box = el("div", "ver" + (which == "cur" ? " cur" : ""));
 		var st = which == "old" && v.state == "approved" ? t("online.version") : t("state." + v.state);
 		box.appendChild(el("div", "st", st + " · v" + v.version));
-		var img = el("img");
-		img.src = "/api/kubes/staff/" + k.id + "/" + which + ".png?v=" + v.version;
-		img.alt = v.name;
-		box.appendChild(img);
+		// devant (la imagen de la pagina) y el otro lado con lo de abajo
+		var views = el("div", "views");
+		var parts = [["", "front"], ["-back", "back"]];
+		for( var i = 0; i < parts.length; i++ ) {
+			var fig = el("figure");
+			if( parts[i][0] == "" || v.back ) {
+				var img = el("img");
+				img.src = "/api/kubes/staff/" + k.id + "/" + which + parts[i][0] + ".png?v=" + v.version;
+				img.alt = v.name + " (" + t(parts[i][1]) + ")";
+				fig.appendChild(img);
+			} else fig.appendChild(el("div", "noback", "—"));
+			fig.appendChild(el("figcaption", null, t(parts[i][1])));
+			views.appendChild(fig);
+		}
+		box.appendChild(views);
 		box.appendChild(el("div", null, v.name));
 		box.appendChild(el("div", "desc" + (v.desc ? "" : " none"), v.desc || t("nodesc")));
 		box.appendChild(el("div", null, t("sent") + " " + day(v.sent) + " · " + Math.ceil(v.size / 1024) + " Ko"));

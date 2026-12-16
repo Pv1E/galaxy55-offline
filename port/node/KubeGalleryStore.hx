@@ -13,6 +13,8 @@ typedef GalleryVersion = {
 	var version : Int;
 	var sent : Float;
 	var size : Int;
+	/** hay imagen del otro lado y de abajo (kube_gallery_backs; no la tienen las mandadas antes que ella) */
+	var back : Bool;
 }
 
 /** un kube de la galeria tal como lo ve el staff */
@@ -105,8 +107,12 @@ class KubeGalleryStore {
 		"CREATE INDEX IF NOT EXISTS kube_gallery_published ON kube_gallery (published)",
 		"CREATE TABLE IF NOT EXISTS kube_gallery_likes (kube INTEGER NOT NULL REFERENCES kube_gallery (id), etwin_id TEXT NOT NULL, PRIMARY KEY (kube, etwin_id))",
 		"CREATE TABLE IF NOT EXISTS kube_gallery_sends (etwin_id TEXT NOT NULL, day DATE NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (etwin_id, day))",
+		// la imagen del otro lado y de abajo de cada version (solo para el staff): aparte, para no cambiar kube_gallery, que ya esta en
+		// las bases de los servidores
+		"CREATE TABLE IF NOT EXISTS kube_gallery_backs (kube INTEGER NOT NULL REFERENCES kube_gallery (id), version INTEGER NOT NULL, image BYTEA NOT NULL,"
+			+ " PRIMARY KEY (kube, version))",
 	];
-	public static var OBJECTS = ["kube_gallery", "kube_gallery_published", "kube_gallery_likes", "kube_gallery_sends"];
+	public static var OBJECTS = ["kube_gallery", "kube_gallery_published", "kube_gallery_likes", "kube_gallery_sends", "kube_gallery_backs"];
 
 	/** en la pagina publica: no retirado, con una version validada (la ultima o la otra) */
 	static inline var PUBLIC = "withdrawn IS NULL AND (cur_state = 'approved' OR old_state = 'approved')";
@@ -192,7 +198,7 @@ class KubeGalleryStore {
 	 * si la ultima estaba validada, se queda en la pagina (old) mientras se valida esta; si no, esta la sustituye. Un kube retirado
 	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada ni cuenta en el limite del dia
 	 */
-	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer ) : Promise<GallerySendResult> {
+	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer, back : Null<Buffer> ) : Promise<GallerySendResult> {
 		return transaction(function( c : PgClient ) {
 			var row : Dynamic = null;
 			return c.query("SELECT pg_advisory_xact_lock(55056, hashtext($1))", [etwinId]).then(function(_) {
@@ -216,6 +222,13 @@ class KubeGalleryStore {
 				var mine : GalleryMine = null;
 				return q.then(function( r : PgResult ) {
 					mine = mineOf(r.rows[0]);
+					return back == null ? Promise.resolve(null) : c.query("INSERT INTO kube_gallery_backs (kube, version, image) SELECT id, cur_version, $2 FROM kube_gallery WHERE id = $1"
+						+ " ON CONFLICT (kube, version) DO UPDATE SET image = EXCLUDED.image", [mine.id, back]);
+				}).then(function(_) {
+					// solo se guardan las de las dos versiones que quedan
+					return c.query("DELETE FROM kube_gallery_backs b USING kube_gallery g WHERE b.kube = g.id AND g.id = $1 AND b.version <> g.cur_version"
+						+ " AND b.version IS DISTINCT FROM g.old_version", [mine.id]);
+				}).then(function(_) {
 					// los dias de antes ya no sirven
 					return c.query("DELETE FROM kube_gallery_sends WHERE etwin_id = $1 AND day < CURRENT_DATE", [etwinId]);
 				}).then(function(_) {
@@ -234,13 +247,15 @@ class KubeGalleryStore {
 	// ---------------------------------------------------------------- staff
 
 	static var ENTRY_COLS = "id, file, author, etwin_id, impl, likes, withdrawn, published, decided, cur_state, cur_name, cur_desc, cur_version, cur_sent,"
-		+ " octet_length(cur_data) AS cur_size, old_state, old_name, old_desc, old_version, old_sent, octet_length(old_data) AS old_size";
+		+ " octet_length(cur_data) AS cur_size, old_state, old_name, old_desc, old_version, old_sent, octet_length(old_data) AS old_size,"
+		+ " EXISTS (SELECT 1 FROM kube_gallery_backs b WHERE b.kube = kube_gallery.id AND b.version = cur_version) AS cur_back,"
+		+ " EXISTS (SELECT 1 FROM kube_gallery_backs b WHERE b.kube = kube_gallery.id AND b.version = old_version) AS old_back";
 
 	static function entryOf( o : Dynamic ) : GalleryEntry {
 		return { id : o.id, file : o.file, author : o.author, etwinId : o.etwin_id, impl : o.impl, likes : o.likes, withdrawn : time(o.withdrawn),
 			published : time(o.published), decided : time(o.decided),
-			cur : { state : o.cur_state, name : o.cur_name, desc : o.cur_desc, version : o.cur_version, sent : time(o.cur_sent), size : o.cur_size },
-			old : o.old_state == null ? null : { state : o.old_state, name : o.old_name, desc : o.old_desc == null ? "" : o.old_desc, version : o.old_version, sent : time(o.old_sent), size : o.old_size } };
+			cur : { state : o.cur_state, name : o.cur_name, desc : o.cur_desc, version : o.cur_version, sent : time(o.cur_sent), size : o.cur_size, back : o.cur_back },
+			old : o.old_state == null ? null : { state : o.old_state, name : o.old_name, desc : o.old_desc == null ? "" : o.old_desc, version : o.old_version, sent : time(o.old_sent), size : o.old_size, back : o.old_back } };
 	}
 
 	/** pending (a validar, los mas viejos primero), refused, online (en la pagina) o withdrawn (retirados por su autor) */
@@ -264,10 +279,12 @@ class KubeGalleryStore {
 	}
 
 	/** una version (cur o old) de un kube: su .kube, su imagen y su archivo; null si no esta */
-	public function staffVersion( id : Int, which : String ) : Promise<Null<{ file : String, version : Int, data : Buffer, image : Buffer }>> {
-		var p = which == "old" ? "old_" : "cur_";
-		return pool.query("SELECT file, " + p + "version AS version, " + p + "data AS data, " + p + "image AS image FROM kube_gallery WHERE id = $1 AND " + p + "data IS NOT NULL", [id])
-			.then(r -> r.rows.length == 0 ? null : { file : r.rows[0].file, version : r.rows[0].version, data : r.rows[0].data, image : r.rows[0].image });
+	public function staffVersion( id : Int, which : String ) : Promise<Null<{ file : String, version : Int, data : Buffer, image : Buffer, back : Null<Buffer> }>> {
+		var p = which == "old" ? "g.old_" : "g.cur_";
+		return pool.query("SELECT g.file, " + p + "version AS version, " + p + "data AS data, " + p + "image AS image, b.image AS back FROM kube_gallery g"
+			+ " LEFT JOIN kube_gallery_backs b ON b.kube = g.id AND b.version = " + p + "version WHERE g.id = $1 AND " + p + "data IS NOT NULL", [id])
+			.then(r -> r.rows.length == 0 ? null : { file : r.rows[0].file, version : r.rows[0].version, data : r.rows[0].data, image : r.rows[0].image,
+				back : r.rows[0].back });
 	}
 
 	/**
