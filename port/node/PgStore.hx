@@ -18,7 +18,8 @@ private typedef PlayerFull = { row : PlayerRow, pub : String };
  * Tambien guarda lo que el servidor de HashLink tiene en su carpeta (ServerFiles: opciones, clave del servidor, gestionnaires,
  * prohibidos, derechos, numeros de los kubes) en la tabla server_files, y los .kube del editor en la tabla kubes. server_files se
  * vuelve a leer cada 2 s: se puede editar a mano (UPDATE) como los archivos de la carpeta del servidor dedicado.
- * Crea tambien las tablas del juego web (WebStore: sesiones y archivos de las cuentas), que no se leen a memoria.
+ * Crea tambien las tablas del juego web (WebStore: sesiones y archivos de las cuentas; KubeGalleryStore: la galeria de kubes), que
+ * no se leen a memoria.
  */
 class PgStore implements ServerStore {
 
@@ -124,12 +125,12 @@ class PgStore implements ServerStore {
 			var found = new Map<String, Bool>();
 			for( o in r.rows ) if( o.relname != null ) found.set(o.relname, true);
 			schemaMissing = r.rows.length == 0;
-			missing = [for( n in OBJECTS.concat(WebStore.OBJECTS) ) if( !found.exists(n) ) n];
+			missing = [for( n in OBJECTS.concat(WebStore.OBJECTS).concat(KubeGalleryStore.OBJECTS) ) if( !found.exists(n) ) n];
 			if( missing.length == 0 ) return Promise.resolve(null);
 			log("database: creating " + (schemaMissing && schema != null ? "the schema " + schema + ", " : "") + missing.join(", "));
 			var p : Promise<Dynamic> = Promise.resolve(null);
 			if( schemaMissing && schema != null ) p = p.then(_ -> pool.query("CREATE SCHEMA IF NOT EXISTS " + schema));
-			for( sql in SCHEMA.concat(WebStore.SCHEMA) ) p = p.then(_ -> pool.query(sql));
+			for( sql in SCHEMA.concat(WebStore.SCHEMA).concat(KubeGalleryStore.SCHEMA) ) p = p.then(_ -> pool.query(sql));
 			return p;
 		}).then(_ -> missing.length > 0, function( e : Dynamic ) : Promise<Bool> {
 			// 42501: sin derecho a crear (el rol main de Katal)

@@ -236,6 +236,8 @@ class NodeServer {
 				var row = server.db.getPlayer(uid);
 				return row != null && row.record != "";
 			},
+			isOperator : id -> server.operators.exists(id),
+			gallery : new KubeGalleryStore(store.pool),
 			log : s -> server.files.log(s),
 		};
 		var web = new WebStore(store.pool);

@@ -17,6 +17,10 @@ typedef NodeHttpConfig = {
 	var status : Void -> { name : String, version : String, online : Int };
 	/** la cuenta ya tiene partida en el mundo de Eternaltwin (GET /api/session: played, el boton Jouer o Continuer del juego) */
 	var played : Null<String -> Null<Bool>>;
+	/** la cuenta es del staff (GALAXY55_OPERATORS): la moderacion de la galeria de kubes */
+	var isOperator : Null<String -> Bool>;
+	/** la galeria de kubes (KubeGalleryHttp, /api/kubes); null: sin galeria */
+	var gallery : Null<KubeGalleryStore>;
 	var log : String -> Void;
 }
 
@@ -29,6 +33,7 @@ typedef NodeHttpConfig = {
  * - GET /api/session, POST /api/logout, GET /api/status (nombre, version, jugadores conectados).
  * - /api/files: los archivos de la cuenta (WebStore): GET lista; GET, PUT y DELETE /api/files/<ruta>, con la version en ETag y
  *   If-Match (dos pestanas no se pisan), If-None-Match: * para crear; GET ...?previous: la version anterior.
+ * - /api/kubes: la galeria de kubes (KubeGalleryHttp).
  * - Con GALAXY55_WEB_DIR, el resto se sirve de esa carpeta (desarrollo).
  * sessionOf: la sesion de una peticion por su cookie (la usara tambien el WebSocket del juego).
  */
@@ -58,6 +63,7 @@ class NodeHttp {
 	var webRoot : String;
 	var purgeTimer : js.node.Timers.Timeout;
 	var closed = false;
+	var gallery : KubeGalleryHttp;
 
 	function new( store : WebStore, config : NodeHttpConfig ) {
 		this.store = store;
@@ -80,6 +86,12 @@ class NodeHttp {
 			}
 		}
 		if( config.webDir != null ) webRoot = js.node.Path.resolve(config.webDir);
+		if( config.gallery != null ) gallery = new KubeGalleryHttp(this, config.gallery, isOperator);
+	}
+
+	/** la cuenta es del staff (GALAXY55_OPERATORS) */
+	function isOperator( etwinId : String ) : Bool {
+		return config.isOperator != null && config.isOperator(etwinId);
 	}
 
 	static function trimSlash( s : Null<String> ) : Null<String> {
@@ -212,7 +224,8 @@ class NodeHttp {
 				if( !allow(res, method, ["GET"]) ) return null;
 				return sessionOf(req).then(function( s : WebSession ) {
 					var o : Dynamic = s == null ? { user : null, login : loginEnabled ? "/oauth/login" : null }
-						: { user : { id : s.etwinId, name : accountName(s.name) }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId) };
+						: { user : { id : s.etwinId, name : accountName(s.name) }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId),
+							staff : isOperator(s.etwinId) };
 					sendJson(res, 200, o);
 					return null;
 				});
@@ -243,6 +256,7 @@ class NodeHttp {
 			default:
 		}
 		if( StringTools.startsWith(path, "/api/files/") ) return files(req, res, method, path.substr("/api/files/".length), query);
+		if( gallery != null && (path == "/api/kubes" || StringTools.startsWith(path, "/api/kubes/")) ) return gallery.route(req, res, method, path.substr("/api/kubes".length), query);
 		if( StringTools.startsWith(path, "/api/") || path == "/api" || StringTools.startsWith(path, "/oauth/") ) {
 			sendError(res, 404, "not_found", "unknown endpoint");
 			return null;
