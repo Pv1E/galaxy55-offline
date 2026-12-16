@@ -4046,6 +4046,9 @@ var ChatBox = function(parent,mp) {
 	this.inSpace = false;
 	this.stoppedFrame = -1;
 	this.chan = 0;
+	this.browseIdle = 0.;
+	this.canBrowse = false;
+	this.browsing = false;
 	this.typing = false;
 	this.pending = [];
 	this.draft = "";
@@ -4060,6 +4063,17 @@ var ChatBox = function(parent,mp) {
 	h2d_Object.call(this,parent);
 	this.mp = mp;
 	this.bg = new h2d_Graphics(this);
+	this.bar = new ScrollBar(this,408);
+	var _this = this.bar;
+	_this.posChanged = true;
+	_this.x = 824;
+	_this.posChanged = true;
+	_this.y = 194;
+	this.bar.onScroll = function(p) {
+		var vis = _gthis.visibleLines().length;
+		_gthis.scroll = Math.max(0,Math.min(vis - 1,vis - _gthis.shown - (Math.floor(p + 0.5) | 0))) | 0;
+		_gthis.layout();
+	};
 	this.chanText = Theme.text(this,"",1.6,16751135,20,608);
 	this.hint = Theme.text(this,Lang.t("mp.chat.help"),1.2,8819635,0,608 + (Theme.font.lineHeight * 0.40000000000000013 * 0.5 | 0));
 	this.input = new h2d_TextInput(Theme.font,this);
@@ -4300,13 +4314,14 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		if(this.scroll > vis.length - 1) {
 			this.scroll = vis.length > 0 ? vis.length - 1 : 0;
 		}
+		var hist = this.typing || this.browsing;
 		var y = 600;
-		var i = vis.length - 1 - (this.typing ? this.scroll : 0);
+		var i = vis.length - 1 - (hist ? this.scroll : 0);
 		this.shown = 0;
-		while(i >= 0 && (this.typing || this.shown < 7)) {
+		while(i >= 0 && (hist || this.shown < 7)) {
 			var t = vis[i];
 			var h = (t.get_textHeight() * t.scaleY | 0) + 2;
-			if(this.typing && this.shown > 0 && y - h < 200) {
+			if(hist && this.shown > 0 && y - h < 200) {
 				break;
 			}
 			y -= h;
@@ -4318,20 +4333,18 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		}
 		this.more = i >= 0;
 		this.bg.clear();
-		if(!this.typing) {
+		if(!hist) {
+			this.bar.set(0,0,0);
 			this.drawBands();
 			return;
 		}
 		if(this.shown > 0) {
 			Theme.rect(this.bg,14,y - 6,820,600 - y + 8,0,0.7);
 		}
-		Theme.rect(this.bg,14,604,820,(Theme.font.lineHeight * 1.6 | 0) + 8,0,0.8);
-		if(this.more) {
-			this.arrow(816,y - 2,true);
+		if(this.typing) {
+			Theme.rect(this.bg,14,604,820,(Theme.font.lineHeight * 1.6 | 0) + 8,0,0.8);
 		}
-		if(this.scroll > 0) {
-			this.arrow(816,590,false);
-		}
+		this.bar.set(vis.length,this.shown,vis.length - this.shown - this.scroll);
 	}
 	,drawBands: function() {
 		this.bg.clear();
@@ -4347,38 +4360,11 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			this.bg.endFill();
 		}
 	}
-	,arrow: function(x,y,up) {
-		this.bg.beginFill(8819635,0.9);
-		if(up) {
-			var _this = this.bg;
-			var y1 = y + 7;
-			_this.flush();
-			_this.addVertex(x,y1,_this.curR,_this.curG,_this.curB,_this.curA,x * _this.ma + y1 * _this.mc + _this.mx,x * _this.mb + y1 * _this.md + _this.my);
-			var _this = this.bg;
-			var x1 = x + 7;
-			_this.addVertex(x1,y,_this.curR,_this.curG,_this.curB,_this.curA,x1 * _this.ma + y * _this.mc + _this.mx,x1 * _this.mb + y * _this.md + _this.my);
-			var _this = this.bg;
-			var x1 = x + 14;
-			var y1 = y + 7;
-			_this.addVertex(x1,y1,_this.curR,_this.curG,_this.curB,_this.curA,x1 * _this.ma + y1 * _this.mc + _this.mx,x1 * _this.mb + y1 * _this.md + _this.my);
-		} else {
-			var _this = this.bg;
-			_this.flush();
-			_this.addVertex(x,y,_this.curR,_this.curG,_this.curB,_this.curA,x * _this.ma + y * _this.mc + _this.mx,x * _this.mb + y * _this.md + _this.my);
-			var _this = this.bg;
-			var x1 = x + 14;
-			_this.addVertex(x1,y,_this.curR,_this.curG,_this.curB,_this.curA,x1 * _this.ma + y * _this.mc + _this.mx,x1 * _this.mb + y * _this.md + _this.my);
-			var _this = this.bg;
-			var x1 = x + 7;
-			var y1 = y + 7;
-			_this.addVertex(x1,y1,_this.curR,_this.curG,_this.curB,_this.curA,x1 * _this.ma + y1 * _this.mc + _this.mx,x1 * _this.mb + y1 * _this.md + _this.my);
-		}
-		this.bg.endFill();
-	}
 	,scrollBy: function(n) {
-		if(!this.typing) {
+		if(!this.typing && !this.browsing) {
 			return;
 		}
+		this.browseIdle = 0;
 		while(n > 0 && this.more) {
 			this.scroll++;
 			--n;
@@ -4391,13 +4377,25 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 		this.layout();
 	}
 	,wheel: function(delta) {
-		this.scrollBy(delta > 0 ? -3 : 3);
+		if(delta == 0) {
+			return;
+		}
+		this.scrollBy((delta > 0 ? -3 : 3) * ScrollBar.wheelMul());
+	}
+	,stopBrowse: function() {
+		if(!this.browsing) {
+			return;
+		}
+		this.browsing = false;
+		this.scroll = 0;
+		this.layout();
 	}
 	,open: function() {
 		if(this.typing) {
 			return;
 		}
 		this.typing = true;
+		this.browsing = false;
 		this.input.set_text("");
 		this.input.set_visible(true);
 		this.chanText.set_visible(true);
@@ -4411,6 +4409,7 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			this.stoppedFrame = hxd_Timer.frameCount;
 		}
 		this.typing = false;
+		this.browsing = false;
 		this.input.set_visible(false);
 		this.chanText.set_visible(false);
 		this.hint.set_visible(false);
@@ -4567,9 +4566,27 @@ ChatBox.prototype = $extend(h2d_Object.prototype,{
 			var l = _g1[_g];
 			++_g;
 			l.age += dt;
-			l.t.alpha = this.typing ? 1 : l.age < 12. ? 1 : Math.max(0,(14. - l.age) / 2);
+			l.t.alpha = this.typing || this.browsing ? 1 : l.age < 12. ? 1 : Math.max(0,(14. - l.age) / 2);
 		}
 		if(!this.typing) {
+			if(this.browsing && (!this.canBrowse || (this.browseIdle += dt) > 12.)) {
+				this.stopBrowse();
+			} else if(this.canBrowse && hxd_Key.isPressed(33)) {
+				if(!this.browsing) {
+					this.browsing = true;
+					this.scroll = 0;
+					this.layout();
+				}
+				this.scrollBy(this.shown > 1 ? this.shown - 1 : 1);
+			} else if(this.browsing && hxd_Key.isPressed(34)) {
+				if(this.scroll == 0) {
+					this.stopBrowse();
+				} else {
+					this.scrollBy(this.shown > 1 ? 1 - this.shown : -1);
+				}
+			}
+		}
+		if(!this.typing && !this.browsing) {
 			this.drawBands();
 		}
 		this.hint.set_visible(this.typing && this.input.text == "");
@@ -4625,8 +4642,22 @@ PlayerList.placePid = function(place) {
 };
 PlayerList.__super__ = h2d_Object;
 PlayerList.prototype = $extend(h2d_Object.prototype,{
-	refresh: function(players,myId) {
+	canScroll: function() {
+		if(this.visible && this.box != null) {
+			return this.box.contentH > this.box.h;
+		} else {
+			return false;
+		}
+	}
+	,scroll: function(delta) {
+		if(this.box != null) {
+			this.box.scroll(delta);
+		}
+	}
+	,refresh: function(players,myId) {
+		var keep = this.box != null ? this.box.mask.scrollY : 0.;
 		this.removeChildren();
+		this.box = null;
 		var _g = [];
 		var p = $getIterator(players);
 		while(p.hasNext()) _g.push(p.next());
@@ -4639,26 +4670,41 @@ PlayerList.prototype = $extend(h2d_Object.prototype,{
 		});
 		var h = 70 + _g.length * 34;
 		var y = Math.max(40,(720 - h) * 0.4) | 0;
+		if(h > 720 - y - 40) {
+			y = 40;
+			h = 640;
+		}
 		var bg = new h2d_Graphics(this);
 		Theme.rect(bg,260,y,760,h,922918,0.92);
 		Theme.rect(bg,260,y,760,4,16751135);
 		Theme.text(this,Lang.t("mp.players").split("%n%").join("" + _g.length),2.0,15265529,280,y + 14);
-		var yy = y + 56;
+		var yy = 0;
+		this.box = new KubScroll(this,760,h - 70);
+		var _this = this.box;
+		_this.posChanged = true;
+		_this.x = 260;
+		_this.posChanged = true;
+		_this.y = y + 56;
+		this.box.step = 34;
+		var content = this.box.content;
 		var _g1 = 0;
 		while(_g1 < _g.length) {
 			var p = _g[_g1];
 			++_g1;
-			Theme.text(this,p.name,1.7,ChatBox.roleColor(p.role,p.id == myId),280,yy);
+			Theme.text(content,p.name,1.7,ChatBox.roleColor(p.role,p.id == myId),20,yy);
 			var role = p.role == 2 ? Lang.t("mp.role.owner") : p.role == 1 ? Lang.t("mp.role.manager") : "";
 			if(role != "") {
-				Theme.text(this,role,1.5,5032432,560,yy + 3);
+				Theme.text(content,role,1.5,5032432,300,yy + 3);
 			}
-			var t = Theme.text(this,PlayerList.placeName(p.place),1.5,8819635,0,yy + 3);
-			var v = 1000 - t.get_textWidth() * t.scaleX;
+			var t = Theme.text(content,PlayerList.placeName(p.place),1.5,8819635,0,yy + 3);
+			var v = 740 - t.get_textWidth() * t.scaleX;
 			t.posChanged = true;
 			t.x = v;
 			yy += 34;
 		}
+		this.box.contentH = yy;
+		this.box.done();
+		this.box.scrollTo(keep);
 	}
 	,__class__: PlayerList
 });
@@ -4810,7 +4856,7 @@ var gen_Generator = function(size,seed) {
 	this.size = 0;
 	this.size = size;
 	this.seed = seed;
-	this.version = 4;
+	this.version = 5;
 	this.models = new haxe_ds_StringMap();
 	this.perlin = new gen_FPerlin(size);
 	this.outHeight = this.perlin.buf.get_length();
@@ -5379,13 +5425,13 @@ gen_Generator.prototype = {
 		this.perlin.init(this.seed,0,0);
 		this.steps = [];
 		this.initBiome(biome);
-		this.addStep("caves",$bind(this,this.stageCave),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 417, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("surface",$bind(this,this.stageSurface),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 418, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("bonus",$bind(this,this.addBonus),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 419, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("air",$bind(this,this.stageAir),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 420, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("cover",$bind(this,this.coverAll),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 421, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("checkWater",$bind(this,this.checkWater),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 422, className : "gen.Generator", methodName : "startGenerate"});
-		this.addStep("fillBedrock",$bind(this,this.fillBedrock),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 423, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("caves",$bind(this,this.stageCave),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 421, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("surface",$bind(this,this.stageSurface),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 422, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("bonus",$bind(this,this.addBonus),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 423, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("air",$bind(this,this.stageAir),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 424, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("cover",$bind(this,this.coverAll),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 425, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("checkWater",$bind(this,this.checkWater),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 426, className : "gen.Generator", methodName : "startGenerate"});
+		this.addStep("fillBedrock",$bind(this,this.fillBedrock),{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 427, className : "gen.Generator", methodName : "startGenerate"});
 		this.globalScale *= 0.0055555555555555558;
 	}
 	,stageRelief: function() {
@@ -7857,7 +7903,7 @@ gen_Generator.prototype = {
 					}
 				}
 			}
-		},{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 1586, className : "gen.Generator", methodName : "showCaves"});
+		},{ fileName : "src/G55/fla/client/src/gen/Generator.hx", lineNumber : 1590, className : "gen.Generator", methodName : "showCaves"});
 	}
 	,checkWater: function() {
 		var addr = 0;
@@ -20803,6 +20849,256 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 		}
 		return true;
 	}
+	,dryCraterFloor: function(x,y,z) {
+		while(true) {
+			var tmp;
+			if(z < 0) {
+				tmp = 1;
+			} else if(z >= 128) {
+				tmp = 0;
+			} else {
+				var v = x;
+				if(x < 0) {
+					v = x + this.size;
+				}
+				if(v >= this.size) {
+					v -= this.size;
+				}
+				var v1 = y;
+				if(y < 0) {
+					v1 = y + this.size;
+				}
+				if(v1 >= this.size) {
+					v1 -= this.size;
+				}
+				tmp = flash_Memory.cur.b[(v + v1 * this.size << 7 | z) + this.outPos];
+			}
+			if(!(tmp == 2)) {
+				break;
+			}
+			var z1 = z--;
+			if(z1 > 0 && z1 < 128) {
+				var v2 = x;
+				if(x < 0) {
+					v2 = x + this.size;
+				}
+				if(v2 >= this.size) {
+					v2 -= this.size;
+				}
+				var v3 = y;
+				if(y < 0) {
+					v3 = y + this.size;
+				}
+				if(v3 >= this.size) {
+					v3 -= this.size;
+				}
+				var addr = v2 + v3 * this.size << 7 | z1;
+				if(this.tracking) {
+					this.trackCell(addr,6);
+				}
+				flash_Memory.cur.b[addr + this.outPos] = 6;
+			}
+		}
+	}
+	,isTreeBlock: function(b) {
+		if(b == 0 || b >= this.blocks.length) {
+			return false;
+		}
+		var m = this.blocks[b].matter.k;
+		if(m != BlockKind.BWood) {
+			return m == BlockKind.BGreenLeaves;
+		} else {
+			return true;
+		}
+	}
+	,dropFloatingTrees: function(x,y,xx,yy,z0,carved) {
+		var ix = (Math.ceil(xx) | 0) + 2;
+		var iy = (Math.ceil(yy) | 0) + 2;
+		var seen_h = { };
+		var _g = -ix;
+		var _g1 = ix + 1;
+		while(_g < _g1) {
+			var dx = _g++;
+			var _g2 = -iy;
+			var _g3 = iy + 1;
+			while(_g2 < _g3) {
+				var dy = _g2++;
+				if(dx / (xx + 2) * (dx / (xx + 2)) + dy / (yy + 2) * (dy / (yy + 2)) > 1) {
+					continue;
+				}
+				var _g4 = z0 < 1 ? 1 : z0;
+				while(_g4 < 128) {
+					var z = _g4++;
+					var tmp;
+					var tmp1;
+					if(z < 0) {
+						tmp1 = 1;
+					} else if(z >= 128) {
+						tmp1 = 0;
+					} else {
+						var v = x + dx;
+						if(v < 0) {
+							v += this.size;
+						}
+						if(v >= this.size) {
+							v -= this.size;
+						}
+						var v1 = y + dy;
+						if(v1 < 0) {
+							v1 += this.size;
+						}
+						if(v1 >= this.size) {
+							v1 -= this.size;
+						}
+						tmp1 = flash_Memory.cur.b[(v + v1 * this.size << 7 | z) + this.outPos];
+					}
+					if(this.isTreeBlock(tmp1)) {
+						var v2 = x + dx;
+						if(v2 < 0) {
+							v2 += this.size;
+						}
+						if(v2 >= this.size) {
+							v2 -= this.size;
+						}
+						var v3 = y + dy;
+						if(v3 < 0) {
+							v3 += this.size;
+						}
+						if(v3 >= this.size) {
+							v3 -= this.size;
+						}
+						tmp = seen_h.hasOwnProperty(v2 + v3 * this.size << 7 | z);
+					} else {
+						tmp = true;
+					}
+					if(tmp) {
+						continue;
+					}
+					var cells = [x + dx,y + dy,z];
+					var v4 = x + dx;
+					if(v4 < 0) {
+						v4 += this.size;
+					}
+					if(v4 >= this.size) {
+						v4 -= this.size;
+					}
+					var v5 = y + dy;
+					if(v5 < 0) {
+						v5 += this.size;
+					}
+					if(v5 >= this.size) {
+						v5 -= this.size;
+					}
+					seen_h[v4 + v5 * this.size << 7 | z] = true;
+					var grounded = false;
+					var cut = false;
+					var i = 0;
+					while(i < cells.length) {
+						var cx = cells[i];
+						var cy = cells[i + 1];
+						var cz = cells[i + 2];
+						i += 3;
+						var _g5 = 0;
+						while(_g5 < 6) {
+							var d = _g5++;
+							var nx = cx + (d == 0 ? 1 : d == 1 ? -1 : 0);
+							var ny = cy + (d == 2 ? 1 : d == 3 ? -1 : 0);
+							var nz = cz + (d == 4 ? 1 : d == 5 ? -1 : 0);
+							var b;
+							if(nz < 0) {
+								b = 1;
+							} else if(nz >= 128) {
+								b = 0;
+							} else {
+								var v6 = nx;
+								if(nx < 0) {
+									v6 = nx + this.size;
+								}
+								if(v6 >= this.size) {
+									v6 -= this.size;
+								}
+								var v7 = ny;
+								if(ny < 0) {
+									v7 = ny + this.size;
+								}
+								if(v7 >= this.size) {
+									v7 -= this.size;
+								}
+								b = flash_Memory.cur.b[(v6 + v7 * this.size << 7 | nz) + this.outPos];
+							}
+							if(this.isTreeBlock(b)) {
+								var v8 = nx;
+								if(nx < 0) {
+									v8 = nx + this.size;
+								}
+								if(v8 >= this.size) {
+									v8 -= this.size;
+								}
+								var v9 = ny;
+								if(ny < 0) {
+									v9 = ny + this.size;
+								}
+								if(v9 >= this.size) {
+									v9 -= this.size;
+								}
+								var k = v8 + v9 * this.size << 7 | nz;
+								if(!seen_h.hasOwnProperty(k)) {
+									seen_h[k] = true;
+									cells.push(nx);
+									cells.push(ny);
+									cells.push(nz);
+								}
+							} else if(b == 0) {
+								var tmp2;
+								if(!cut) {
+									var d1 = nx - x;
+									var half = this.size >> 1;
+									var d2 = ny - y;
+									var half1 = this.size >> 1;
+									tmp2 = carved(d1 <= -half ? d1 + this.size : d1 > half ? d1 - this.size : d1,d2 <= -half1 ? d2 + this.size : d2 > half1 ? d2 - this.size : d2,nz);
+								} else {
+									tmp2 = false;
+								}
+								if(tmp2) {
+									cut = true;
+								}
+							} else if(b < this.btrans.length && this.isSolid(b)) {
+								grounded = true;
+							}
+						}
+					}
+					if(cut && !grounded) {
+						i = 0;
+						while(i < cells.length) {
+							var z1 = cells[i + 2];
+							if(z1 > 0 && z1 < 128) {
+								var v10 = cells[i];
+								if(v10 < 0) {
+									v10 += this.size;
+								}
+								if(v10 >= this.size) {
+									v10 -= this.size;
+								}
+								var v11 = cells[i + 1];
+								if(v11 < 0) {
+									v11 += this.size;
+								}
+								if(v11 >= this.size) {
+									v11 -= this.size;
+								}
+								var addr = v10 + v11 * this.size << 7 | z1;
+								if(this.tracking) {
+									this.trackCell(addr,0);
+								}
+								flash_Memory.cur.b[addr + this.outPos] = 0;
+							}
+							i += 3;
+						}
+					}
+				}
+			}
+		}
+	}
 	,detBigCrater: function(x,y,z) {
 		if(z <= this.waterLevel) {
 			return false;
@@ -20848,13 +21144,14 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 			b = (x1 & 1073741823) % n;
 		}
 		var size = a1 < b ? b : a1;
+		var size1 = size;
 		var _this = this.rnd;
 		var x1 = _this.state;
 		x1 ^= x1 << 13;
 		x1 ^= x1 >>> 17;
 		x1 ^= x1 << 5;
 		_this.state = x1;
-		var ysize = size * (0.75 + (x1 & 1073741823) % 10007 / 10007.0 * 0.5);
+		var ysize = size1 * (0.75 + (x1 & 1073741823) % 10007 / 10007.0 * 0.5);
 		var ix = Math.ceil(size) | 0;
 		var iy = Math.ceil(ysize) | 0;
 		var _g = -ix;
@@ -20895,6 +21192,8 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 				}
 			}
 		}
+		var lastDx = 2147483647;
+		var lastDy = 0;
 		var zz = size / 3;
 		var ix = Math.ceil(size) | 0;
 		var iy = Math.ceil(ysize) | 0;
@@ -20914,23 +21213,53 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 					if(dx / size * (dx / size) + dy / ysize * (dy / ysize) + (zz == 0 ? 0 : dz / zz * (dz / zz)) > 1) {
 						continue;
 					}
-					var z1 = z + dz;
-					if(z1 > 0 && z1 < 128) {
-						var v = x + dx;
-						if(v < 0) {
-							v += this.size;
+					if(this.version >= 5 && (dx != lastDx || dy != lastDy)) {
+						lastDx = dx;
+						lastDy = dy;
+						var z1 = z + dz;
+						var tmp;
+						if(z1 < 0) {
+							tmp = 1;
+						} else if(z1 >= 128) {
+							tmp = 0;
+						} else {
+							var v = x + dx;
+							if(v < 0) {
+								v += this.size;
+							}
+							if(v >= this.size) {
+								v -= this.size;
+							}
+							var v1 = y + dy;
+							if(v1 < 0) {
+								v1 += this.size;
+							}
+							if(v1 >= this.size) {
+								v1 -= this.size;
+							}
+							tmp = flash_Memory.cur.b[(v + v1 * this.size << 7 | z1) + this.outPos];
 						}
-						if(v >= this.size) {
-							v -= this.size;
+						if(tmp == 2) {
+							this.dryCraterFloor(x + dx,y + dy,z + dz - 1);
 						}
-						var v1 = y + dy;
-						if(v1 < 0) {
-							v1 += this.size;
+					}
+					var z2 = z + dz;
+					if(z2 > 0 && z2 < 128) {
+						var v2 = x + dx;
+						if(v2 < 0) {
+							v2 += this.size;
 						}
-						if(v1 >= this.size) {
-							v1 -= this.size;
+						if(v2 >= this.size) {
+							v2 -= this.size;
 						}
-						var addr = v + v1 * this.size << 7 | z1;
+						var v3 = y + dy;
+						if(v3 < 0) {
+							v3 += this.size;
+						}
+						if(v3 >= this.size) {
+							v3 -= this.size;
+						}
+						var addr = v2 + v3 * this.size << 7 | z2;
 						if(this.tracking) {
 							this.trackCell(addr,0);
 						}
@@ -21100,6 +21429,19 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 					}
 				}
 			}
+		}
+		if(this.version >= 5) {
+			this.dropFloatingTrees(x,y,size,ysize,z - (Math.ceil(size / 3) | 0) - 1,function(dx,dy,nz) {
+				var d = dx / size * (dx / size) + dy / ysize * (dy / ysize);
+				if(d > 1) {
+					return false;
+				}
+				if(nz >= z) {
+					return true;
+				}
+				var dz = (nz - z) / (size / 3);
+				return d + dz * dz <= 1;
+			});
 		}
 		return true;
 	}
@@ -22867,13 +23209,14 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 		x1 ^= x1 << 5;
 		_this.state = x1;
 		var rx = (x1 & 1073741823) % 10 + 4;
+		var rx1 = rx;
 		var _this = this.rnd;
 		var x1 = _this.state;
 		x1 ^= x1 << 13;
 		x1 ^= x1 >>> 17;
 		x1 ^= x1 << 5;
 		_this.state = x1;
-		var ry = rx + (x1 & 1073741823) % 5;
+		var ry = rx1 + (x1 & 1073741823) % 5;
 		var _this = this.rnd;
 		var x1 = _this.state;
 		x1 ^= x1 << 13;
@@ -22881,6 +23224,8 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 		x1 ^= x1 << 5;
 		_this.state = x1;
 		var h = 4 + (x1 & 1073741823) % 3;
+		var lastDx = 2147483647;
+		var lastDy = 0;
 		var ix = Math.ceil(rx) | 0;
 		var iy = Math.ceil(ry) | 0;
 		var iz = Math.ceil(h) | 0;
@@ -22899,25 +23244,55 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 					if(dx / rx * (dx / rx) + dy / ry * (dy / ry) + (h == 0 ? 0 : dz / h * (dz / h)) > 1) {
 						continue;
 					}
+					if(this.version >= 5 && (dx != lastDx || dy != lastDy)) {
+						lastDx = dx;
+						lastDy = dy;
+						var z1 = z + dz;
+						var tmp;
+						if(z1 < 0) {
+							tmp = 1;
+						} else if(z1 >= 128) {
+							tmp = 0;
+						} else {
+							var v = x + dx;
+							if(v < 0) {
+								v += this.size;
+							}
+							if(v >= this.size) {
+								v -= this.size;
+							}
+							var v1 = y + dy;
+							if(v1 < 0) {
+								v1 += this.size;
+							}
+							if(v1 >= this.size) {
+								v1 -= this.size;
+							}
+							tmp = flash_Memory.cur.b[(v + v1 * this.size << 7 | z1) + this.outPos];
+						}
+						if(tmp == 2) {
+							this.dryCraterFloor(x + dx,y + dy,z + dz - 1);
+						}
+					}
 					var x1 = x + dx;
 					var y1 = y + dy;
-					var z1 = z + dz;
-					if(z1 > 0 && z1 < 128) {
-						var v = x1;
+					var z2 = z + dz;
+					if(z2 > 0 && z2 < 128) {
+						var v2 = x1;
 						if(x1 < 0) {
-							v = x1 + this.size;
+							v2 = x1 + this.size;
 						}
-						if(v >= this.size) {
-							v -= this.size;
+						if(v2 >= this.size) {
+							v2 -= this.size;
 						}
-						var v1 = y1;
+						var v3 = y1;
 						if(y1 < 0) {
-							v1 = y1 + this.size;
+							v3 = y1 + this.size;
 						}
-						if(v1 >= this.size) {
-							v1 -= this.size;
+						if(v3 >= this.size) {
+							v3 -= this.size;
 						}
-						var addr = v + v1 * this.size << 7 | z1;
+						var addr = v2 + v3 * this.size << 7 | z2;
 						if(this.tracking) {
 							this.trackCell(addr,0);
 						}
@@ -23061,6 +23436,12 @@ gen_DetailsGenerator.prototype = $extend(gen_BiomeGenerator.prototype,{
 				this.trackCell(addr,core);
 			}
 			flash_Memory.cur.b[addr + this.outPos] = core & 255;
+		}
+		if(this.version >= 5) {
+			this.dropFloatingTrees(x,y,rx,ry,z - h - 1,function(dx,dy,nz) {
+				var dz = (nz - z) / h;
+				return dx / rx * (dx / rx) + dy / ry * (dy / ry) + dz * dz <= 1;
+			});
 		}
 		return true;
 	}
@@ -33283,6 +33664,10 @@ DatabasePanel.prototype = $extend(h2d_Object.prototype,{
 			if(pad.isPressed(pad.config.X)) {
 				page = 1;
 			}
+			var ry = pad.get_ryAxis();
+			if(Math.abs(ry) > 0.25) {
+				this.view.scrollStick(ry,dt);
+			}
 		}
 		if(back) {
 			if(this.onClose != null) {
@@ -34378,7 +34763,7 @@ Dev.unknownSave = function(g,name) {
 		info.uni = { seed : info.seed, planetId : 0, pos : [2,0], start : { seed : info.seed, biome : info.biome, size : info.sizeChunks}, planets : [], licenses : [0], main : 0, mainChanges : 0, abandoned : [], gone : []};
 	}
 	if(info.uni.planets.length == 0) {
-		info.uni.planets.push({ id : 1, edits : [], genVersion : 4});
+		info.uni.planets.push({ id : 1, edits : [], genVersion : 5});
 	}
 	info.uni.planets[0].edits = info.uni.planets[0].edits.concat([(1 % 128 + 128) % 128 + (1 % 128 + 128) % 128 * 128 << 7 | 60,_g[0]]);
 	if(info.market == null) {
@@ -34532,6 +34917,8 @@ Dev.keyCode = function(n) {
 		return 13;
 	case "esc":
 		return 27;
+	case "f11":
+		return 122;
 	case "f2":
 		return 113;
 	case "f5":
@@ -34829,6 +35216,22 @@ Dev.kubScrolls = function(o) {
 		out = out.concat(Dev.kubScrolls(c));
 	}
 	return out;
+};
+Dev.meshKind = function(m) {
+	var mt = m.material;
+	var ps = mt.passes;
+	if(mt.textureShader != null && mt.textureShader.killAlpha__) {
+		if(ps.culling == h3d_mat_Face.Back) {
+			return "hojas-7(back)";
+		} else {
+			return "hojas-1(2 caras)";
+		}
+	}
+	if(ps.name == "alpha") {
+		return "alpha(" + Std.string(mt.blendMode) + ",layer" + ps.layer + ")";
+	} else {
+		return "opaco";
+	}
 };
 Dev.prototype = {
 	foundCoord: function(s) {
@@ -35463,6 +35866,9 @@ Dev.prototype = {
 					if(app.chest != null) {
 						app.chest.devFocus(Std.parseInt(a[1]),Std.parseInt(a[2]));
 					}
+					break;
+				case "chunksort":
+					GameRenderer.sortChunks = a[1] != "off";
 					break;
 				case "close":
 					app.closeChest();
@@ -36399,6 +36805,13 @@ Dev.prototype = {
 					app.pause();
 					this.inPause = true;
 					break;
+				case "perf":
+					if(a[1] == "start") {
+						app.perfStart();
+					} else {
+						Sys.println(app.perfStop(a.length > 2 ? a.slice(2).join(" ") : ""));
+					}
+					break;
 				case "pilot":
 					g.startPiloting();
 					Sys.println("pilotar: " + (g.piloting ? "si" : "no (canPilot=" + Std.string(g.canPilot()) + " licencia=" + Std.string(g.pilotLicensed()) + ")"));
@@ -37184,8 +37597,21 @@ Dev.prototype = {
 				c.submit(Dev.unescape(rest));
 			}
 			break;
+		case "chatfill":
+			var _g = 0;
+			var _g1 = Std.parseInt(a[2]);
+			while(_g < _g1) app.chatBox.local("Linea " + (_g++ + 1) + " del historial");
+			break;
 		case "creative":
 			app.mp.client.send(ClientMsg.CCreative(0,Std.parseInt(a[2]),Dev.bk(a[3]).index,Std.parseInt(a[4])));
+			break;
+		case "fakeplayers":
+			var _g = 0;
+			var _g1 = Std.parseInt(a[2]);
+			while(_g < _g1) {
+				var i = _g++;
+				app.mp.players.h[9000 + i] = { id : 9000 + i, name : "Jugador" + (i + 1), role : 0, grants : 0, bonus : 0, place : ""};
+			}
 			break;
 		case "fakestats":
 			var l = [];
@@ -38014,7 +38440,7 @@ Dev.prototype = {
 				}
 				visited = _g.join(" ");
 			}
-			Sys.println("generador: mundo " + w.gen.version + " actual " + 4 + " partida " + g.info.genVersion + " planeta " + (u == null ? "-" : "" + u.planetId) + " visitados " + (visited == "" ? "-" : visited));
+			Sys.println("generador: mundo " + w.gen.version + " actual " + 5 + " partida " + g.info.genVersion + " planeta " + (u == null ? "-" : "" + u.planetId) + " visitados " + (visited == "" ? "-" : visited));
 			var ev = w.gen.events;
 			var sz = app.get_snowZone();
 			Sys.println("nieve: " + (sz == null ? "no" : "zona " + (Math.floor(sz.x + 0.5) | 0) + "," + (Math.floor(sz.y + 0.5) | 0) + "," + (Math.floor(sz.z + 0.5) | 0) + " r" + sz.r));
@@ -38412,6 +38838,77 @@ Dev.prototype = {
 				tmp = _g.join(" | ");
 			}
 			Sys.println("menu: " + tmp);
+			break;
+		case "meshhide":
+			var which = a.slice(2).join(" ");
+			var hide = function(m) {
+				if(m != null) {
+					if(which == "none" || !StringTools.startsWith(Dev.meshKind(m),which)) {
+						m.flags |= 2;
+					} else {
+						m.flags &= -3;
+					}
+				}
+			};
+			var _g = 0;
+			var _g1 = w.meshes;
+			while(_g < _g1.length) hide(_g1[_g++]);
+			var _g = 0;
+			var _g1 = w.meshExtra;
+			while(_g < _g1.length) {
+				var l = _g1[_g];
+				++_g;
+				if(l != null) {
+					var _g2 = 0;
+					while(_g2 < l.length) hide(l[_g2++]);
+				}
+			}
+			break;
+		case "meshstats":
+			var st_h = Object.create(null);
+			var add = function(m) {
+				if(m == null) {
+					return;
+				}
+				var kind = Dev.meshKind(m);
+				var e = st_h[kind];
+				if(e == null) {
+					e = { n : 0, tris : 0, vis : 0};
+					st_h[kind] = e;
+				}
+				var t = m.primitive.triCount() | 0;
+				e.n++;
+				e.tris += t;
+				if((m.flags & 4) == 0) {
+					e.vis += t;
+				}
+			};
+			var _g = 0;
+			var _g1 = w.meshes;
+			while(_g < _g1.length) add(_g1[_g++]);
+			var _g = 0;
+			var _g1 = w.meshExtra;
+			while(_g < _g1.length) {
+				var l = _g1[_g];
+				++_g;
+				if(l != null) {
+					var _g2 = 0;
+					while(_g2 < l.length) add(l[_g2++]);
+				}
+			}
+			var tot = 0;
+			var vis = 0;
+			var k_keys = Object.keys(st_h);
+			var k_length = k_keys.length;
+			var k_current = 0;
+			while(k_current < k_length) {
+				var k = k_keys[k_current++];
+				var e = st_h[k];
+				tot += e.tris;
+				vis += e.vis;
+				Sys.println("meshstats " + k + ": " + e.n + " mallas, " + e.tris + " triangulos, " + e.vis + " visibles");
+			}
+			Sys.println("meshstats total: " + tot + " triangulos, " + vis + " visibles");
 			break;
 		case "mips":
 			Sys.println("mipmaps del atlas: " + (Math.floor(Atlas.mipTime * 1000 + 0.5) | 0) + " ms");
@@ -45167,6 +45664,9 @@ Explorer.prototype = $extend(h2d_Object.prototype,{
 		this.gpsView = this.current;
 		this.gpsCount = list.length;
 	}
+	,hasWindow: function() {
+		return this.win != null;
+	}
 	,escape: function() {
 		if(this.paused || this.locked || this.serverLock) {
 			return;
@@ -47160,7 +47660,9 @@ LoadScreen.prototype = $extend(Screen.prototype,{
 		}
 	}
 	,scroll: function(d) {
-		var t = this.top + d;
+		this.scrollTo(this.top + d);
+	}
+	,scrollTo: function(t) {
 		var max = this.rows.length - 4;
 		if(t > max) {
 			t = max;
@@ -47190,6 +47692,7 @@ LoadScreen.prototype = $extend(Screen.prototype,{
 		Screen.prototype.update.call(this,dt,pad);
 	}
 	,layout: function() {
+		var _gthis = this;
 		var _g = 0;
 		var _g1 = this.rows.length;
 		while(_g < _g1) {
@@ -47202,15 +47705,17 @@ LoadScreen.prototype = $extend(Screen.prototype,{
 			r.y = this.listY + (i - this.top) * 112;
 		}
 		if(this.bar == null) {
-			this.bar = new h2d_Graphics(this);
+			this.bar = new ScrollBar(this,440);
+			this.bar.onScroll = function(p) {
+				_gthis.scrollTo(Math.floor(p + 0.5) | 0);
+			};
 		}
-		this.bar.clear();
-		if(this.rows.length > 4) {
-			var x = this.listX + 1000 + 12;
-			var th = 1760 / this.rows.length;
-			Theme.rect(this.bar,x,this.listY,6,440,16777215,0.08);
-			Theme.rect(this.bar,x,this.listY + (440 - th) * this.top / (this.rows.length - 4),6,th,16751135,0.8);
-		}
+		var _this = this.bar;
+		_this.posChanged = true;
+		_this.x = this.listX + 1000 + 12;
+		_this.posChanged = true;
+		_this.y = this.listY;
+		this.bar.set(this.rows.length,4,this.top);
 	}
 	,__class__: LoadScreen
 });
@@ -48098,6 +48603,8 @@ Lambda.find = function(it,f) {
 };
 var GalaxyApp = function() {
 	this.shotStage = 0;
+	this.perfLast = 0.;
+	this.perfT = null;
 	this.snowAreaBuf = { x : 0., y : 0., z : 0., r : 0.};
 	this.nextFrame = 0.;
 	this.profRenderEnd = 0.;
@@ -48172,6 +48679,8 @@ var GalaxyApp = function() {
 	this.shotPath = null;
 	this.lockedAt = -1.;
 	this.lockMissing = 0.;
+	this.escapeOwnedLast = false;
+	this.lockLostAt = 0.;
 	this.lockAfterEsc = -1.;
 	this.captured = false;
 	this.frames = 0;
@@ -48471,6 +48980,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var _gthis = this;
 		var tInit = HxOverrides.now() / 1000;
 		Snd.open();
+		this.s3d.set_renderer(new GameRenderer());
 		GameRng.applyArgs();
 		CalendarEvents.applyArgs();
 		PortRules.apply();
@@ -48567,6 +49077,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		win.onMouseModeChange = function(from,to) {
 			if(to != hxd_impl_MouseMode.Absolute || !_gthis.captured || _gthis.state != State.Playing || TouchPad.active) {
 				return null;
+			}
+			if(WebPage.fullscreenLeaving()) {
+				_gthis.lockLostAt = HxOverrides.now() / 1000;
+				return hxd_impl_MouseMode.Relative($bind(_gthis,_gthis.onMouse),true);
 			}
 			if(_gthis.game != null && _gthis.game.piloting) {
 				_gthis.game.stopPiloting();
@@ -48923,39 +49437,47 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		});
 	}
 	,webNews: function(box,list) {
-		var y = 300.;
 		var bg = new h2d_Graphics(box);
-		y = 316.;
 		Theme.text(box,Lang.t("web.news"),2.0,16751135,796,316.);
-		y = 350.;
+		var rows = new h2d_Object();
+		var y = 0.;
 		var _g = 0;
 		var _g1 = Math.min(2,list.length) | 0;
 		while(_g < _g1) {
 			var e = list[_g++];
 			var d = e.date.split("-");
-			if(y + 24 + 22 > 670.) {
-				break;
-			}
 			var day = d.length == 3 ? d[2] + "/" + d[1] + "/" + d[0] : e.date;
-			Theme.text(box,e.version != null ? "v" + e.version + "  ·  " + day : day,1.35,8819635,796,y);
+			Theme.text(rows,e.version != null ? "v" + e.version + "  ·  " + day : day,1.35,8819635,16,y);
 			y += 24;
 			var _g2 = 0;
 			var _g3 = e.lines;
 			while(_g2 < _g3.length) {
-				var t = Theme.text(box,"·  " + _g3[_g2++],1.4,15265529,796,y);
-				t.set_maxWidth(291.42857142857144);
-				if(y + t.get_textHeight() * 1.4 > 670.) {
-					if(t != null && t.parent != null) {
-						t.parent.removeChild(t);
-					}
-					break;
-				}
+				var t = Theme.text(rows,"·  " + _g3[_g2++],1.4,15265529,16,y);
+				t.set_maxWidth(284.28571428571428);
 				y += t.get_textHeight() * 1.4 + 3;
 			}
 			y += 10;
 		}
-		Theme.rect(bg,780,300.,440,y - 300. + 16 - 10,922918,0.82);
-		Theme.rect(bg,780,300.,4,y - 300. + 16 - 10,16751135,0.9);
+		var h = Math.min(y,320.) | 0;
+		this.webNewsList = new KubScroll(box,434,h);
+		var _this = this.webNewsList;
+		_this.posChanged = true;
+		_this.x = 780;
+		_this.posChanged = true;
+		_this.y = 350.;
+		this.webNewsList.step = 40;
+		var _g = 0;
+		var _g1 = [];
+		var a = rows.children;
+		var _g_i = 0;
+		var _g_l = a.length;
+		while(_g_i < _g_l) _g1.push(a[_g_i++]);
+		while(_g < _g1.length) this.webNewsList.content.addChild(_g1[_g++]);
+		this.webNewsList.contentH = y;
+		this.webNewsList.done();
+		var ph = 350. + h - 300. + 16 - 10;
+		Theme.rect(bg,780,300.,440,ph,922918,0.82);
+		Theme.rect(bg,780,300.,4,ph,16751135,0.9);
 	}
 	,joinEternaltwin: function() {
 		this.joinServer({ name : "Eternaltwin", host : $global.location.host, port : 0});
@@ -49135,6 +49657,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,reopenMulti: function() {
 		var old = this.screens.h["multi"];
 		var at = old != null ? old.focus : 0;
+		var top = old != null && ((old) instanceof ServerListScreen) ? (js_Boot.__cast(old , ServerListScreen)).top : 0;
 		var _this = this.screens;
 		if(Object.prototype.hasOwnProperty.call(_this.h,"multi")) {
 			delete(_this.h["multi"]);
@@ -49146,9 +49669,15 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		this.show("multi");
 		var s = js_Boot.__cast(this.current , ServerListScreen);
+		this.keepTop(s,top);
 		if(at < s.rows.length) {
 			s.setFocus(at);
 		}
+	}
+	,keepTop: function(s,top) {
+		var max = s.rows.length - s.VISIBLE;
+		s.top = top < max ? top : max < 0 ? 0 : max;
+		s.layout();
 	}
 	,askServer: function(parent,e,from) {
 		var _gthis = this;
@@ -49464,8 +49993,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			this.game.net.remotes.show(!menu);
 		}
 		this.chatBox.set_inSpace(this.state == State.Exploring);
+		var tmp = !menu && this.chatCanOpen();
+		this.chatBox.canBrowse = tmp;
 		this.chatBox.update(dt);
-		if(!this.chatBox.typing && (hxd_Key.isPressed(84) || (hxd_Key.isPressed(13) || hxd_Key.isPressed(108)) && !(this.state == State.Playing && this.game != null && this.game.piloting)) && this.chatCanOpen() && this.chatBox.stoppedFrame != hxd_Timer.frameCount) {
+		if(!this.chatBox.typing && (hxd_Key.isPressed(84) || (hxd_Key.isPressed(13) || hxd_Key.isPressed(108)) && !hxd_Key.isDown(18) && !(this.state == State.Playing && this.game != null && this.game.piloting)) && this.chatCanOpen() && this.chatBox.stoppedFrame != hxd_Timer.frameCount) {
 			this.chatBox.open();
 			this.captureMouse(false);
 		}
@@ -49506,6 +50037,36 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		if(this.chatBox != null) {
 			if(!this.chatBox.typing) {
 				return this.chatBox.stoppedFrame == hxd_Timer.frameCount;
+			} else {
+				return true;
+			}
+		} else {
+			return false;
+		}
+	}
+	,escapeOwned: function() {
+		if(this.state == State.Boot || this.state == State.Loading) {
+			return false;
+		}
+		if(this.chatBox != null && this.chatKeys()) {
+			return true;
+		}
+		if(this.modal != null && this.modal.parent != null || this.paletteOpen || this.state == State.Paused || this.chest != null) {
+			return true;
+		}
+		if(this.current != null && this.current.visible && this.current.parent != null && this.currentName != "main") {
+			return true;
+		}
+		if(this.state == State.Playing) {
+			if(this.game != null) {
+				return this.game.piloting;
+			} else {
+				return false;
+			}
+		}
+		if(this.state == State.Exploring && this.explorer != null) {
+			if(!this.explorer.paused) {
+				return this.explorer.hasWindow();
 			} else {
 				return true;
 			}
@@ -50169,6 +50730,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,buildAdminStats: function() {
 		var _gthis = this;
 		var s = new Screen(this.ui);
+		this.admStatsList = null;
 		var bg = new h2d_Graphics(s);
 		Theme.fullRect(bg,0,0.4);
 		Theme.rect(bg,110,30,1060,660,922918,0.96);
@@ -50217,21 +50779,26 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				v_h[k] = st.v;
 			}
 		}
-		var body = new h2d_Object(s);
-		var cols = [134.,484.,834.];
-		var ys = [104.,104.,104.];
-		var k = 1.;
+		this.admStatsList = new KubScroll(s,1060,480);
+		var _this = this.admStatsList;
+		_this.posChanged = true;
+		_this.x = 110;
+		_this.posChanged = true;
+		_this.y = 104;
+		var body = this.admStatsList.content;
+		var cols = [24.,374.,724.];
+		var ys = [0.,0.,0.];
 		var line = function(c,text,col,scale) {
 			if(scale == null) {
 				scale = 1.45;
 			}
-			var tx = Theme.text(body,text,scale * k,col,cols[c],ys[c]);
-			tx.set_maxWidth(330 / (scale * k));
-			ys[c] += tx.get_textHeight() * scale * k + 4 * k;
+			var tx = Theme.text(body,text,scale,col,cols[c],ys[c]);
+			tx.set_maxWidth(320 / scale);
+			ys[c] += tx.get_textHeight() * scale + 4;
 		};
 		var head = function(c,key) {
-			if(ys[c] > 110) {
-				ys[c] += 10 * k;
+			if(ys[c] > 6) {
+				ys[c] += 10;
 			}
 			line(c,Lang.t(key),16751135,1.75);
 		};
@@ -50240,7 +50807,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		};
 		var columns = function() {
 			body.removeChildren();
-			ys = [104.,104.,104.];
+			ys = [0.,0.,0.];
 			head(0,"adm.st.players");
 			stat(0,"adm.st.total",GalaxyApp.admNum(Object.prototype.hasOwnProperty.call(v_h,"players.total") ? v_h["players.total"] : 0.));
 			stat(0,"adm.st.online",GalaxyApp.admNum(Object.prototype.hasOwnProperty.call(v_h,"players.online") ? v_h["players.online"] : 0.));
@@ -50306,10 +50873,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 		};
 		columns();
-		while(Math.max(ys[0],Math.max(ys[1],ys[2])) > 584. && k > 0.7) {
-			k -= 0.05;
-			columns();
-		}
+		this.admStatsList.contentH = Math.max(ys[0],Math.max(ys[1],ys[2]));
+		this.admStatsList.done();
 		Theme.text(s,Lang.t("adm.st.since").split("%d%").join(GalaxyApp.admDate(Object.prototype.hasOwnProperty.call(v_h,"since") ? v_h["since"] : 0.)),1.3,8819635,134,590).set_maxWidth(769.23076923076917);
 		return s;
 	}
@@ -50879,6 +51444,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.accessDirty = false;
 		var old = this.screens.h["mpaccess"];
 		var focus = old != null && !force ? old.focus : 0;
+		var top = old != null && !force && ((old) instanceof ServerListScreen) ? (js_Boot.__cast(old , ServerListScreen)).top : 0;
 		var _this = this.screens;
 		if(Object.prototype.hasOwnProperty.call(_this.h,"mpaccess")) {
 			delete(_this.h["mpaccess"]);
@@ -50889,6 +51455,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 		}
 		this.show("mpaccess");
+		if(top > 0 && ((this.current) instanceof ServerListScreen)) {
+			this.keepTop(this.current,top);
+		}
 		if(focus > 0 && this.current != null && this.current.widgets.length > 0) {
 			this.current.setFocus(Math.min(focus,this.current.widgets.length - 1) | 0);
 		}
@@ -51365,7 +51934,20 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		k.onClose = function() {
 			_gthis.show("main");
 		};
+		k.onGallery = function() {
+			_gthis.openKubeGallery(k);
+		};
 		return k;
+	}
+	,openKubeGallery: function(k) {
+		if(this.modal != null && this.modal.parent != null) {
+			return;
+		}
+		k.refreshView();
+		k.set_active(false);
+		this.modal = new KubeGalleryWindow(this.ui,k,function() {
+			k.set_active(true);
+		});
 	}
 	,openKubes: function() {
 		this.show("kubes");
@@ -51387,10 +51969,22 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		parent.set_active(false);
 		var m = new Screen(this.ui);
 		var bg = new h2d_Graphics(m);
+		var x = 260;
+		var y = 190;
+		var w = 760;
+		var h = 340;
 		Theme.fullRect(bg,0,0.55);
-		Theme.rect(bg,260,190,760,340,922918,1);
-		Theme.rect(bg,260,190,760,4,16751135);
-		var lines = [Theme.text(m,Lang.t("kube.invite.title"),2.6,16751135),Theme.text(m,Lang.t("kube.invite.text"),1.8,15265529),Theme.text(m,HxOverrides.substr("https://discord.gg/7GG3NT3bQz","https://discord.gg/7GG3NT3bQz".indexOf("//") + 2,null),1.6,5032432)];
+		Theme.rect(bg,x,y,w,h,922918,1);
+		Theme.rect(bg,x,y,w,4,16751135);
+		var url = "https://discord.gg/7GG3NT3bQz";
+		var text = "kube.invite.text";
+		var go2 = "kube.invite.join";
+		if(KubeGallery.enabled()) {
+			url = $global.location.origin + "/kubes";
+			text = "kube.invite.gallery";
+			go2 = "kube.gallery.open";
+		}
+		var lines = [Theme.text(m,Lang.t("kube.invite.title"),2.6,16751135),Theme.text(m,Lang.t(text),1.8,15265529),Theme.text(m,HxOverrides.substr(url,url.indexOf("//") + 2,null),1.6,5032432)];
 		var gaps = [22,18,0];
 		var tall = 0.;
 		var _g = 0;
@@ -51399,12 +51993,12 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			var i = _g++;
 			var l = lines[i];
 			l.posChanged = true;
-			l.x = 290;
-			l.set_maxWidth(700 / l.scaleX);
+			l.x = x + 30;
+			l.set_maxWidth((w - 60) / l.scaleX);
 			l.set_textAlign(h2d_Align.Center);
 			tall += l.get_textHeight() * l.scaleY + gaps[i];
 		}
-		var ty = 194 + (240 - tall) * 0.5;
+		var ty = y + 4 + (h - 4 - 96 - tall) * 0.5;
 		var _g = 0;
 		var _g1 = lines.length;
 		while(_g < _g1) {
@@ -51415,9 +52009,9 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			ty += lines[i].get_textHeight() * lines[i].scaleY + gaps[i];
 		}
 		var go = new Button(m,Lang.t("kube.invite.go"),320,52);
-		var join = new Button(m,Lang.t("kube.invite.join"),320,52);
-		m.add(go,310,450);
-		m.add(join,650,450);
+		var join = new Button(m,Lang.t(go2),320,52);
+		m.add(go,x + 50,y + h - 80);
+		m.add(join,x + w - 370,y + h - 80);
 		m.setFocus(0);
 		var close = function() {
 			if(m != null && m.parent != null) {
@@ -51428,7 +52022,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		go.onActivate = close;
 		m.onBack = close;
 		join.onActivate = function() {
-			_gthis.openLink("https://discord.gg/7GG3NT3bQz");
+			_gthis.openLink(url);
 			close();
 		};
 		this.modal = m;
@@ -52762,7 +53356,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,buildUpgrades: function() {
 		var _gthis = this;
-		var s = new Screen(this.ui);
+		var s = new ScrollScreen(this.ui);
+		s.extra = 44;
 		var bg = new h2d_Graphics(s);
 		var title = Theme.text(s,Lang.t("upgrades.title"),3.2,15265529);
 		var y = 84.;
@@ -52806,6 +53401,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			y += none.get_textHeight() * none.scaleY + 34;
 		}
 		this.upgradeButtons = new haxe_ds_StringMap();
+		var rows = new h2d_Object();
+		var ry = 0.;
 		var _g1 = 0;
 		while(_g1 < _g.length) {
 			var u = [_g[_g1]];
@@ -52823,7 +53420,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 					}
 				};
 			})(toggle,u);
-			s.add(b,180.,y);
+			s.add(b,40,ry);
+			rows.addChild(b);
 			this.upgradeButtons.h[u[0].id] = b;
 			if(u[0].id == "buoy") {
 				var l = b.label;
@@ -52839,10 +53437,28 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				ic.y = (b.h - 32) * 0.5 | 0;
 			}
 			var why = EscorpUpgrades.blocked(gi,u[0]);
-			var d = Theme.text(s,Lang.t(why != null ? why : "upgrade." + u[0].id + ".desc"),1.25,why != null ? 16751135 : 8819635,202.,y + 40);
+			var d = Theme.text(rows,Lang.t(why != null ? why : "upgrade." + u[0].id + ".desc"),1.25,why != null ? 16751135 : 8819635,62,ry + 40);
 			d.set_maxWidth(898 / d.scaleX);
-			y += 40 + d.get_textHeight() * d.scaleY + 4;
+			ry += 40 + d.get_textHeight() * d.scaleY + 4;
 		}
+		var boxH = Math.min(ry,680 - y - 74) | 0;
+		s.box = new KubScroll(s,1000,boxH);
+		var _this = s.box;
+		_this.posChanged = true;
+		_this.x = 140.;
+		_this.posChanged = true;
+		_this.y = y;
+		s.box.step = 80;
+		var _g = 0;
+		var _g1 = [];
+		var a = rows.children;
+		var _g_i = 0;
+		var _g_l = a.length;
+		while(_g_i < _g_l) _g1.push(a[_g_i++]);
+		while(_g < _g1.length) s.box.content.addChild(_g1[_g++]);
+		s.box.contentH = ry;
+		s.box.done();
+		y += boxH;
 		var back = new Button(s,Lang.t("back"),460,48);
 		s.add(back,410.,y + 6);
 		var h = y + 6 + 48 + 20 | 0;
@@ -53205,6 +53821,10 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		n.set_maxWidth(700 / n.scaleX);
 		n.set_textAlign(h2d_Align.Center);
 		var h = Math.max(300,26 + (t.get_textHeight() * t.scaleY + (StringTools.trim(warn) != "" ? 20 + n.get_textHeight() * n.scaleY : 0)) + 30 + 52 + 28) | 0;
+		var scrolls = h > 680;
+		if(scrolls) {
+			h = 680;
+		}
 		var y0 = (720 - h) * 0.5 | 0;
 		Theme.fullRect(bg,0,0.55);
 		Theme.rect(bg,260,y0,760,h,922918,1);
@@ -53214,6 +53834,31 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		var v = t.y + t.get_textHeight() * t.scaleY + 20;
 		n.posChanged = true;
 		n.y = v;
+		this.modalScroll = null;
+		if(scrolls) {
+			var box = new KubScroll(m,760,h - 26 - 108);
+			box.posChanged = true;
+			box.x = 260;
+			box.posChanged = true;
+			box.y = y0 + 22;
+			box.step = 40;
+			t.set_maxWidth(690 / t.scaleX);
+			n.set_maxWidth(690 / n.scaleX);
+			t.posChanged = true;
+			t.x = 30;
+			t.posChanged = true;
+			t.y = 4;
+			var y = 4 + t.get_textHeight() * t.scaleY + 20;
+			n.posChanged = true;
+			n.x = 30;
+			n.posChanged = true;
+			n.y = y;
+			box.content.addChild(t);
+			box.content.addChild(n);
+			box.contentH = n.y + n.get_textHeight() * n.scaleY + 10;
+			box.done();
+			this.modalScroll = box;
+		}
 		var no = new Button(m,noLabel != null ? noLabel : Lang.t("no"),210,52);
 		var yes = new Button(m,yesLabel != null ? yesLabel : Lang.t("yes"),210,52);
 		m.add(no,410,y0 + h - 80);
@@ -53748,7 +54393,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		old.sizeChunks = target != null && target.size != null ? target.size : p.size;
 		old.edits = target != null ? target.edits : [];
 		old.shipAt = target != null ? target.shipAt : null;
-		old.genVersion = target != null ? SaveData.genVersion(target.genVersion) : 4;
+		old.genVersion = target != null ? SaveData.genVersion(target.genVersion) : 5;
 		old.events = target != null ? target.events : CalendarEvents.active();
 		old.px = old.py = old.pz = -1;
 		old.yaw = old.pitch = 0;
@@ -54598,19 +55243,41 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			return;
 		}
 		if(this.current != null && this.current.active && ((this.current) instanceof KeysScreen)) {
-			(js_Boot.__cast(this.current , KeysScreen)).scroll(e.wheelDelta > 0 ? 1 : -1);
+			(js_Boot.__cast(this.current , KeysScreen)).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
 			return;
 		}
 		if(this.state == State.Menu && this.current != null && this.current.active && ((this.current) instanceof LoadScreen)) {
-			(js_Boot.__cast(this.current , LoadScreen)).scroll(e.wheelDelta > 0 ? 1 : -1);
+			(js_Boot.__cast(this.current , LoadScreen)).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
 			return;
 		}
-		if(this.chatBox != null && this.chatBox.typing) {
+		if(this.chatBox != null && (this.chatBox.typing || this.chatBox.browsing)) {
 			this.chatBox.wheel(e.wheelDelta);
 			return;
 		}
-		if(this.current != null && this.current.active && (this.currentName == "adminrights" || this.currentName == "mpoptions") && ((this.current) instanceof ServerListScreen)) {
-			(js_Boot.__cast(this.current , ServerListScreen)).scroll(e.wheelDelta > 0 ? 1 : -1);
+		if(this.modal != null && this.modal.parent != null) {
+			if(this.modalScroll != null && this.modalScroll.getScene() != null) {
+				this.modalScroll.scroll(e.wheelDelta);
+			}
+			return;
+		}
+		if(this.webNewsList != null && this.webNewsList.getScene() != null && this.state == State.Menu && this.current != null && this.current.active && this.webNewsList.contentH > this.webNewsList.h && this.webNewsList.mouseIn()) {
+			this.webNewsList.scroll(e.wheelDelta);
+			return;
+		}
+		if(this.playerList != null && this.playerList.canScroll()) {
+			this.playerList.scroll(e.wheelDelta);
+			return;
+		}
+		if(this.current != null && this.current.active && ((this.current) instanceof ServerListScreen)) {
+			(js_Boot.__cast(this.current , ServerListScreen)).scroll((e.wheelDelta > 0 ? 1 : -1) * ScrollBar.wheelMul());
+			return;
+		}
+		if(this.current != null && this.current.active && this.currentName == "upgrades" && ((this.current) instanceof ScrollScreen) && (js_Boot.__cast(this.current , ScrollScreen)).box != null) {
+			(js_Boot.__cast(this.current , ScrollScreen)).box.scroll(e.wheelDelta);
+			return;
+		}
+		if(this.current != null && this.current.active && this.currentName == "adminstats" && this.admStatsList != null) {
+			this.admStatsList.scroll(e.wheelDelta);
 			return;
 		}
 		if(this.current != null && this.current.active && this.currentName == "adminhistory" && this.admHistList != null) {
@@ -54634,7 +55301,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			this.database.scroll(e.wheelDelta);
 		} else if(this.paletteOpen && this.palette != null) {
 			this.palette.scroll(e.wheelDelta);
-		} else {
+		} else if(!this.menuOpen() && this.robotDialog == null) {
 			this.game.scrollInventory(e.wheelDelta > 0 ? -1 : 1);
 		}
 	}
@@ -56301,9 +56968,53 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		return best;
 	}
+	,perfStart: function() {
+		this.perfT = [];
+		this.perfU = [];
+		this.perfR = [];
+		this.perfC = [];
+		this.perfTri = [];
+		this.perfLast = 0;
+	}
+	,perfSample: function(now) {
+		if(this.perfLast > 0) {
+			this.perfT.push((now - this.perfLast) * 1000);
+			this.perfU.push(this.profUpdate);
+			this.perfR.push(this.profRender);
+			this.perfC.push(this.engine.drawCalls);
+			this.perfTri.push(this.engine.drawTriangles);
+		}
+		this.perfLast = now;
+	}
+	,perfStop: function(label) {
+		if(this.perfT == null || this.perfT.length == 0) {
+			return "perf " + label + ": sin imagenes";
+		}
+		var avg = function(l) {
+			var t = 0.;
+			var _g = 0;
+			while(_g < l.length) t += l[_g++];
+			return t / l.length;
+		};
+		var r = function(v,d) {
+			if(d == null) {
+				d = 100.;
+			}
+			return (Math.floor(v * d + 0.5) | 0) / d;
+		};
+		var sorted = this.perfT.slice();
+		sorted.sort(Reflect.compare);
+		var n = sorted.length;
+		var out = "perf " + label + ": " + n + " imagenes, " + r(avg(this.perfT)) + " ms de media (" + (1000 / avg(this.perfT) | 0) + " fps), mediana " + r(sorted[n >> 1]) + ", p95 " + r(sorted[n * 0.95 | 0]) + ", max " + r(sorted[n - 1]) + " | update " + r(avg(this.perfU)) + " ms, render " + r(avg(this.perfR)) + " ms | " + r(avg(this.perfC),1) + " llamadas de dibujo, " + (avg(this.perfTri) | 0) + " triangulos";
+		this.perfT = null;
+		return out;
+	}
 	,update: function(dt) {
 		var tFrame = HxOverrides.now() / 1000;
 		this.limitFps();
+		if(this.perfT != null) {
+			this.perfSample(tFrame);
+		}
 		this.frames++;
 		if(GalaxyApp.frameTime) {
 			var now = HxOverrides.now() / 1000;
@@ -56331,6 +57042,21 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.lockAfterEsc = -1;
 				hxd_Window.getInstance().set_mouseMode(hxd_impl_MouseMode.Relative($bind(this,this.onMouse),true));
 			}
+		}
+		if(this.lockLostAt > 0 && HxOverrides.now() / 1000 - this.lockLostAt > 0.3) {
+			this.lockLostAt = 0;
+			if(this.captured && this.state == State.Playing && this.game != null && WebPage.isFullscreen() && window.document.pointerLockElement == null) {
+				if(this.game.piloting) {
+					this.game.stopPiloting();
+				} else {
+					this.pause();
+				}
+			}
+		}
+		var owned = this.escapeOwned();
+		if(owned != this.escapeOwnedLast) {
+			this.escapeOwnedLast = owned;
+			WebPage.escapeLock(owned);
 		}
 		var tp1 = HxOverrides.now() / 1000;
 		this.mpWatch();
@@ -56727,6 +57453,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,initTouch: function() {
 		var _gthis = this;
 		TouchPad.init();
+		TouchPad.pickScroll = $bind(this,this.touchScroller);
+		WebMain.wheelWanted = $bind(this,this.wheelWanted);
 		var touched = function(_) {
 			if(_gthis.mp != null) {
 				_gthis.mp.inputSeen = true;
@@ -56818,6 +57546,198 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				return t.text;
 			}
 		};
+	}
+	,wheelWanted: function() {
+		if(this.state != State.Menu) {
+			return true;
+		}
+		if(this.modal != null && this.modal.parent != null) {
+			if(this.modalScroll != null) {
+				return this.modalScroll.contentH > this.modalScroll.h;
+			} else {
+				return false;
+			}
+		}
+		if(this.current == null || !this.current.visible || !this.current.active) {
+			return false;
+		}
+		var scrolls = function(b) {
+			if(b != null && b.getScene() != null) {
+				return b.contentH > b.h;
+			} else {
+				return false;
+			}
+		};
+		if(((this.current) instanceof KeysScreen) || ((this.current) instanceof KubeEditor)) {
+			return true;
+		}
+		var value = this.current;
+		var ls = ((value) instanceof LoadScreen) ? value : null;
+		if(ls != null) {
+			return ls.rows.length > 4;
+		}
+		var value = this.current;
+		var ss = ((value) instanceof ServerListScreen) ? value : null;
+		if(ss != null) {
+			return ss.rows.length > ss.VISIBLE;
+		}
+		var value = this.current;
+		var sc = ((value) instanceof ScrollScreen) ? value : null;
+		if(sc != null && scrolls(sc.box)) {
+			return true;
+		}
+		if(scrolls(this.admHistList)) {
+			return true;
+		}
+		if(scrolls(this.admChatList)) {
+			return true;
+		}
+		if(scrolls(this.admCheatList)) {
+			return true;
+		}
+		if(scrolls(this.admStatsList)) {
+			return true;
+		}
+		if(scrolls(this.webNewsList)) {
+			return this.webNewsList.mouseIn();
+		} else {
+			return false;
+		}
+	}
+	,touchScroller: function(wx,wy) {
+		if(ScrollBar.busy) {
+			return null;
+		}
+		var x = wx;
+		var y = wy;
+		if(wy == null) {
+			y = 0.;
+		}
+		if(wx == null) {
+			x = 0.;
+		}
+		var p = new h2d_col_PointImpl(x,y);
+		var x = wx;
+		var y = wy + 100;
+		if(y == null) {
+			y = 0.;
+		}
+		if(wx == null) {
+			x = 0.;
+		}
+		var q = new h2d_col_PointImpl(x,y);
+		this.s2d._cameras[0].screenToCamera(p);
+		this.s2d._cameras[0].screenToCamera(q);
+		var k = (q.y - p.y) / 100;
+		var inBox = function(b) {
+			if(b == null || b.getScene() == null || b.contentH <= b.h) {
+				return false;
+			}
+			var x = p.x;
+			var y = p.y;
+			if(y == null) {
+				y = 0.;
+			}
+			if(x == null) {
+				x = 0.;
+			}
+			var l = b.globalToLocal(new h2d_col_PointImpl(x,y));
+			if(l.x >= 0 && l.y >= 0 && l.x < b.w) {
+				return l.y < b.h;
+			} else {
+				return false;
+			}
+		};
+		var boxScroller = function(b) {
+			return function(dy) {
+				b.scrollTo(b.mask.scrollY - dy * k);
+			};
+		};
+		var rowScroller = function(step,scroll) {
+			var rem = 0.;
+			return function(dy) {
+				rem -= dy * k / step;
+				var n = rem | 0;
+				rem -= n;
+				if(n != 0) {
+					scroll(n);
+				}
+			};
+		};
+		if(this.modal != null && this.modal.parent != null) {
+			if(inBox(this.modalScroll)) {
+				return boxScroller(this.modalScroll);
+			} else {
+				return null;
+			}
+		}
+		if(this.current != null && this.current.visible && this.current.active) {
+			var value = this.current;
+			var ks = ((value) instanceof KeysScreen) ? value : null;
+			if(ks != null) {
+				return rowScroller(40,$bind(ks,ks.scroll));
+			}
+			var value = this.current;
+			var ls = ((value) instanceof LoadScreen) ? value : null;
+			if(ls != null) {
+				if(ls.rows.length > 4) {
+					return rowScroller(112,$bind(ls,ls.scroll));
+				} else {
+					return null;
+				}
+			}
+			var value = this.current;
+			var ss = ((value) instanceof ServerListScreen) ? value : null;
+			if(ss != null) {
+				if(ss.rows.length > ss.VISIBLE) {
+					return rowScroller(100,$bind(ss,ss.scroll));
+				} else {
+					return null;
+				}
+			}
+			var value = this.current;
+			var sc = ((value) instanceof ScrollScreen) ? value : null;
+			if(sc != null && inBox(sc.box)) {
+				return boxScroller(sc.box);
+			}
+			var value = this.current;
+			var ke = ((value) instanceof KubeEditor) ? value : null;
+			if(ke != null) {
+				return ke.touchList(p.x,p.y);
+			}
+			var b = this.admHistList;
+			if(inBox(b)) {
+				return boxScroller(b);
+			}
+			var b = this.admChatList;
+			if(inBox(b)) {
+				return boxScroller(b);
+			}
+			var b = this.admCheatList;
+			if(inBox(b)) {
+				return boxScroller(b);
+			}
+			var b = this.admStatsList;
+			if(inBox(b)) {
+				return boxScroller(b);
+			}
+			var b = this.webNewsList;
+			if(inBox(b)) {
+				return boxScroller(b);
+			}
+		}
+		if(this.database != null) {
+			var _g = 0;
+			var _g1 = this.database.view.zones();
+			while(_g < _g1.length) {
+				var b = _g1[_g];
+				++_g;
+				if(inBox(b)) {
+					return boxScroller(b);
+				}
+			}
+		}
+		return null;
 	}
 	,touchMode: function() {
 		if(this.state == State.Boot || this.state == State.Loading) {
@@ -57468,6 +58388,535 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,__class__: GalaxyApp
 	,__properties__: {get_snowZone:"get_snowZone"}
+});
+var hxd_impl_AnyProps = function() { };
+$hxClasses["hxd.impl.AnyProps"] = hxd_impl_AnyProps;
+hxd_impl_AnyProps.__name__ = "hxd.impl.AnyProps";
+hxd_impl_AnyProps.prototype = {
+	set_props: function(p) {
+		this.props = p;
+		this.refreshProps();
+		return p;
+	}
+	,setDefaultProps: function(kind) {
+		this.set_props(this.getDefaultProps(kind));
+	}
+	,getDefaultProps: function(kind) {
+		return { };
+	}
+	,loadProps: function(v) {
+		return v;
+	}
+	,refreshProps: function() {
+	}
+	,__class__: hxd_impl_AnyProps
+	,__properties__: {set_props:"set_props"}
+};
+var h3d_scene_Renderer = function() {
+	this.shadows = true;
+	this.renderMode = h3d_scene_RenderMode.Default;
+	this.effects = [];
+	this.debugging = false;
+	this.hasSetTarget = false;
+	this.emptyPasses = new h3d_pass_PassList();
+	this.allPasses = [];
+	this.passObjects = new haxe_ds_StringMap();
+	this.set_props(this.getDefaultProps());
+	var _g = this;
+	var frontToBack = true;
+	this.frontToBack = function(passes) {
+		_g.depthSort(frontToBack,passes);
+	};
+	var _g1 = this;
+	var frontToBack1 = false;
+	this.backToFront = function(passes) {
+		_g1.depthSort(frontToBack1,passes);
+	};
+};
+$hxClasses["h3d.scene.Renderer"] = h3d_scene_Renderer;
+h3d_scene_Renderer.__name__ = "h3d.scene.Renderer";
+h3d_scene_Renderer.__super__ = hxd_impl_AnyProps;
+h3d_scene_Renderer.prototype = $extend(hxd_impl_AnyProps.prototype,{
+	getEffect: function(cl) {
+		var _g = 0;
+		var _g1 = this.effects;
+		while(_g < _g1.length) {
+			var f = _g1[_g];
+			++_g;
+			var f1 = js_Boot.__downcastCheck(f,cl) ? f : null;
+			if(f1 != null) {
+				return f1;
+			}
+		}
+		return null;
+	}
+	,dispose: function() {
+		var _g = 0;
+		var _g1 = this.allPasses;
+		while(_g < _g1.length) _g1[_g++].dispose();
+		var _g = 0;
+		var _g1 = this.effects;
+		while(_g < _g1.length) _g1[_g++].dispose();
+		if(this.ctx.lightSystem != null) {
+			this.ctx.lightSystem.dispose();
+		}
+		this.passObjects = new haxe_ds_StringMap();
+	}
+	,mark: function(id) {
+	}
+	,addShader: function(s) {
+	}
+	,getPass: function(c) {
+		var _g = 0;
+		var _g1 = this.allPasses;
+		while(_g < _g1.length) {
+			var p = _g1[_g];
+			++_g;
+			if(js_Boot.__instanceof(p,c)) {
+				return p;
+			}
+		}
+		return null;
+	}
+	,getPassByName: function(name) {
+		var _g = 0;
+		var _g1 = this.allPasses;
+		while(_g < _g1.length) {
+			var p = _g1[_g];
+			++_g;
+			if(p.name == name) {
+				return p;
+			}
+		}
+		return null;
+	}
+	,hasFeature: function(f) {
+		return h3d_Engine.CURRENT.driver.hasFeature(f);
+	}
+	,getLightSystem: function() {
+		return this.ctx.scene.lightSystem;
+	}
+	,getDepthClearValue: function() {
+		return this.ctx.getDepthClearValue();
+	}
+	,depthSort: function(frontToBack,passes) {
+		var cam = this.ctx.camera.m;
+		var _g_o = passes.current;
+		while(_g_o != null) {
+			var tmp = _g_o;
+			_g_o = _g_o.next;
+			var z = tmp.obj.absPos._41 * cam._13 + tmp.obj.absPos._42 * cam._23 + tmp.obj.absPos._43 * cam._33 + cam._43;
+			var w = tmp.obj.absPos._41 * cam._14 + tmp.obj.absPos._42 * cam._24 + tmp.obj.absPos._43 * cam._34 + cam._44;
+			tmp.depth = w > 0.0 ? z / w : -z / w;
+		}
+		if(frontToBack && !this.ctx.camera.reverseDepth || !frontToBack && this.ctx.camera.reverseDepth) {
+			var list = passes.current;
+			var tmp;
+			if(list == null) {
+				tmp = null;
+			} else {
+				var insize = 1;
+				var nmerges;
+				var psize = 0;
+				var qsize = 0;
+				var p;
+				var q;
+				var e;
+				var tail;
+				while(true) {
+					p = list;
+					list = null;
+					tail = null;
+					nmerges = 0;
+					while(p != null) {
+						++nmerges;
+						q = p;
+						psize = 0;
+						var _g = 0;
+						var _g1 = insize;
+						while(_g < _g1) {
+							++_g;
+							++psize;
+							q = q.next;
+							if(q == null) {
+								break;
+							}
+						}
+						qsize = insize;
+						while(psize > 0 || qsize > 0 && q != null) {
+							if(psize == 0) {
+								e = q;
+								q = q.next;
+								--qsize;
+							} else if(qsize == 0 || q == null || (p.pass.layer != q.pass.layer ? p.pass.layer - q.pass.layer : p.depth == q.depth ? 0 : p.depth > q.depth ? 1 : -1) <= 0) {
+								e = p;
+								p = p.next;
+								--psize;
+							} else {
+								e = q;
+								q = q.next;
+								--qsize;
+							}
+							if(tail != null) {
+								tail.next = e;
+							} else {
+								list = e;
+							}
+							tail = e;
+						}
+						p = q;
+					}
+					tail.next = null;
+					if(nmerges <= 1) {
+						break;
+					}
+					insize *= 2;
+				}
+				tmp = list;
+			}
+			passes.current = tmp;
+		} else {
+			var list = passes.current;
+			var tmp;
+			if(list == null) {
+				tmp = null;
+			} else {
+				var insize = 1;
+				var nmerges;
+				var psize = 0;
+				var qsize = 0;
+				var p;
+				var q;
+				var e;
+				var tail;
+				while(true) {
+					p = list;
+					list = null;
+					tail = null;
+					nmerges = 0;
+					while(p != null) {
+						++nmerges;
+						q = p;
+						psize = 0;
+						var _g = 0;
+						var _g1 = insize;
+						while(_g < _g1) {
+							++_g;
+							++psize;
+							q = q.next;
+							if(q == null) {
+								break;
+							}
+						}
+						qsize = insize;
+						while(psize > 0 || qsize > 0 && q != null) {
+							if(psize == 0) {
+								e = q;
+								q = q.next;
+								--qsize;
+							} else if(qsize == 0 || q == null || (p.pass.layer != q.pass.layer ? p.pass.layer - q.pass.layer : p.depth == q.depth ? 0 : p.depth < q.depth ? 1 : -1) <= 0) {
+								e = p;
+								p = p.next;
+								--psize;
+							} else {
+								e = q;
+								q = q.next;
+								--qsize;
+							}
+							if(tail != null) {
+								tail.next = e;
+							} else {
+								list = e;
+							}
+							tail = e;
+						}
+						p = q;
+					}
+					tail.next = null;
+					if(nmerges <= 1) {
+						break;
+					}
+					insize *= 2;
+				}
+				tmp = list;
+			}
+			passes.current = tmp;
+		}
+	}
+	,clear: function(color,depth,stencil) {
+		this.ctx.engine.clear(color,depth,stencil);
+	}
+	,allocTarget: function(name,depth,size,format,flags,layers) {
+		if(layers == null) {
+			layers = 1;
+		}
+		if(size == null) {
+			size = 1.;
+		}
+		if(depth == null) {
+			depth = true;
+		}
+		return this.ctx.textures.allocTarget(name,Math.round(this.ctx.renderResolutionWidth * size),Math.round(this.ctx.renderResolutionHeight * size),depth,format,flags,layers);
+	}
+	,copy: function(from,to,blend) {
+		h3d_pass_Copy.run(from,to,blend);
+	}
+	,setTarget: function(tex,depthBinding) {
+		if(depthBinding == null) {
+			depthBinding = h3d_DepthBinding.ReadWrite;
+		}
+		if(this.hasSetTarget) {
+			this.ctx.engine.popTarget();
+		}
+		this.ctx.engine.pushTarget(tex,null,null,depthBinding);
+		this.hasSetTarget = true;
+	}
+	,setTargets: function(textures,depthBinding) {
+		if(depthBinding == null) {
+			depthBinding = h3d_DepthBinding.ReadWrite;
+		}
+		if(this.hasSetTarget) {
+			this.ctx.engine.popTarget();
+		}
+		this.ctx.engine.pushTargets(textures,depthBinding);
+		this.hasSetTarget = true;
+	}
+	,setDepth: function(depthBuffer) {
+		if(this.hasSetTarget) {
+			this.ctx.engine.popTarget();
+		}
+		this.ctx.engine.pushDepth(depthBuffer);
+		this.hasSetTarget = true;
+	}
+	,resetTarget: function() {
+		if(this.hasSetTarget) {
+			this.ctx.engine.popTarget();
+			this.hasSetTarget = false;
+		}
+	}
+	,has: function(name) {
+		return this.passObjects.h[name] != null;
+	}
+	,get: function(name) {
+		var p = this.passObjects.h[name];
+		if(p == null) {
+			return this.emptyPasses;
+		}
+		p.rendered = true;
+		return p.passes;
+	}
+	,draw: function(name) {
+		this.defaultPass.draw(this.get(name));
+	}
+	,render: function() {
+		throw haxe_Exception.thrown("Not implemented");
+	}
+	,computeStatic: function() {
+		throw haxe_Exception.thrown("Not implemented");
+	}
+	,start: function() {
+	}
+	,startEffects: function() {
+		var _g = 0;
+		var _g1 = this.effects;
+		while(_g < _g1.length) {
+			var e = _g1[_g];
+			++_g;
+			if(e.enabled) {
+				e.start(this);
+			}
+		}
+	}
+	,process: function(passes) {
+		this.hasSetTarget = false;
+		var _g = 0;
+		var _g1 = this.allPasses;
+		while(_g < _g1.length) _g1[_g++].setContext(this.ctx);
+		var _g = 0;
+		while(_g < passes.length) {
+			var p = passes[_g];
+			++_g;
+			this.passObjects.h[p.name] = p;
+		}
+		this.ctx.textures.begin();
+		if(this.ctx.computingStatic) {
+			this.computeStatic();
+		} else {
+			this.render();
+		}
+		this.resetTarget();
+		var _g = 0;
+		while(_g < passes.length) this.passObjects.h[passes[_g++].name] = null;
+	}
+	,computeDispatch: function(shader,x,y,z) {
+		if(z == null) {
+			z = 1;
+		}
+		if(y == null) {
+			y = 1;
+		}
+		if(x == null) {
+			x = 1;
+		}
+		this.ctx.computeDispatch(shader,x,y,z);
+	}
+	,__class__: h3d_scene_Renderer
+});
+var h3d_scene_fwd_Renderer = function() {
+	this.shadow = new h3d_pass_DefaultShadowMap(1024);
+	this.normal = new h3d_scene_fwd_NormalPass();
+	this.depth = new h3d_scene_fwd_DepthPass();
+	h3d_scene_Renderer.call(this);
+	this.defaultPass = new h3d_pass_Output("default");
+	this.allPasses = [this.defaultPass,this.depth,this.normal,this.shadow];
+};
+$hxClasses["h3d.scene.fwd.Renderer"] = h3d_scene_fwd_Renderer;
+h3d_scene_fwd_Renderer.__name__ = "h3d.scene.fwd.Renderer";
+h3d_scene_fwd_Renderer.__super__ = h3d_scene_Renderer;
+h3d_scene_fwd_Renderer.prototype = $extend(h3d_scene_Renderer.prototype,{
+	get_def: function() {
+		return this.defaultPass;
+	}
+	,renderPass: function(p,passes,sort) {
+		p.draw(passes,sort);
+	}
+	,getPassByName: function(name) {
+		if(name == "alpha" || name == "additive") {
+			return this.defaultPass;
+		}
+		return h3d_scene_Renderer.prototype.getPassByName.call(this,name);
+	}
+	,render: function() {
+		if(this.has("shadow")) {
+			this.renderPass(this.shadow,this.get("shadow"));
+		}
+		if(this.has("depth")) {
+			this.renderPass(this.depth,this.get("depth"));
+		}
+		if(this.has("normal")) {
+			this.renderPass(this.normal,this.get("normal"));
+		}
+		this.renderPass(this.defaultPass,this.get("default"));
+		this.renderPass(this.defaultPass,this.get("alpha"),this.backToFront);
+		this.renderPass(this.defaultPass,this.get("additive"));
+	}
+	,__class__: h3d_scene_fwd_Renderer
+	,__properties__: $extend(h3d_scene_Renderer.prototype.__properties__,{get_def:"get_def"})
+});
+var GameRenderer = function() {
+	h3d_scene_fwd_Renderer.call(this);
+};
+$hxClasses["GameRenderer"] = GameRenderer;
+GameRenderer.__name__ = "GameRenderer";
+GameRenderer.__super__ = h3d_scene_fwd_Renderer;
+GameRenderer.prototype = $extend(h3d_scene_fwd_Renderer.prototype,{
+	renderPass: function(p,passes,sort) {
+		if(sort == null && GameRenderer.sortChunks && p == this.defaultPass) {
+			sort = $bind(this,this.nearToFar);
+		}
+		p.draw(passes,sort);
+	}
+	,nearToFar: function(passes) {
+		var _g_o = passes.current;
+		while(_g_o != null) {
+			var tmp = _g_o;
+			_g_o = _g_o.next;
+			var value = tmp.obj;
+			var m = ((value) instanceof ChunkMesh) ? value : null;
+			tmp.depth = m == null ? 0. : m.key + (m.cutout ? 1e6 : 0.);
+		}
+		var list = passes.current;
+		var tmp;
+		if(list == null) {
+			tmp = null;
+		} else {
+			var insize = 1;
+			var nmerges;
+			var psize = 0;
+			var qsize = 0;
+			var p;
+			var q;
+			var e;
+			var tail;
+			while(true) {
+				p = list;
+				list = null;
+				tail = null;
+				nmerges = 0;
+				while(p != null) {
+					++nmerges;
+					q = p;
+					psize = 0;
+					var _g = 0;
+					var _g1 = insize;
+					while(_g < _g1) {
+						++_g;
+						++psize;
+						q = q.next;
+						if(q == null) {
+							break;
+						}
+					}
+					qsize = insize;
+					while(psize > 0 || qsize > 0 && q != null) {
+						if(psize == 0) {
+							e = q;
+							q = q.next;
+							--qsize;
+						} else {
+							var tmp1;
+							if(!(qsize == 0 || q == null)) {
+								var tmp2;
+								if(p.pass.layer != q.pass.layer) {
+									tmp2 = p.pass.layer - q.pass.layer;
+								} else {
+									var ka = p.depth >= 1e6;
+									if(ka != q.depth >= 1e6) {
+										tmp2 = ka ? 1 : -1;
+									} else if(p.shader.id != q.shader.id) {
+										tmp2 = p.shader.id - q.shader.id;
+									} else if(p.texture != q.texture) {
+										tmp2 = p.texture - q.texture;
+									} else {
+										var ca = p.pass.culling._hx_index;
+										var cb = q.pass.culling._hx_index;
+										tmp2 = ca != cb ? ca - cb : p.depth < q.depth ? -1 : p.depth > q.depth ? 1 : 0;
+									}
+								}
+								tmp1 = tmp2 <= 0;
+							} else {
+								tmp1 = true;
+							}
+							if(tmp1) {
+								e = p;
+								p = p.next;
+								--psize;
+							} else {
+								e = q;
+								q = q.next;
+								--qsize;
+							}
+						}
+						if(tail != null) {
+							tail.next = e;
+						} else {
+							list = e;
+						}
+						tail = e;
+					}
+					p = q;
+				}
+				tail.next = null;
+				if(nmerges <= 1) {
+					break;
+				}
+				insize *= 2;
+			}
+			tmp = list;
+		}
+		passes.current = tmp;
+	}
+	,__class__: GameRenderer
 });
 var GameRng = function() { };
 $hxClasses["GameRng"] = GameRng;
@@ -59480,7 +60929,7 @@ GameVersion.contentHash = function() {
 		return GameVersion.hash;
 	}
 	var s_b = "";
-	s_b = "" + Std.string("1.1" + "|gen" + 4 + "|");
+	s_b = "" + Std.string("1.1" + "|gen" + 5 + "|");
 	var _g = 0;
 	var _this = BlockKind.__constructs__;
 	var result = new Array(_this.length);
@@ -67963,7 +69412,15 @@ KeysScreen.prototype = $extend(Screen.prototype,{
 				this.rows.push(r[0]);
 			}
 		}
-		this.bar = new h2d_Graphics(this);
+		this.bar = new ScrollBar(this,396);
+		var _this = this.bar;
+		_this.posChanged = true;
+		_this.x = x + 1040 + 12;
+		_this.posChanged = true;
+		_this.y = y;
+		this.bar.onScroll = function(p) {
+			_gthis.scrollTo(Math.floor(p + 0.5) | 0);
+		};
 		var by = y + 400;
 		this.info = Theme.text(this,"",1.6,8819635,x,by + 6);
 		var reset = new Button(this,Lang.t("keys.reset"),620,50);
@@ -68007,7 +69464,12 @@ KeysScreen.prototype = $extend(Screen.prototype,{
 		if(this.capture != null) {
 			return;
 		}
-		var t = this.top + d * 2;
+		this.scrollTo(this.top + d);
+	}
+	,scrollTo: function(t) {
+		if(this.capture != null) {
+			return;
+		}
 		var max = this.lines.length - 10;
 		if(t > max) {
 			t = max;
@@ -68062,13 +69524,7 @@ KeysScreen.prototype = $extend(Screen.prototype,{
 				t.y = v;
 			}
 		}
-		this.bar.clear();
-		if(this.lines.length > 10) {
-			var bx = this.listX + 1040 + 12;
-			var th = 3960 / this.lines.length;
-			Theme.rect(this.bar,bx,this.listY,6,396,16777215,0.08);
-			Theme.rect(this.bar,bx,this.listY + (396 - th) * this.top / (this.lines.length - 10),6,th,16751135,0.8);
-		}
+		this.bar.set(this.lines.length,10,this.top);
 	}
 	,update: function(dt,pad) {
 		if(!this.active) {
@@ -68233,6 +69689,11 @@ KubView.prototype = $extend(h2d_Object.prototype,{
 	,activate: function() {
 	}
 	,scroll: function(delta) {
+	}
+	,scrollStick: function(v,dt) {
+	}
+	,zones: function() {
+		return [];
 	}
 	,scrollUnder: function(delta,boxes) {
 		var _g = 0;
@@ -68428,6 +69889,12 @@ KubBlocksView.prototype = $extend(KubView.prototype,{
 	}
 	,scroll: function(delta) {
 		this.scrollUnder(delta,[this.grid,this.detail.box]);
+	}
+	,zones: function() {
+		return [this.grid,this.detail.box];
+	}
+	,scrollStick: function(v,dt) {
+		this.detail.box.scrollTo(this.detail.box.mask.scrollY + v * dt * 900.);
 	}
 	,__class__: KubBlocksView
 });
@@ -70243,6 +71710,12 @@ KubPlanetsView.prototype = $extend(KubView.prototype,{
 	,scroll: function(delta) {
 		this.scrollUnder(delta,[this.left,this.right]);
 	}
+	,zones: function() {
+		return [this.left,this.right];
+	}
+	,scrollStick: function(v,dt) {
+		this.right.scrollTo(this.right.mask.scrollY + v * dt * 900.);
+	}
 	,__class__: KubPlanetsView
 });
 var KubRecipesView = function(panel,parent) {
@@ -70297,20 +71770,34 @@ KubRecipesView.prototype = $extend(KubView.prototype,{
 	,scroll: function(delta) {
 		this.list.scroll(delta);
 	}
+	,zones: function() {
+		return [this.list];
+	}
+	,scrollStick: function(v,dt) {
+		this.list.scrollTo(this.list.mask.scrollY + v * dt * 900.);
+	}
 	,__class__: KubRecipesView
 });
 var KubScroll = function(parent,w,h) {
 	this.pending = [];
+	this.step = 60.;
 	this.h = 0;
 	this.w = 0;
 	this.itemH = 0.;
 	this.contentH = 0.;
+	var _gthis = this;
 	h2d_Object.call(this,parent);
 	this.w = w;
 	this.h = h;
 	this.mask = new h2d_Mask(w,h,this);
 	this.content = new h2d_Object(this.mask);
-	this.bar = new h2d_Graphics(this);
+	this.bar = new ScrollBar(this,h,true);
+	var _this = this.bar;
+	_this.posChanged = true;
+	_this.x = w - 6;
+	this.bar.onScroll = function(p) {
+		_gthis.scrollTo(p);
+	};
 };
 $hxClasses["KubScroll"] = KubScroll;
 KubScroll.__name__ = "KubScroll";
@@ -70363,7 +71850,9 @@ KubScroll.prototype = $extend(h2d_Object.prototype,{
 		}
 	}
 	,scroll: function(delta) {
-		this.scrollTo(this.mask.scrollY + (delta > 0 ? 60 : -60));
+		if(delta != 0) {
+			this.scrollTo(this.mask.scrollY + (delta > 0 ? 1 : -1) * this.step * ScrollBar.wheelMul());
+		}
 	}
 	,ensure: function(y,hh) {
 		if(y < this.mask.scrollY) {
@@ -70396,14 +71885,7 @@ KubScroll.prototype = $extend(h2d_Object.prototype,{
 		this.scrollTo(this.mask.scrollY);
 	}
 	,drawBar: function() {
-		this.bar.clear();
-		if(this.contentH <= this.h) {
-			return;
-		}
-		var bh = Math.max(24,this.h * this.h / this.contentH);
-		var by = (this.h - bh) * this.mask.scrollY / (this.contentH - this.h);
-		Theme.rect(this.bar,this.w - 4,0,4,this.h,16777215,0.06);
-		Theme.rect(this.bar,this.w - 4,by,4,bh,16751135,0.7);
+		this.bar.set(this.contentH,this.h,this.mask.scrollY);
 	}
 	,__class__: KubScroll
 	,__properties__: $extend(h2d_Object.prototype.__properties__,{get_top:"get_top"})
@@ -72647,6 +74129,10 @@ var KubeEditor = function(parent,atlas) {
 	this.pickColor(-6574665);
 	this.setKube(this.blank(),false,false);
 	this.showTab(0);
+	if(KubeGallery.enabled()) {
+		KubeGallery.onChange = $bind(this,this.drawMine);
+		KubeGallery.refresh();
+	}
 };
 $hxClasses["KubeEditor"] = KubeEditor;
 KubeEditor.__name__ = "KubeEditor";
@@ -72811,12 +74297,28 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			_gthis.showPage(1);
 		};
 		this.pageButtons.push(b);
+		var hw = 686;
+		if(KubeGallery.enabled()) {
+			var g = new KButton(this,Lang.t("kube.gallery"),140,34,1.5);
+			g.posChanged = true;
+			g.x = 1124;
+			g.posChanged = true;
+			g.y = 14;
+			g.onClick = function() {
+				_gthis.blurAll();
+				_gthis.commitFloat();
+				if(_gthis.onGallery != null) {
+					_gthis.onGallery();
+				}
+			};
+			hw = 536;
+		}
 		this.helpText = Theme.text(this,Lang.t("kube.help"),1.1,8819635,578,14);
 		this.msgText = Theme.text(this,"",1.2,16751135,578,14);
 		var t = this.helpText;
-		t.set_maxWidth(686 / t.scaleX);
+		t.set_maxWidth(hw / t.scaleX);
 		var t = this.msgText;
-		t.set_maxWidth(686 / t.scaleX);
+		t.set_maxWidth(hw / t.scaleX);
 		this.msgText.set_visible(false);
 		this.modelRoot = new h2d_Object(this);
 		var mbg = new h2d_Graphics(this.modelRoot);
@@ -72903,7 +74405,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		area.propagateEvents = true;
 		area.onWheel = function(e) {
 			if(e.wheelDelta != 0) {
-				_gthis.scrollList(e.wheelDelta > 0 ? 56 : -56);
+				_gthis.scrollList((e.wheelDelta > 0 ? 56 : -56) * ScrollBar.wheelMul());
 			}
 		};
 		this.listMask = new h2d_Mask(280,560,this);
@@ -72915,6 +74417,16 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		this.gameList = new h2d_Object(this.listMask);
 		this.mineList = new h2d_Object(this.listMask);
 		this.listInfo = Theme.text(this,"",1.3,5032432,16,672);
+		this.listBar = new ScrollBar(this,560);
+		var _this = this.listBar;
+		_this.posChanged = true;
+		_this.x = 296;
+		_this.posChanged = true;
+		_this.y = 104;
+		this.listBar.onScroll = function(p) {
+			_gthis.scrollTarget[_gthis.tab] = p;
+			_gthis.scrollPos[_gthis.tab] = p;
+		};
 	}
 	,buildTools: function() {
 		var _gthis = this;
@@ -74121,11 +75633,14 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		_this.z = 1;
 		cam.update();
 	}
-	,renderPreview: function() {
+	,renderPreview: function(clear,target) {
+		if(clear == null) {
+			clear = -15722456;
+		}
 		this.setupCamera();
 		var engine = h3d_Engine.CURRENT;
-		engine.pushTarget(this.previewTex);
-		engine.clear(-15722456,1,0);
+		engine.pushTarget(target != null ? target : this.previewTex);
+		engine.clear(clear,1,0);
 		this.scene.render(engine);
 		engine.popTarget();
 	}
@@ -74248,7 +75763,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			Theme.rect(this.zoomBack,this.zoomText.x - 6,576,w + 12,20,329485,0.75);
 		}
 	}
-	,thumbPixels: function() {
+	,isoPixels: function(clear,frame,target) {
 		var y0 = this.yaw;
 		var p0 = this.pitch;
 		var t0 = this.tiles;
@@ -74289,7 +75804,14 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			this.tiles = 1;
 			this.rebuildPreview();
 		}
-		this.renderPreview();
+		var _this = this.cellBox;
+		if(frame) {
+			_this.flags |= 2;
+		} else {
+			_this.flags &= -3;
+		}
+		this.renderPreview(clear,target);
+		this.cellBox.flags |= 2;
 		this.yaw = y0;
 		this.pitch = p0;
 		this.zoomIndex = z0;
@@ -74301,7 +75823,10 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			this.tiles = t0;
 			this.rebuildPreview();
 		}
-		var full = this.previewTex.capturePixels();
+		return (target != null ? target : this.previewTex).capturePixels();
+	}
+	,thumbPixels: function() {
+		var full = this.isoPixels(-15722456,true);
 		var out = hxd_Pixels.alloc(64,64,hxd_PixelFormat.BGRA);
 		var _g = 0;
 		while(_g < 64) {
@@ -75068,6 +76593,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 				return function(_) {
 					g[0].clear();
 					Theme.rect(g[0],1,1,54,54,16777215,0.05);
+					_gthis.listHint();
 				};
 			})(g);
 			it.onClick = (function(b) {
@@ -75110,7 +76636,10 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			return;
 		}
 		this.mineList.removeChildren();
-		var row = function(i,label,thumb,current,hint,onClick) {
+		var row = function(i,label,thumb,current,hint,onClick,sub,subColor) {
+			if(subColor == null) {
+				subColor = 0;
+			}
 			var r = new h2d_Object(_gthis.mineList);
 			r.posChanged = true;
 			r.y = i * 56;
@@ -75132,10 +76661,22 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			var v = (56 - t.get_textHeight() * t.scaleY) * 0.5 | 0;
 			t.posChanged = true;
 			t.y = v;
+			if(sub != null) {
+				var st = Theme.text(r,sub,1.1,subColor,t.x,0);
+				var v = (56 - t.get_textHeight() * t.scaleY - st.get_textHeight() * st.scaleY - 2) * 0.5 | 0;
+				t.posChanged = true;
+				t.y = v;
+				var v = t.y + t.get_textHeight() * t.scaleY + 2;
+				st.posChanged = true;
+				st.y = v;
+			}
 			var it = new h2d_Interactive(278,54,r);
 			it.propagateEvents = true;
 			it.onOver = function(_) {
 				_gthis.listInfo.set_text(hint);
+			};
+			it.onOut = function(_) {
+				_gthis.listHint();
 			};
 			it.onClick = function(_) {
 				if(_gthis.overList()) {
@@ -75153,6 +76694,11 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		while(_g < _g1) {
 			var i = _g++;
 			var m = [this.mine[i]];
+			var sub = null;
+			var subColor = 0;
+			var g = KubeGallery.get(EditorKubes.idOf(m[0].path));
+			sub = KubeGallery.shortLabel(g);
+			subColor = KubeGallery.colorOf(KubeGallery.stateOf(g));
 			row(i + 1,m[0].name,m[0].thumb,this.kube != null && this.kube.file == m[0].path,new haxe_io_Path(m[0].path).file + ".kube",(function(m) {
 				return function() {
 					if(_gthis.page == 1) {
@@ -75171,7 +76717,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 						})(m));
 					}
 				};
-			})(m));
+			})(m),sub,subColor);
 		}
 	}
 	,overList: function() {
@@ -75193,8 +76739,23 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		var max = Math.max(0,this.listHeight() - 560);
 		this.scrollTarget[this.tab] = Math.max(0,Math.min(max,this.scrollTarget[this.tab] + d));
 		if(this.listInfo.text == "" || d == 0) {
-			this.listInfo.set_text(max > 0 ? Lang.t("kube.list.scroll") : "");
+			this.listHint();
 		}
+	}
+	,touchList: function(x,y) {
+		var _gthis = this;
+		if(x < 16 || x >= 308 || y < 104 || y >= 664 || this.listHeight() <= 560) {
+			return null;
+		}
+		var t = this.tab;
+		return function(dy) {
+			var max = Math.max(0,_gthis.listHeight() - 560);
+			_gthis.scrollTarget[t] = Math.max(0,Math.min(max,_gthis.scrollTarget[t] - dy));
+			_gthis.scrollPos[t] = _gthis.scrollTarget[t];
+		};
+	}
+	,listHint: function() {
+		this.listInfo.set_text(this.listHeight() > 560 ? Lang.t("kube.list.scroll") : "");
 	}
 	,updateList: function(dt) {
 		var list = this.tab == 0 ? this.gameList : this.mineList;
@@ -75215,6 +76776,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			var c = a[_g_i++];
 			c.set_visible(c.y + list.y > -56 && c.y + list.y < 560);
 		}
+		this.listBar.set(this.listHeight(),560,p);
 	}
 	,confirmLoss: function(key,action) {
 		this.commitFloat();
@@ -75249,6 +76811,72 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			var _g1 = haxe_Exception.caught(_g).unwrap();
 			this.message(StringTools.replace(Lang.t("kube.savefail"),"%e%",Std.string(_g1)),true);
 		}
+	}
+	,galleryFile: function() {
+		if(this.kube.file == null) {
+			return null;
+		} else {
+			return EditorKubes.idOf(this.kube.file);
+		}
+	}
+	,galleryHash: function() {
+		if(this.kube.file == null || !sys_FileSystem.exists(this.kube.file)) {
+			return null;
+		}
+		return haxe_crypto_Sha256.make(sys_io_File.getBytes(this.kube.file)).toHex();
+	}
+	,galleryPayload: function() {
+		this.commitFloat();
+		if(this.kube.file == null || this.dirty) {
+			this.saveKube();
+		}
+		if(this.kube.file == null || this.dirty || !sys_FileSystem.exists(this.kube.file)) {
+			return null;
+		}
+		var tex = new h3d_mat_Texture(824,824,[h3d_mat_TextureFlags.Target]);
+		tex.depthBuffer = new h3d_mat_Texture(824,824,[h3d_mat_TextureFlags.Target],hxd_PixelFormat.Depth24Stencil8);
+		var full = this.isoPixels(0,false,tex);
+		tex.depthBuffer.dispose();
+		tex.dispose();
+		var out = hxd_Pixels.alloc(412,412,hxd_PixelFormat.BGRA);
+		var _g = 0;
+		while(_g < 412) {
+			var y = _g++;
+			var _g1 = 0;
+			while(_g1 < 412) {
+				var x = _g1++;
+				var a = 0;
+				var r = 0;
+				var g = 0;
+				var b = 0;
+				var c = full.getPixel(x * 2,y * 2);
+				var ca = c >> 24 & 255;
+				a = ca;
+				r = (c >> 16 & 255) * ca;
+				g = (c >> 8 & 255) * ca;
+				b = (c & 255) * ca;
+				var c1 = full.getPixel(x * 2 + 1,y * 2);
+				var ca1 = c1 >> 24 & 255;
+				a += ca1;
+				r += (c1 >> 16 & 255) * ca1;
+				g += (c1 >> 8 & 255) * ca1;
+				b += (c1 & 255) * ca1;
+				var c2 = full.getPixel(x * 2,y * 2 + 1);
+				var ca2 = c2 >> 24 & 255;
+				a += ca2;
+				r += (c2 >> 16 & 255) * ca2;
+				g += (c2 >> 8 & 255) * ca2;
+				b += (c2 & 255) * ca2;
+				var c3 = full.getPixel(x * 2 + 1,y * 2 + 1);
+				var ca3 = c3 >> 24 & 255;
+				a += ca3;
+				r += (c3 >> 16 & 255) * ca3;
+				g += (c3 >> 8 & 255) * ca3;
+				b += (c3 & 255) * ca3;
+				out.setPixel(x,y,a == 0 ? 0 : a + 2 >> 2 << 24 | (r / a | 0) << 16 | (g / a | 0) << 8 | (b / a | 0));
+			}
+		}
+		return { file : this.galleryFile(), kube : sys_io_File.getBytes(this.kube.file), image : out.toPNG()};
 	}
 	,downloadKube: function() {
 		if(this.kube.file == null || this.dirty) {
@@ -75342,6 +76970,9 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 	}
 	,onRemove: function() {
 		Screen.prototype.onRemove.call(this);
+		if(KubeGallery.onChange == $bind(this,this.drawMine)) {
+			KubeGallery.onChange = null;
+		}
 		this.previewTex.depthBuffer.dispose();
 		this.previewTex.dispose();
 		this.strip.dispose();
@@ -75621,6 +77252,439 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		}
 	}
 	,__class__: KubeEditor
+});
+var GallerySend = $hxEnums["GallerySend"] = { __ename__:"GallerySend",__constructs__:null
+	,Sent: {_hx_name:"Sent",_hx_index:0,__enum__:"GallerySend",toString:$estr}
+	,Same: {_hx_name:"Same",_hx_index:1,__enum__:"GallerySend",toString:$estr}
+	,DailyLimit: {_hx_name:"DailyLimit",_hx_index:2,__enum__:"GallerySend",toString:$estr}
+	,TooBig: {_hx_name:"TooBig",_hx_index:3,__enum__:"GallerySend",toString:$estr}
+	,Invalid: {_hx_name:"Invalid",_hx_index:4,__enum__:"GallerySend",toString:$estr}
+	,NoSession: {_hx_name:"NoSession",_hx_index:5,__enum__:"GallerySend",toString:$estr}
+	,Failed: {_hx_name:"Failed",_hx_index:6,__enum__:"GallerySend",toString:$estr}
+};
+GallerySend.__constructs__ = [GallerySend.Sent,GallerySend.Same,GallerySend.DailyLimit,GallerySend.TooBig,GallerySend.Invalid,GallerySend.NoSession,GallerySend.Failed];
+GallerySend.__empty_constructs__ = [GallerySend.Sent,GallerySend.Same,GallerySend.DailyLimit,GallerySend.TooBig,GallerySend.Invalid,GallerySend.NoSession,GallerySend.Failed];
+var KubeGallery = function() { };
+$hxClasses["KubeGallery"] = KubeGallery;
+KubeGallery.__name__ = "KubeGallery";
+KubeGallery.enabled = function() {
+	return WebMain.account != null;
+};
+KubeGallery.get = function(file) {
+	if(file == null || KubeGallery.mine == null) {
+		return null;
+	} else {
+		return KubeGallery.mine.h[file];
+	}
+};
+KubeGallery.req = function(method,url,body) {
+	var init = { method : method, credentials : "same-origin", cache : "no-store"};
+	if(body != null) {
+		init.body = body;
+		init.headers = { "Content-Type" : "application/json"};
+	}
+	return window.fetch(url,init);
+};
+KubeGallery.changed = function() {
+	if(KubeGallery.onChange != null) {
+		KubeGallery.onChange();
+	}
+};
+KubeGallery.set = function(m) {
+	if(KubeGallery.mine == null) {
+		KubeGallery.mine = new haxe_ds_StringMap();
+	}
+	KubeGallery.mine.h[m.file] = m;
+};
+KubeGallery.refresh = function(done) {
+	KubeGallery.req("GET","/api/kubes/mine").then(function(r) {
+		if(!r.ok) {
+			throw haxe_Exception.thrown(r.status);
+		}
+		return r.json();
+	}).then(function(o) {
+		KubeGallery.mine = new haxe_ds_StringMap();
+		var _g = 0;
+		var _g1 = o.kubes;
+		while(_g < _g1.length) {
+			var k = _g1[_g];
+			++_g;
+			KubeGallery.mine.h[k.file] = k;
+		}
+		KubeGallery.offline = false;
+		KubeGallery.changed();
+		if(done != null) {
+			done();
+		}
+	}).catch(function(_) {
+		KubeGallery.offline = true;
+		KubeGallery.changed();
+		if(done != null) {
+			done();
+		}
+	});
+};
+KubeGallery.send = function(file,kube,image,desc,done) {
+	if(kube.length > 65536) {
+		done(GallerySend.TooBig);
+		return;
+	}
+	var body = JSON.stringify({ charter : true, desc : desc, kube : haxe_crypto_Base64.encode(kube), image : haxe_crypto_Base64.encode(image)});
+	KubeGallery.req("POST","/api/kubes/mine/" + encodeURIComponent(file),body).then(function(r) {
+		var status = r.status;
+		return r.json().then(function(o) {
+			if(status == 200) {
+				KubeGallery.set(o.kube);
+				KubeGallery.changed();
+				done(o.changed == true ? GallerySend.Sent : GallerySend.Same);
+				return null;
+			}
+			var tmp;
+			switch(status) {
+			case 401:
+				tmp = GallerySend.NoSession;
+				break;
+			case 400:case 404:
+				tmp = GallerySend.Invalid;
+				break;
+			case 413:
+				tmp = GallerySend.TooBig;
+				break;
+			case 429:
+				tmp = GallerySend.DailyLimit;
+				break;
+			default:
+				tmp = GallerySend.Failed;
+			}
+			done(tmp);
+			return null;
+		});
+	}).catch(function(_) {
+		done(GallerySend.Failed);
+	});
+};
+KubeGallery.withdraw = function(file,done) {
+	KubeGallery.req("DELETE","/api/kubes/mine/" + encodeURIComponent(file)).then(function(r) {
+		if(!r.ok) {
+			throw haxe_Exception.thrown(r.status);
+		}
+		var m = KubeGallery.get(file);
+		if(m != null) {
+			m.withdrawn = true;
+			m.online = false;
+		}
+		KubeGallery.changed();
+		done(true);
+	}).catch(function(_) {
+		done(false);
+	});
+};
+KubeGallery.stateOf = function(m) {
+	if(m == null) {
+		return "none";
+	}
+	if(m.withdrawn) {
+		return "withdrawn";
+	}
+	switch(m.state) {
+	case "approved":
+		return "approved";
+	case "pending":
+		if(m.online) {
+			return "modified";
+		} else {
+			return "pending";
+		}
+		break;
+	default:
+		if(m.online) {
+			return "refusedmod";
+		} else {
+			return "refused";
+		}
+	}
+};
+KubeGallery.colorOf = function(state) {
+	switch(state) {
+	case "approved":
+		return 16751135;
+	case "modified":case "pending":
+		return 5032432;
+	case "offline":case "refused":case "refusedmod":
+		return 16735324;
+	default:
+		return 8819635;
+	}
+};
+KubeGallery.shortLabel = function(m) {
+	var s = KubeGallery.stateOf(m);
+	switch(s) {
+	case "none":
+		return null;
+	case "refusedmod":
+		return Lang.t("kube.gallery.short.refused");
+	default:
+		return Lang.t("kube.gallery.short." + s);
+	}
+};
+var KubeGalleryWindow = function(parent,editor,onClosed) {
+	this.askWithdraw = 0.;
+	this.busy = false;
+	Screen.call(this,parent);
+	this.editor = editor;
+	this.onClosed = onClosed;
+	if(Settings.kubeGuided) {
+		this.showSend();
+	} else {
+		this.showGuide();
+	}
+	KubeGallery.refresh($bind(this,this.refresh));
+};
+$hxClasses["KubeGalleryWindow"] = KubeGalleryWindow;
+KubeGalleryWindow.__name__ = "KubeGalleryWindow";
+KubeGalleryWindow.__super__ = Screen;
+KubeGalleryWindow.prototype = $extend(Screen.prototype,{
+	frame: function() {
+		this.removeChildren();
+		this.widgets = [];
+		this.nameText = this.stateText = this.msg = null;
+		this.descCount = null;
+		this.descField = null;
+		this.accept = null;
+		this.sendButton = this.withdrawButton = null;
+		var bg = new h2d_Graphics(this);
+		Theme.fullRect(bg,0,0.55);
+		Theme.rect(bg,240,40,800,640,922918,1);
+		Theme.rect(bg,240,40,800,4,16751135);
+		return 270;
+	}
+	,showGuide: function() {
+		var _gthis = this;
+		var x = this.frame();
+		Theme.text(this,Lang.t("kube.guide.title"),2.4,16751135,x,60);
+		var y = 124.;
+		var t = Theme.text(this,Lang.t("kube.guide." + "colors" + ".title"),1.8,5032432,x,124.);
+		y = 124. + (t.get_textHeight() * t.scaleY + 10);
+		var p = Theme.text(this,Lang.t("kube.guide." + "colors"),1.45,15265529,x,y);
+		p.set_maxWidth(740 / p.scaleX);
+		y += p.get_textHeight() * p.scaleY + 34;
+		var t = Theme.text(this,Lang.t("kube.guide." + "seams" + ".title"),1.8,5032432,x,y);
+		y += t.get_textHeight() * t.scaleY + 10;
+		var p = Theme.text(this,Lang.t("kube.guide." + "seams"),1.45,15265529,x,y);
+		p.set_maxWidth(740 / p.scaleX);
+		p.get_textHeight();
+		var ok = new Button(this,Lang.t("kube.guide.ok"),360,50);
+		this.add(ok,650,600);
+		ok.onActivate = function() {
+			if(!Settings.kubeGuided) {
+				Settings.kubeGuided = true;
+				Settings.save();
+			}
+			_gthis.showSend();
+		};
+		this.onBack = Settings.kubeGuided ? $bind(this,this.showSend) : $bind(this,this.close);
+		this.setFocus(0);
+	}
+	,showSend: function() {
+		var _gthis = this;
+		var x = this.frame();
+		Theme.text(this,Lang.t("kube.gallery.title"),2.4,16751135,x,60);
+		this.nameText = Theme.text(this,"",1.9,15265529,x,106);
+		this.stateText = Theme.text(this,"",1.4,5032432,x,138);
+		this.stateText.set_maxWidth(740 / this.stateText.scaleX);
+		Theme.text(this,Lang.t("kube.gallery.desc"),1.4,15265529,x,186);
+		this.descCount = Theme.text(this,"",1.2,8819635,x,189);
+		this.descField = new TextField(this,"","",740,84,710);
+		this.descField.maxLen = 200;
+		var input = this.descField.input;
+		input.posChanged = true;
+		input.scaleX = 1.45;
+		input.posChanged = true;
+		input.scaleY = 1.45;
+		input.inputWidth = null;
+		input.multiline = true;
+		input.set_maxWidth(491.0344827586207);
+		input.posChanged = true;
+		input.x = 14;
+		input.posChanged = true;
+		input.y = 8;
+		input.set_backgroundColor(null);
+		this.descField.onType = function(t) {
+			if(t.indexOf("\n") >= 0 || t.indexOf("\r") >= 0) {
+				var cursor = input.cursorIndex;
+				var input1 = input;
+				var _this_r = new RegExp("[\r\n]","g".split("u").join(""));
+				input1.set_text(t.replace(_this_r,""));
+				input.cursorIndex = Math.min(cursor,input.text.length) | 0;
+			}
+			_gthis.descText = input.text;
+			_gthis.refresh();
+		};
+		this.add(this.descField,x,212);
+		Theme.rect(new h2d_Graphics(this),x,308,740,1,16777215,0.12);
+		Theme.text(this,Lang.t("kube.charter.title"),1.7,15265529,x,318);
+		var charter = Theme.text(this,Lang.t("kube.charter.text"),1.35,15265529,x,348);
+		charter.set_maxWidth(740 / charter.scaleX);
+		this.accept = new CheckBox(this,Lang.t("kube.charter.accept"),false,740,48);
+		this.add(this.accept,x,470);
+		this.accept.onChange = function(_) {
+			_gthis.refresh();
+		};
+		this.msg = Theme.text(this,"",1.4,16751135,x,524);
+		this.msg.set_maxWidth(740 / this.msg.scaleX);
+		var bw = 360. | 0;
+		this.sendButton = new Button(this,Lang.t("kube.gallery.send"),bw,50);
+		this.add(this.sendButton,x,552);
+		this.sendButton.onActivate = $bind(this,this.send);
+		this.withdrawButton = new Button(this,Lang.t("kube.gallery.withdraw"),bw,50);
+		this.add(this.withdrawButton,x + bw + 20,552);
+		this.withdrawButton.onActivate = $bind(this,this.withdraw);
+		var open = new Button(this,Lang.t("kube.gallery.open"),bw,50);
+		this.add(open,x,610);
+		open.onActivate = function() {
+			window.open("/kubes","_blank","noopener");
+		};
+		var close = new Button(this,Lang.t("kube.gallery.close"),bw,50);
+		this.add(close,x + bw + 20,610);
+		close.onActivate = $bind(this,this.close);
+		var tips = new Button(this,Lang.t("kube.guide.open"),200,44);
+		this.add(tips,810,58);
+		tips.onActivate = $bind(this,this.showGuide);
+		this.onBack = $bind(this,this.close);
+		this.setFocus(1);
+		this.refresh();
+	}
+	,currentDesc: function(m) {
+		if(this.descText != null) {
+			return this.descText;
+		} else if(m == null || m.desc == null) {
+			return "";
+		} else {
+			return m.desc;
+		}
+	}
+	,refresh: function() {
+		if(this.parent == null || this.stateText == null) {
+			return;
+		}
+		var m = KubeGallery.get(this.editor.galleryFile());
+		var state = KubeGallery.mine == null && KubeGallery.offline ? "offline" : KubeGallery.stateOf(m);
+		var lines = [Lang.t("kube.gallery." + state)];
+		if(m != null && !m.withdrawn) {
+			if(m.impl != "") {
+				lines[0] += "   ·   " + Lang.t("kube.gallery.impl." + m.impl);
+			}
+			if(m.online && m.likes > 0) {
+				lines[0] += "   ·   " + StringTools.replace(Lang.t("kube.gallery.likes"),"%n%","" + m.likes);
+			}
+		}
+		var desc = this.currentDesc(m);
+		if(this.descField.get_text() != desc && !this.descField.typing) {
+			this.descField.set_text(desc);
+		}
+		this.descCount.set_text(SafeText.$length(desc) + " / " + 200);
+		var _this = this.descCount;
+		var v = 1010 - this.descCount.get_textWidth() * this.descCount.scaleX;
+		_this.posChanged = true;
+		_this.x = v;
+		var newer = m != null && !m.withdrawn && (this.editor.dirty || this.editor.galleryHash() != m.hash || desc != m.desc);
+		if(newer) {
+			lines.push(Lang.t("kube.gallery.changed"));
+		}
+		this.nameText.set_text(this.editor.kube.name);
+		this.stateText.set_text(lines.join("\n"));
+		this.stateText.set_textColor(KubeGallery.colorOf(state));
+		this.sendButton.setLabel(Lang.t(newer ? "kube.gallery.resend" : "kube.gallery.send"));
+		this.sendButton.set_enabled(this.accept.checked && !this.busy);
+		this.withdrawButton.set_enabled(m != null && !m.withdrawn && !this.busy);
+	}
+	,message: function(s,warn) {
+		if(warn == null) {
+			warn = false;
+		}
+		if(this.msg == null) {
+			return;
+		}
+		this.msg.set_text(s);
+		this.msg.set_textColor(warn ? 16735324 : 16751135);
+	}
+	,send: function() {
+		var _gthis = this;
+		if(this.busy || !this.accept.checked) {
+			return;
+		}
+		var p = this.editor.galleryPayload();
+		if(p == null) {
+			this.message(Lang.t("kube.gallery.error"),true);
+			return;
+		}
+		this.busy = true;
+		this.descField.stopTyping();
+		var desc = SafeText.clean(this.currentDesc(KubeGallery.get(p.file)),200);
+		this.descText = desc;
+		this.message(Lang.t("kube.gallery.sending"));
+		this.refresh();
+		KubeGallery.send(p.file,p.kube,p.image,desc,function(r) {
+			_gthis.busy = false;
+			switch(r._hx_index) {
+			case 0:
+				_gthis.message(Lang.t("kube.gallery.sent"));
+				break;
+			case 1:
+				_gthis.message(Lang.t("kube.gallery.same"));
+				break;
+			case 2:
+				_gthis.message(Lang.t("kube.gallery.daily"),true);
+				break;
+			case 3:
+				_gthis.message(Lang.t("kube.gallery.toobig"),true);
+				break;
+			case 4:
+				_gthis.message(Lang.t("kube.gallery.invalid"),true);
+				break;
+			case 5:
+				_gthis.message(Lang.t("kube.gallery.login"),true);
+				break;
+			case 6:
+				_gthis.message(Lang.t("kube.gallery.error"),true);
+				break;
+			}
+			_gthis.refresh();
+		});
+	}
+	,withdraw: function() {
+		var _gthis = this;
+		var file = this.editor.galleryFile();
+		if(this.busy || KubeGallery.get(file) == null) {
+			return;
+		}
+		if(this.askWithdraw <= 0) {
+			this.askWithdraw = 3;
+			this.message(Lang.t("kube.gallery.withdrawask"),true);
+			return;
+		}
+		this.askWithdraw = 0;
+		this.busy = true;
+		this.refresh();
+		KubeGallery.withdraw(file,function(ok) {
+			_gthis.busy = false;
+			_gthis.message(Lang.t(ok ? "kube.gallery.withdrawn" : "kube.gallery.error"),!ok);
+			_gthis.refresh();
+		});
+	}
+	,update: function(dt,pad) {
+		Screen.prototype.update.call(this,dt,pad);
+		if(this.askWithdraw > 0) {
+			this.askWithdraw -= dt;
+		}
+	}
+	,close: function() {
+		if(this.parent != null) {
+			this.parent.removeChild(this);
+		}
+		this.onClosed();
+	}
+	,__class__: KubeGalleryWindow
 });
 var KubeRecipes = function() { };
 $hxClasses["KubeRecipes"] = KubeRecipes;
@@ -80198,7 +82262,9 @@ ServerListScreen.prototype = $extend(Screen.prototype,{
 		}
 	}
 	,scroll: function(d) {
-		var t = this.top + d;
+		this.scrollTo(this.top + d);
+	}
+	,scrollTo: function(t) {
 		var max = this.rows.length - this.VISIBLE;
 		if(t > max) {
 			t = max;
@@ -80226,6 +82292,7 @@ ServerListScreen.prototype = $extend(Screen.prototype,{
 		Screen.prototype.update.call(this,dt,pad);
 	}
 	,layout: function() {
+		var _gthis = this;
 		var _g = 0;
 		var _g1 = this.rows.length;
 		while(_g < _g1) {
@@ -80237,17 +82304,25 @@ ServerListScreen.prototype = $extend(Screen.prototype,{
 			r.posChanged = true;
 			r.y = this.listY + (i - this.top) * 100;
 		}
+		if(this.bar != null && this.bar.length != this.VISIBLE * 100 - 8) {
+			var _this = this.bar;
+			if(_this != null && _this.parent != null) {
+				_this.parent.removeChild(_this);
+			}
+			this.bar = null;
+		}
 		if(this.bar == null) {
-			this.bar = new h2d_Graphics(this);
+			this.bar = new ScrollBar(this,this.VISIBLE * 100 - 8);
+			this.bar.onScroll = function(p) {
+				_gthis.scrollTo(Math.floor(p + 0.5) | 0);
+			};
 		}
-		this.bar.clear();
-		if(this.rows.length > this.VISIBLE) {
-			var x = this.listX + 1000 + 12;
-			var h = this.VISIBLE * 100 - 8;
-			var th = h * this.VISIBLE / this.rows.length;
-			Theme.rect(this.bar,x,this.listY,6,h,16777215,0.08);
-			Theme.rect(this.bar,x,this.listY + (h - th) * this.top / (this.rows.length - this.VISIBLE),6,th,16751135,0.8);
-		}
+		var _this = this.bar;
+		_this.posChanged = true;
+		_this.x = this.listX + 1000 + 12;
+		_this.posChanged = true;
+		_this.y = this.listY;
+		this.bar.set(this.rows.length,this.VISIBLE,this.top);
 	}
 	,__class__: ServerListScreen
 });
@@ -87313,7 +89388,7 @@ WorldData.prototype = {
 		var a = this.genArgs;
 		var g = a.comet ? new CometGenerator(this.size,a.seed) : new gen_DetailsGenerator(this.size,a.seed);
 		if(a.version != null) {
-			g.version = a.version < 1 ? 1 : a.version > 4 ? 4 : a.version;
+			g.version = a.version < 1 ? 1 : a.version > 5 ? 5 : a.version;
 		}
 		g.events = a.events;
 		g.reserveBlocks(a.biome);
@@ -91038,7 +93113,7 @@ SaveData.create = function(name,seed,biome,sizeChunks,creative) {
 		creative = false;
 	}
 	var now = new Date().getTime();
-	return { version : 1, id : SaveData.newId(), name : name, seed : seed, biome : biome, sizeChunks : sizeChunks, created : now, saved : now, createdWith : "1.1", savedWith : "1.1", playSeconds : 0, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, inv : creative ? Inv.defaults() : Inv.empty(), edits : [], shipEdits : [], creative : creative, credits : 200, genVersion : 4, events : CalendarEvents.active()};
+	return { version : 1, id : SaveData.newId(), name : name, seed : seed, biome : biome, sizeChunks : sizeChunks, created : now, saved : now, createdWith : "1.1", savedWith : "1.1", playSeconds : 0, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, inv : creative ? Inv.defaults() : Inv.empty(), edits : [], shipEdits : [], creative : creative, credits : 200, genVersion : 5, events : CalendarEvents.active()};
 };
 SaveData.isOldGeneration = function(info) {
 	if(SaveData.genVersion(info.genVersion) < 1) {
@@ -91054,13 +93129,13 @@ SaveData.isOldGeneration = function(info) {
 	return false;
 };
 SaveData.isNewerGeneration = function(info) {
-	if(SaveData.genVersion(info.genVersion) > 4) {
+	if(SaveData.genVersion(info.genVersion) > 5) {
 		return true;
 	}
 	if(info.uni != null && info.uni.planets != null) {
 		var _g = 0;
 		var _g1 = info.uni.planets;
-		while(_g < _g1.length) if(SaveData.genVersion(_g1[_g++].genVersion) > 4) {
+		while(_g < _g1.length) if(SaveData.genVersion(_g1[_g++].genVersion) > 5) {
 			return true;
 		}
 	}
@@ -92890,6 +94965,158 @@ SaveNames.mapShipData = function(data,f) {
 		return data;
 	}
 };
+var ScrollBar = function(parent,length,inside) {
+	if(inside == null) {
+		inside = false;
+	}
+	this.grab = 0.;
+	this.dragging = false;
+	this.hot = false;
+	this.inside = false;
+	this.pos = 0.;
+	this.view = 0.;
+	this.total = 0.;
+	this.length = 0;
+	var _gthis = this;
+	h2d_Object.call(this,parent);
+	this.length = length;
+	this.inside = inside;
+	this.g = new h2d_Graphics(this);
+	this.hit = new h2d_Interactive(inside ? 10 : 10,length,this);
+	var _this = this.hit;
+	_this.posChanged = true;
+	_this.x = -4;
+	this.hit.set_cursor(hxd_Cursor.Button);
+	this.hit.onOver = function(_) {
+		_gthis.hot = true;
+		_gthis.paint();
+	};
+	this.hit.onOut = function(_) {
+		_gthis.hot = false;
+		_gthis.paint();
+	};
+	this.hit.onPush = $bind(this,this.push);
+	this.set_visible(false);
+};
+$hxClasses["ScrollBar"] = ScrollBar;
+ScrollBar.__name__ = "ScrollBar";
+ScrollBar.wheelMul = function() {
+	if(hxd_Key.isDown(16)) {
+		return 4;
+	} else {
+		return 1;
+	}
+};
+ScrollBar.__super__ = h2d_Object;
+ScrollBar.prototype = $extend(h2d_Object.prototype,{
+	set: function(total,view,pos) {
+		this.total = total;
+		this.view = view;
+		this.pos = pos;
+		this.set_visible(total > view);
+		if(this.visible) {
+			this.paint();
+		}
+	}
+	,handle: function() {
+		var h = Math.min(this.length,Math.max(24.,this.length * this.view / this.total));
+		var span = this.total - this.view;
+		return { y : span > 0 ? (this.length - h) * Math.max(0,Math.min(1,this.pos / span)) : 0, h : h};
+	}
+	,paint: function() {
+		this.g.clear();
+		if(this.total <= this.view) {
+			return;
+		}
+		var w = this.hot || this.dragging ? 10 : 6;
+		var x = this.inside ? 6 - w : 0;
+		var hd = this.handle();
+		Theme.rect(this.g,x,0,w,this.length,16777215,this.hot || this.dragging ? 0.12 : 0.08);
+		Theme.rect(this.g,x,hd.y,w,hd.h,16751135,this.dragging ? 1 : this.hot ? 0.95 : 0.8);
+	}
+	,moveTo: function(p) {
+		p = Math.max(0,Math.min(this.total - this.view,p));
+		if(p == this.pos) {
+			return;
+		}
+		this.pos = p;
+		this.paint();
+		if(this.onScroll != null) {
+			this.onScroll(p);
+		}
+	}
+	,push: function(e) {
+		var _gthis = this;
+		if(this.total <= this.view) {
+			return;
+		}
+		var hd = this.handle();
+		if(e.relY < hd.y || e.relY >= hd.y + hd.h) {
+			this.moveTo(this.pos + (e.relY < hd.y ? -1 : 1) * this.view * 0.9);
+			return;
+		}
+		var s = this.getScene();
+		if(s == null) {
+			return;
+		}
+		this.dragging = true;
+		ScrollBar.busy = true;
+		this.cap = s;
+		this.grab = e.relY - hd.y;
+		this.paint();
+		s.startCapture(function(ev) {
+			switch(ev.kind._hx_index) {
+			case 2:
+				var x = ev.relX;
+				var y = ev.relY;
+				if(y == null) {
+					y = 0.;
+				}
+				if(x == null) {
+					x = 0.;
+				}
+				var p = _gthis.globalToLocal(new h2d_col_PointImpl(x,y));
+				var room = _gthis.length - _gthis.handle().h;
+				if(room > 0) {
+					_gthis.moveTo((p.y - _gthis.grab) / room * (_gthis.total - _gthis.view));
+				}
+				break;
+			case 1:case 10:
+				s.stopCapture();
+				break;
+			default:
+			}
+		},function() {
+			_gthis.dragging = false;
+			ScrollBar.busy = false;
+			_gthis.hot = false;
+			_gthis.paint();
+		});
+	}
+	,onRemove: function() {
+		if(this.dragging && this.cap != null) {
+			this.cap.stopCapture();
+		}
+		h2d_Object.prototype.onRemove.call(this);
+	}
+	,__class__: ScrollBar
+});
+var ScrollScreen = function(parent) {
+	this.extra = 0.;
+	Screen.call(this,parent);
+};
+$hxClasses["ScrollScreen"] = ScrollScreen;
+ScrollScreen.__name__ = "ScrollScreen";
+ScrollScreen.__super__ = Screen;
+ScrollScreen.prototype = $extend(Screen.prototype,{
+	setFocus: function(i) {
+		Screen.prototype.setFocus.call(this,i);
+		if(this.box != null && i >= 0 && i < this.widgets.length && this.widgets[i].parent == this.box.content) {
+			this.box.ensure(this.widgets[i].y,this.widgets[i].h + this.extra);
+		}
+	}
+	,__class__: ScrollScreen
+});
 var SectorLabels = function() { };
 $hxClasses["SectorLabels"] = SectorLabels;
 SectorLabels.__name__ = "SectorLabels";
@@ -99645,7 +101872,7 @@ ServerWorlds.prototype = {
 		if((s.grants & 2) == 0 && s.record.creative != true && this.ownedCount(s.uid) >= Licenses.max(s.record)) {
 			return null;
 		}
-		row = { gkey : gkey, owner : s.uid, galaxy : s.uid, pid : pid, seed : f.p.seed, biome : f.p.biome, size : f.p.size, gen : 4, shipAt : "", access : "", events : CalendarEvents.encode(CalendarEvents.active())};
+		row = { gkey : gkey, owner : s.uid, galaxy : s.uid, pid : pid, seed : f.p.seed, biome : f.p.biome, size : f.p.size, gen : 5, shipAt : "", access : "", events : CalendarEvents.encode(CalendarEvents.active())};
 		var saved = null;
 		var _g = 0;
 		var _g1 = uni.planets;
@@ -100100,7 +102327,7 @@ ServerWorlds.prototype = {
 			s.send(ServerMsg.SPlanetLost("mp.land.denied"));
 			return;
 		}
-		var row = { gkey : s.uid + ":c" + sys + ":" + p.comet, owner : s.uid, galaxy : s.uid, pid : p.id, seed : p.seed, biome : p.biome, size : 1, gen : 4, shipAt : "", access : ""};
+		var row = { gkey : s.uid + ":c" + sys + ":" + p.comet, owner : s.uid, galaxy : s.uid, pid : p.id, seed : p.seed, biome : p.biome, size : 1, gen : 5, shipAt : "", access : ""};
 		var inst = this.enterRow(s,row);
 		if(s.ship != null) {
 			s.ship.clearLoot();
@@ -101444,6 +103671,9 @@ Settings.load = function() {
 		if(o.kubeInvited == true) {
 			Settings.kubeInvited = true;
 		}
+		if(o.kubeGuided == true) {
+			Settings.kubeGuided = true;
+		}
 		if(Settings.keysLoad != null) {
 			Settings.keysLoad(o.keys);
 		}
@@ -101461,7 +103691,7 @@ Settings.myPseudo = function() {
 	return Settings.pseudo;
 };
 Settings.json = function() {
-	return JSON.stringify({ lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, kubeInvited : Settings.kubeInvited, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null},null,"  ");
+	return JSON.stringify({ lang : Settings.lang, mouseSens : Settings.mouseSens, fov : Settings.fov, volume : Settings.volume, fullscreen : Settings.fullscreen, invertY : Settings.invertY, turnKeys : Settings.turnKeys, wheelWrap : Settings.wheelWrap, helpText : Settings.showHelp, placePreview : Settings.placePreview, selectBox : Settings.selectBox, waterWaves : Settings.waterWaves, targetName : Settings.targetName, vsync : Settings.vsync, maxFps : Settings.maxFps, pseudo : Settings.pseudo, hostPort : Settings.hostPort, kubeInvited : Settings.kubeInvited, kubeGuided : Settings.kubeGuided, chatMyDeath : Settings.chatMyDeath, chatDeaths : Settings.chatDeaths, chatJoins : Settings.chatJoins, chatPlanet : Settings.chatPlanet, chatCleared : Settings.chatCleared, keys : Settings.keysSave != null ? Settings.keysSave() : null},null,"  ");
 };
 Settings.save = function() {
 	var s = Settings.json();
@@ -107602,6 +109832,10 @@ TouchPad.init = function() {
 		}
 	},true);
 	TouchPad.build();
+	TouchPad.game.addEventListener("touchstart",TouchPad.dragStart,{ capture : true, passive : true});
+	TouchPad.game.addEventListener("touchmove",TouchPad.dragMove,{ capture : true, passive : false});
+	TouchPad.game.addEventListener("touchend",TouchPad.dragEnd,{ capture : true, passive : false});
+	TouchPad.game.addEventListener("touchcancel",TouchPad.dragEnd,{ capture : true, passive : false});
 	TouchPad.game.addEventListener("touchstart",TouchPad.followFinger,{ capture : true, passive : true});
 	TouchPad.game.addEventListener("touchmove",TouchPad.followFinger,{ capture : true, passive : true});
 	TouchPad.game.addEventListener("touchend",function(e) {
@@ -107634,6 +109868,7 @@ TouchPad.update = function(m,canChat) {
 	if(TouchPad.root == null) {
 		return;
 	}
+	TouchPad.inertia();
 	var text = TouchPad.focusedText != null ? TouchPad.focusedText() : null;
 	if(text == null && TouchPad.keyboardOpen()) {
 		TouchPad.field.blur();
@@ -108135,6 +110370,92 @@ TouchPad.winY = function(y) {
 TouchPad.ratio = function() {
 	return hxd_Window.getInstance().getPixelRatio();
 };
+TouchPad.touchById = function(e,id) {
+	var _g = 0;
+	var _g1 = e.changedTouches.length;
+	while(_g < _g1) {
+		var t = e.changedTouches.item(_g++);
+		if(t.identifier == id) {
+			return t;
+		}
+	}
+	return null;
+};
+TouchPad.dragStart = function(e) {
+	TouchPad.fling = 0;
+	TouchPad.drag = null;
+	if(!TouchPad.active || TouchPad.mode != 1 && TouchPad.mode != 2 || e.target != TouchPad.canvas || TouchPad.pickScroll == null || e.touches.length != 1) {
+		return;
+	}
+	var t = e.changedTouches.item(0);
+	TouchPad.drag = { id : t.identifier, x0 : t.clientX, y0 : t.clientY, ly : t.clientY, lt : e.timeStamp, v : 0, on : false, scroll : null};
+};
+TouchPad.dragMove = function(e) {
+	if(TouchPad.drag == null) {
+		return;
+	}
+	var t = TouchPad.touchById(e,TouchPad.drag.id);
+	if(t == null) {
+		return;
+	}
+	if(!TouchPad.drag.on) {
+		if(Math.abs(t.clientY - TouchPad.drag.y0) < 12.) {
+			return;
+		}
+		var sc = TouchPad.winX(TouchPad.drag.x0);
+		var sc1 = TouchPad.winY(TouchPad.drag.y0);
+		var sc2 = TouchPad.pickScroll(sc,sc1);
+		if(sc2 == null) {
+			TouchPad.drag = null;
+			return;
+		}
+		TouchPad.drag.on = true;
+		TouchPad.drag.scroll = sc2;
+		var win = hxd_Window.getInstance();
+		var ev = new hxd_Event(hxd_EventKind.ERelease,-10000,-10000);
+		ev.touchId = TouchPad.drag.id;
+		win.event(ev);
+		TouchPad.drag.ly = TouchPad.drag.y0;
+		TouchPad.drag.lt = e.timeStamp;
+	}
+	e.preventDefault();
+	e.stopImmediatePropagation();
+	var dy = (t.clientY - TouchPad.drag.ly) * TouchPad.ratio();
+	var dt = (e.timeStamp - TouchPad.drag.lt) / 1000;
+	TouchPad.drag.scroll(dy);
+	if(dt > 0) {
+		TouchPad.drag.v = TouchPad.drag.v * 0.6 + dy / dt * 0.4;
+	}
+	TouchPad.drag.ly = t.clientY;
+	TouchPad.drag.lt = e.timeStamp;
+};
+TouchPad.dragEnd = function(e) {
+	if(TouchPad.drag == null || TouchPad.touchById(e,TouchPad.drag.id) == null) {
+		return;
+	}
+	if(TouchPad.drag.on) {
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		var still = e.timeStamp - TouchPad.drag.lt > 120;
+		TouchPad.fling = still || Math.abs(TouchPad.drag.v) < 60. ? 0 : TouchPad.drag.v;
+		TouchPad.flingScroll = TouchPad.drag.scroll;
+		TouchPad.flingStamp = HxOverrides.now() / 1000;
+	}
+	TouchPad.drag = null;
+};
+TouchPad.inertia = function() {
+	if(TouchPad.fling == 0 || TouchPad.flingScroll == null) {
+		return;
+	}
+	var now = HxOverrides.now() / 1000;
+	var dt = Math.min(0.05,now - TouchPad.flingStamp);
+	TouchPad.flingStamp = now;
+	TouchPad.flingScroll(TouchPad.fling * dt);
+	TouchPad.fling *= Math.pow(0.03,dt);
+	if(Math.abs(TouchPad.fling) < 60.) {
+		TouchPad.fling = 0;
+	}
+};
 TouchPad.followFinger = function(e) {
 	if(e.target != TouchPad.canvas || e.changedTouches.length == 0) {
 		return;
@@ -108572,7 +110893,7 @@ TutoSetup.skip = function(info) {
 	info.seed = uni.start.seed;
 	info.biome = uni.start.biome;
 	info.sizeChunks = uni.start.size;
-	info.genVersion = 4;
+	info.genVersion = 5;
 	info.events = CalendarEvents.active();
 	info.px = info.py = info.pz = -1;
 	info.life = 100;
@@ -111541,6 +113862,10 @@ WebMain.wheel = function(e) {
 	if(el != window && e.target != el) {
 		return;
 	}
+	if(WebMain.wheelWanted != null && !WebMain.wheelWanted()) {
+		e.stopImmediatePropagation();
+		return;
+	}
 	e.preventDefault();
 	e.stopImmediatePropagation();
 	var mode = e.deltaMode;
@@ -111870,6 +114195,20 @@ WebPage.reloadOnce = function(why) {
 	}
 	$global.location.reload();
 	return true;
+};
+WebPage.escapeLock = function(on) {
+	var page = $global.galaxy55Fullscreen;
+	if(page != null && page.escape != null) {
+		page.escape(on);
+	}
+};
+WebPage.fullscreenLeaving = function() {
+	var page = $global.galaxy55Fullscreen;
+	if(page != null && page.leaving != null) {
+		return page.leaving() == true;
+	} else {
+		return WebPage.isFullscreen();
+	}
 };
 WebPage.isFullscreen = function() {
 	var page = $global.galaxy55Fullscreen;
@@ -115675,6 +118014,344 @@ ChunkMeshes.__name__ = "ChunkMeshes";
 ChunkMeshes.prototype = {
 	__class__: ChunkMeshes
 };
+var h3d_scene_Mesh = function(primitive,material,parent) {
+	this.curScreenRatio = 1.0;
+	this.forcedLod = -1;
+	this.inheritLod = false;
+	h3d_scene_Object.call(this,parent);
+	this.set_primitive(primitive);
+	if(material == null) {
+		material = h3d_mat_MaterialSetup.current.createMaterial();
+		material.set_props(material.getDefaultProps());
+	}
+	this.material = material;
+};
+$hxClasses["h3d.scene.Mesh"] = h3d_scene_Mesh;
+h3d_scene_Mesh.__name__ = "h3d.scene.Mesh";
+h3d_scene_Mesh.screenRatio = function(absPos,bounds,camera) {
+	var x = (bounds.xMin + bounds.xMax) * 0.5;
+	var y = (bounds.yMin + bounds.yMax) * 0.5;
+	var z = (bounds.zMin + bounds.zMax) * 0.5;
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	var x1 = x;
+	var y1 = y;
+	var z1 = z;
+	if(z1 == null) {
+		z1 = 0.;
+	}
+	if(y1 == null) {
+		y1 = 0.;
+	}
+	if(x1 == null) {
+		x1 = 0.;
+	}
+	var worldCenter_x = x1;
+	var worldCenter_y = y1;
+	var worldCenter_z = z1;
+	var py = worldCenter_x * absPos._12 + worldCenter_y * absPos._22 + worldCenter_z * absPos._32 + absPos._42;
+	var pz = worldCenter_x * absPos._13 + worldCenter_y * absPos._23 + worldCenter_z * absPos._33 + absPos._43;
+	worldCenter_x = worldCenter_x * absPos._11 + worldCenter_y * absPos._21 + worldCenter_z * absPos._31 + absPos._41;
+	worldCenter_y = py;
+	worldCenter_z = pz;
+	var _this = absPos;
+	var worldScale_x = 0.;
+	var worldScale_y = 0.;
+	var worldScale_z = 0.;
+	worldScale_x = Math.sqrt(_this._11 * _this._11 + _this._12 * _this._12 + _this._13 * _this._13);
+	worldScale_y = Math.sqrt(_this._21 * _this._21 + _this._22 * _this._22 + _this._23 * _this._23);
+	worldScale_z = Math.sqrt(_this._31 * _this._31 + _this._32 * _this._32 + _this._33 * _this._33);
+	if(_this._11 * (_this._22 * _this._33 - _this._23 * _this._32) + _this._12 * (_this._23 * _this._31 - _this._21 * _this._33) + _this._13 * (_this._21 * _this._32 - _this._22 * _this._31) < 0) {
+		worldScale_x *= -1;
+		worldScale_y *= -1;
+		worldScale_z *= -1;
+	}
+	var f = worldScale_x;
+	var a = f < 0 ? -f : f;
+	var f = worldScale_y;
+	var a1 = f < 0 ? -f : f;
+	var f = worldScale_z;
+	var b = f < 0 ? -f : f;
+	var b1 = a1 < b ? b : a1;
+	var worldRadius;
+	if(bounds.xMax < bounds.xMin || bounds.yMax < bounds.yMin || bounds.zMax < bounds.zMin) {
+		worldRadius = 0.0;
+	} else {
+		var dx = bounds.xMax - bounds.xMin;
+		var dy = bounds.yMax - bounds.yMin;
+		var dz = bounds.zMax - bounds.zMin;
+		worldRadius = Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5;
+	}
+	var v = camera.pos;
+	var x = worldCenter_x - v.x;
+	var y = worldCenter_y - v.y;
+	var z = worldCenter_z - v.z;
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	var x1 = x;
+	var y1 = y;
+	var z1 = z;
+	if(z1 == null) {
+		z1 = 0.;
+	}
+	if(y1 == null) {
+		y1 = 0.;
+	}
+	if(x1 == null) {
+		x1 = 0.;
+	}
+	var _this_x = x1;
+	var _this_y = y1;
+	var _this_z = z1;
+	var distanceFromCamera = Math.sqrt(_this_x * _this_x + _this_y * _this_y + _this_z * _this_z);
+	var a1 = 0.5 * camera.mproj._11;
+	var b = 0.5 * camera.mproj._22;
+	var a2 = camera.zNear;
+	return (a1 < b ? b : a1) * (worldRadius * (a < b1 ? b1 : a)) / (a2 < distanceFromCamera ? distanceFromCamera : a2) * 2.0;
+};
+h3d_scene_Mesh.__super__ = h3d_scene_Object;
+h3d_scene_Mesh.prototype = $extend(h3d_scene_Object.prototype,{
+	getMeshMaterials: function() {
+		return [this.material];
+	}
+	,addBoundsRec: function(b,relativeTo) {
+		h3d_scene_Object.prototype.addBoundsRec.call(this,b,relativeTo);
+		if(this.primitive == null || (this.flags & 512) != 0) {
+			return;
+		}
+		var bounds = this.primitive.getBounds();
+		if(relativeTo == null) {
+			var b1 = new h3d_col_Bounds();
+			b1.xMin = bounds.xMin;
+			b1.xMax = bounds.xMax;
+			b1.yMin = bounds.yMin;
+			b1.yMax = bounds.yMax;
+			b1.zMin = bounds.zMin;
+			b1.zMax = bounds.zMax;
+			b1.transform(this.absPos);
+			if(b1.xMin < b.xMin) {
+				b.xMin = b1.xMin;
+			}
+			if(b1.xMax > b.xMax) {
+				b.xMax = b1.xMax;
+			}
+			if(b1.yMin < b.yMin) {
+				b.yMin = b1.yMin;
+			}
+			if(b1.yMax > b.yMax) {
+				b.yMax = b1.yMax;
+			}
+			if(b1.zMin < b.zMin) {
+				b.zMin = b1.zMin;
+			}
+			if(b1.zMax > b.zMax) {
+				b.zMax = b1.zMax;
+			}
+		} else {
+			h3d_scene_Mesh.tmpMat.multiply(this.absPos,relativeTo);
+			var b1 = new h3d_col_Bounds();
+			b1.xMin = bounds.xMin;
+			b1.xMax = bounds.xMax;
+			b1.yMin = bounds.yMin;
+			b1.yMax = bounds.yMax;
+			b1.zMin = bounds.zMin;
+			b1.zMax = bounds.zMax;
+			b1.transform(h3d_scene_Mesh.tmpMat);
+			if(b1.xMin < b.xMin) {
+				b.xMin = b1.xMin;
+			}
+			if(b1.xMax > b.xMax) {
+				b.xMax = b1.xMax;
+			}
+			if(b1.yMin < b.yMin) {
+				b.yMin = b1.yMin;
+			}
+			if(b1.yMax > b.yMax) {
+				b.yMax = b1.yMax;
+			}
+			if(b1.zMin < b.zMin) {
+				b.zMin = b1.zMin;
+			}
+			if(b1.zMax > b.zMax) {
+				b.zMax = b1.zMax;
+			}
+		}
+	}
+	,clone: function(o) {
+		var m = o == null ? new h3d_scene_Mesh(null,this.material) : o;
+		m.set_primitive(this.primitive);
+		m.material = this.material.clone();
+		h3d_scene_Object.prototype.clone.call(this,m);
+		return m;
+	}
+	,getLocalCollider: function() {
+		return this.primitive.getCollider();
+	}
+	,draw: function(ctx) {
+		this.primitive.selectMaterial(0,this.getLodIndex());
+		this.primitive.render(ctx.engine);
+	}
+	,calcScreenRatio: function(ctx) {
+		if(this.primitive == null || this.primitive.lodCount() == 1 && this.primitive.getCullingScreenRatio() == 0.) {
+			return;
+		}
+		if(ctx.forcedScreenRatio >= 0.0) {
+			this.curScreenRatio = ctx.forcedScreenRatio;
+			return;
+		}
+		var bounds = this.primitive.getBounds();
+		if(bounds == null) {
+			this.curScreenRatio = 1.0;
+			return;
+		}
+		this.curScreenRatio = h3d_scene_Mesh.screenRatio(this.getAbsPos(),bounds,ctx.camera) * ctx.meshLodScale;
+		if(this.inheritLod) {
+			ctx.forcedScreenRatio = this.curScreenRatio;
+		}
+	}
+	,emit: function(ctx) {
+		this.calcScreenRatio(ctx);
+		if(this.getLodIndex() >= this.primitive.lodCount()) {
+			return;
+		}
+		var p = this.material.passes;
+		while(p != null) {
+			if(!p.culled) {
+				ctx.emitPass(p,this).index = 0;
+			}
+			p = p.nextPass;
+		}
+	}
+	,getMaterialByName: function(name) {
+		if(this.material != null && this.material.name == name) {
+			return this.material;
+		}
+		return h3d_scene_Object.prototype.getMaterialByName.call(this,name);
+	}
+	,getMaterials: function(a,recursive) {
+		if(recursive == null) {
+			recursive = true;
+		}
+		if(a == null) {
+			a = [];
+		}
+		if(this.material != null && a.indexOf(this.material) < 0) {
+			a.push(this.material);
+		}
+		return h3d_scene_Object.prototype.getMaterials.call(this,a,recursive);
+	}
+	,onAdd: function() {
+		h3d_scene_Object.prototype.onAdd.call(this);
+		if(this.primitive != null) {
+			this.primitive.incref();
+		}
+		var tmp = this.blendshapeInstance;
+		if(tmp != null) {
+			tmp.alloc();
+		}
+	}
+	,onRemove: function() {
+		if(this.primitive != null) {
+			this.primitive.decref();
+		}
+		var tmp = this.blendshapeInstance;
+		if(tmp != null) {
+			tmp.dispose();
+		}
+		h3d_scene_Object.prototype.onRemove.call(this);
+	}
+	,set_primitive: function(prim) {
+		if(prim != this.primitive && (this.flags & 32) != 0) {
+			if(this.primitive != null) {
+				this.primitive.decref();
+			}
+			if(prim != null) {
+				prim.incref();
+			}
+		}
+		return this.primitive = prim;
+	}
+	,getLodIndex: function() {
+		if(this.forcedLod > -1) {
+			return this.forcedLod;
+		}
+		return this.primitive.screenRatioToLod(this.curScreenRatio);
+	}
+	,setBlendshapeWeight: function(name,weight) {
+		var tmp = this.getBlendshapeInstance();
+		if(tmp != null) {
+			tmp.setBlendshapeWeight(name,weight);
+		}
+	}
+	,setBlendshapeWeights: function(weights) {
+		var tmp = this.getBlendshapeInstance();
+		if(tmp != null) {
+			tmp.setBlendshapeWeights(weights);
+		}
+	}
+	,getBlenshapeNames: function() {
+		var tmp = this.getBlendshapeInstance();
+		var tmp1 = tmp != null ? tmp.blendshape : null;
+		var shapes = tmp1 != null ? tmp1.shapes : null;
+		if(shapes == null) {
+			return [];
+		}
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < shapes.length) _g.push(shapes[_g1++].name);
+		return _g;
+	}
+	,hasBlendshapes: function() {
+		if(this.blendshapeInstance != null) {
+			return true;
+		}
+		var value = this.primitive;
+		var hmd = ((value) instanceof h3d_prim_HMDModel) ? value : null;
+		return (hmd != null ? hmd.blendshape : null) != null;
+	}
+	,getBlendshapeInstance: function() {
+		if(this.blendshapeInstance != null) {
+			return this.blendshapeInstance;
+		}
+		var value = this.primitive;
+		var hmd = ((value) instanceof h3d_prim_HMDModel) ? value : null;
+		var bs = hmd != null ? hmd.blendshape : null;
+		if(bs != null) {
+			this.blendshapeInstance = bs.getBlendshapeInstance(this);
+		} else {
+			haxe_Log.trace("Can't set blendshape weights because primitive has no blendshapes.",{ fileName : "h3d/scene/Mesh.hx", lineNumber : 203, className : "h3d.scene.Mesh", methodName : "getBlendshapeInstance"});
+		}
+		return this.blendshapeInstance;
+	}
+	,__class__: h3d_scene_Mesh
+	,__properties__: $extend(h3d_scene_Object.prototype.__properties__,{set_primitive:"set_primitive"})
+});
+var ChunkMesh = function(prim,mat,parent) {
+	this.cutout = false;
+	this.key = 0.;
+	h3d_scene_Mesh.call(this,prim,mat,parent);
+	this.cutout = mat.textureShader != null && mat.textureShader.killAlpha__;
+};
+$hxClasses["ChunkMesh"] = ChunkMesh;
+ChunkMesh.__name__ = "ChunkMesh";
+ChunkMesh.__super__ = h3d_scene_Mesh;
+ChunkMesh.prototype = $extend(h3d_scene_Mesh.prototype,{
+	__class__: ChunkMesh
+});
 var h3d_prim_MeshPrimitive = function() {
 	h3d_prim_Primitive.call(this);
 };
@@ -122160,7 +124837,7 @@ World.prototype = $extend(WorldData.prototype,{
 		return depth;
 	}
 	,addChunkMesh: function(poly,mat) {
-		var m = new h3d_scene_Mesh(poly,mat,this.root);
+		var m = new ChunkMesh(poly,mat,this.root);
 		var i = this.freeMeshes.pop();
 		if(i == null) {
 			i = this.meshes.length;
@@ -122273,6 +124950,7 @@ World.prototype = $extend(WorldData.prototype,{
 		var dx = cx - ex;
 		var dy = cy - ey;
 		var d = Math.sqrt(dx * dx + dy * dy);
+		m.key = d;
 		var dn = d > r ? d - r : 0.;
 		var df = d + r;
 		var z0 = cz - bz - df * df * k - 1;
@@ -122375,7 +125053,7 @@ World.prototype = $extend(WorldData.prototype,{
 							_g4.push(null);
 							ex = this.meshExtra[i] = _g4;
 						}
-						c = ex[k] = new h3d_scene_Mesh(m.primitive,m.material,this.root);
+						c = ex[k] = new ChunkMesh(m.primitive,m.material,this.root);
 					}
 					if(c != null) {
 						if(show) {
@@ -173465,29 +176143,6 @@ h3d_impl_Upscaling.prototype = {
 	}
 	,__class__: h3d_impl_Upscaling
 };
-var hxd_impl_AnyProps = function() { };
-$hxClasses["hxd.impl.AnyProps"] = hxd_impl_AnyProps;
-hxd_impl_AnyProps.__name__ = "hxd.impl.AnyProps";
-hxd_impl_AnyProps.prototype = {
-	set_props: function(p) {
-		this.props = p;
-		this.refreshProps();
-		return p;
-	}
-	,setDefaultProps: function(kind) {
-		this.set_props(this.getDefaultProps(kind));
-	}
-	,getDefaultProps: function(kind) {
-		return { };
-	}
-	,loadProps: function(v) {
-		return v;
-	}
-	,refreshProps: function() {
-	}
-	,__class__: hxd_impl_AnyProps
-	,__properties__: {set_props:"set_props"}
-};
 var h3d_mat_BaseMaterial = function(shader) {
 	if(shader != null) {
 		this.addPass(new h3d_mat_Pass("default",null)).addShader(shader);
@@ -183565,332 +186220,6 @@ h3d_prim_UV.prototype = {
 	}
 	,__class__: h3d_prim_UV
 };
-var h3d_scene_Mesh = function(primitive,material,parent) {
-	this.curScreenRatio = 1.0;
-	this.forcedLod = -1;
-	this.inheritLod = false;
-	h3d_scene_Object.call(this,parent);
-	this.set_primitive(primitive);
-	if(material == null) {
-		material = h3d_mat_MaterialSetup.current.createMaterial();
-		material.set_props(material.getDefaultProps());
-	}
-	this.material = material;
-};
-$hxClasses["h3d.scene.Mesh"] = h3d_scene_Mesh;
-h3d_scene_Mesh.__name__ = "h3d.scene.Mesh";
-h3d_scene_Mesh.screenRatio = function(absPos,bounds,camera) {
-	var x = (bounds.xMin + bounds.xMax) * 0.5;
-	var y = (bounds.yMin + bounds.yMax) * 0.5;
-	var z = (bounds.zMin + bounds.zMax) * 0.5;
-	if(z == null) {
-		z = 0.;
-	}
-	if(y == null) {
-		y = 0.;
-	}
-	if(x == null) {
-		x = 0.;
-	}
-	var x1 = x;
-	var y1 = y;
-	var z1 = z;
-	if(z1 == null) {
-		z1 = 0.;
-	}
-	if(y1 == null) {
-		y1 = 0.;
-	}
-	if(x1 == null) {
-		x1 = 0.;
-	}
-	var worldCenter_x = x1;
-	var worldCenter_y = y1;
-	var worldCenter_z = z1;
-	var py = worldCenter_x * absPos._12 + worldCenter_y * absPos._22 + worldCenter_z * absPos._32 + absPos._42;
-	var pz = worldCenter_x * absPos._13 + worldCenter_y * absPos._23 + worldCenter_z * absPos._33 + absPos._43;
-	worldCenter_x = worldCenter_x * absPos._11 + worldCenter_y * absPos._21 + worldCenter_z * absPos._31 + absPos._41;
-	worldCenter_y = py;
-	worldCenter_z = pz;
-	var _this = absPos;
-	var worldScale_x = 0.;
-	var worldScale_y = 0.;
-	var worldScale_z = 0.;
-	worldScale_x = Math.sqrt(_this._11 * _this._11 + _this._12 * _this._12 + _this._13 * _this._13);
-	worldScale_y = Math.sqrt(_this._21 * _this._21 + _this._22 * _this._22 + _this._23 * _this._23);
-	worldScale_z = Math.sqrt(_this._31 * _this._31 + _this._32 * _this._32 + _this._33 * _this._33);
-	if(_this._11 * (_this._22 * _this._33 - _this._23 * _this._32) + _this._12 * (_this._23 * _this._31 - _this._21 * _this._33) + _this._13 * (_this._21 * _this._32 - _this._22 * _this._31) < 0) {
-		worldScale_x *= -1;
-		worldScale_y *= -1;
-		worldScale_z *= -1;
-	}
-	var f = worldScale_x;
-	var a = f < 0 ? -f : f;
-	var f = worldScale_y;
-	var a1 = f < 0 ? -f : f;
-	var f = worldScale_z;
-	var b = f < 0 ? -f : f;
-	var b1 = a1 < b ? b : a1;
-	var worldRadius;
-	if(bounds.xMax < bounds.xMin || bounds.yMax < bounds.yMin || bounds.zMax < bounds.zMin) {
-		worldRadius = 0.0;
-	} else {
-		var dx = bounds.xMax - bounds.xMin;
-		var dy = bounds.yMax - bounds.yMin;
-		var dz = bounds.zMax - bounds.zMin;
-		worldRadius = Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5;
-	}
-	var v = camera.pos;
-	var x = worldCenter_x - v.x;
-	var y = worldCenter_y - v.y;
-	var z = worldCenter_z - v.z;
-	if(z == null) {
-		z = 0.;
-	}
-	if(y == null) {
-		y = 0.;
-	}
-	if(x == null) {
-		x = 0.;
-	}
-	var x1 = x;
-	var y1 = y;
-	var z1 = z;
-	if(z1 == null) {
-		z1 = 0.;
-	}
-	if(y1 == null) {
-		y1 = 0.;
-	}
-	if(x1 == null) {
-		x1 = 0.;
-	}
-	var _this_x = x1;
-	var _this_y = y1;
-	var _this_z = z1;
-	var distanceFromCamera = Math.sqrt(_this_x * _this_x + _this_y * _this_y + _this_z * _this_z);
-	var a1 = 0.5 * camera.mproj._11;
-	var b = 0.5 * camera.mproj._22;
-	var a2 = camera.zNear;
-	return (a1 < b ? b : a1) * (worldRadius * (a < b1 ? b1 : a)) / (a2 < distanceFromCamera ? distanceFromCamera : a2) * 2.0;
-};
-h3d_scene_Mesh.__super__ = h3d_scene_Object;
-h3d_scene_Mesh.prototype = $extend(h3d_scene_Object.prototype,{
-	getMeshMaterials: function() {
-		return [this.material];
-	}
-	,addBoundsRec: function(b,relativeTo) {
-		h3d_scene_Object.prototype.addBoundsRec.call(this,b,relativeTo);
-		if(this.primitive == null || (this.flags & 512) != 0) {
-			return;
-		}
-		var bounds = this.primitive.getBounds();
-		if(relativeTo == null) {
-			var b1 = new h3d_col_Bounds();
-			b1.xMin = bounds.xMin;
-			b1.xMax = bounds.xMax;
-			b1.yMin = bounds.yMin;
-			b1.yMax = bounds.yMax;
-			b1.zMin = bounds.zMin;
-			b1.zMax = bounds.zMax;
-			b1.transform(this.absPos);
-			if(b1.xMin < b.xMin) {
-				b.xMin = b1.xMin;
-			}
-			if(b1.xMax > b.xMax) {
-				b.xMax = b1.xMax;
-			}
-			if(b1.yMin < b.yMin) {
-				b.yMin = b1.yMin;
-			}
-			if(b1.yMax > b.yMax) {
-				b.yMax = b1.yMax;
-			}
-			if(b1.zMin < b.zMin) {
-				b.zMin = b1.zMin;
-			}
-			if(b1.zMax > b.zMax) {
-				b.zMax = b1.zMax;
-			}
-		} else {
-			h3d_scene_Mesh.tmpMat.multiply(this.absPos,relativeTo);
-			var b1 = new h3d_col_Bounds();
-			b1.xMin = bounds.xMin;
-			b1.xMax = bounds.xMax;
-			b1.yMin = bounds.yMin;
-			b1.yMax = bounds.yMax;
-			b1.zMin = bounds.zMin;
-			b1.zMax = bounds.zMax;
-			b1.transform(h3d_scene_Mesh.tmpMat);
-			if(b1.xMin < b.xMin) {
-				b.xMin = b1.xMin;
-			}
-			if(b1.xMax > b.xMax) {
-				b.xMax = b1.xMax;
-			}
-			if(b1.yMin < b.yMin) {
-				b.yMin = b1.yMin;
-			}
-			if(b1.yMax > b.yMax) {
-				b.yMax = b1.yMax;
-			}
-			if(b1.zMin < b.zMin) {
-				b.zMin = b1.zMin;
-			}
-			if(b1.zMax > b.zMax) {
-				b.zMax = b1.zMax;
-			}
-		}
-	}
-	,clone: function(o) {
-		var m = o == null ? new h3d_scene_Mesh(null,this.material) : o;
-		m.set_primitive(this.primitive);
-		m.material = this.material.clone();
-		h3d_scene_Object.prototype.clone.call(this,m);
-		return m;
-	}
-	,getLocalCollider: function() {
-		return this.primitive.getCollider();
-	}
-	,draw: function(ctx) {
-		this.primitive.selectMaterial(0,this.getLodIndex());
-		this.primitive.render(ctx.engine);
-	}
-	,calcScreenRatio: function(ctx) {
-		if(this.primitive == null || this.primitive.lodCount() == 1 && this.primitive.getCullingScreenRatio() == 0.) {
-			return;
-		}
-		if(ctx.forcedScreenRatio >= 0.0) {
-			this.curScreenRatio = ctx.forcedScreenRatio;
-			return;
-		}
-		var bounds = this.primitive.getBounds();
-		if(bounds == null) {
-			this.curScreenRatio = 1.0;
-			return;
-		}
-		this.curScreenRatio = h3d_scene_Mesh.screenRatio(this.getAbsPos(),bounds,ctx.camera) * ctx.meshLodScale;
-		if(this.inheritLod) {
-			ctx.forcedScreenRatio = this.curScreenRatio;
-		}
-	}
-	,emit: function(ctx) {
-		this.calcScreenRatio(ctx);
-		if(this.getLodIndex() >= this.primitive.lodCount()) {
-			return;
-		}
-		var p = this.material.passes;
-		while(p != null) {
-			if(!p.culled) {
-				ctx.emitPass(p,this).index = 0;
-			}
-			p = p.nextPass;
-		}
-	}
-	,getMaterialByName: function(name) {
-		if(this.material != null && this.material.name == name) {
-			return this.material;
-		}
-		return h3d_scene_Object.prototype.getMaterialByName.call(this,name);
-	}
-	,getMaterials: function(a,recursive) {
-		if(recursive == null) {
-			recursive = true;
-		}
-		if(a == null) {
-			a = [];
-		}
-		if(this.material != null && a.indexOf(this.material) < 0) {
-			a.push(this.material);
-		}
-		return h3d_scene_Object.prototype.getMaterials.call(this,a,recursive);
-	}
-	,onAdd: function() {
-		h3d_scene_Object.prototype.onAdd.call(this);
-		if(this.primitive != null) {
-			this.primitive.incref();
-		}
-		var tmp = this.blendshapeInstance;
-		if(tmp != null) {
-			tmp.alloc();
-		}
-	}
-	,onRemove: function() {
-		if(this.primitive != null) {
-			this.primitive.decref();
-		}
-		var tmp = this.blendshapeInstance;
-		if(tmp != null) {
-			tmp.dispose();
-		}
-		h3d_scene_Object.prototype.onRemove.call(this);
-	}
-	,set_primitive: function(prim) {
-		if(prim != this.primitive && (this.flags & 32) != 0) {
-			if(this.primitive != null) {
-				this.primitive.decref();
-			}
-			if(prim != null) {
-				prim.incref();
-			}
-		}
-		return this.primitive = prim;
-	}
-	,getLodIndex: function() {
-		if(this.forcedLod > -1) {
-			return this.forcedLod;
-		}
-		return this.primitive.screenRatioToLod(this.curScreenRatio);
-	}
-	,setBlendshapeWeight: function(name,weight) {
-		var tmp = this.getBlendshapeInstance();
-		if(tmp != null) {
-			tmp.setBlendshapeWeight(name,weight);
-		}
-	}
-	,setBlendshapeWeights: function(weights) {
-		var tmp = this.getBlendshapeInstance();
-		if(tmp != null) {
-			tmp.setBlendshapeWeights(weights);
-		}
-	}
-	,getBlenshapeNames: function() {
-		var tmp = this.getBlendshapeInstance();
-		var tmp1 = tmp != null ? tmp.blendshape : null;
-		var shapes = tmp1 != null ? tmp1.shapes : null;
-		if(shapes == null) {
-			return [];
-		}
-		var _g = [];
-		var _g1 = 0;
-		while(_g1 < shapes.length) _g.push(shapes[_g1++].name);
-		return _g;
-	}
-	,hasBlendshapes: function() {
-		if(this.blendshapeInstance != null) {
-			return true;
-		}
-		var value = this.primitive;
-		var hmd = ((value) instanceof h3d_prim_HMDModel) ? value : null;
-		return (hmd != null ? hmd.blendshape : null) != null;
-	}
-	,getBlendshapeInstance: function() {
-		if(this.blendshapeInstance != null) {
-			return this.blendshapeInstance;
-		}
-		var value = this.primitive;
-		var hmd = ((value) instanceof h3d_prim_HMDModel) ? value : null;
-		var bs = hmd != null ? hmd.blendshape : null;
-		if(bs != null) {
-			this.blendshapeInstance = bs.getBlendshapeInstance(this);
-		} else {
-			haxe_Log.trace("Can't set blendshape weights because primitive has no blendshapes.",{ fileName : "h3d/scene/Mesh.hx", lineNumber : 203, className : "h3d.scene.Mesh", methodName : "getBlendshapeInstance"});
-		}
-		return this.blendshapeInstance;
-	}
-	,__class__: h3d_scene_Mesh
-	,__properties__: $extend(h3d_scene_Object.prototype.__properties__,{set_primitive:"set_primitive"})
-});
 var h3d_scene_Graphics = function(parent) {
 	this.lineSize = 0.;
 	this.curR = 0.;
@@ -185728,356 +188057,6 @@ var h3d_scene_RenderMode = $hxEnums["h3d.scene.RenderMode"] = { __ename__:"h3d.s
 };
 h3d_scene_RenderMode.__constructs__ = [h3d_scene_RenderMode.Default,h3d_scene_RenderMode.LightProbe];
 h3d_scene_RenderMode.__empty_constructs__ = [h3d_scene_RenderMode.Default,h3d_scene_RenderMode.LightProbe];
-var h3d_scene_Renderer = function() {
-	this.shadows = true;
-	this.renderMode = h3d_scene_RenderMode.Default;
-	this.effects = [];
-	this.debugging = false;
-	this.hasSetTarget = false;
-	this.emptyPasses = new h3d_pass_PassList();
-	this.allPasses = [];
-	this.passObjects = new haxe_ds_StringMap();
-	this.set_props(this.getDefaultProps());
-	var _g = this;
-	var frontToBack = true;
-	this.frontToBack = function(passes) {
-		_g.depthSort(frontToBack,passes);
-	};
-	var _g1 = this;
-	var frontToBack1 = false;
-	this.backToFront = function(passes) {
-		_g1.depthSort(frontToBack1,passes);
-	};
-};
-$hxClasses["h3d.scene.Renderer"] = h3d_scene_Renderer;
-h3d_scene_Renderer.__name__ = "h3d.scene.Renderer";
-h3d_scene_Renderer.__super__ = hxd_impl_AnyProps;
-h3d_scene_Renderer.prototype = $extend(hxd_impl_AnyProps.prototype,{
-	getEffect: function(cl) {
-		var _g = 0;
-		var _g1 = this.effects;
-		while(_g < _g1.length) {
-			var f = _g1[_g];
-			++_g;
-			var f1 = js_Boot.__downcastCheck(f,cl) ? f : null;
-			if(f1 != null) {
-				return f1;
-			}
-		}
-		return null;
-	}
-	,dispose: function() {
-		var _g = 0;
-		var _g1 = this.allPasses;
-		while(_g < _g1.length) _g1[_g++].dispose();
-		var _g = 0;
-		var _g1 = this.effects;
-		while(_g < _g1.length) _g1[_g++].dispose();
-		if(this.ctx.lightSystem != null) {
-			this.ctx.lightSystem.dispose();
-		}
-		this.passObjects = new haxe_ds_StringMap();
-	}
-	,mark: function(id) {
-	}
-	,addShader: function(s) {
-	}
-	,getPass: function(c) {
-		var _g = 0;
-		var _g1 = this.allPasses;
-		while(_g < _g1.length) {
-			var p = _g1[_g];
-			++_g;
-			if(js_Boot.__instanceof(p,c)) {
-				return p;
-			}
-		}
-		return null;
-	}
-	,getPassByName: function(name) {
-		var _g = 0;
-		var _g1 = this.allPasses;
-		while(_g < _g1.length) {
-			var p = _g1[_g];
-			++_g;
-			if(p.name == name) {
-				return p;
-			}
-		}
-		return null;
-	}
-	,hasFeature: function(f) {
-		return h3d_Engine.CURRENT.driver.hasFeature(f);
-	}
-	,getLightSystem: function() {
-		return this.ctx.scene.lightSystem;
-	}
-	,getDepthClearValue: function() {
-		return this.ctx.getDepthClearValue();
-	}
-	,depthSort: function(frontToBack,passes) {
-		var cam = this.ctx.camera.m;
-		var _g_o = passes.current;
-		while(_g_o != null) {
-			var tmp = _g_o;
-			_g_o = _g_o.next;
-			var z = tmp.obj.absPos._41 * cam._13 + tmp.obj.absPos._42 * cam._23 + tmp.obj.absPos._43 * cam._33 + cam._43;
-			var w = tmp.obj.absPos._41 * cam._14 + tmp.obj.absPos._42 * cam._24 + tmp.obj.absPos._43 * cam._34 + cam._44;
-			tmp.depth = w > 0.0 ? z / w : -z / w;
-		}
-		if(frontToBack && !this.ctx.camera.reverseDepth || !frontToBack && this.ctx.camera.reverseDepth) {
-			var list = passes.current;
-			var tmp;
-			if(list == null) {
-				tmp = null;
-			} else {
-				var insize = 1;
-				var nmerges;
-				var psize = 0;
-				var qsize = 0;
-				var p;
-				var q;
-				var e;
-				var tail;
-				while(true) {
-					p = list;
-					list = null;
-					tail = null;
-					nmerges = 0;
-					while(p != null) {
-						++nmerges;
-						q = p;
-						psize = 0;
-						var _g = 0;
-						var _g1 = insize;
-						while(_g < _g1) {
-							++_g;
-							++psize;
-							q = q.next;
-							if(q == null) {
-								break;
-							}
-						}
-						qsize = insize;
-						while(psize > 0 || qsize > 0 && q != null) {
-							if(psize == 0) {
-								e = q;
-								q = q.next;
-								--qsize;
-							} else if(qsize == 0 || q == null || (p.pass.layer != q.pass.layer ? p.pass.layer - q.pass.layer : p.depth == q.depth ? 0 : p.depth > q.depth ? 1 : -1) <= 0) {
-								e = p;
-								p = p.next;
-								--psize;
-							} else {
-								e = q;
-								q = q.next;
-								--qsize;
-							}
-							if(tail != null) {
-								tail.next = e;
-							} else {
-								list = e;
-							}
-							tail = e;
-						}
-						p = q;
-					}
-					tail.next = null;
-					if(nmerges <= 1) {
-						break;
-					}
-					insize *= 2;
-				}
-				tmp = list;
-			}
-			passes.current = tmp;
-		} else {
-			var list = passes.current;
-			var tmp;
-			if(list == null) {
-				tmp = null;
-			} else {
-				var insize = 1;
-				var nmerges;
-				var psize = 0;
-				var qsize = 0;
-				var p;
-				var q;
-				var e;
-				var tail;
-				while(true) {
-					p = list;
-					list = null;
-					tail = null;
-					nmerges = 0;
-					while(p != null) {
-						++nmerges;
-						q = p;
-						psize = 0;
-						var _g = 0;
-						var _g1 = insize;
-						while(_g < _g1) {
-							++_g;
-							++psize;
-							q = q.next;
-							if(q == null) {
-								break;
-							}
-						}
-						qsize = insize;
-						while(psize > 0 || qsize > 0 && q != null) {
-							if(psize == 0) {
-								e = q;
-								q = q.next;
-								--qsize;
-							} else if(qsize == 0 || q == null || (p.pass.layer != q.pass.layer ? p.pass.layer - q.pass.layer : p.depth == q.depth ? 0 : p.depth < q.depth ? 1 : -1) <= 0) {
-								e = p;
-								p = p.next;
-								--psize;
-							} else {
-								e = q;
-								q = q.next;
-								--qsize;
-							}
-							if(tail != null) {
-								tail.next = e;
-							} else {
-								list = e;
-							}
-							tail = e;
-						}
-						p = q;
-					}
-					tail.next = null;
-					if(nmerges <= 1) {
-						break;
-					}
-					insize *= 2;
-				}
-				tmp = list;
-			}
-			passes.current = tmp;
-		}
-	}
-	,clear: function(color,depth,stencil) {
-		this.ctx.engine.clear(color,depth,stencil);
-	}
-	,allocTarget: function(name,depth,size,format,flags,layers) {
-		if(layers == null) {
-			layers = 1;
-		}
-		if(size == null) {
-			size = 1.;
-		}
-		if(depth == null) {
-			depth = true;
-		}
-		return this.ctx.textures.allocTarget(name,Math.round(this.ctx.renderResolutionWidth * size),Math.round(this.ctx.renderResolutionHeight * size),depth,format,flags,layers);
-	}
-	,copy: function(from,to,blend) {
-		h3d_pass_Copy.run(from,to,blend);
-	}
-	,setTarget: function(tex,depthBinding) {
-		if(depthBinding == null) {
-			depthBinding = h3d_DepthBinding.ReadWrite;
-		}
-		if(this.hasSetTarget) {
-			this.ctx.engine.popTarget();
-		}
-		this.ctx.engine.pushTarget(tex,null,null,depthBinding);
-		this.hasSetTarget = true;
-	}
-	,setTargets: function(textures,depthBinding) {
-		if(depthBinding == null) {
-			depthBinding = h3d_DepthBinding.ReadWrite;
-		}
-		if(this.hasSetTarget) {
-			this.ctx.engine.popTarget();
-		}
-		this.ctx.engine.pushTargets(textures,depthBinding);
-		this.hasSetTarget = true;
-	}
-	,setDepth: function(depthBuffer) {
-		if(this.hasSetTarget) {
-			this.ctx.engine.popTarget();
-		}
-		this.ctx.engine.pushDepth(depthBuffer);
-		this.hasSetTarget = true;
-	}
-	,resetTarget: function() {
-		if(this.hasSetTarget) {
-			this.ctx.engine.popTarget();
-			this.hasSetTarget = false;
-		}
-	}
-	,has: function(name) {
-		return this.passObjects.h[name] != null;
-	}
-	,get: function(name) {
-		var p = this.passObjects.h[name];
-		if(p == null) {
-			return this.emptyPasses;
-		}
-		p.rendered = true;
-		return p.passes;
-	}
-	,draw: function(name) {
-		this.defaultPass.draw(this.get(name));
-	}
-	,render: function() {
-		throw haxe_Exception.thrown("Not implemented");
-	}
-	,computeStatic: function() {
-		throw haxe_Exception.thrown("Not implemented");
-	}
-	,start: function() {
-	}
-	,startEffects: function() {
-		var _g = 0;
-		var _g1 = this.effects;
-		while(_g < _g1.length) {
-			var e = _g1[_g];
-			++_g;
-			if(e.enabled) {
-				e.start(this);
-			}
-		}
-	}
-	,process: function(passes) {
-		this.hasSetTarget = false;
-		var _g = 0;
-		var _g1 = this.allPasses;
-		while(_g < _g1.length) _g1[_g++].setContext(this.ctx);
-		var _g = 0;
-		while(_g < passes.length) {
-			var p = passes[_g];
-			++_g;
-			this.passObjects.h[p.name] = p;
-		}
-		this.ctx.textures.begin();
-		if(this.ctx.computingStatic) {
-			this.computeStatic();
-		} else {
-			this.render();
-		}
-		this.resetTarget();
-		var _g = 0;
-		while(_g < passes.length) this.passObjects.h[passes[_g++].name] = null;
-	}
-	,computeDispatch: function(shader,x,y,z) {
-		if(z == null) {
-			z = 1;
-		}
-		if(y == null) {
-			y = 1;
-		}
-		if(x == null) {
-			x = 1;
-		}
-		this.ctx.computeDispatch(shader,x,y,z);
-	}
-	,__class__: h3d_scene_Renderer
-});
 var h3d_scene_Scene = function(createRenderer,createLightSystem) {
 	if(createLightSystem == null) {
 		createLightSystem = true;
@@ -189098,47 +191077,6 @@ h3d_scene_fwd_NormalPass.prototype = $extend(h3d_pass_Output.prototype,{
 		this.ctx.globals.map.h[this.normalMapId] = texture;
 	}
 	,__class__: h3d_scene_fwd_NormalPass
-});
-var h3d_scene_fwd_Renderer = function() {
-	this.shadow = new h3d_pass_DefaultShadowMap(1024);
-	this.normal = new h3d_scene_fwd_NormalPass();
-	this.depth = new h3d_scene_fwd_DepthPass();
-	h3d_scene_Renderer.call(this);
-	this.defaultPass = new h3d_pass_Output("default");
-	this.allPasses = [this.defaultPass,this.depth,this.normal,this.shadow];
-};
-$hxClasses["h3d.scene.fwd.Renderer"] = h3d_scene_fwd_Renderer;
-h3d_scene_fwd_Renderer.__name__ = "h3d.scene.fwd.Renderer";
-h3d_scene_fwd_Renderer.__super__ = h3d_scene_Renderer;
-h3d_scene_fwd_Renderer.prototype = $extend(h3d_scene_Renderer.prototype,{
-	get_def: function() {
-		return this.defaultPass;
-	}
-	,renderPass: function(p,passes,sort) {
-		p.draw(passes,sort);
-	}
-	,getPassByName: function(name) {
-		if(name == "alpha" || name == "additive") {
-			return this.defaultPass;
-		}
-		return h3d_scene_Renderer.prototype.getPassByName.call(this,name);
-	}
-	,render: function() {
-		if(this.has("shadow")) {
-			this.renderPass(this.shadow,this.get("shadow"));
-		}
-		if(this.has("depth")) {
-			this.renderPass(this.depth,this.get("depth"));
-		}
-		if(this.has("normal")) {
-			this.renderPass(this.normal,this.get("normal"));
-		}
-		this.renderPass(this.defaultPass,this.get("default"));
-		this.renderPass(this.defaultPass,this.get("alpha"),this.backToFront);
-		this.renderPass(this.defaultPass,this.get("additive"));
-	}
-	,__class__: h3d_scene_fwd_Renderer
-	,__properties__: $extend(h3d_scene_Renderer.prototype.__properties__,{get_def:"get_def"})
 });
 var h3d_shader_AmbientLight = function() {
 	this.additive__ = false;
@@ -251140,6 +253078,7 @@ ChatBox.KEEP = 100;
 ChatBox.SENT = 30;
 ChatBox.WHEEL = 3;
 ChatBox.LIFE = 14.;
+ChatBox.BROWSE_IDLE = 12.;
 ChatBox.X = 20;
 ChatBox.BOTTOM = 600;
 ChatBox.TOP = 200;
@@ -251162,6 +253101,7 @@ ChatKind.KDeath = 2;
 ChatKind.KJoin = 3;
 ChatKind.KPlanet = 4;
 PlayerList.WID = 760;
+PlayerList.BOTTOM_MARGIN = 40;
 Chest.CELL = 60;
 Clock.offset = 0.;
 gen_Generator.EMPTY = 0;
@@ -251176,7 +253116,7 @@ gen_Generator.ROCK = 5;
 gen_Generator.SOIL = 6;
 gen_Generator.HBITS = 7;
 gen_Generator.HEIGHT = 128;
-gen_Generator.VERSION = 4;
+gen_Generator.VERSION = 5;
 gen_Generator.MIN_VERSION = 1;
 gen_Generator.TRACK_SAMPLES = 48;
 gen_Generator.SMOOTH_PASSES = 8;
@@ -251416,6 +253356,8 @@ GalaxyApp.frameTime = GalaxyApp.frameLimit() > 0;
 GalaxyApp.frameMax = GalaxyApp.frameLimit();
 GalaxyApp.BUSY_FPS = 144;
 GalaxyApp.SNOW_AREA_REACH = 48.;
+GameRenderer.CUTOUT = 1e6;
+GameRenderer.sortChunks = Sys.args().indexOf("--nochunksort") < 0;
 GameServer.TIMEOUT = 30.;
 GameServer.HELLOS_PER_PUMP = 1;
 GameServer.ACCEPTS_PER_PUMP = 16;
@@ -251577,6 +253519,7 @@ KubPlanetsView.RIGHT_X = 350;
 KubPlanetsView.PITCH = 66;
 KubRecipesView.COL_W = 570;
 KubRecipesView.ROW_H = 90;
+KubScroll.STICK = 900.;
 KubText.T = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();
@@ -251738,6 +253681,7 @@ KubeEditor.PX = 14;
 KubeEditor.RX = 904;
 KubeEditor.RW = 360;
 KubeEditor.PV = 206;
+KubeEditor.GALLERY = 412;
 KubeEditor.PVY = 390;
 KubeEditor.ORIENTED = ["cube","cube6","box","door","column","bigcolumn","hanging","pipe","stairs"];
 KubeEditor.MODEL = 0;
@@ -251752,6 +253696,15 @@ KubeEditor.HISTORY = 200;
 KubeEditor.ZOOMS = [0.5,0.67,0.8,1.,1.25,1.5,2.,2.5,3.,4.,5.,6.];
 KubeEditor.ZOOM1 = 3;
 KubeEditor.PALETTE = [0,2236468,4532284,6699313,9393723,14643494,14262374,15647642,16511542,10085712,6995504,3642478,4942127,5393188,3292217,4145012,3170434,5992161,6527999,6278628,13360124,16777215,10202551,8683143,6908522,5854802,7750282,11285042,14243683,14121914,9410378,9072432];
+KubeGallery.PAGE = "/kubes";
+KubeGallery.MAX_KUBE = 65536;
+KubeGallery.MAX_DESC = 200;
+KubeGallery.offline = false;
+KubeGalleryWindow.X = 240;
+KubeGalleryWindow.Y = 40;
+KubeGalleryWindow.W = 800;
+KubeGalleryWindow.H = 640;
+KubeGalleryWindow.DESC_SCALE = 1.45;
 KubeRecipes.ID_BASE = 100000;
 KubeRecipes.loaded = [];
 Kubindex.ACCENT = 16751135;
@@ -252664,6 +254617,7 @@ Lang.T = (function($this) {
 	_g.h["find.robot.4"] = ["%n% da con un robot abandonado. Lleva mucho tiempo esperando.","%n% stumbles upon an abandoned robot. It has been waiting a long time.","%n% tombe sur un robot abandonné. Il attend depuis longtemps."];
 	_g.h["kubes"] = ["Editor de kubes","Kube editor","Éditeur de Kubes"];
 	_g.h["kube.title"] = ["EDITOR DE KUBES","KUBE EDITOR","ÉDITEUR DE KUBES"];
+	_g.h["kube.invite.gallery"] = ["Mándalos a la galería con el botón Galería del editor: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to the gallery with the editor's Gallery button: we need them to bring new things to the game. Contributors will be rewarded!","Envoyez-les dans la galerie avec le bouton Galerie de l'éditeur : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
 	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Créez plein de kubes !"];
 	_g.h["kube.invite.text"] = ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!","Envoyez-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
 	_g.h["kube.invite.go"] = ["¡A dibujar!","Let's draw!","À mes pinceaux !"];
@@ -252803,6 +254757,51 @@ Lang.T = (function($this) {
 	_g.h["kube.toobig"] = ["Archivo demasiado grande","File too large","Fichier trop gros"];
 	_g.h["kube.new"] = ["Nuevo","New","Nouveau"];
 	_g.h["kube.delete"] = ["Borrar","Delete","Supprimer"];
+	_g.h["kube.guide.title"] = ["Para un buen kube","For a good kube","Pour un kube réussi"];
+	_g.h["kube.guide.colors.title"] = ["Colores con vida","Colours with life","Des couleurs vivantes"];
+	_g.h["kube.guide.colors"] = ["Nada de zonas de un solo color, ni de solo dos o tres: pon sombras, desgaste, píxeles de tonos cercanos. Mira de cerca los bloques del juego: así es como encajan entre ellos.","No flat areas of a single colour, or of just two or three: add shading, wear, pixels of nearby shades. Look closely at the game's blocks: that is how they fit together.","Pas d'aplat d'une seule couleur, ni de deux ou trois : ajoutez des ombres, de l'usure, des pixels de teintes voisines. Regardez de près les blocs du jeu : c'est ce qui les rend cohérents entre eux."];
+	_g.h["kube.guide.seams.title"] = ["Uniones invisibles","Seamless joins","Des raccords invisibles"];
+	_g.h["kube.guide.seams"] = ["Un bloque hecho para ponerse junto a otros debe unirse sin costura: la madera se apila sin línea marcada, la roca y la tierra siguen en todas sus caras. Salvo si el corte es a propósito, como en el Cristal azul o el Corazón negro.","A block meant to sit against others must join without a seam: wood stacks with no visible line, rock and dirt flow on every face. Unless the break is on purpose, like Blue Etherium or the Black Heart.","Un bloc fait pour être posé contre d'autres doit se raccorder sans couture : le bois s'empile sans trait marqué, la roche et la terre se suivent sur toutes leurs faces. Sauf si la coupure est voulue, comme pour l'Etherium bleu ou le Coeur noir."];
+	_g.h["kube.guide.ok"] = ["Entendido","Got it","Compris"];
+	_g.h["kube.guide.open"] = ["Consejos","Tips","Conseils"];
+	_g.h["kube.gallery"] = ["Galería","Gallery","Galerie"];
+	_g.h["kube.gallery.title"] = ["Galería de kubes","Kube gallery","Galerie des kubes"];
+	_g.h["kube.gallery.none"] = ["Aún no está en la galería","Not in the gallery yet","Pas encore dans la galerie"];
+	_g.h["kube.gallery.pending"] = ["En espera de validación","Waiting for approval","En attente de validation"];
+	_g.h["kube.gallery.modified"] = ["Modificado: en espera de validación","Changed: waiting for approval","Modifié : en attente de validation"];
+	_g.h["kube.gallery.approved"] = ["Aceptado: está en la galería","Accepted: it is in the gallery","Accepté : il est dans la galerie"];
+	_g.h["kube.gallery.refused"] = ["Rechazado","Refused","Refusé"];
+	_g.h["kube.gallery.refusedmod"] = ["Cambio rechazado: la versión anterior sigue en la galería","Change refused: the previous version stays in the gallery","Modification refusée : l'ancienne version reste dans la galerie"];
+	_g.h["kube.gallery.withdrawn"] = ["Retirado de la galería","Withdrawn from the gallery","Retiré de la galerie"];
+	_g.h["kube.gallery.offline"] = ["La galería no responde","The gallery is not answering","La galerie ne répond pas"];
+	_g.h["kube.gallery.changed"] = ["Lo has cambiado desde el envío","You changed it since sending it","Modifié depuis l'envoi"];
+	_g.h["kube.gallery.likes"] = ["%n% me gusta","%n% likes","%n% j'aime"];
+	_g.h["kube.gallery.impl.planned"] = ["Previsto","Planned","Ajout prévu"];
+	_g.h["kube.gallery.impl.declined"] = ["No previsto","Not planned","Ajout non prévu"];
+	_g.h["kube.gallery.impl.done"] = ["Implementado","Implemented","Implémenté"];
+	_g.h["kube.gallery.short.pending"] = ["En espera","Pending","En attente"];
+	_g.h["kube.gallery.short.modified"] = ["Modificado","Changed","Modifié"];
+	_g.h["kube.gallery.short.approved"] = ["En la galería","In the gallery","Dans la galerie"];
+	_g.h["kube.gallery.short.refused"] = ["Rechazado","Refused","Refusé"];
+	_g.h["kube.gallery.short.withdrawn"] = ["Retirado","Withdrawn","Retiré"];
+	_g.h["kube.charter.title"] = ["Normas de la galería","Gallery rules","Charte de la galerie"];
+	_g.h["kube.charter.text"] = ["Una vez validado por el equipo, todos podrán ver tu kube. No debe contener nada:\n- sexual;\n- insultante u ofensivo;\n- protegido por derechos de autor;\n- ilegal, ni promover algo ilegal.","Once approved by the team, everyone can see your kube. It must not contain anything:\n- sexual;\n- insulting or offensive;\n- protected by copyright;\n- illegal, or promoting something illegal.","Une fois validé par l'équipe, votre kube sera visible de tous. Il ne doit rien contenir :\n- de sexuel ;\n- d'insultant ou d'offensant ;\n- de protégé par le droit d'auteur ;\n- d'illégal, ni faire la promotion de quelque chose d'illégal."];
+	_g.h["kube.charter.accept"] = ["Acepto las normas","I accept the rules","J'accepte la charte"];
+	_g.h["kube.gallery.desc"] = ["Descripción (opcional)","Description (optional)","Description (facultative)"];
+	_g.h["kube.gallery.send"] = ["Enviar","Send","Envoyer"];
+	_g.h["kube.gallery.resend"] = ["Enviar la actualización","Send the update","Envoyer la mise à jour"];
+	_g.h["kube.gallery.withdraw"] = ["Retirar","Withdraw","Retirer"];
+	_g.h["kube.gallery.withdrawask"] = ["Vuelve a pulsar para retirarlo de la galería","Click again to withdraw it from the gallery","Cliquez encore pour le retirer de la galerie"];
+	_g.h["kube.gallery.open"] = ["Ver la galería","See the gallery","Voir la galerie"];
+	_g.h["kube.gallery.sending"] = ["Enviando...","Sending...","Envoi..."];
+	_g.h["kube.gallery.sent"] = ["Enviado: el equipo lo revisará pronto","Sent: the team will review it soon","Envoyé : l'équipe va le regarder"];
+	_g.h["kube.gallery.same"] = ["Esta versión ya está enviada","This version was already sent","Cette version est déjà envoyée"];
+	_g.h["kube.gallery.daily"] = ["Límite del día alcanzado: envía los demás mañana","Daily limit reached: send the others tomorrow","Limite du jour atteinte : envoyez les autres demain"];
+	_g.h["kube.gallery.toobig"] = ["Este kube es demasiado pesado para la galería","This kube is too heavy for the gallery","Ce kube est trop lourd pour la galerie"];
+	_g.h["kube.gallery.invalid"] = ["La galería no acepta este kube","The gallery does not accept this kube","La galerie n'accepte pas ce kube"];
+	_g.h["kube.gallery.login"] = ["Vuelve a conectarte para enviarlo","Log in again to send it","Reconnectez-vous pour l'envoyer"];
+	_g.h["kube.gallery.error"] = ["No se ha podido. Inténtalo de nuevo","That did not work. Try again","Ça n'a pas marché. Réessayez"];
+	_g.h["kube.gallery.close"] = ["Cerrar","Close","Fermer"];
 	_g.h["kube.saved.web"] = ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.","Saved: %p%. To keep it on your PC, click Download.","Enregistré : %p%. Pour le garder sur votre PC, cliquez sur Télécharger."];
 	_g.h["kube.saved"] = ["Guardado: %p% (el botón Abrir la carpeta te lleva a él)","Saved: %p% (the Open folder button takes you to it)","Enregistré : %p% (le bouton Ouvrir le dossier y mène)"];
 	_g.h["kube.savefail"] = ["No se pudo guardar: %e%","Could not save: %e%","Impossible d'enregistrer : %e%"];
@@ -253283,6 +255282,12 @@ SaveNames.DEFAULT_BIOME = "BIAutumn";
 SaveNames.LEGACY_CHARGES = ["CYellow","CBlue","CPink","CBonus"];
 SaveNames.UPSTREAM = ["BEmpty","BBedrock","BWater","BSoil","BSoilCover","BRock","BWood","BGreenLeaves","BYellowCrystalLight","BAutumnHerbs1","BAutumnHerbs2","BPinkFlower","BChampiLight","BAutumnStraw","BVines","BVinesY","BTreeHerbs","BCactus","BLamp","BYellowCrystalDense","BYellowCharge","BBackPack","BWoodPlank","BBrokenRock","BHardRock","BMinAluminium","BCactusBase","BCactusFlower","BBlueCrystalLight","BBlueCrystalDense","BBlueCharge","BRockWall","BWoodWindow","BWoodWindowY","BWoodPlate","BVineColumn","BRockWallSquare","BTest","BHardRockColumn","BWoodColumn","BHardRockWall","BWoodScrew","BLeavesCurtain","BLeavesCurtainY","BRawRed","BShedWall","BShedGround","BShedLight","BShipHull","BShipEngine","BShipGlass","BShipDoor","BShipDoorY","BShipDoorOpen","BShipDoorYOpen","BShipPlate","BShipWire","BShipComputer","BShipTubes","BShipGlass2","BShipEntry","BCrafter","BCrafterComputer","BShipLight","BShedGroundArrow","BShedWallColumn","BShedGlass","BShedWallLight","BAluminium","BGlass","BLight","BPurpleLeaves","BBrownLeaves","BPinkLeaves","BMoonSoil","BMoonSoilCover","BMoonRock","BMoonSand","BMoonLight","BMoonLightDead","BMoonLightColumn","BDarkWater","BMoonRockColumn","BMoonBrokenRock","BStainEmpty","BStainPurple","BStainRed","BRaw","BRawPurple","BMoonHerbs1","BMoonHerbs2","BAcidWood","BAcidWoodHole","BAcidWoodBubble","BAcidSoil","BAcidSoilCover","BAcidRock","BAcidWater","BAcidLeaves","BAcidLeavesBubble","BAcidLeaves2","BAcidLeaves2Bubble","BAcidMush","BAcidFruit","BAcidTreeSap","BFreezer","BIce","BCascadeSource","BCascadeFall","BCascadeFall2","BCascadeFall3","BCascadeFall4","BYellowPlant","BBluePlant","BWinterWater","BWinterSoil","BWinterSoilCover","BWinterRock","BWinterBrokenRock","BWinterHidden","BWinterFlowerDeleted","BWinterLeaves","BWinterLeavesCover","BWinterHerb1","BWinterHerb2","BWinterHerb3","BWinterWood","BBlackIce","BBlackIceLight","BIceStalactite1","BIceStalactite2","BBlackLight","BMarsSoil","BMarsSoil2","BMarsRock","BMarsCraterRock","BMarsBlueRock","BMarsHardRock","BMarsRockFossil","BMarsQuickSand","BMarsCactus","BMarsCactusFossil","BMarsCactusFlower","BPinkCharge","BMarsHerb1","BMarsHerb2","BMarsHerb3","BAlienRock","BArtiBomb","BBigMushTrunk","BBigMushHead","BJumper","BLava","BLava2","BLava3","BLava4","BLava5","BLavaRock","BChest","BAlienTreasure","BCamera","BMush","BCoral1","BCoral2","BFrozenRock","BCoal","BCoalHot","BPlantSoil","BHighHerb1","BHighHerb2","BHighHerb3","BHighHerb4","BHighHerb5","BHighHerb6","BFreezerPlant","BMiningGenerator","BStainWhite","BRawWhite","BStainOrange","BRawOrange","BStainGreen","BRawGreen","BMarsWall","BWinterWall","BAcidWall","BPlantRock","BAcidHerb1","BAcidHerb2","BAcidHerbCeil","BHealPlant","BYellowCeil","BCavePlantCeil","BBonusSmall","BBonusMedium","BBonusLarge","BBonusCharge","BBonusMediumRemain","BBonusHerb1","BBonusHerb2","BMinIron","BIron","BIronFence","BIronFenceY","BIronLight","BShipGlassBlack","BShiningWoodPlank","BHealBox","BCircuit","BDeadRock","BDeadSoil","BDeadSwamp","BDeadTree","BDarkLeaves","BMotherHull","BMotherPanel","BMotherDark","BMotherField","BMotherYellow","BMotherBlack","BKubeFixed","BKubeWater","BKubeSoilTree","BKubeSoilTree1","BKubeSoilTree2","BKubeAutumnTree","BKubeAutumnTree1","BKubeAutumnTree2","BKubeHighTree","BKubeHighTree1","BKubeHighTree2","BKubeHighTree3","BKubeClouds","BKubeClouds1","BKubeClouds2","BKubeSphereTree","BKubeSphereTree1","BKubeLargeTree","BKubeLargeTree1","BKubeLargeTree2","BKubeSnowSapin","BKubeSnowSapin1","BKubeSnowSapin2","BKubeJungle","BKubeJungle1","BKubeJungle2","BKubeJungle3","BKubeCaverns","BKubeCaverns1","BKubeCaverns2","BKubeField","BKubeField1","BKubeField2","BKubeSwamp","BKubeSwamp1","BKubeSwamp2","BKubeSwamp3","BKubeSoilPeaks","BKubeSoilPeaks1","BKubePilarPlain","BKubePilarPlain1","BKubePilarPlain2","BKubeFlowerPlain","BKubeFlowerPlain1","BKubeFlowerPlain2","BKubeFlowerPlain3","BKubeSavana","BKubeSavana1","BKubeSavana2","BKubeSavana3","BKubeDesert","BKubeDesert1","BKubeFruit","BKubeLava","BKubeDolpart","BKubeDolmen","BKubeFlying","BKubeFlying1","BKubeFlying2","BKubeKoala","BKubeInvisible","BKubeAmethyste","BKubeEmeraude","BKubeRubis","BKubeSaphir","BKubeFog","BKubeShade","BKubeLight","BKubeGold","BKubeMessage","BKubeTeleport","BKubeJump","BKubeChest","BKubeMulticol","BKubeMtwin","BKubeCrate","BKubeNoel","BRockColumn","BHardRockWallSquare","BAcidWallSquare","BWinterWallSquare","BKubeMystery","BShipGlassRed","BShipGlassBlue","BShipGlassGreen","BShipGlassPink","BShopBarrier","BKubeEditor","BKubePaintingYellowFlowers","BKubePaintingYellowFlowersTurn1","BKubePaintingYellowFlowersTurn2","BKubePaintingYellowFlowersTurn3","BKubePaintingSculpture","BKubePaintingSculptureTurn1","BKubePaintingSculptureTurn2","BKubePaintingSculptureTurn3","BKubePaintingBush","BKubePaintingBushTurn1","BKubePaintingBushTurn2","BKubePaintingBushTurn3","BKubePaintingPottedPlant","BKubePaintingPottedPlantTurn1","BKubePaintingPottedPlantTurn2","BKubePaintingPottedPlantTurn3","BKubePaintingFlowerVase","BKubePaintingFlowerVaseTurn1","BKubePaintingFlowerVaseTurn2","BKubePaintingFlowerVaseTurn3","BKubePaintingFruitBasket","BKubePaintingFruitBasketTurn1","BKubePaintingFruitBasketTurn2","BKubePaintingFruitBasketTurn3","BKubePaintingHouse","BKubePaintingHouseTurn1","BKubePaintingHouseTurn2","BKubePaintingHouseTurn3","BKubePaintingBeach","BKubePaintingBeachTurn1","BKubePaintingBeachTurn2","BKubePaintingBeachTurn3","BKubePaintingPyramid","BKubePaintingPyramidTurn1","BKubePaintingPyramidTurn2","BKubePaintingPyramidTurn3","BKubePaintingAlley","BKubePaintingAlleyTurn1","BKubePaintingAlleyTurn2","BKubePaintingAlleyTurn3","BKubePaintingShipwreck","BKubePaintingShipwreckTurn1","BKubePaintingShipwreckTurn2","BKubePaintingShipwreckTurn3","BKubePaintingMeadow","BKubePaintingMeadowTurn1","BKubePaintingMeadowTurn2","BKubePaintingMeadowTurn3","BKubePaintingMoonlight","BKubePaintingMoonlightTurn1","BKubePaintingMoonlightTurn2","BKubePaintingMoonlightTurn3","BKubePortraitMan","BKubePortraitManTurn1","BKubePortraitManTurn2","BKubePortraitManTurn3","BKubePaintingTree","BKubePaintingTreeTurn1","BKubePaintingTreeTurn2","BKubePaintingTreeTurn3","BKubePortraitWoman","BKubePortraitWomanTurn1","BKubePortraitWomanTurn2","BKubePortraitWomanTurn3"];
 SaveNames.FORK = SaveNames.UPSTREAM.slice(0,300).concat(["BKubeGreyHavenTreeTrunk","BKubeGreyHavenSand"]).concat(SaveNames.UPSTREAM.slice(300));
+ScrollBar.W = 6;
+ScrollBar.W_HOT = 10;
+ScrollBar.MIN_HANDLE = 24.;
+ScrollBar.PAGE = 0.9;
+ScrollBar.SHIFT = 4;
+ScrollBar.busy = false;
 SectorLabels.SCALE = 1.1;
 SectorLabels.ICON_TOP = -14;
 SectorLabels.ICON_BOTTOM = 16;
@@ -253477,6 +255482,7 @@ Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
 Settings.kubeInvited = false;
+Settings.kubeGuided = false;
 ShipChests.PREFIX = "s:";
 ShipStorage.CELL = 60;
 ShipStorage.ROW = 78;
@@ -253554,6 +255560,10 @@ StorageData.CHARGE_KINDS = 4;
 StorageData.SLOTS_PER_LEVEL = 2;
 StorageData.BASE_CHARGES = [24,12,2,-1];
 TouchPad.active = false;
+TouchPad.fling = 0.;
+TouchPad.flingStamp = 0.;
+TouchPad.FLING_MIN = 60.;
+TouchPad.FLING_KEEP = 0.03;
 TouchPad.MAX_PIXEL_RATIO = 1.5;
 TouchPad.LOOK = 1300.;
 TouchPad.STICK_R = 11.;
@@ -253721,6 +255731,7 @@ h3d_scene_Object.NO_VELOCITY = -1;
 h3d_scene_Object.VELOCITY = 0;
 h3d_scene_Object.tmpMat = new h3d_MatrixImpl();
 ChunkBuf.STRIDE = 11;
+h3d_scene_Mesh.tmpMat = new h3d_MatrixImpl();
 World.CSIZE = 16;
 World.ZBITS = 7;
 World.HEIGHT = 128;
@@ -254093,7 +256104,6 @@ h3d_prim_ModelDatabase.DYN_BONES_CONFIG = "dynamicBones";
 h3d_prim_ModelDatabase.COLLIDE_CONFIG = "collide";
 h3d_prim_ModelDatabase.db = new haxe_ds_StringMap();
 h3d_prim_ModelDatabase.current = new h3d_prim_ModelDatabase();
-h3d_scene_Mesh.tmpMat = new h3d_MatrixImpl();
 h3d_scene_ObjectFlags.FPosChanged = 1;
 h3d_scene_ObjectFlags.FVisible = 2;
 h3d_scene_ObjectFlags.FCulled = 4;
