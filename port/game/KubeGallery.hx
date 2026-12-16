@@ -25,7 +25,12 @@ enum GallerySend {
 	Sent;
 	/** la misma version que la ultima mandada */
 	Same;
-	DailyLimit;
+	/** ya hay max kubes nuevos esperando la validacion */
+	PendingLimit( max : Int );
+	/** un bloque del juego sin cambiar: tiene que ser original */
+	NotOriginal;
+	/** el nombre de un bloque o de un kube del juego */
+	NameTaken;
 	TooBig;
 	Invalid;
 	NoSession;
@@ -115,10 +120,13 @@ class KubeGallery {
 					done(o.changed == true ? Sent : Same);
 					return null;
 				}
+				var error : String = o == null ? null : o.error;
 				done(switch( status ) {
 					case 401: NoSession;
 					case 413: TooBig;
-					case 429: DailyLimit;
+					case 429: PendingLimit(o != null && Std.isOfType(o.limit, Int) ? o.limit : 20);
+					case 400 if( error == "not_original" ): NotOriginal;
+					case 400 if( error == "name_taken" ): NameTaken;
 					case 400, 404: Invalid;
 					default: Failed;
 				});
@@ -371,7 +379,9 @@ class KubeGalleryWindow extends Screen {
 			switch( r ) {
 				case Sent: message(Lang.t("kube.gallery.sent"));
 				case Same: message(Lang.t("kube.gallery.same"));
-				case DailyLimit: message(Lang.t("kube.gallery.daily"), true);
+				case PendingLimit(max): message(StringTools.replace(Lang.t("kube.gallery.limit"), "%n%", "" + max), true);
+				case NotOriginal: message(Lang.t("kube.gallery.copy"), true);
+				case NameTaken: message(Lang.t("kube.gallery.name"), true);
 				case TooBig: message(Lang.t("kube.gallery.toobig"), true);
 				case Invalid: message(Lang.t("kube.gallery.invalid"), true);
 				case NoSession: message(Lang.t("kube.gallery.login"), true);

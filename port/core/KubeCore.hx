@@ -140,6 +140,67 @@ class KubeCore {
 		return 0;
 	}
 
+	// ---------------------------------------------------------------- un bloque del juego copiado en el editor
+
+	/** forma del editor que corresponde a un bloque del juego (KubeData.fromBlock) */
+	public static function shapeOfBlock( b : Block ) : KubeShape {
+		if( b.wall >= 0 ) return SHAPES[shapeIndex("painting")];
+		// antes que BTReduced: una escalera salia como una caja entera (su BFSize no existe, ocupa la celda)
+		if( b.stair >= 0 ) return SHAPES[shapeIndex("stairs")];
+		return SHAPES[shapeIndex(switch( b.type ) {
+			case BTExtended: "cube6";
+			case BTReduced: b.toggle != null && b.toggle.model != null ? "door" : "box";
+			case BTModel, BTModel2Side, BTModelMultiTex, BTSprite:
+				switch( b.model != null ? b.model : MCross ) {
+					case MCross: "cross";
+					case MCrossSquare: "crosssquare";
+					case MPlanX, MPlanY, MPlanZ: "plane";
+					case MCrossPyramid: "pyramid";
+					case MColumn: "column";
+					case MBigColumn: "bigcolumn";
+					case MMiniTop: "hanging";
+					case MPipeX, MPipeY: "pipe";
+					case MCrossBox: "cage";
+					case MHalf, MMini: "box";
+					case MDoorOpenX, MDoorOpenY: "door";
+				}
+			default: "cube";
+		})];
+	}
+
+	/** la casilla del atlas de cada cara (FACES) de un bloque del juego, la que copia el editor (KubeData.fromBlock); -1: ninguna */
+	public static function blockTiles( b : Block ) : Array<Int> {
+		var tiles = [for( _ in FACES ) -1];
+		tiles[SIDE] = b.tlr;
+		tiles[UP] = b.tu;
+		tiles[DOWN] = b.td;
+		switch( b.type ) {
+		case BTExtended:
+			tiles[FRONT] = b.tlr >> 12;
+			tiles[BACK] = b.tlr & 0xFFF;
+			tiles[LEFT] = b.tu >> 12;
+			tiles[UP] = b.tu & 0xFFF;
+			tiles[RIGHT] = b.td >> 12;
+			tiles[DOWN] = b.td & 0xFFF;
+		case BTReduced:
+			if( shapeOfBlock(b).id == "door" ) tiles[OPEN] = b.toggle.tlr;
+		case BTModel, BTModel2Side, BTModelMultiTex, BTSprite:
+			switch( b.model != null ? b.model : MCross ) {
+			case MDoorOpenX, MDoorOpenY:
+				// la puerta abierta: sus caras cerradas son las del bloque con el que alterna
+				tiles[OPEN] = b.tlr;
+				if( b.toggle != null ) {
+					tiles[SIDE] = b.toggle.tlr;
+					tiles[UP] = b.toggle.tu;
+					tiles[DOWN] = b.toggle.td;
+				}
+			default:
+			}
+		default:
+		}
+		return tiles;
+	}
+
 	// ---------------------------------------------------------------- bloques de cada kube
 
 	static var slots : Array<Array<Block>> = [];

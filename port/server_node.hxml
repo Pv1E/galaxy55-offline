@@ -19,5 +19,6 @@
 -resource src/G55/fla/client/gfx/kubindex.json@kubindex.json
 -resource src/G55/fla/client/gfx/door.md@door.md
 -resource port/node/kubes-staff.js@kubes-staff.js
+-resource src/G55/fla/client/gfx/texture.png@texture.png
 -main ServerMain
 -js build/server.js

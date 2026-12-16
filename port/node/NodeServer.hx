@@ -238,6 +238,7 @@ class NodeServer {
 			},
 			isOperator : id -> server.operators.exists(id),
 			gallery : new KubeGalleryStore(store.pool),
+			serverKubes : () -> server.kubes.list,
 			log : s -> server.files.log(s),
 		};
 		var web = new WebStore(store.pool);

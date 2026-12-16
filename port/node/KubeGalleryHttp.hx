@@ -7,14 +7,16 @@ import WebStore;
 
 /**
  * Las peticiones de la galeria de kubes (anadido del port), en /api/kubes:
- * - GET /api/kubes?view=latest|random|popular&offset=n: los kubes validados (pagina /kubes); GET /api/kubes/<id>/image: su imagen;
+ * - GET /api/kubes?view=latest|random|popular&offset=n&q=texto: los kubes validados (pagina /kubes; q: buscar en su nombre y en el del
+ *   autor); GET /api/kubes/<id>/image: su imagen;
  *   GET /api/kubes/<id>/model: su forma y sus caras, para la vista 3D de la pagina (kubeview.js); POST y DELETE
  *   /api/kubes/<id>/like: el like de la cuenta (uno por cuenta, no a los suyos).
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
  *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
- *   de abajo, para el staff); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina.
+ *   de abajo, para el staff); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina. Un jugador no puede mandar un bloque del juego
+ *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de PENDING_MAX kubes nuevos que esperan; el staff si.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
- *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn; GET
+ *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn&q=texto; GET
  *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
  */
 @:access(NodeHttp)
@@ -31,11 +33,14 @@ class KubeGalleryHttp {
 	var http : NodeHttp;
 	var store : KubeGalleryStore;
 	var isOperator : String -> Bool;
+	/** los kubes del servidor: sus nombres ya estan en el juego */
+	var serverKubes : Void -> Array<KubeCore.NetKube>;
 
-	public function new( http : NodeHttp, store : KubeGalleryStore, isOperator : String -> Bool ) {
+	public function new( http : NodeHttp, store : KubeGalleryStore, isOperator : String -> Bool, serverKubes : Void -> Array<KubeCore.NetKube> ) {
 		this.http = http;
 		this.store = store;
 		this.isOperator = isOperator;
+		this.serverKubes = serverKubes;
 	}
 
 	static inline function sendJson( res : ServerResponse, code : Int, o : Dynamic ) NodeHttp.sendJson(res, code, o);
@@ -62,7 +67,7 @@ class KubeGalleryHttp {
 			var view = q.get("view");
 			if( view != "random" && view != "popular" ) view = "latest";
 			return http.sessionOf(req).then(function( s : WebSession ) {
-				return store.list(view, offsetOf(q), s == null ? null : s.etwinId);
+				return store.list(view, offsetOf(q), s == null ? null : s.etwinId, q.get("q"));
 			}).then(function( r ) {
 				sendJson(res, 200, { view : view, kubes : r.kubes, more : r.more });
 				return null;
@@ -135,7 +140,7 @@ class KubeGalleryHttp {
 		if( parts.length == 1 ) {
 			if( !http.allow(res, method, ["GET"]) ) return null;
 			return http.withSession(req, res, s -> store.mine(s.etwinId).then(function( r ) {
-				sendJson(res, 200, { kubes : r.kubes, today : r.today, daily : KubeGalleryStore.DAILY });
+				sendJson(res, 200, { kubes : r.kubes, waiting : r.waiting, limit : KubeGalleryStore.PENDING_MAX });
 				return null;
 			}));
 		}
@@ -191,15 +196,29 @@ class KubeGalleryHttp {
 			var author = NodeHttp.accountName(s.name);
 			// una linea, sin caracteres de control (los saltos de linea pasan a espacios)
 			var desc = Std.isOfType(o.desc, String) ? SafeText.clean(o.desc, KubeGalleryStore.MAX_DESC) : "";
-			return store.send(s.etwinId, author, file, k.name, desc, data, image, back).then(function( r : GallerySendResult ) {
+			var staff = isOperator(s.etwinId);
+			// un kube de la galeria es original: ni un bloque del juego tal cual, ni el nombre de algo del juego (el staff si puede)
+			if( !staff && KubeOriginality.isCopy(k) ) {
+				sendError(res, 400, "not_original", "this kube is a block of the game: it must be original");
+				return Promise.resolve(null);
+			}
+			return (staff ? Promise.resolve(null) : store.sentName(s.etwinId, file)).then(function( sent : Null<String> ) : Promise<Null<GallerySendResult>> {
+				// el nombre ya mandado sigue valiendo (lo que el staff anade al juego desde la galeria toma su nombre)
+				if( !staff && k.name != sent && KubeOriginality.nameTaken(k, serverKubes()) ) {
+					sendError(res, 400, "name_taken", "this name is already in the game");
+					return Promise.resolve(null);
+				}
+				return store.send(s.etwinId, author, file, k.name, desc, data, image, back, staff);
+			}).then(function( r : Null<GallerySendResult> ) {
+				if( r == null ) return null;
 				switch( r ) {
 					case Sent(m):
 						http.log("web: " + SafeText.clean(author, 64) + " sent the kube " + file + " to the gallery (" + m.id + ")");
 						sendJson(res, 200, { kube : m, changed : true });
 					case Unchanged(m):
 						sendJson(res, 200, { kube : m, changed : false });
-					case DailyLimit(max):
-						sendError(res, 429, "daily_limit", "at most " + max + " kubes a day", { daily : max });
+					case PendingLimit(max):
+						sendError(res, 429, "pending_limit", "at most " + max + " new kubes waiting for approval", { limit : max });
 				}
 				return null;
 			});
@@ -276,7 +295,7 @@ class KubeGalleryHttp {
 			if( !http.allow(res, method, ["GET"]) ) return null;
 			var list = q.get("list");
 			if( ["refused", "online", "withdrawn"].indexOf(list) < 0 ) list = "pending";
-			return withStaff(req, res, _ -> store.staffList(list, offsetOf(q)).then(function( r ) {
+			return withStaff(req, res, _ -> store.staffList(list, offsetOf(q), q.get("q")).then(function( r ) {
 				sendJson(res, 200, { list : list, kubes : r.kubes, more : r.more, counts : r.counts, impls : KubeGalleryStore.IMPLS });
 				return null;
 			}));
