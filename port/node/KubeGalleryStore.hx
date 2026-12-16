@@ -87,10 +87,10 @@ class KubeGalleryStore {
 	public static inline var DAILY = 20;
 	/** tamano maximo del .kube y de su imagen */
 	public static inline var MAX_KUBE = 64 << 10;
-	public static inline var MAX_IMAGE = 128 << 10;
+	public static inline var MAX_IMAGE = 384 << 10;
 	/** caracteres de la descripcion */
 	public static inline var MAX_DESC = 200;
-	/** lado maximo de la imagen (la vista previa del editor: 206) */
+	/** lado maximo de la imagen (la del editor: 412, el doble de su vista previa) */
 	public static inline var IMAGE_SIDE = 512;
 	public static inline var PAGE = 24;
 	public static inline var STAFF_PAGE = 50;

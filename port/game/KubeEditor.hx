@@ -160,6 +160,8 @@ class KubeEditor extends Screen {
 	static inline var RX = 904;
 	static inline var RW = 360;
 	static inline var PV = 206;
+	/** lado de la imagen de la galeria (version web): el doble de la vista previa, nitida en las pantallas de alta densidad */
+	static inline var GALLERY = PV * 2;
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
 	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe", "stairs"];
@@ -1168,10 +1170,10 @@ class KubeEditor extends Screen {
 		cam.update();
 	}
 
-	function renderPreview( clear = 0xFF101828 ) {
+	function renderPreview( clear = 0xFF101828, ?target : h3d.mat.Texture ) {
 		setupCamera();
 		var engine = h3d.Engine.getCurrent();
-		engine.pushTarget(previewTex);
+		engine.pushTarget(target != null ? target : previewTex);
 		engine.clear(clear, 1, 0);
 		scene.render(engine);
 		engine.popTarget();
@@ -1235,9 +1237,9 @@ class KubeEditor extends Screen {
 
 	/**
 	 * la vista de los iconos del inventario (desde +x, -y y arriba), del kube solo, en la vista previa (PV x PV); frame: con las
-	 * aristas del cubo de la casilla
+	 * aristas del cubo de la casilla; target: otra textura (de otro tamano) en lugar de la vista previa
 	 */
-	function isoPixels( clear : Int, frame : Bool ) : hxd.Pixels {
+	function isoPixels( clear : Int, frame : Bool, ?target : h3d.mat.Texture ) : hxd.Pixels {
 		var y0 = yaw, p0 = pitch, t0 = tiles, z0 = zoomIndex, f0 = lookAt.clone();
 		yaw = -Math.PI / 4;
 		pitch = 0.53;
@@ -1248,7 +1250,7 @@ class KubeEditor extends Screen {
 			rebuildPreview();
 		}
 		cellBox.visible = frame;
-		renderPreview(clear);
+		renderPreview(clear, target);
 		cellBox.visible = true;
 		yaw = y0;
 		pitch = p0;
@@ -1258,7 +1260,7 @@ class KubeEditor extends Screen {
 			tiles = t0;
 			rebuildPreview();
 		}
-		return previewTex.capturePixels();
+		return (target != null ? target : previewTex).capturePixels();
 	}
 
 	/** miniatura de la lista "Mis kubes" (isoPixels en 64 x 64) */
@@ -2008,10 +2010,26 @@ class KubeEditor extends Screen {
 		commitFloat();
 		if( kube.file == null || dirty ) saveKube();
 		if( kube.file == null || dirty || !sys.FileSystem.exists(kube.file) ) return null;
-		// la imagen de la pagina: la vista de la miniatura, en grande y sin fondo
-		var full = isoPixels(0, false);
-		var out = hxd.Pixels.alloc(PV, PV, BGRA);
-		for( y in 0...PV ) for( x in 0...PV ) out.setPixel(x, y, full.getPixel(x, y));
+		// la imagen de la pagina: la vista de la miniatura, sin fondo, en GALLERY x GALLERY. Se pinta al doble y se reduce (cada
+		// pixel, la media de 4 pesada por su alfa): los bordes del kube salen suavizados
+		var big = GALLERY * 2;
+		var tex = new h3d.mat.Texture(big, big, [Target]);
+		tex.depthBuffer = new h3d.mat.Texture(big, big, [Target], Depth24Stencil8);
+		var full = isoPixels(0, false, tex);
+		tex.depthBuffer.dispose();
+		tex.dispose();
+		var out = hxd.Pixels.alloc(GALLERY, GALLERY, BGRA);
+		for( y in 0...GALLERY ) for( x in 0...GALLERY ) {
+			var a = 0, r = 0, g = 0, b = 0;
+			for( d in 0...4 ) {
+				var c = full.getPixel(x * 2 + (d & 1), y * 2 + (d >> 1)), ca = (c >> 24) & 0xFF;
+				a += ca;
+				r += ((c >> 16) & 0xFF) * ca;
+				g += ((c >> 8) & 0xFF) * ca;
+				b += (c & 0xFF) * ca;
+			}
+			out.setPixel(x, y, a == 0 ? 0 : ((a + 2) >> 2) << 24 | Std.int(r / a) << 16 | Std.int(g / a) << 8 | Std.int(b / a));
+		}
 		return { file : galleryFile(), kube : sys.io.File.getBytes(kube.file), image : out.toPNG() };
 	}
 

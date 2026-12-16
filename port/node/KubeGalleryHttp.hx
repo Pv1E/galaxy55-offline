@@ -23,7 +23,7 @@ class KubeGalleryHttp {
 	static var FILE = ~/^[a-z0-9_.\-]{1,40}$/;
 	static var ID = ~/^[1-9][0-9]{0,8}$/;
 	/** el cuerpo de un envio: el .kube y la imagen en base64 */
-	static inline var MAX_BODY = 300 << 10;
+	static inline var MAX_BODY = 640 << 10;
 	/** el zip de un .kube: kube.json, apercu.png, datagen.txt y una imagen por cara (8) */
 	static inline var MAX_ENTRIES = 16;
 

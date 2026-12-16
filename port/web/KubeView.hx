@@ -60,6 +60,8 @@ class KubeView {
 		this.canvas = canvas;
 		var win = new hxd.Window(canvas);
 		win.setCurrent();
+		// el contexto WebGL con antialiasing (MSAA): las aristas del kube sin escalones
+		h3d.Engine.ANTIALIASING = 4;
 		engine = @:privateAccess new h3d.Engine();
 		engine.backgroundColor = BACK;
 		engine.onReady = setup;

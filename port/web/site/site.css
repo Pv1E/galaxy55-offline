@@ -240,7 +240,7 @@ html.kubeViewOpen { overflow: hidden; }
 .kubeSheet .stage { position: relative; aspect-ratio: 1; background: #101828; border-radius: 2px; overflow: hidden; }
 .kubeSheet canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .kubeSheet canvas:active { cursor: grabbing; }
-.kubeSheet .still { position: absolute; inset: 0; margin: auto; width: 100%; max-width: 206px; }
+.kubeSheet .still { position: absolute; inset: 0; margin: auto; width: 100%; max-width: 300px; }
 .kubeSheet .still[hidden] { display: none; }
 .kubeSheet .tools { display: flex; gap: 6px; margin-top: 6px; }
 .kubeSheet .tools .smallButton { flex: 1; cursor: pointer; }
