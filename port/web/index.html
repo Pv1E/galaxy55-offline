@@ -4,6 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galaxy55</title>
+<!-- la vista previa de los enlaces (Discord, redes sociales): los robots no ejecutan el JS y leen estas etiquetas tal cual, las
+     mismas en /, /play y /kubes (es la misma pagina). Sin og:url: cada enlace se queda en su ruta. La imagen va con la direccion
+     publica completa (SELF_URL en Eternaltwin): cambiarla aqui si cambia el dominio -->
+<meta name="description" content="A portal left by the Ancients opens onto another galaxy. Explore its planets, mine, craft and build, alone or with friends, right in your browser.">
+<meta name="theme-color" content="#efba2d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Galaxy55">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Galaxy55: an adventure in space">
+<meta property="og:description" content="A portal left by the Ancients opens onto another galaxy. Explore its planets, mine, craft and build, alone or with friends, right in your browser.">
+<meta property="og:image" content="https://galaxy55.eternaltwin.org/site/img/link_preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Galaxy55 logo above giant trees on an orange planet">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Galaxy55: an adventure in space">
+<meta name="twitter:description" content="A portal left by the Ancients opens onto another galaxy. Explore its planets, mine, craft and build, alone or with friends, right in your browser.">
+<meta name="twitter:image" content="https://galaxy55.eternaltwin.org/site/img/link_preview.jpg">
+<meta name="twitter:image:alt" content="The Galaxy55 logo above giant trees on an orange planet">
 <script>
 	// /play sin .html: el nginx de Katal (ssr false) contesta index.html a toda ruta que no es un fichero (try_files $uri /index.html),
 	// y el servidor de desarrollo hace lo mismo; la pagina elige aqui lo que ensena, antes de pintar nada. play.html es una copia de
