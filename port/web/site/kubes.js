@@ -27,7 +27,8 @@
 		return e;
 	}
 
-	function loginUrl() { return "/oauth/login?next=" + encodeURIComponent("/kubes"); }
+	/** la page de connexion Eternaltwin (null : connexion fermée sur ce serveur), retour sur /kubes */
+	function loginUrl() { return session && session.login ? session.login + "?next=" + encodeURIComponent("/kubes") : null; }
 
 	function imageUrl( k ) { return "/api/kubes/" + k.id + "/image?v=" + k.version; }
 
@@ -37,16 +38,14 @@
 		return by;
 	}
 
+	/** le bouton like ; sans compte, seulement le nombre (la page dit comment se connecter) */
 	function likeButton( k ) {
-		var user = session && session.user;
-		var like = el(user ? "button" : "a", "like" + (k.liked ? " on" : ""), String(k.likes));
-		like.title = user ? t("kubes.like") : t("kubes.login");
-		if( !user ) like.href = loginUrl();
-		else {
-			like.type = "button";
-			if( k.mine ) like.disabled = true;
-			else like.onclick = function() { toggleLike(k, like); };
-		}
+		if( !(session && session.user) ) return el("span", "likes", String(k.likes));
+		var like = el("button", "like" + (k.liked ? " on" : ""), String(k.likes));
+		like.title = t("kubes.like");
+		like.type = "button";
+		if( k.mine ) like.disabled = true;
+		else like.onclick = function() { toggleLike(k, like); };
 		return like;
 	}
 
@@ -165,6 +164,13 @@
 		if( k.impl ) info.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
 		if( k.desc ) info.appendChild(el("p", "desc", k.desc));
 		info.appendChild(document.createElement("div")).appendChild(likeButton(k));
+		if( !(session && session.user) && loginUrl() ) {
+			var hint = el("p", "loginHint", t("kubes.login") + " ");
+			var a = el("a", null, t("kubes.loginlink"));
+			a.href = loginUrl();
+			hint.appendChild(a);
+			info.appendChild(hint);
+		}
 		sheet.close.title = t("kubes.close");
 		fillTools();
 	}
@@ -269,8 +275,12 @@
 
 	G.session().then(function( s ) {
 		session = s;
-		var login = document.getElementById("nav-login");
-		if( login && s && s.login ) login.href = s.login + "?next=" + encodeURIComponent("/kubes");
+		// sans compte : pas de like, une ligne pour se connecter
+		var login = document.getElementById("kubes-login");
+		if( !(s && s.user) && loginUrl() ) {
+			login.querySelector("a").href = loginUrl();
+			login.hidden = false;
+		}
 		// la pagina de moderacion: el servidor solo se la manda al staff
 		if( s && s.staff === true ) {
 			var sc = document.createElement("script");

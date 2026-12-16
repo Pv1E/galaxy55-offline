@@ -8,7 +8,6 @@
 			"nav.play": "Jouer",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"nav.login": "Se connecter",
 			"account.as": "Connecté : ",
 			"account.logout": "Déconnexion",
 			"home.playnow": "Jouer maintenant !",
@@ -118,7 +117,8 @@
 			"kubes.shuffle": "Mélanger",
 			"kubes.mine": "À vous",
 			"kubes.like": "J'aime",
-			"kubes.login": "Connectez-vous pour aimer ce kube",
+			"kubes.login": "Connectez-vous avec votre compte Eternaltwin pour aimer des kubes.",
+			"kubes.loginlink": "Se connecter",
 			"kubes.error": "La galerie ne répond pas. Réessayez dans un instant.",
 			"kubes.impl.planned": "Sera ajouté au jeu",
 			"kubes.impl.declined": "Ne sera pas ajouté au jeu",
@@ -133,7 +133,6 @@
 			"nav.play": "Play",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"nav.login": "Log in",
 			"account.as": "Logged in: ",
 			"account.logout": "Log out",
 			"home.playnow": "Play now!",
@@ -243,7 +242,8 @@
 			"kubes.shuffle": "Shuffle",
 			"kubes.mine": "Yours",
 			"kubes.like": "Like",
-			"kubes.login": "Log in to like this kube",
+			"kubes.login": "Log in with your Eternaltwin account to like kubes.",
+			"kubes.loginlink": "Log in",
 			"kubes.error": "The gallery is not answering. Try again in a moment.",
 			"kubes.impl.planned": "Coming to the game",
 			"kubes.impl.declined": "Not coming to the game",
@@ -258,7 +258,6 @@
 			"nav.play": "Jugar",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"nav.login": "Conectarse",
 			"account.as": "Conectado: ",
 			"account.logout": "Salir",
 			"home.playnow": "¡Jugar ahora!",
@@ -368,7 +367,8 @@
 			"kubes.shuffle": "Mezclar",
 			"kubes.mine": "Tuyo",
 			"kubes.like": "Me gusta",
-			"kubes.login": "Conéctate para darle me gusta a este kube",
+			"kubes.login": "Conéctate con tu cuenta de Eternaltwin para darle me gusta a los kubes.",
+			"kubes.loginlink": "Conectarse",
 			"kubes.error": "La galería no responde. Vuelve a intentarlo en un momento.",
 			"kubes.impl.planned": "Llegará al juego",
 			"kubes.impl.declined": "No llegará al juego",
@@ -407,7 +407,7 @@
 		if( window.G55.onLang ) window.G55.onLang(l);
 	}
 
-	// la session de Eternaltwin (GET /api/session): el menu ensena Se connecter o la cuenta con Deconnexion
+	// la session de Eternaltwin (GET /api/session): arriba, la cuenta con Deconnexion (sin cuenta, se entra desde /play)
 	var session = null;
 	var sessionReady = fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 		if( !r.ok ) return null;
@@ -415,10 +415,7 @@
 	}).catch(function() { return null; }).then(function( o ) {
 		session = o;
 		var user = o && o.user;
-		var login = document.getElementById("nav-login");
 		var acc = document.getElementById("account");
-		if( login ) login.style.display = user ? "none" : "";
-		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play");
 		if( acc ) {
 			acc.style.display = user ? "" : "none";
 			if( user ) document.getElementById("account-name").textContent = user.name;

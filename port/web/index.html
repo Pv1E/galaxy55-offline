@@ -28,7 +28,7 @@
 	<div class="account" id="account" style="display: none"><span data-t="account.as"></span><b id="account-name"></b><button id="logout" type="button" data-t="account.logout"></button></div>
 	<div class="tools"><a href="#" data-lang="fr">FR</a> <a href="#" data-lang="en">EN</a> <a href="#" data-lang="es">ES</a></div>
 	<nav>
-		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="/kubes" class="kubes" data-t="nav.kubes"></a><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a><a href="/oauth/login?next=%2Fplay" id="nav-login" data-t="nav.login"></a></span>
+		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="/kubes" class="kubes" data-t="nav.kubes"></a><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a></span>
 	</nav>
 </div></div>
 
@@ -154,6 +154,7 @@
 		<div class="sbox kubes">
 			<h2 data-t="kubes.title"></h2>
 			<p data-t="kubes.intro"></p>
+			<p id="kubes-login" class="kubesLogin" hidden><span data-t="kubes.login"></span><a class="smallButton" href="/oauth/login?next=%2Fkubes" data-t="kubes.loginlink"></a></p>
 			<div class="kubeTabs" id="kubes-tabs">
 				<button type="button" data-view="latest" data-t="kubes.latest"></button>
 				<button type="button" data-view="random" data-t="kubes.random"></button>

@@ -218,6 +218,13 @@ html.g55-full .gameFrame { position: fixed; inset: 0; z-index: 100; width: auto;
 .kubeCard .like::before, .kubeSheet .like::before { content: "\2665"; font-size: 14px; color: #8a7a6c; }
 .kubeCard .like:hover, .kubeSheet .like:hover { color: var(--gold); }
 .kubeCard .like.on::before, .kubeSheet .like.on::before { color: #ff6f5e; }
+.kubeCard .likes, .kubeSheet .likes { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; color: var(--cream);
+	font: bold 12px Arial, sans-serif; }
+.kubeCard .likes::before, .kubeSheet .likes::before { content: "\2665"; font-size: 14px; color: #8a7a6c; }
+.kubesLogin { margin: -4px 4px 12px; color: var(--cream); }
+.kubesLogin[hidden] { display: none; }
+.kubesLogin .smallButton { margin-left: 10px; }
+.kubeSheet .loginHint { margin: 8px 0 0; font-size: 12px; }
 .kubeCard .like[disabled], .kubeSheet .like[disabled] { cursor: default; color: var(--cream); }
 .kubesNote { text-align: center; color: var(--cream); }
 .kubesNote:empty { display: none; }
