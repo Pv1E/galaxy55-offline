@@ -1176,6 +1176,7 @@ class Lang {
 		"kube.charter.title" => ["Normas de la galería", "Gallery rules", "Charte de la galerie"],
 		"kube.charter.text" => ["Una vez validado por el equipo, todos podrán ver tu kube. No debe contener nada:\n- sexual;\n- insultante u ofensivo;\n- protegido por derechos de autor;\n- ilegal, ni promover algo ilegal.", "Once approved by the team, everyone can see your kube. It must not contain anything:\n- sexual;\n- insulting or offensive;\n- protected by copyright;\n- illegal, or promoting something illegal.", "Une fois validé par l'équipe, votre kube sera visible de tous. Il ne doit rien contenir :\n- de sexuel ;\n- d'insultant ou d'offensant ;\n- de protégé par le droit d'auteur ;\n- d'illégal, ni faire la promotion de quelque chose d'illégal."],
 		"kube.charter.accept" => ["Acepto las normas", "I accept the rules", "J'accepte la charte"],
+		"kube.gallery.desc" => ["Descripción (opcional)", "Description (optional)", "Description (facultative)"],
 		"kube.gallery.send" => ["Enviar", "Send", "Envoyer"],
 		"kube.gallery.resend" => ["Enviar la actualización", "Send the update", "Envoyer la mise à jour"],
 		"kube.gallery.withdraw" => ["Retirar", "Withdraw", "Retirer"],

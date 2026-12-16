@@ -14,7 +14,7 @@
 			"online.version": "En ligne",
 			"modified": "Modifié",
 			"new": "Nouveau",
-			"by": "par", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
+			"by": "par", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
 			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "sera ajouté au jeu", "impl.declined": "ne sera pas ajouté", "impl.done": "ajouté au jeu",
 			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
 			"error": "Le serveur n'a pas pu le faire.",
@@ -30,7 +30,7 @@
 			"online.version": "Online",
 			"modified": "Modified",
 			"new": "New",
-			"by": "by", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
+			"by": "by", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
 			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "coming to the game", "impl.declined": "not coming", "impl.done": "in the game",
 			"changed": "This kube changed in the meantime: the list is reloaded.",
 			"error": "The server could not do it.",
@@ -46,7 +46,7 @@
 			"online.version": "Publicado",
 			"modified": "Modificado",
 			"new": "Nuevo",
-			"by": "de", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
+			"by": "de", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
 			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "llegará al juego", "impl.declined": "no llegará", "impl.done": "ya está en el juego",
 			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
 			"error": "El servidor no ha podido hacerlo.",
@@ -71,6 +71,8 @@
 		".staffKube .ver .st { font: 700 15px var(--cond); color: #fff; }",
 		".staffKube .ver img { display: block; width: 206px; height: 206px; margin: 4px auto; background: radial-gradient(#3d4448, #24282b 70%); }",
 		".staffKube .ver .smallButton { margin-top: 4px; }",
+		".staffKube .ver .desc { margin: 4px 2px; font-style: italic; color: #fff; overflow-wrap: anywhere; }",
+		".staffKube .ver .desc.none { color: inherit; opacity: 0.6; }",
 		".staffKube .info { margin: 6px 0; font-size: 11px; }",
 		".staffKube .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
 		".staffKube .acts .bigButton { width: auto; display: inline-block; }",
@@ -139,6 +141,7 @@
 		img.alt = v.name;
 		box.appendChild(img);
 		box.appendChild(el("div", null, v.name));
+		box.appendChild(el("div", "desc" + (v.desc ? "" : " none"), v.desc || t("nodesc")));
 		box.appendChild(el("div", null, t("sent") + " " + day(v.sent) + " · " + Math.ceil(v.size / 1024) + " Ko"));
 		var dl = el("a", "smallButton", t("download"));
 		dl.href = "/api/kubes/staff/" + k.id + "/" + which + ".kube";

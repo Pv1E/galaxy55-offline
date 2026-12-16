@@ -1,5 +1,6 @@
-// Page Kubes (/kubes) : les kubes des joueurs validés par l'équipe (GET /api/kubes), avec un like par compte. Pour le staff, le
-// serveur ajoute la modération (/api/kubes/staff.js, envoyé à lui seul).
+// Page Kubes (/kubes) : les kubes des joueurs validés par l'équipe (GET /api/kubes), avec un like par compte. Un clic sur un kube
+// ouvre sa fiche : sa description et sa vue 3D (kubeview.js, chargé au premier clic ; l'image si le navigateur n'a pas WebGL2).
+// Pour le staff, le serveur ajoute la modération (/api/kubes/staff.js, envoyé à lui seul).
 (function() {
 	"use strict";
 	if( document.documentElement.className.split(" ").indexOf("on-kubes") < 0 ) return;
@@ -10,6 +11,9 @@
 	var more = document.getElementById("kubes-more");
 	var tabs = document.getElementById("kubes-tabs");
 	var view = "latest", offset = 0, cards = [], session = null, loading = 0, noteKey = null;
+	// la fiche ouverte (null : fermée) et la vue 3D (chargée au premier clic)
+	var sheet = null, shown = null, viewerWaiting = null;
+	var hasGl = (function() { try { return !!document.createElement("canvas").getContext("webgl2"); } catch( e ) { return false; } })();
 
 	function setNote( k ) {
 		noteKey = k;
@@ -25,21 +29,15 @@
 
 	function loginUrl() { return "/oauth/login?next=" + encodeURIComponent("/kubes"); }
 
-	function card( k ) {
-		var c = el("div", "kubeCard");
-		var pic = el("div", "pic");
-		var img = el("img");
-		img.src = "/api/kubes/" + k.id + "/image?v=" + k.version;
-		img.alt = k.name;
-		img.loading = "lazy";
-		pic.appendChild(img);
-		c.appendChild(pic);
-		if( k.mine ) c.appendChild(el("span", "mine", t("kubes.mine")));
-		c.appendChild(el("div", "name", k.name));
+	function imageUrl( k ) { return "/api/kubes/" + k.id + "/image?v=" + k.version; }
+
+	function byLine( k ) {
 		var by = el("div", "by", t("kubes.by") + " ");
 		by.appendChild(el("b", null, k.author));
-		c.appendChild(by);
-		if( k.impl ) c.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
+		return by;
+	}
+
+	function likeButton( k ) {
 		var user = session && session.user;
 		var like = el(user ? "button" : "a", "like" + (k.liked ? " on" : ""), String(k.likes));
 		like.title = user ? t("kubes.like") : t("kubes.login");
@@ -49,7 +47,29 @@
 			if( k.mine ) like.disabled = true;
 			else like.onclick = function() { toggleLike(k, like); };
 		}
-		c.appendChild(document.createElement("div")).appendChild(like);
+		return like;
+	}
+
+	function card( k ) {
+		var c = el("div", "kubeCard");
+		// l'image et le nom ouvrent la fiche
+		var pic = el("button", "pic");
+		pic.type = "button";
+		pic.title = t("kubes.view");
+		pic.onclick = function() { openSheet(k); };
+		var img = el("img");
+		img.src = imageUrl(k);
+		img.alt = k.name;
+		img.loading = "lazy";
+		pic.appendChild(img);
+		c.appendChild(pic);
+		if( k.mine ) c.appendChild(el("span", "mine", t("kubes.mine")));
+		var name = el("div", "name", k.name);
+		name.onclick = function() { openSheet(k); };
+		c.appendChild(name);
+		c.appendChild(byLine(k));
+		if( k.impl ) c.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
+		c.appendChild(document.createElement("div")).appendChild(likeButton(k));
 		return c;
 	}
 
@@ -62,9 +82,135 @@
 			if( !o ) return;
 			k.liked = o.liked;
 			k.likes = o.likes;
-			b.textContent = String(k.likes);
-			b.classList.toggle("on", k.liked);
+			// la carte et la fiche montrent le même kube
+			render();
+			if( shown === k ) fillSheet();
 		});
+	}
+
+	// ---- la fiche d'un kube
+
+	/** la vue 3D (window.G55KubeView), chargée une fois ; f(null) si elle n'a pas pu se charger */
+	function withViewer( f ) {
+		if( window.G55KubeView ) return f(window.G55KubeView);
+		if( viewerWaiting ) return viewerWaiting.push(f);
+		viewerWaiting = [f];
+		var sc = document.createElement("script");
+		sc.src = document.getElementById("page-kubes").getAttribute("data-viewer") || "/kubeview.js";
+		sc.onload = sc.onerror = function() {
+			var w = viewerWaiting;
+			viewerWaiting = null;
+			for( var i = 0; i < w.length; i++ ) w[i](window.G55KubeView || null);
+		};
+		document.body.appendChild(sc);
+	}
+
+	function buildSheet() {
+		var back = el("div", "kubeView");
+		back.hidden = true;
+		back.onclick = function( e ) { if( e.target === back ) closeSheet(); };
+		var box = el("div", "kubeSheet");
+		box.setAttribute("role", "dialog");
+		box.setAttribute("aria-modal", "true");
+		var close = el("button", "close", "\u00d7");
+		close.type = "button";
+		close.onclick = closeSheet;
+		box.appendChild(close);
+		var stage = el("div", "stage");
+		var canvas = el("canvas");
+		var still = el("img", "still");
+		stage.appendChild(canvas);
+		stage.appendChild(still);
+		var tools = el("div", "tools");
+		var tiles = el("button", "smallButton");
+		tiles.type = "button";
+		tiles.onclick = function() {
+			var v = window.G55KubeView, st = v && v.state();
+			if( st ) v.setTiles(st.tiles % 3 + 1);
+			fillTools();
+		};
+		var spin = el("button", "smallButton");
+		spin.type = "button";
+		spin.onclick = function() {
+			var v = window.G55KubeView, st = v && v.state();
+			if( st ) v.setSpin(!st.spin);
+			fillTools();
+		};
+		tools.appendChild(tiles);
+		tools.appendChild(spin);
+		var left = el("div", "left");
+		left.appendChild(stage);
+		left.appendChild(tools);
+		box.appendChild(left);
+		var info = el("div", "info");
+		box.appendChild(info);
+		back.appendChild(box);
+		document.body.appendChild(back);
+		document.addEventListener("keydown", function( e ) { if( shown && e.key == "Escape" ) closeSheet(); });
+		sheet = { back: back, canvas: canvas, still: still, tools: tools, tiles: tiles, spin: spin, info: info, close: close };
+	}
+
+	function fillTools() {
+		var v = window.G55KubeView, st = v && v.state() || { tiles: 1, spin: true };
+		sheet.tiles.textContent = t("kubes.tile") + " " + st.tiles + "\u00d7" + st.tiles;
+		sheet.spin.textContent = t("kubes.spin");
+		sheet.spin.classList.toggle("on", st.spin);
+	}
+
+	function fillSheet() {
+		var k = shown, info = sheet.info;
+		info.textContent = "";
+		info.appendChild(el("h3", null, k.name));
+		info.appendChild(byLine(k));
+		if( k.impl ) info.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
+		if( k.desc ) info.appendChild(el("p", "desc", k.desc));
+		info.appendChild(document.createElement("div")).appendChild(likeButton(k));
+		sheet.close.title = t("kubes.close");
+		fillTools();
+	}
+
+	function openSheet( k ) {
+		if( !sheet ) buildSheet();
+		shown = k;
+		fillSheet();
+		// l'image tout de suite, la vue 3D par-dessus quand elle est prête
+		sheet.still.src = imageUrl(k);
+		sheet.still.alt = k.name;
+		sheet.still.hidden = false;
+		sheet.canvas.style.visibility = "hidden";
+		sheet.canvas.style.display = hasGl ? "" : "none";
+		sheet.tools.style.visibility = "hidden";
+		sheet.back.hidden = false;
+		document.documentElement.classList.add("kubeViewOpen");
+		sheet.close.focus();
+		if( !hasGl ) return;
+		withViewer(function( v ) {
+			if( shown !== k ) return;
+			if( !v ) {
+				sheet.canvas.style.display = "none";
+				return;
+			}
+			v.onChange = fillTools;
+			v.open(sheet.canvas, "/api/kubes/" + k.id + "/model?v=" + k.version, function( ok ) {
+				if( shown !== k ) return;
+				if( !ok ) {
+					sheet.canvas.style.display = "none";
+					return;
+				}
+				sheet.canvas.style.visibility = "";
+				sheet.still.hidden = true;
+				sheet.tools.style.visibility = "";
+				fillTools();
+			});
+		});
+	}
+
+	function closeSheet() {
+		if( !shown ) return;
+		shown = null;
+		sheet.back.hidden = true;
+		document.documentElement.classList.remove("kubeViewOpen");
+		if( window.G55KubeView ) window.G55KubeView.close();
 	}
 
 	function render() {
@@ -118,6 +264,7 @@
 		render();
 		setNote(noteKey);
 		more.textContent = t(view == "random" ? "kubes.shuffle" : "kubes.more");
+		if( shown ) fillSheet();
 	};
 
 	G.session().then(function( s ) {

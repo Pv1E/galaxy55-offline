@@ -7,6 +7,8 @@ typedef GalleryVersion = {
 	/** pending, approved, refused (la ultima mandada); approved o previous (la otra) */
 	var state : String;
 	var name : String;
+	/** la descripcion que el jugador ha escrito al mandarla (puede estar vacia) */
+	var desc : String;
 	/** numero de envio de ese kube (1, 2, 3...) */
 	var version : Int;
 	var sent : Float;
@@ -35,6 +37,7 @@ typedef GalleryCard = {
 	var author : String;
 	var likes : Int;
 	var impl : String;
+	var desc : String;
 	var liked : Bool;
 	var mine : Bool;
 	/** la version que se ensena: en la direccion de la imagen, para que el navegador no guarde la de antes */
@@ -51,13 +54,15 @@ typedef GalleryMine = {
 	var withdrawn : Bool;
 	var impl : String;
 	var likes : Int;
+	/** la descripcion de la ultima version mandada: el editor la propone al mandar otra */
+	var desc : String;
 	/** sha-256 de la ultima version mandada (en hexadecimal): el editor sabe si el kube ha cambiado desde el envio */
 	var hash : String;
 }
 
 enum GallerySendResult {
 	Sent( mine : GalleryMine );
-	/** el mismo .kube que la ultima version: nada cambia */
+	/** el mismo .kube y la misma descripcion que la ultima version: nada cambia */
 	Unchanged( mine : GalleryMine );
 	DailyLimit( max : Int );
 }
@@ -83,6 +88,8 @@ class KubeGalleryStore {
 	/** tamano maximo del .kube y de su imagen */
 	public static inline var MAX_KUBE = 64 << 10;
 	public static inline var MAX_IMAGE = 128 << 10;
+	/** caracteres de la descripcion */
+	public static inline var MAX_DESC = 200;
 	/** lado maximo de la imagen (la vista previa del editor: 206) */
 	public static inline var IMAGE_SIDE = 512;
 	public static inline var PAGE = 24;
@@ -93,8 +100,8 @@ class KubeGalleryStore {
 	public static var SCHEMA = [
 		"CREATE TABLE IF NOT EXISTS kube_gallery (id SERIAL PRIMARY KEY, etwin_id TEXT NOT NULL, file TEXT NOT NULL, author TEXT NOT NULL,"
 			+ " impl TEXT NOT NULL DEFAULT '', likes INTEGER NOT NULL DEFAULT 0, withdrawn TIMESTAMPTZ, published TIMESTAMPTZ, decided TIMESTAMPTZ, decided_by TEXT,"
-			+ " cur_state TEXT NOT NULL, cur_name TEXT NOT NULL, cur_version INTEGER NOT NULL, cur_sent TIMESTAMPTZ NOT NULL, cur_data BYTEA NOT NULL, cur_image BYTEA NOT NULL,"
-			+ " old_state TEXT, old_name TEXT, old_version INTEGER, old_sent TIMESTAMPTZ, old_data BYTEA, old_image BYTEA, UNIQUE (etwin_id, file))",
+			+ " cur_state TEXT NOT NULL, cur_name TEXT NOT NULL, cur_desc TEXT NOT NULL DEFAULT '', cur_version INTEGER NOT NULL, cur_sent TIMESTAMPTZ NOT NULL, cur_data BYTEA NOT NULL, cur_image BYTEA NOT NULL,"
+			+ " old_state TEXT, old_name TEXT, old_desc TEXT, old_version INTEGER, old_sent TIMESTAMPTZ, old_data BYTEA, old_image BYTEA, UNIQUE (etwin_id, file))",
 		"CREATE INDEX IF NOT EXISTS kube_gallery_published ON kube_gallery (published)",
 		"CREATE TABLE IF NOT EXISTS kube_gallery_likes (kube INTEGER NOT NULL REFERENCES kube_gallery (id), etwin_id TEXT NOT NULL, PRIMARY KEY (kube, etwin_id))",
 		"CREATE TABLE IF NOT EXISTS kube_gallery_sends (etwin_id TEXT NOT NULL, day DATE NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (etwin_id, day))",
@@ -118,10 +125,10 @@ class KubeGalleryStore {
 
 	static function mineOf( o : Dynamic ) : GalleryMine {
 		return { id : o.id, file : o.file, state : o.cur_state, online : o.withdrawn == null && (o.cur_state == "approved" || o.old_state == "approved"),
-			withdrawn : o.withdrawn != null, impl : o.impl, likes : o.likes, hash : o.hash };
+			withdrawn : o.withdrawn != null, impl : o.impl, likes : o.likes, desc : o.cur_desc, hash : o.hash };
 	}
 
-	static inline var MINE_COLS = "id, file, cur_state, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash";
+	static inline var MINE_COLS = "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash";
 
 	// ---------------------------------------------------------------- pagina publica
 
@@ -134,24 +141,25 @@ class KubeGalleryStore {
 		}
 		if( view == "random" ) offset = 0;
 		var sql = "SELECT id, author, likes, impl, CASE WHEN " + PUB_CUR + " THEN cur_name ELSE old_name END AS name,"
-			+ " CASE WHEN " + PUB_CUR + " THEN cur_version ELSE old_version END AS version,"
+			+ " CASE WHEN " + PUB_CUR + " THEN cur_version ELSE old_version END AS version, CASE WHEN " + PUB_CUR + " THEN cur_desc ELSE old_desc END AS about,"
 			+ " etwin_id = $1 AS mine, EXISTS (SELECT 1 FROM kube_gallery_likes l WHERE l.kube = g.id AND l.etwin_id = $1) AS liked"
 			+ " FROM kube_gallery g WHERE " + PUBLIC + " ORDER BY " + order + " LIMIT " + (PAGE + 1) + " OFFSET $2";
 		return pool.query(sql, [viewer == null ? "" : viewer, offset]).then(function( r : PgResult ) {
 			var more = r.rows.length > PAGE;
 			var kubes = [for( i in 0...Std.int(Math.min(PAGE, r.rows.length)) ) {
 				var o = r.rows[i];
-				({ id : o.id, name : o.name, author : o.author, likes : o.likes, impl : o.impl, liked : viewer != null && o.liked, mine : viewer != null && o.mine,
+				({ id : o.id, name : o.name, author : o.author, likes : o.likes, impl : o.impl, desc : o.about == null ? "" : o.about, liked : viewer != null && o.liked, mine : viewer != null && o.mine,
 					version : o.version } : GalleryCard);
 			}];
 			return { kubes : kubes, more : more };
 		});
 	}
 
-	/** la imagen de la version publica (null: no esta en la pagina) */
-	public function publicImage( id : Int ) : Promise<Null<Buffer>> {
-		return pool.query("SELECT CASE WHEN " + PUB_CUR + " THEN cur_image ELSE old_image END AS image FROM kube_gallery WHERE id = $1 AND " + PUBLIC, [id])
-			.then(r -> r.rows.length == 0 ? null : (r.rows[0].image : Buffer));
+	/** la imagen (image) o el .kube (data) de la version publica (null: no esta en la pagina) */
+	public function publicFile( id : Int, what : String ) : Promise<Null<Buffer>> {
+		var col = what == "data" ? "data" : "image";
+		return pool.query("SELECT CASE WHEN " + PUB_CUR + " THEN cur_" + col + " ELSE old_" + col + " END AS f FROM kube_gallery WHERE id = $1 AND " + PUBLIC, [id])
+			.then(r -> r.rows.length == 0 ? null : (r.rows[0].f : Buffer));
 	}
 
 	/** like (on) o no de la cuenta a un kube de la pagina, no suyo; null si no se puede. Los likes que quedan */
@@ -182,9 +190,9 @@ class KubeGalleryStore {
 	/**
 	 * El jugador manda su kube (file: su archivo en el editor). La primera vez espera la validacion; despues es una version nueva:
 	 * si la ultima estaba validada, se queda en la pagina (old) mientras se valida esta; si no, esta la sustituye. Un kube retirado
-	 * vuelve. El mismo .kube que la ultima version no cambia nada ni cuenta en el limite del dia
+	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada ni cuenta en el limite del dia
 	 */
-	public function send( etwinId : String, author : String, file : String, name : String, data : Buffer, image : Buffer ) : Promise<GallerySendResult> {
+	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer ) : Promise<GallerySendResult> {
 		return transaction(function( c : PgClient ) {
 			var row : Dynamic = null;
 			return c.query("SELECT pg_advisory_xact_lock(55056, hashtext($1))", [etwinId]).then(function(_) {
@@ -193,18 +201,18 @@ class KubeGalleryStore {
 				row = r.rows.length == 0 ? null : r.rows[0];
 				return c.query("SELECT count FROM kube_gallery_sends WHERE etwin_id = $1 AND day = CURRENT_DATE", [etwinId]);
 			}).then(function( r : PgResult ) : Promise<GallerySendResult> {
-				if( row != null && row.withdrawn == null && (row.cur_data : Buffer).equals(data) ) return Promise.resolve(Unchanged(mineOf(row)));
+				if( row != null && row.withdrawn == null && row.cur_desc == desc && (row.cur_data : Buffer).equals(data) ) return Promise.resolve(Unchanged(mineOf(row)));
 				var today = r.rows.length == 0 ? 0 : (r.rows[0].count : Int);
 				if( today >= DAILY ) return Promise.resolve(DailyLimit(DAILY));
 				var q = row == null
-					? c.query("INSERT INTO kube_gallery (etwin_id, file, author, cur_state, cur_name, cur_version, cur_sent, cur_data, cur_image)"
-						+ " VALUES ($1, $2, $3, 'pending', $4, 1, now(), $5, $6) RETURNING " + MINE_COLS, [etwinId, file, author, name, data, image])
+					? c.query("INSERT INTO kube_gallery (etwin_id, file, author, cur_state, cur_name, cur_desc, cur_version, cur_sent, cur_data, cur_image)"
+						+ " VALUES ($1, $2, $3, 'pending', $4, $7, 1, now(), $5, $6) RETURNING " + MINE_COLS, [etwinId, file, author, name, data, image, desc])
 					: row.cur_state == "approved"
-						? c.query("UPDATE kube_gallery SET old_state = 'approved', old_name = cur_name, old_version = cur_version, old_sent = cur_sent, old_data = cur_data, old_image = cur_image,"
-							+ " cur_state = 'pending', cur_name = $3, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL"
-							+ " WHERE id = $1 AND etwin_id = $2 RETURNING " + MINE_COLS, [row.id, etwinId, name, data, image, author])
-						: c.query("UPDATE kube_gallery SET cur_state = 'pending', cur_name = $3, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL"
-							+ " WHERE id = $1 AND etwin_id = $2 RETURNING " + MINE_COLS, [row.id, etwinId, name, data, image, author]);
+						? c.query("UPDATE kube_gallery SET old_state = 'approved', old_name = cur_name, old_desc = cur_desc, old_version = cur_version, old_sent = cur_sent, old_data = cur_data, old_image = cur_image,"
+							+ " cur_state = 'pending', cur_name = $3, cur_desc = $7, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL"
+							+ " WHERE id = $1 AND etwin_id = $2 RETURNING " + MINE_COLS, [row.id, etwinId, name, data, image, author, desc])
+						: c.query("UPDATE kube_gallery SET cur_state = 'pending', cur_name = $3, cur_desc = $7, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL"
+							+ " WHERE id = $1 AND etwin_id = $2 RETURNING " + MINE_COLS, [row.id, etwinId, name, data, image, author, desc]);
 				var mine : GalleryMine = null;
 				return q.then(function( r : PgResult ) {
 					mine = mineOf(r.rows[0]);
@@ -225,14 +233,14 @@ class KubeGalleryStore {
 
 	// ---------------------------------------------------------------- staff
 
-	static var ENTRY_COLS = "id, file, author, etwin_id, impl, likes, withdrawn, published, decided, cur_state, cur_name, cur_version, cur_sent,"
-		+ " octet_length(cur_data) AS cur_size, old_state, old_name, old_version, old_sent, octet_length(old_data) AS old_size";
+	static var ENTRY_COLS = "id, file, author, etwin_id, impl, likes, withdrawn, published, decided, cur_state, cur_name, cur_desc, cur_version, cur_sent,"
+		+ " octet_length(cur_data) AS cur_size, old_state, old_name, old_desc, old_version, old_sent, octet_length(old_data) AS old_size";
 
 	static function entryOf( o : Dynamic ) : GalleryEntry {
 		return { id : o.id, file : o.file, author : o.author, etwinId : o.etwin_id, impl : o.impl, likes : o.likes, withdrawn : time(o.withdrawn),
 			published : time(o.published), decided : time(o.decided),
-			cur : { state : o.cur_state, name : o.cur_name, version : o.cur_version, sent : time(o.cur_sent), size : o.cur_size },
-			old : o.old_state == null ? null : { state : o.old_state, name : o.old_name, version : o.old_version, sent : time(o.old_sent), size : o.old_size } };
+			cur : { state : o.cur_state, name : o.cur_name, desc : o.cur_desc, version : o.cur_version, sent : time(o.cur_sent), size : o.cur_size },
+			old : o.old_state == null ? null : { state : o.old_state, name : o.old_name, desc : o.old_desc == null ? "" : o.old_desc, version : o.old_version, sent : time(o.old_sent), size : o.old_size } };
 	}
 
 	/** pending (a validar, los mas viejos primero), refused, online (en la pagina) o withdrawn (retirados por su autor) */

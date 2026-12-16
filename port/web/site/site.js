@@ -122,7 +122,11 @@
 			"kubes.error": "La galerie ne répond pas. Réessayez dans un instant.",
 			"kubes.impl.planned": "Sera ajouté au jeu",
 			"kubes.impl.declined": "Ne sera pas ajouté au jeu",
-			"kubes.impl.done": "Ajouté au jeu"
+			"kubes.impl.done": "Ajouté au jeu",
+			"kubes.view": "Voir en 3D",
+			"kubes.tile": "Mosaïque",
+			"kubes.spin": "Rotation auto",
+			"kubes.close": "Fermer"
 		},
 		en: {
 			"nav.about": "About",
@@ -243,7 +247,11 @@
 			"kubes.error": "The gallery is not answering. Try again in a moment.",
 			"kubes.impl.planned": "Coming to the game",
 			"kubes.impl.declined": "Not coming to the game",
-			"kubes.impl.done": "In the game"
+			"kubes.impl.done": "In the game",
+			"kubes.view": "View in 3D",
+			"kubes.tile": "Tiling",
+			"kubes.spin": "Auto-rotate",
+			"kubes.close": "Close"
 		},
 		es: {
 			"nav.about": "Presentación",
@@ -364,7 +372,11 @@
 			"kubes.error": "La galería no responde. Vuelve a intentarlo en un momento.",
 			"kubes.impl.planned": "Llegará al juego",
 			"kubes.impl.declined": "No llegará al juego",
-			"kubes.impl.done": "Ya está en el juego"
+			"kubes.impl.done": "Ya está en el juego",
+			"kubes.view": "Ver en 3D",
+			"kubes.tile": "Mosaico",
+			"kubes.spin": "Girar solo",
+			"kubes.close": "Cerrar"
 		}
 	};
 

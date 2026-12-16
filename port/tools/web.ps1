@@ -14,25 +14,29 @@ if ($Release) { $Out = "build\web" }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 & haxe port\web.hxml
 if ($LASTEXITCODE -ne 0) { throw "haxe port\web.hxml: error" }
+# la vista 3D de los kubes de la pagina /kubes (KubeView), aparte del juego: solo se carga al abrir un kube
+& haxe port\kubeview.hxml
+if ($LASTEXITCODE -ne 0) { throw "haxe port\kubeview.hxml: error" }
 if (Test-Path $Out) {
 	# la carpeta se rehace entera (no quedan archivos de una version anterior)
 	if ($Release) { Remove-Item -Recurse -Force $Out }
 }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $full = (Resolve-Path $Out).Path
-if ($full -ne (Resolve-Path "port\out\web").Path) { Copy-Item "port\out\web\galaxy55.js" $Out }
+if ($full -ne (Resolve-Path "port\out\web").Path) { Copy-Item "port\out\web\galaxy55.js", "port\out\web\kubeview.js" $Out }
 # la licencia de fflate (MIT), que va dentro de galaxy55.js
 Copy-Item "port\web\vendor\fflate.LICENSE" $Out
 # el icono de las paginas (el de galaxy55.com), en la raiz: los navegadores tambien piden /favicon.ico
 Copy-Item "port\web\favicon.ico" $Out
 # el sitio: index.html (presentacion en /, el juego en /play), play.html (la misma pagina, para las direcciones de antes y los
 # servidores de ficheros sin mas) y lo comun (site/: estilo, textos, imagenes, fuente);
-# galaxy55.js, site.js, site.css y kubes.js con ?v= y el principio de su sha-256: tras una version nueva, el navegador no usa los de antes
+# galaxy55.js, kubeview.js, site.js, site.css y kubes.js con ?v= y el principio de su sha-256: tras una version nueva, el navegador no usa los de antes
 # (el servidor no deja entrar a un juego de otra version)
 $utf8 = New-Object Text.UTF8Encoding $false
 function Get-ShortHash([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash.Substring(0, 12).ToLower() }
 $vers = @{
 	'"/galaxy55.js"' = '"/galaxy55.js?v=' + (Get-ShortHash "port\out\web\galaxy55.js") + '"'
+	'"/kubeview.js"' = '"/kubeview.js?v=' + (Get-ShortHash "port\out\web\kubeview.js") + '"'
 	'"/site/site.js"' = '"/site/site.js?v=' + (Get-ShortHash "port\web\site\site.js") + '"'
 	'"/site/site.css"' = '"/site/site.css?v=' + (Get-ShortHash "port\web\site\site.css") + '"'
 	'"/site/kubes.js"' = '"/site/kubes.js?v=' + (Get-ShortHash "port\web\site\kubes.js") + '"'

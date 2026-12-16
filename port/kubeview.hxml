@@ -1,0 +1,26 @@
+# Vista 3D de los kubes de la pagina /kubes (anadido del port, KubeView): JavaScript + WebGL2 con Heaps, aparte del juego. Solo lo
+# que dibuja la vista previa del editor de kubes (KubeData, IconMesh, Models); -dce full deja fuera lo demas.
+# Desde la raiz del repo: haxe port/kubeview.hxml ; lo arma con el juego port/tools/web.ps1.
+--macro allowPackage('flash')
+--macro allowPackage('sys')
+--macro NodeCompat.init()
+-cp port/game
+-cp port/core
+-cp port/net
+-cp port/server
+-cp port/explore
+-cp libs/libs-haxe3
+-cp libs/libs-haxe2
+-cp src/G55/com
+-cp src/G55/fla/client/src
+-cp stubs
+-cp port/shim
+-cp port/node
+-cp port/web
+-lib heaps
+-D haxe3
+-D web
+-D analyzer-optimize
+-dce full
+-main KubeView
+-js port/out/web/kubeview.js

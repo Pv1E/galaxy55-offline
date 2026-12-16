@@ -15,6 +15,8 @@ typedef GalleryMine = {
 	/** la puesta en el juego que decide el staff: "", planned, declined, done */
 	var impl : String;
 	var likes : Int;
+	/** la descripcion de la ultima version mandada */
+	var desc : String;
 	/** sha-256 de la ultima version mandada */
 	var hash : String;
 }
@@ -40,6 +42,8 @@ class KubeGallery {
 	public static inline var PAGE = "/kubes";
 	/** lo que acepta el servidor (KubeGalleryStore.MAX_KUBE) */
 	public static inline var MAX_KUBE = 64 << 10;
+	/** caracteres de la descripcion (KubeGalleryStore.MAX_DESC) */
+	public static inline var MAX_DESC = 200;
 
 	/** los kubes mandados, por archivo; null mientras no se sabe */
 	public static var mine(default, null) : Null<Map<String, GalleryMine>>;
@@ -91,13 +95,13 @@ class KubeGallery {
 		});
 	}
 
-	/** manda la version guardada de un kube (su .kube y la imagen de la galeria); la charte ya esta aceptada */
-	public static function send( file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, done : GallerySend -> Void ) {
+	/** manda la version guardada de un kube (su .kube, la imagen de la galeria y la descripcion); la charte ya esta aceptada */
+	public static function send( file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, desc : String, done : GallerySend -> Void ) {
 		if( kube.length > MAX_KUBE ) {
 			done(TooBig);
 			return;
 		}
-		var body = haxe.Json.stringify({ charter : true, kube : haxe.crypto.Base64.encode(kube), image : haxe.crypto.Base64.encode(image) });
+		var body = haxe.Json.stringify({ charter : true, desc : desc, kube : haxe.crypto.Base64.encode(kube), image : haxe.crypto.Base64.encode(image) });
 		req("POST", "/api/kubes/mine/" + StringTools.urlEncode(file), body).then(function( r : js.html.Response ) : Promise<Dynamic> {
 			var status = r.status;
 			return r.json().then(function( o : Dynamic ) {
@@ -166,16 +170,19 @@ class KubeGallery {
 }
 
 /**
- * La ventana Galerie del editor de kubes (GalaxyApp.openKubeGallery): el estado del kube abierto, la charte de la galeria que hay
- * que aceptar antes de mandarlo, Envoyer, Retirer, la pagina /kubes en otra pestana. Mandar guarda antes el kube si tiene cambios.
+ * La ventana Galerie del editor de kubes (GalaxyApp.openKubeGallery): el estado del kube abierto, su descripcion (la de la ultima
+ * version mandada al abrir), la charte de la galeria que hay que aceptar antes de mandarlo, Envoyer, Retirer, la pagina /kubes en
+ * otra pestana. Mandar guarda antes el kube si tiene cambios.
  * La primera vez ensena antes los consejos del staff para que un kube se acepte (Settings.kubeGuided); despues, con Conseils.
  */
 class KubeGalleryWindow extends Screen {
 
 	static inline var X = 240;
-	static inline var Y = 70;
+	static inline var Y = 40;
 	static inline var W = 800;
-	static inline var H = 580;
+	static inline var H = 640;
+	/** escala del texto de la descripcion: tres lineas en su recuadro */
+	static inline var DESC_SCALE = 1.45;
 
 	var editor : KubeEditor;
 	var onClosed : Void -> Void;
@@ -185,6 +192,10 @@ class KubeGalleryWindow extends Screen {
 	var accept : CheckBox;
 	var sendButton : Button;
 	var withdrawButton : Button;
+	var descField : TextField;
+	var descCount : h2d.Text;
+	/** la descripcion escrita (se queda al ir a los consejos y volver); null: todavia la de la galeria */
+	var descText : Null<String>;
 	var busy = false;
 	/** segundos para volver a pulsar Retirer */
 	var askWithdraw = 0.;
@@ -203,6 +214,8 @@ class KubeGalleryWindow extends Screen {
 		removeChildren();
 		widgets = [];
 		nameText = stateText = msg = null;
+		descCount = null;
+		descField = null;
 		accept = null;
 		sendButton = withdrawButton = null;
 		var bg = new h2d.Graphics(this);
@@ -240,40 +253,69 @@ class KubeGalleryWindow extends Screen {
 
 	function showSend() {
 		var x = frame(), tw = W - 60;
-		var bg = new h2d.Graphics(this);
 		Theme.text(this, Lang.t("kube.gallery.title"), 2.4, Theme.ACCENT, x, Y + 20);
-		nameText = Theme.text(this, "", 1.9, Theme.TEXT, x, Y + 70);
-		stateText = Theme.text(this, "", 1.4, Theme.CYAN, x, Y + 104);
+		nameText = Theme.text(this, "", 1.9, Theme.TEXT, x, Y + 66);
+		stateText = Theme.text(this, "", 1.4, Theme.CYAN, x, Y + 98);
 		stateText.maxWidth = tw / stateText.scaleX;
-		Theme.rect(bg, x, Y + 160, tw, 1, 0xFFFFFF, 0.12);
-		Theme.text(this, Lang.t("kube.charter.title"), 1.7, Theme.TEXT, x, Y + 174);
-		var charter = Theme.text(this, Lang.t("kube.charter.text"), 1.35, Theme.TEXT, x, Y + 208);
+		// la descripcion: un parrafo de tres lineas como mucho, sin saltos de linea (Intro no hace nada)
+		Theme.text(this, Lang.t("kube.gallery.desc"), 1.4, Theme.TEXT, x, Y + 146);
+		descCount = Theme.text(this, "", 1.2, Theme.DIM, x, Y + 149);
+		descField = new TextField(this, "", "", tw, 84, tw - 30);
+		descField.maxLen = KubeGallery.MAX_DESC;
+		var input = descField.input;
+		input.setScale(DESC_SCALE);
+		input.inputWidth = null;
+		input.multiline = true;
+		input.maxWidth = (tw - 28) / DESC_SCALE;
+		input.setPosition(14, 8);
+		// el fondo de TextField es de una linea: aqui el recuadro entero es el de la fila
+		input.backgroundColor = null;
+		descField.onType = function( t : String ) {
+			if( t.indexOf("\n") >= 0 || t.indexOf("\r") >= 0 ) {
+				var cursor = input.cursorIndex;
+				input.text = ~/[\r\n]/g.replace(t, "");
+				input.cursorIndex = Std.int(Math.min(cursor, input.text.length));
+			}
+			descText = input.text;
+			refresh();
+		};
+		add(descField, x, Y + 172);
+		var g = new h2d.Graphics(this);
+		Theme.rect(g, x, Y + 268, tw, 1, 0xFFFFFF, 0.12);
+		Theme.text(this, Lang.t("kube.charter.title"), 1.7, Theme.TEXT, x, Y + 278);
+		var charter = Theme.text(this, Lang.t("kube.charter.text"), 1.35, Theme.TEXT, x, Y + 308);
 		charter.maxWidth = tw / charter.scaleX;
 		accept = new CheckBox(this, Lang.t("kube.charter.accept"), false, tw, 48);
-		add(accept, x, Y + 352);
+		add(accept, x, Y + 430);
 		accept.onChange = function( _ ) refresh();
-		msg = Theme.text(this, "", 1.4, Theme.ACCENT, x, Y + 414);
+		msg = Theme.text(this, "", 1.4, Theme.ACCENT, x, Y + 484);
 		msg.maxWidth = tw / msg.scaleX;
 		var bw = Std.int((tw - 20) / 2);
 		sendButton = new Button(this, Lang.t("kube.gallery.send"), bw, 50);
-		add(sendButton, x, Y + 452);
+		add(sendButton, x, Y + 512);
 		sendButton.onActivate = send;
 		withdrawButton = new Button(this, Lang.t("kube.gallery.withdraw"), bw, 50);
-		add(withdrawButton, x + bw + 20, Y + 452);
+		add(withdrawButton, x + bw + 20, Y + 512);
 		withdrawButton.onActivate = withdraw;
 		var open = new Button(this, Lang.t("kube.gallery.open"), bw, 50);
-		add(open, x, Y + 510);
+		add(open, x, Y + 570);
 		open.onActivate = function() js.Browser.window.open(KubeGallery.PAGE, "_blank", "noopener");
 		var close = new Button(this, Lang.t("kube.gallery.close"), bw, 50);
-		add(close, x + bw + 20, Y + 510);
+		add(close, x + bw + 20, Y + 570);
 		close.onActivate = this.close;
 		// los consejos, arriba a la derecha
 		var tips = new Button(this, Lang.t("kube.guide.open"), 200, 44);
 		add(tips, X + W - 30 - 200, Y + 18);
 		tips.onActivate = showGuide;
 		onBack = this.close;
-		setFocus(0);
+		// el foco en la charte: Intro no empieza a escribir sin querer
+		setFocus(1);
 		refresh();
+	}
+
+	/** la descripcion que se mandara: la escrita o, si no, la de la ultima version mandada */
+	function currentDesc( m : Null<GalleryMine> ) : String {
+		return descText != null ? descText : m == null || m.desc == null ? "" : m.desc;
 	}
 
 	function refresh() {
@@ -287,7 +329,11 @@ class KubeGalleryWindow extends Screen {
 			if( m.online && m.likes > 0 ) lines[0] += "   ·   " + StringTools.replace(Lang.t("kube.gallery.likes"), "%n%", "" + m.likes);
 		}
 		// el kube del editor ya no es el que se mando: Envoyer manda la version nueva
-		var newer = m != null && !m.withdrawn && (editor.dirty || editor.galleryHash() != m.hash);
+		var desc = currentDesc(m);
+		if( descField.text != desc && !descField.typing ) descField.text = desc;
+		descCount.text = SafeText.length(desc) + " / " + KubeGallery.MAX_DESC;
+		descCount.x = X + W - 30 - descCount.textWidth * descCount.scaleX;
+		var newer = m != null && !m.withdrawn && (editor.dirty || editor.galleryHash() != m.hash || desc != m.desc);
 		if( newer ) lines.push(Lang.t("kube.gallery.changed"));
 		nameText.text = editor.kube.name;
 		stateText.text = lines.join("\n");
@@ -311,9 +357,12 @@ class KubeGalleryWindow extends Screen {
 			return;
 		}
 		busy = true;
+		descField.stopTyping();
+		var desc = SafeText.clean(currentDesc(KubeGallery.get(p.file)), KubeGallery.MAX_DESC);
+		descText = desc;
 		message(Lang.t("kube.gallery.sending"));
 		refresh();
-		KubeGallery.send(p.file, p.kube, p.image, function( r : GallerySend ) {
+		KubeGallery.send(p.file, p.kube, p.image, desc, function( r : GallerySend ) {
 			busy = false;
 			switch( r ) {
 				case Sent: message(Lang.t("kube.gallery.sent"));
