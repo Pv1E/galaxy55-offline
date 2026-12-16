@@ -16,7 +16,7 @@
 			try { history.replaceState(null, "", "/play" + location.search + location.hash); } catch( e ) {}
 			p = "/play";
 		}
-		document.documentElement.className = p == "/play" ? "on-play" : "on-about";
+		document.documentElement.className = p == "/play" ? "on-play" : p == "/kubes" ? "on-kubes" : "on-about";
 	})();
 </script>
 <link rel="icon" href="/favicon.ico">
@@ -28,7 +28,7 @@
 	<div class="account" id="account" style="display: none"><span data-t="account.as"></span><b id="account-name"></b><button id="logout" type="button" data-t="account.logout"></button></div>
 	<div class="tools"><a href="#" data-lang="fr">FR</a> <a href="#" data-lang="en">EN</a> <a href="#" data-lang="es">ES</a></div>
 	<nav>
-		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a><a href="/oauth/login?next=%2Fplay" id="nav-login" data-t="nav.login"></a></span>
+		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="/kubes" class="kubes" data-t="nav.kubes"></a><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a><a href="/oauth/login?next=%2Fplay" id="nav-login" data-t="nav.login"></a></span>
 	</nav>
 </div></div>
 
@@ -149,11 +149,31 @@
 
 </div>
 
+<div id="page-kubes">
+
+		<div class="sbox kubes">
+			<h2 data-t="kubes.title"></h2>
+			<p data-t="kubes.intro"></p>
+			<div class="kubeTabs" id="kubes-tabs">
+				<button type="button" data-view="latest" data-t="kubes.latest"></button>
+				<button type="button" data-view="random" data-t="kubes.random"></button>
+				<button type="button" data-view="popular" data-t="kubes.popular"></button>
+			</div>
+			<div id="kubes-public">
+				<div class="kubeGrid" id="kubes-grid"></div>
+				<p class="kubesNote" id="kubes-note"></p>
+				<p class="kubesMore"><button class="smallButton" id="kubes-more" type="button"></button></p>
+			</div>
+		</div>
+
+</div>
+
 </div></div>
 
 <div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
 
 <script src="/site/site.js"></script>
+<script src="/site/kubes.js"></script>
 <script>
 if( document.documentElement.className == "on-play" ) (function() {
 	// plein ecran: el marco del juego (no toda la pagina); Ctrl+W, Ctrl+N... van al juego (Chrome, Edge: Keyboard Lock, solo las teclas

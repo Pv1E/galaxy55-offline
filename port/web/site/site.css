@@ -43,9 +43,10 @@ a:hover { color: #ffd76a; }
 	text-shadow: 0 2px 2px #000; }
 #siteHeader nav a + a { border-left: 1px dashed var(--gold-dim); }
 #siteHeader nav a.mid { border-left: 1px dashed var(--gold-dim); border-right: 1px dashed var(--gold-dim); }
-#siteHeader nav a:hover, #siteHeader nav a.current, html.on-about #siteHeader nav a.about, html.on-play #siteHeader nav a.mid { color: #fff; }
-/* index.html es las dos paginas: Presentation (/) y Jouer (/play), segun la ruta */
-html.on-about #page-play, html.on-play #page-about { display: none; }
+#siteHeader nav a:hover, #siteHeader nav a.current, html.on-about #siteHeader nav a.about, html.on-play #siteHeader nav a.mid,
+	html.on-kubes #siteHeader nav a.kubes { color: #fff; }
+/* index.html es las tres paginas: Presentation (/), Jouer (/play) y Kubes (/kubes), segun la ruta */
+html:not(.on-about) #page-about, html:not(.on-play) #page-play, html:not(.on-kubes) #page-kubes { display: none; }
 #siteHeader .tools { position: absolute; right: 8px; top: 8px; font-size: 12px; color: var(--cream); text-shadow: 0 1px 2px #000; }
 #siteHeader .tools a { color: var(--cream); text-decoration: none; padding: 0 3px; }
 #siteHeader .tools a.on { color: var(--gold); font-weight: bold; }
@@ -188,6 +189,37 @@ html.g55-full .gameFrame { position: fixed; inset: 0; z-index: 100; width: auto;
 .key.mouse { padding-left: 18px; background: var(--key) url("img/mouse.png") no-repeat 2px 50%; }
 .tips { margin: 0 4px; padding-left: 18px; color: var(--cream); }
 .tips li { margin-bottom: 7px; }
+
+/* ---- Kubes : la galerie des kubes des joueurs (kubes.js) ---- */
+.kubeTabs { display: flex; gap: 4px; margin: 0 4px 10px; flex-wrap: wrap; }
+.kubeTabs button { padding: 4px 14px; border: 0; border-radius: 2px; background: var(--box-dark); color: var(--cream); cursor: pointer;
+	font: 300 20px/1.2 var(--cond); box-shadow: 0 0 1px #000; }
+.kubeTabs button:hover { color: var(--gold); }
+.kubeTabs button.on { background: var(--slate); color: #fff; box-shadow: inset 0 -2px 0 var(--gold), 0 0 1px #000; }
+.kubeTabs .count { color: var(--gold); margin-left: 4px; }
+.kubeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; margin: 0 4px; }
+.kubeCard { position: relative; background: var(--slate); border-radius: 2px; box-shadow: 0 0 1px #000; padding: 8px; text-align: center; color: var(--cream); }
+.kubeCard .pic { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: radial-gradient(#3d4448, #24282b 70%);
+	border-radius: 2px; margin-bottom: 6px; }
+.kubeCard .pic img { width: 100%; max-width: 206px; display: block; }
+.kubeCard .name { font: 700 20px/1.15 var(--cond); color: #fff; overflow-wrap: anywhere; }
+.kubeCard .by { font-size: 11px; margin: 2px 0 6px; }
+.kubeCard .by b { color: var(--gold); font-weight: normal; }
+.kubeCard .impl { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 9px; background: var(--box-dark); font-size: 11px; }
+.kubeCard .impl.planned { color: var(--gold); }
+.kubeCard .impl.done { background: #3c5a1e; color: #fff; }
+.kubeCard .impl.declined { color: #b9a99a; }
+.kubeCard .mine { position: absolute; left: 8px; top: 8px; padding: 0 6px; border-radius: 2px; background: var(--gold); color: #2a1406;
+	font: bold 11px/16px Arial, sans-serif; }
+.kubeCard .like { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 0; border-radius: 2px; background: var(--box-dark);
+	color: var(--cream); font: bold 12px Arial, sans-serif; cursor: pointer; box-shadow: 0 0 1px #000; text-decoration: none; }
+.kubeCard .like::before { content: "\2665"; font-size: 14px; color: #8a7a6c; }
+.kubeCard .like:hover { color: var(--gold); }
+.kubeCard .like.on::before { color: #ff6f5e; }
+.kubeCard .like[disabled] { cursor: default; color: var(--cream); }
+.kubesNote { text-align: center; color: var(--cream); }
+.kubesNote:empty { display: none; }
+.kubesMore { text-align: center; margin: 12px 0 4px; }
 
 /* ---- pied ---- */
 #siteFooter { max-width: 1000px; margin: 0 auto; padding: 10px 10px 30px; color: #a08670; font-size: 11px; text-align: center; }
