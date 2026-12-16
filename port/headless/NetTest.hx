@@ -1923,6 +1923,26 @@ class NetTest {
 			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
 		}
 		check("anticheat: el laser con el turbo minero cerca, 40 bloques: todos", minedOk == 40 && total() == 0, minedOk + " " + countsText());
+		// el mismo turbo con el planeta vuelto a cargar de lo guardado (vacio y descargado, o el servidor reiniciado): sigue contando.
+		// Antes el servidor solo veia los turbos puestos desde que cargo el planeta: el laser iba 3 veces demasiado rapido
+		var leoKey = ls.instance.key;
+		leo.client.send(CTakeoff);
+		check("anticheat: Leo despega", until(() -> ls.instance == null));
+		var worlds = @:privateAccess server.worlds;
+		@:privateAccess worlds.unload(@:privateAccess worlds.instances.get(leoKey));
+		leo.client.send(CLand("", TutoSetup.PLANET));
+		check("anticheat: Leo vuelve a su planeta, cargado de lo guardado", until(() -> ls.instance != null && ls.instance.ready(), 30)
+			&& ls.instance.world != w && ls.instance.world.block(col.x + 11, col.y, top) == turbo);
+		w = ls.instance.world;
+		place(ls, col.x - 0.5, gy, gz);
+		for( _ in 0...10 ) play(ls, col.x - 0.5, gy, gz);
+		minedOk = 0;
+		for( _ in 0...40 ) {
+			now += 1 / base.minePower(3, 1, rockB.requiredPower) / 32 + 0.01;
+			if( cheat.mine(ls, rockB, col.x, col.y, top - 1) ) minedOk++;
+		}
+		check("anticheat: el turbo de antes de cargar el planeta, 40 bloques a su ritmo: todos", minedOk == 40 && total() == 0,
+			minedOk + " " + countsText());
 		setCell(col.x + 11, col.y, top, null);
 		now += 6;
 		minedOk = 0;
@@ -2223,6 +2243,27 @@ class NetTest {
 			for( _ in 0...30 ) if( cheat.mine(as, rockB, col.x + 1, col.y, w.topCollide(col.x, col.y) - 1) ) ok++;
 			if( ok == 0 || ok >= 30 ) throw "rotos " + ok;
 		}));
+		// con un turbo minero cerca (x3) tampoco: 30 de golpe, y el doble de su ritmo, se notan
+		var aTurbo = Block.get(BMiningGenerator), atop = aw.topCollide(col.x, col.y);
+		aw.setBlock(col.x + 11, col.y, atop, aTurbo);
+		as.instance.process.onSet(col.x + 11, col.y, atop, null, aTurbo);
+		check("anticheat: con el turbo minero, romper 30 bloques de golpe: los de mas no se rompen", again("fastmine", () -> {
+			wait(3);
+			var ok = 0;
+			for( _ in 0...30 ) if( cheat.mine(as, rockB, col.x + 1, col.y, atop - 1) ) ok++;
+			if( ok == 0 || ok >= 30 ) throw "rotos " + ok;
+		}));
+		check("anticheat: con el turbo minero, el doble de su ritmo: los de mas no se rompen", again("fastmine", () -> {
+			wait(3);
+			var ok = 0;
+			for( _ in 0...60 ) {
+				now += 1 / base.minePower(6, 1, rockB.requiredPower) / 32;
+				if( cheat.mine(as, rockB, col.x + 1, col.y, atop - 1) ) ok++;
+			}
+			if( ok == 0 || ok >= 60 ) throw "rotos " + ok;
+		}));
+		aw.setBlock(col.x + 11, col.y, atop, null);
+		as.instance.process.onSet(col.x + 11, col.y, atop, aTurbo, null);
 		check("anticheat: a Ana, \"Accion prohibida\"", until(() -> ana.notice("ac.denied")));
 		// en creativo (lo da el servidor) no se mira
 		clear();
