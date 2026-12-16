@@ -653,8 +653,13 @@ class WorldProcess {
 	/**
 	 * Process.initTrack/onInitLevel: el original buscaba los BFTrack en las celdas de cada trozo al cargarlo. El generador no
 	 * pone ninguno, asi que basta con mirar los cambios del jugador (World.editMap) en vez de recorrer todo el planeta.
+	 * El servidor crea el proceso antes de generar el planeta, sin sus cambios guardados todavia: lo vuelve a llamar cuando ya
+	 * estan (PlanetInstance.finishGen). Si no, no veia los turbos puestos antes de cargarlo y el anti-triche contaba el laser
+	 * con turbo como demasiado rapido
 	 */
-	function initTrack() {
+	public function initTrack() {
+		for( t in tracks ) setTrack(t, false);
+		tracks = [];
 		var size = world.size;
 		for( key in world.editMap.keys() ) {
 			var gi : Int = world.editMap.get(key);

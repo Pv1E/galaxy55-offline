@@ -198,6 +198,8 @@ class PlanetInstance {
 	}
 
 	function finishGen() {
+		// los turbos mineros de los cambios guardados (el proceso se creo antes de tenerlos): los mira el anti-triche (turboNear)
+		process.initTrack();
 		world.indexSaved();
 		world.changed = [];
 		world.dirty = new Map();
