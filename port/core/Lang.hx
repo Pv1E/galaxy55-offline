@@ -999,7 +999,7 @@ class Lang {
 		"kubes" => ["Editor de kubes", "Kube editor", "Éditeur de Kubes"],
 		"kube.title" => ["EDITOR DE KUBES", "KUBE EDITOR", "ÉDITEUR DE KUBES"],
 		// ventana al entrar en el editor (GalaxyApp.askKubeInvite)
-		"kube.invite.gallery" => ["Mándalos a la galería con el botón Galería del editor: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!", "Send them to the gallery with the editor's Gallery button: we need them to bring new things to the game. Contributors will be rewarded!", "Envoyez-les dans la galerie avec le bouton Galerie de l'éditeur : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"],
+		"kube.invite.gallery" => ["Propónlos a la galería con el botón de arriba a la derecha del editor: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!", "Submit them to the gallery with the button at the top right of the editor: we need them to bring new things to the game. Contributors will be rewarded!", "Proposez-les à la galerie avec le bouton en haut à droite de l'éditeur : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"],
 		"kube.invite.title" => ["¡Crea muchos kubes!", "Make lots of kubes!", "Créez plein de kubes !"],
 		"kube.invite.text" => ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!",
 			"Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!",
@@ -1153,7 +1153,7 @@ class Lang {
 		"kube.guide.seams" => ["Un bloque hecho para ponerse junto a otros debe unirse sin costura: la madera se apila sin línea marcada, la roca y la tierra siguen en todas sus caras. Salvo si el corte es a propósito, como en el Cristal azul o el Corazón negro.", "A block meant to sit against others must join without a seam: wood stacks with no visible line, rock and dirt flow on every face. Unless the break is on purpose, like Blue Etherium or the Black Heart.", "Un bloc fait pour être posé contre d'autres doit se raccorder sans couture : le bois s'empile sans trait marqué, la roche et la terre se suivent sur toutes leurs faces. Sauf si la coupure est voulue, comme pour l'Etherium bleu ou le Coeur noir."],
 		"kube.guide.ok" => ["Entendido", "Got it", "Compris"],
 		"kube.guide.open" => ["Consejos", "Tips", "Conseils"],
-		"kube.gallery" => ["Galería", "Gallery", "Galerie"],
+		"kube.gallery" => ["Proponer a la galería", "Submit to gallery", "Proposer à la galerie"],
 		"kube.gallery.title" => ["Galería de kubes", "Kube gallery", "Galerie des kubes"],
 		"kube.gallery.none" => ["Aún no está en la galería", "Not in the gallery yet", "Pas encore dans la galerie"],
 		"kube.gallery.pending" => ["En espera de validación", "Waiting for approval", "En attente de validation"],

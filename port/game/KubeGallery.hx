@@ -95,13 +95,17 @@ class KubeGallery {
 		});
 	}
 
-	/** manda la version guardada de un kube (su .kube, la imagen de la galeria y la descripcion); la charte ya esta aceptada */
-	public static function send( file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, desc : String, done : GallerySend -> Void ) {
+	/**
+	 * manda la version guardada de un kube (su .kube, la imagen de la galeria, la del otro lado y de abajo para el staff, y la
+	 * descripcion); la charte ya esta aceptada
+	 */
+	public static function send( file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, back : haxe.io.Bytes, desc : String, done : GallerySend -> Void ) {
 		if( kube.length > MAX_KUBE ) {
 			done(TooBig);
 			return;
 		}
-		var body = haxe.Json.stringify({ charter : true, desc : desc, kube : haxe.crypto.Base64.encode(kube), image : haxe.crypto.Base64.encode(image) });
+		var body = haxe.Json.stringify({ charter : true, desc : desc, kube : haxe.crypto.Base64.encode(kube), image : haxe.crypto.Base64.encode(image),
+			back : haxe.crypto.Base64.encode(back) });
 		req("POST", "/api/kubes/mine/" + StringTools.urlEncode(file), body).then(function( r : js.html.Response ) : Promise<Dynamic> {
 			var status = r.status;
 			return r.json().then(function( o : Dynamic ) {
@@ -362,7 +366,7 @@ class KubeGalleryWindow extends Screen {
 		descText = desc;
 		message(Lang.t("kube.gallery.sending"));
 		refresh();
-		KubeGallery.send(p.file, p.kube, p.image, desc, function( r : GallerySend ) {
+		KubeGallery.send(p.file, p.kube, p.image, p.back, desc, function( r : GallerySend ) {
 			busy = false;
 			switch( r ) {
 				case Sent: message(Lang.t("kube.gallery.sent"));

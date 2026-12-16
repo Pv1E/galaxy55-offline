@@ -11,10 +11,11 @@ import WebStore;
  *   GET /api/kubes/<id>/model: su forma y sus caras, para la vista 3D de la pagina (kubeview.js); POST y DELETE
  *   /api/kubes/<id>/like: el like de la cuenta (uno por cuenta, no a los suyos).
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
- *   del editor ({ charter: true, desc, kube, image }: la descripcion y, en base64, el .kube y su imagen); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina.
+ *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
+ *   de abajo, para el staff); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
  *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn; GET
- *   /api/kubes/staff/<id>/<cur|old>.<png|kube>; POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
+ *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
  */
 @:access(NodeHttp)
 class KubeGalleryHttp {
@@ -23,7 +24,7 @@ class KubeGalleryHttp {
 	static var FILE = ~/^[a-z0-9_.\-]{1,40}$/;
 	static var ID = ~/^[1-9][0-9]{0,8}$/;
 	/** el cuerpo de un envio: el .kube y la imagen en base64 */
-	static inline var MAX_BODY = 640 << 10;
+	static inline var MAX_BODY = 1200 << 10;
 	/** el zip de un .kube: kube.json, apercu.png, datagen.txt y una imagen por cara (8) */
 	static inline var MAX_ENTRIES = 16;
 
@@ -172,7 +173,9 @@ class KubeGalleryHttp {
 				return Promise.resolve(null);
 			}
 			var data = Buffer.from((o.kube : String), "base64"), image = Buffer.from((o.image : String), "base64");
-			if( data.length > KubeGalleryStore.MAX_KUBE || image.length > KubeGalleryStore.MAX_IMAGE ) {
+			// la vista del otro lado y de abajo (un juego de antes no la manda)
+			var back = Std.isOfType(o.back, String) ? Buffer.from((o.back : String), "base64") : null;
+			if( data.length > KubeGalleryStore.MAX_KUBE || image.length > KubeGalleryStore.MAX_IMAGE || (back != null && back.length > KubeGalleryStore.MAX_IMAGE) ) {
 				tooLarge(res);
 				return Promise.resolve(null);
 			}
@@ -181,14 +184,14 @@ class KubeGalleryHttp {
 				sendError(res, 400, "invalid_kube", "not a kube from the editor");
 				return Promise.resolve(null);
 			}
-			if( !validImage(image) ) {
+			if( !validImage(image) || (back != null && !validImage(back)) ) {
 				sendError(res, 400, "invalid_image", "the preview must be a PNG of " + KubeGalleryStore.IMAGE_SIDE + " px at most");
 				return Promise.resolve(null);
 			}
 			var author = NodeHttp.accountName(s.name);
 			// una linea, sin caracteres de control (los saltos de linea pasan a espacios)
 			var desc = Std.isOfType(o.desc, String) ? SafeText.clean(o.desc, KubeGalleryStore.MAX_DESC) : "";
-			return store.send(s.etwinId, author, file, k.name, desc, data, image).then(function( r : GallerySendResult ) {
+			return store.send(s.etwinId, author, file, k.name, desc, data, image, back).then(function( r : GallerySendResult ) {
 				switch( r ) {
 					case Sent(m):
 						http.log("web: " + SafeText.clean(author, 64) + " sent the kube " + file + " to the gallery (" + m.id + ")");
@@ -266,7 +269,7 @@ class KubeGalleryHttp {
 		});
 	}
 
-	static var VERSION_FILE = ~/^(cur|old)\.(png|kube)$/;
+	static var VERSION_FILE = ~/^(cur|old)(\.kube|\.png|-back\.png)$/;
 
 	function staff( req : IncomingMessage, res : ServerResponse, method : String, parts : Array<String>, q : Map<String, String> ) : Null<Promise<Dynamic>> {
 		if( parts.length == 1 ) {
@@ -289,8 +292,13 @@ class KubeGalleryHttp {
 					sendError(res, 404, "not_found", "no such version");
 					return null;
 				}
-				if( ext == "png" ) {
+				if( ext == ".png" ) {
 					sendImage(res, v.image, true);
+					return null;
+				}
+				if( ext == "-back.png" ) {
+					if( v.back == null ) sendError(res, 404, "not_found", "no back view for this version");
+					else sendImage(res, v.back, true);
 					return null;
 				}
 				res.statusCode = 200;

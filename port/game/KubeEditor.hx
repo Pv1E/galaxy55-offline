@@ -162,6 +162,8 @@ class KubeEditor extends Screen {
 	static inline var PV = 206;
 	/** lado de la imagen de la galeria (version web): el doble de la vista previa, nitida en las pantallas de alta densidad */
 	static inline var GALLERY = PV * 2;
+	/** ancho del boton Proposer a la galerie (version web con cuenta) */
+	static inline var GALLERY_BUTTON = 250;
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
 	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe", "stairs"];
@@ -420,19 +422,25 @@ class KubeEditor extends Screen {
 		#if web
 		// la galeria de Eternaltwin, arriba a la derecha (solo con cuenta)
 		if( KubeGallery.enabled() ) {
-			var g = new KButton(this, Lang.t("kube.gallery"), 140, 34, 1.5);
-			g.setPosition(W - 16 - 140, 14);
+			var g = new KButton(this, Lang.t("kube.gallery"), GALLERY_BUTTON, 34, 1.5);
+			g.setPosition(W - 16 - GALLERY_BUTTON, 14);
 			g.onClick = function() {
 				blurAll();
 				commitFloat();
 				if( onGallery != null ) onGallery();
 			};
-			hw -= 150;
+			hw -= GALLERY_BUTTON + 10;
 		}
 		#end
 		helpText = Theme.text(this, Lang.t("kube.help"), 1.1, Theme.DIM, hx, 14);
 		msgText = Theme.text(this, "", 1.2, Theme.ACCENT, hx, 14);
 		for( t in [helpText, msgText] ) t.maxWidth = hw / t.scaleX;
+		// tres lineas como mucho (debajo empiezan las pestanas del centro): con el boton de la galeria, la ayuda un poco mas pequena
+		// si no cabe
+		if( helpText.textHeight > helpText.font.lineHeight * 3.5 ) {
+			helpText.setScale(0.95);
+			helpText.maxWidth = hw / helpText.scaleX;
+		}
 		msgText.visible = false;
 
 		modelRoot = new h2d.Object(this);
@@ -1237,12 +1245,13 @@ class KubeEditor extends Screen {
 
 	/**
 	 * la vista de los iconos del inventario (desde +x, -y y arriba), del kube solo, en la vista previa (PV x PV); frame: con las
-	 * aristas del cubo de la casilla; target: otra textura (de otro tamano) en lugar de la vista previa
+	 * aristas del cubo de la casilla; target: otra textura (de otro tamano) en lugar de la vista previa; back: desde el otro lado y
+	 * desde abajo (las dos caras que no se ven y la de abajo), para el staff de la galeria
 	 */
-	function isoPixels( clear : Int, frame : Bool, ?target : h3d.mat.Texture ) : hxd.Pixels {
+	function isoPixels( clear : Int, frame : Bool, ?target : h3d.mat.Texture, back = false ) : hxd.Pixels {
 		var y0 = yaw, p0 = pitch, t0 = tiles, z0 = zoomIndex, f0 = lookAt.clone();
-		yaw = -Math.PI / 4;
-		pitch = 0.53;
+		yaw = back ? Math.PI * 3 / 4 : -Math.PI / 4;
+		pitch = back ? -0.53 : 0.53;
 		zoomIndex = ZOOM1;
 		lookAt.set(0.5, 0.5, 0.5);
 		if( t0 != 1 ) {
@@ -2006,16 +2015,23 @@ class KubeEditor extends Screen {
 	}
 
 	/** lo que se manda a la galeria: el .kube (guardado antes si tiene cambios) y su imagen; null si no se ha podido guardar */
-	public function galleryPayload() : Null<{ file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes }> {
+	public function galleryPayload() : Null<{ file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, back : haxe.io.Bytes }> {
 		commitFloat();
 		if( kube.file == null || dirty ) saveKube();
 		if( kube.file == null || dirty || !sys.FileSystem.exists(kube.file) ) return null;
-		// la imagen de la pagina: la vista de la miniatura, sin fondo, en GALLERY x GALLERY. Se pinta al doble y se reduce (cada
-		// pixel, la media de 4 pesada por su alfa): los bordes del kube salen suavizados
+		// la imagen de la pagina (la vista de la miniatura) y, para el staff, la del otro lado y de abajo
+		return { file : galleryFile(), kube : sys.io.File.getBytes(kube.file), image : galleryPng(false), back : galleryPng(true) };
+	}
+
+	/**
+	 * Una imagen de la galeria, sin fondo, en GALLERY x GALLERY. Se pinta al doble y se reduce (cada pixel, la media de 4 pesada por
+	 * su alfa): los bordes del kube salen suavizados
+	 */
+	function galleryPng( back : Bool ) : haxe.io.Bytes {
 		var big = GALLERY * 2;
 		var tex = new h3d.mat.Texture(big, big, [Target]);
 		tex.depthBuffer = new h3d.mat.Texture(big, big, [Target], Depth24Stencil8);
-		var full = isoPixels(0, false, tex);
+		var full = isoPixels(0, false, tex, back);
 		tex.depthBuffer.dispose();
 		tex.dispose();
 		var out = hxd.Pixels.alloc(GALLERY, GALLERY, BGRA);
@@ -2030,7 +2046,7 @@ class KubeEditor extends Screen {
 			}
 			out.setPixel(x, y, a == 0 ? 0 : ((a + 2) >> 2) << 24 | Std.int(r / a) << 16 | Std.int(g / a) << 8 | Std.int(b / a));
 		}
-		return { file : galleryFile(), kube : sys.io.File.getBytes(kube.file), image : out.toPNG() };
+		return out.toPNG();
 	}
 
 	/** el .kube del kube abierto, al navegador (se guarda antes si tiene cambios) */
