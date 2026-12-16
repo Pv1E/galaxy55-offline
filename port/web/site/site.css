@@ -207,10 +207,13 @@ html.g55-full .gameFrame { position: fixed; inset: 0; z-index: 100; width: auto;
 .kubeCard .name { font: 700 20px/1.15 var(--cond); color: #fff; overflow-wrap: anywhere; }
 .kubeCard .by, .kubeSheet .by { font-size: 11px; margin: 2px 0 6px; }
 .kubeCard .by b, .kubeSheet .by b { color: var(--gold); font-weight: normal; }
-.kubeCard .impl, .kubeSheet .impl { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 9px; background: var(--box-dark); font-size: 11px; }
-.kubeCard .impl.planned, .kubeSheet .impl.planned { color: var(--gold); }
-.kubeCard .impl.done, .kubeSheet .impl.done { background: #3c5a1e; color: #fff; }
-.kubeCard .impl.declined, .kubeSheet .impl.declined { color: #b9a99a; }
+.kubeCard .impl, .kubeSheet .impl { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 6px 0 0; color: #fff;
+	font-size: 11px; }
+.kubeSheet .impl { justify-content: flex-start; margin-top: 8px; font-size: 12px; }
+.kubeCard .impl .icon, .kubeSheet .impl .icon { display: inline-flex; flex: none; }
+.kubeCard .impl.done rect, .kubeSheet .impl.done rect { fill: #3f9b2f; }
+.kubeCard .impl.planned rect, .kubeSheet .impl.planned rect { fill: #e2a42a; }
+.kubeCard .impl.declined rect, .kubeSheet .impl.declined rect { fill: #b8372d; }
 .kubeCard .mine { position: absolute; left: 8px; top: 8px; padding: 0 6px; border-radius: 2px; background: var(--gold); color: #2a1406;
 	font: bold 11px/16px Arial, sans-serif; }
 .kubeCard .like, .kubeSheet .like { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 0; border-radius: 2px; background: var(--box-dark);

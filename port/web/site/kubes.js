@@ -49,6 +49,23 @@
 		return like;
 	}
 
+	/** les icônes carrées de la mise en jeu : coche (implémenté), horloge (ajout prévu), croix (ajout non prévu) */
+	var IMPL_ICONS = {
+		done: '<path d="M4.2 8.4l2.6 2.6 5-5.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+		planned: '<circle cx="8" cy="8" r="4.7" stroke="#2a1406" stroke-width="1.6" fill="none"/><path d="M8 5.4V8l1.9 1.2" stroke="#2a1406" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+		declined: '<path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'
+	};
+
+	/** la mise en jeu décidée par l'équipe, sous les likes */
+	function implLine( k ) {
+		var d = el("div", "impl " + k.impl);
+		var icon = el("span", "icon");
+		icon.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect width="16" height="16" rx="3"/>' + IMPL_ICONS[k.impl] + '</svg>';
+		d.appendChild(icon);
+		d.appendChild(document.createTextNode(t("kubes.impl." + k.impl)));
+		return d;
+	}
+
 	function card( k ) {
 		var c = el("div", "kubeCard");
 		// l'image et le nom ouvrent la fiche
@@ -67,8 +84,8 @@
 		name.onclick = function() { openSheet(k); };
 		c.appendChild(name);
 		c.appendChild(byLine(k));
-		if( k.impl ) c.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
 		c.appendChild(document.createElement("div")).appendChild(likeButton(k));
+		if( IMPL_ICONS[k.impl] ) c.appendChild(implLine(k));
 		return c;
 	}
 
@@ -161,9 +178,9 @@
 		info.textContent = "";
 		info.appendChild(el("h3", null, k.name));
 		info.appendChild(byLine(k));
-		if( k.impl ) info.appendChild(el("div", "impl " + k.impl, t("kubes.impl." + k.impl)));
 		if( k.desc ) info.appendChild(el("p", "desc", k.desc));
 		info.appendChild(document.createElement("div")).appendChild(likeButton(k));
+		if( IMPL_ICONS[k.impl] ) info.appendChild(implLine(k));
 		if( !(session && session.user) && loginUrl() ) {
 			var hint = el("p", "loginHint", t("kubes.login") + " ");
 			var a = el("a", null, t("kubes.loginlink"));

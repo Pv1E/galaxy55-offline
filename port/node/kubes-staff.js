@@ -15,7 +15,7 @@
 			"modified": "Modifié",
 			"new": "Nouveau",
 			"by": "par", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
-			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "sera ajouté au jeu", "impl.declined": "ne sera pas ajouté", "impl.done": "ajouté au jeu",
+			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "ajout prévu", "impl.declined": "ajout non prévu", "impl.done": "implémenté",
 			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
 			"error": "Le serveur n'a pas pu le faire.",
 			"more": "Voir plus"
@@ -31,7 +31,7 @@
 			"modified": "Modified",
 			"new": "New",
 			"by": "by", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
-			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "coming to the game", "impl.declined": "not coming", "impl.done": "in the game",
+			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "planned", "impl.declined": "not planned", "impl.done": "implemented",
 			"changed": "This kube changed in the meantime: the list is reloaded.",
 			"error": "The server could not do it.",
 			"more": "Show more"
@@ -47,7 +47,7 @@
 			"modified": "Modificado",
 			"new": "Nuevo",
 			"by": "de", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
-			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "llegará al juego", "impl.declined": "no llegará", "impl.done": "ya está en el juego",
+			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "previsto", "impl.declined": "no previsto", "impl.done": "implementado",
 			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
 			"error": "El servidor no ha podido hacerlo.",
 			"more": "Ver más"
