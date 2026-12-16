@@ -160,6 +160,8 @@ class KubeEditor extends Screen {
 	static inline var RX = 904;
 	static inline var RW = 360;
 	static inline var PV = 206;
+	/** lado de la imagen de la galeria (version web): el doble de la vista previa, nitida en las pantallas de alta densidad */
+	static inline var GALLERY = PV * 2;
 	static inline var PVY = 390;
 	/** formas cerradas cuyos lados el mundo pinta del derecho o del reves segun la cara (ver computeCover) */
 	static var ORIENTED = ["cube", "cube6", "box", "door", "column", "bigcolumn", "hanging", "pipe", "stairs"];
@@ -182,6 +184,10 @@ class KubeEditor extends Screen {
 		0x696A6A, 0x595652, 0x76428A, 0xAC3232, 0xD95763, 0xD77BBA, 0x8F974A, 0x8A6F30];
 
 	public var onClose : Void -> Void;
+	#if web
+	/** el boton Galerie: GalaxyApp abre la ventana de la galeria de Eternaltwin (KubeGalleryWindow) */
+	public var onGallery : Void -> Void;
+	#end
 	public var kube(default, null) : KubeData;
 	/** pagina del centro (MODEL o BLOCK); la lista de la izquierda y la columna derecha son de las dos */
 	public var page(default, null) = MODEL;
@@ -362,6 +368,13 @@ class KubeEditor extends Screen {
 		pickColor(0xFF9BADB7);
 		setKube(blank(), false, false);
 		showTab(0);
+		#if web
+		// el estado de los kubes mandados a la galeria, en la lista Mis kubes
+		if( KubeGallery.enabled() ) {
+			KubeGallery.onChange = drawMine;
+			KubeGallery.refresh();
+		}
+		#end
 	}
 
 	/** bloques de la lista del juego: todos los que se ven, sin las variantes giradas o abiertas (salen con su bloque) */
@@ -403,10 +416,23 @@ class KubeEditor extends Screen {
 			pageButtons.push(b);
 		}
 		// la ayuda y los mensajes (la ruta de un kube guardado es larga), a la derecha de las pestanas, en dos lineas si no caben
-		var hx = TX + 2 * 128 + 10;
+		var hx = TX + 2 * 128 + 10, hw = W - hx - 16;
+		#if web
+		// la galeria de Eternaltwin, arriba a la derecha (solo con cuenta)
+		if( KubeGallery.enabled() ) {
+			var g = new KButton(this, Lang.t("kube.gallery"), 140, 34, 1.5);
+			g.setPosition(W - 16 - 140, 14);
+			g.onClick = function() {
+				blurAll();
+				commitFloat();
+				if( onGallery != null ) onGallery();
+			};
+			hw -= 150;
+		}
+		#end
 		helpText = Theme.text(this, Lang.t("kube.help"), 1.1, Theme.DIM, hx, 14);
 		msgText = Theme.text(this, "", 1.2, Theme.ACCENT, hx, 14);
-		for( t in [helpText, msgText] ) t.maxWidth = (W - hx - 16) / t.scaleX;
+		for( t in [helpText, msgText] ) t.maxWidth = hw / t.scaleX;
 		msgText.visible = false;
 
 		modelRoot = new h2d.Object(this);
@@ -1144,11 +1170,11 @@ class KubeEditor extends Screen {
 		cam.update();
 	}
 
-	function renderPreview() {
+	function renderPreview( clear = 0xFF101828, ?target : h3d.mat.Texture ) {
 		setupCamera();
 		var engine = h3d.Engine.getCurrent();
-		engine.pushTarget(previewTex);
-		engine.clear(0xFF101828, 1, 0);
+		engine.pushTarget(target != null ? target : previewTex);
+		engine.clear(clear, 1, 0);
 		scene.render(engine);
 		engine.popTarget();
 	}
@@ -1209,8 +1235,11 @@ class KubeEditor extends Screen {
 		if( zoomText.text != "" ) Theme.rect(zoomBack, zoomText.x - 6, PVY + PV - 20, w + 12, 20, 0x05070D, 0.75);
 	}
 
-	/** miniatura de la lista "Mis kubes": la vista de los iconos del inventario (desde +x, -y y arriba), del kube solo */
-	function thumbPixels() : hxd.Pixels {
+	/**
+	 * la vista de los iconos del inventario (desde +x, -y y arriba), del kube solo, en la vista previa (PV x PV); frame: con las
+	 * aristas del cubo de la casilla; target: otra textura (de otro tamano) en lugar de la vista previa
+	 */
+	function isoPixels( clear : Int, frame : Bool, ?target : h3d.mat.Texture ) : hxd.Pixels {
 		var y0 = yaw, p0 = pitch, t0 = tiles, z0 = zoomIndex, f0 = lookAt.clone();
 		yaw = -Math.PI / 4;
 		pitch = 0.53;
@@ -1220,7 +1249,9 @@ class KubeEditor extends Screen {
 			tiles = 1;
 			rebuildPreview();
 		}
-		renderPreview();
+		cellBox.visible = frame;
+		renderPreview(clear, target);
+		cellBox.visible = true;
 		yaw = y0;
 		pitch = p0;
 		zoomIndex = z0;
@@ -1229,7 +1260,12 @@ class KubeEditor extends Screen {
 			tiles = t0;
 			rebuildPreview();
 		}
-		var full = previewTex.capturePixels();
+		return (target != null ? target : previewTex).capturePixels();
+	}
+
+	/** miniatura de la lista "Mis kubes" (isoPixels en 64 x 64) */
+	function thumbPixels() : hxd.Pixels {
+		var full = isoPixels(0xFF101828, true);
 		var out = hxd.Pixels.alloc(64, 64, BGRA);
 		var k = PV / 64;
 		for( y in 0...64 ) for( x in 0...64 ) out.setPixel(x, y, full.getPixel(Std.int(x * k), Std.int(y * k)));
@@ -1828,7 +1864,7 @@ class KubeEditor extends Screen {
 	function drawMine() {
 		if( mine == null ) return;
 		mineList.removeChildren();
-		function row( i : Int, label : String, thumb : h2d.Tile, current : Bool, hint : String, onClick : Void -> Void ) {
+		function row( i : Int, label : String, thumb : h2d.Tile, current : Bool, hint : String, onClick : Void -> Void, ?sub : String, subColor = 0 ) {
 			var r = new h2d.Object(mineList);
 			r.y = i * CELL;
 			var g = new h2d.Graphics(r);
@@ -1842,6 +1878,12 @@ class KubeEditor extends Screen {
 			}
 			var t = Theme.text(r, label, 1.4, thumb == null ? Theme.ACCENT : Theme.TEXT, thumb == null ? 14 : 60, 0);
 			t.y = Std.int((CELL - t.textHeight * t.scaleY) * 0.5);
+			// el estado en la galeria (version web), debajo del nombre
+			if( sub != null ) {
+				var st = Theme.text(r, sub, 1.1, subColor, t.x, 0);
+				t.y = Std.int((CELL - t.textHeight * t.scaleY - st.textHeight * st.scaleY - 2) * 0.5);
+				st.y = t.y + t.textHeight * t.scaleY + 2;
+			}
 			var it = new h2d.Interactive(COLS * CELL - 2, CELL - 2, r);
 			it.propagateEvents = true;
 			it.onOver = function(_) listInfo.text = hint;
@@ -1855,6 +1897,12 @@ class KubeEditor extends Screen {
 		}
 		for( i in 0...mine.length ) {
 			var m = mine[i];
+			var sub : String = null, subColor = 0;
+			#if web
+			var g = KubeGallery.get(EditorKubes.idOf(m.path));
+			sub = KubeGallery.shortLabel(g);
+			subColor = KubeGallery.colorOf(KubeGallery.stateOf(g));
+			#end
 			row(i + 1, m.name, m.thumb, kube != null && kube.file == m.path, new haxe.io.Path(m.path).file + ".kube", function() if( page == BLOCK ) blockPage.pickKube(m.path) else confirmLoss("file" + m.path, function() {
 				var k = KubeData.load(m.path);
 				if( k == null ) {
@@ -1863,7 +1911,7 @@ class KubeEditor extends Screen {
 				}
 				setKube(k, true, true);
 				message(StringTools.replace(Lang.t("kube.loaded"), "%n%", k.name));
-			}));
+			}), sub, subColor);
 		}
 	}
 
@@ -1946,6 +1994,45 @@ class KubeEditor extends Screen {
 	}
 
 	#if web
+	/** el archivo del kube abierto, como lo conoce la galeria (EditorKubes.idOf); null si aun no esta guardado */
+	public function galleryFile() : Null<String> {
+		return kube.file == null ? null : EditorKubes.idOf(kube.file);
+	}
+
+	/** sha-256 del .kube guardado (el servidor da el de la version mandada); null si no esta guardado */
+	public function galleryHash() : Null<String> {
+		if( kube.file == null || !sys.FileSystem.exists(kube.file) ) return null;
+		return haxe.crypto.Sha256.make(sys.io.File.getBytes(kube.file)).toHex();
+	}
+
+	/** lo que se manda a la galeria: el .kube (guardado antes si tiene cambios) y su imagen; null si no se ha podido guardar */
+	public function galleryPayload() : Null<{ file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes }> {
+		commitFloat();
+		if( kube.file == null || dirty ) saveKube();
+		if( kube.file == null || dirty || !sys.FileSystem.exists(kube.file) ) return null;
+		// la imagen de la pagina: la vista de la miniatura, sin fondo, en GALLERY x GALLERY. Se pinta al doble y se reduce (cada
+		// pixel, la media de 4 pesada por su alfa): los bordes del kube salen suavizados
+		var big = GALLERY * 2;
+		var tex = new h3d.mat.Texture(big, big, [Target]);
+		tex.depthBuffer = new h3d.mat.Texture(big, big, [Target], Depth24Stencil8);
+		var full = isoPixels(0, false, tex);
+		tex.depthBuffer.dispose();
+		tex.dispose();
+		var out = hxd.Pixels.alloc(GALLERY, GALLERY, BGRA);
+		for( y in 0...GALLERY ) for( x in 0...GALLERY ) {
+			var a = 0, r = 0, g = 0, b = 0;
+			for( d in 0...4 ) {
+				var c = full.getPixel(x * 2 + (d & 1), y * 2 + (d >> 1)), ca = (c >> 24) & 0xFF;
+				a += ca;
+				r += ((c >> 16) & 0xFF) * ca;
+				g += ((c >> 8) & 0xFF) * ca;
+				b += (c & 0xFF) * ca;
+			}
+			out.setPixel(x, y, a == 0 ? 0 : ((a + 2) >> 2) << 24 | Std.int(r / a) << 16 | Std.int(g / a) << 8 | Std.int(b / a));
+		}
+		return { file : galleryFile(), kube : sys.io.File.getBytes(kube.file), image : out.toPNG() };
+	}
+
 	/** el .kube del kube abierto, al navegador (se guarda antes si tiene cambios) */
 	function downloadKube() {
 		if( kube.file == null || dirty ) saveKube();
@@ -2020,6 +2107,9 @@ class KubeEditor extends Screen {
 	/** la pantalla se quita al cambiar de idioma o al empezar una partida (GalaxyApp.clearUi): sus texturas con ella */
 	override function onRemove() {
 		super.onRemove();
+		#if web
+		if( KubeGallery.onChange == drawMine ) KubeGallery.onChange = null;
+		#end
 		previewTex.depthBuffer.dispose();
 		previewTex.dispose();
 		strip.dispose();

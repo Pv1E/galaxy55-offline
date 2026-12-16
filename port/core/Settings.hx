@@ -53,6 +53,8 @@ class Settings {
 	public static var firstRun = false;
 	/** la invitacion del Discord del editor de kubes ya se ha visto (GalaxyApp.askKubeInvite): solo sale la primera vez */
 	public static var kubeInvited = false;
+	/** los consejos para mandar un kube a la galeria ya se han visto (KubeGalleryWindow, version web): solo salen solos la primera vez */
+	public static var kubeGuided = false;
 
 	/** teclas cambiadas (Keys, en el juego): las pone GalaxyApp antes de load; el servidor no tiene teclas */
 	public static var keysLoad : Dynamic -> Void;
@@ -117,6 +119,7 @@ class Settings {
 			if( Std.isOfType(o.hostPort, Int) && o.hostPort > 0 && o.hostPort < 65536 ) hostPort = o.hostPort;
 			if( (Std.isOfType(o.chatCleared, Float) || Std.isOfType(o.chatCleared, Int)) && Math.isFinite(o.chatCleared) ) chatCleared = o.chatCleared;
 			if( o.kubeInvited == true ) kubeInvited = true;
+			if( o.kubeGuided == true ) kubeGuided = true;
 			// teclas cambiadas en Opciones > Controles (Keys): solo las que no son las de por defecto
 			if( keysLoad != null ) keysLoad(o.keys);
 			// lo que se ha leido, como lo escribiria save (un archivo de una version anterior no se reescribe hasta un cambio)
@@ -135,7 +138,7 @@ class Settings {
 	}
 
 	static function json() : String {
-		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, kubeInvited : kubeInvited, chatMyDeath : chatMyDeath, chatDeaths : chatDeaths, chatJoins : chatJoins, chatPlanet : chatPlanet, chatCleared : chatCleared, keys : keysSave != null ? keysSave() : null };
+		var o = { lang : lang, mouseSens : mouseSens, fov : fov, volume : volume, fullscreen : fullscreen, invertY : invertY, turnKeys : turnKeys, wheelWrap : wheelWrap, helpText : showHelp, placePreview : placePreview, selectBox : selectBox, waterWaves : waterWaves, targetName : targetName, vsync : vsync, maxFps : maxFps, pseudo : pseudo, hostPort : hostPort, kubeInvited : kubeInvited, kubeGuided : kubeGuided, chatMyDeath : chatMyDeath, chatDeaths : chatDeaths, chatJoins : chatJoins, chatPlanet : chatPlanet, chatCleared : chatCleared, keys : keysSave != null ? keysSave() : null };
 		return haxe.Json.stringify(o, null, "  ");
 	}
 

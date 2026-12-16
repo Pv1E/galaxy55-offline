@@ -7,7 +7,7 @@
 			"nav.about": "Présentation",
 			"nav.play": "Jouer",
 			"nav.discord": "Discord",
-			"nav.login": "Se connecter",
+			"nav.kubes": "Kubes",
 			"account.as": "Connecté : ",
 			"account.logout": "Déconnexion",
 			"home.playnow": "Jouer maintenant !",
@@ -105,13 +105,34 @@
 			"tips.title": "Bon à savoir",
 			"tips.3": "Les parties, en ligne comme en solitaire, sont enregistrées sur le compte Eternaltwin.",
 			"tips.4": "Les kubes de l'éditeur sont enregistrés dans le navigateur. Le bouton Télécharger de l'éditeur permet d'en garder une copie.",
-			"tips.5": "Le jeu demande un navigateur récent avec WebGL 2 (Firefox, Chrome, Edge, Safari)."
+			"tips.5": "Le jeu demande un navigateur récent avec WebGL 2 (Firefox, Chrome, Edge, Safari).",
+			"kubes.title": "Les kubes des joueurs",
+			"kubes.intro": "Créés dans l'éditeur de kubes du jeu et validés par l'équipe. Pour proposer les vôtres : bouton Galerie de l'éditeur.",
+			"kubes.latest": "Derniers",
+			"kubes.random": "Au hasard",
+			"kubes.popular": "Populaires",
+			"kubes.by": "par",
+			"kubes.empty": "Aucun kube pour l'instant.",
+			"kubes.more": "Voir plus",
+			"kubes.shuffle": "Mélanger",
+			"kubes.mine": "À vous",
+			"kubes.like": "J'aime",
+			"kubes.login": "Connectez-vous avec votre compte Eternaltwin pour aimer des kubes.",
+			"kubes.loginlink": "Se connecter",
+			"kubes.error": "La galerie ne répond pas. Réessayez dans un instant.",
+			"kubes.impl.planned": "Ajout prévu",
+			"kubes.impl.declined": "Ajout non prévu",
+			"kubes.impl.done": "Implémenté",
+			"kubes.view": "Voir en 3D",
+			"kubes.tile": "Mosaïque",
+			"kubes.spin": "Rotation auto",
+			"kubes.close": "Fermer"
 		},
 		en: {
 			"nav.about": "About",
 			"nav.play": "Play",
 			"nav.discord": "Discord",
-			"nav.login": "Log in",
+			"nav.kubes": "Kubes",
 			"account.as": "Logged in: ",
 			"account.logout": "Log out",
 			"home.playnow": "Play now!",
@@ -209,13 +230,34 @@
 			"tips.title": "Good to know",
 			"tips.3": "Games, online and solo, are saved on the Eternaltwin account.",
 			"tips.4": "Editor kubes are stored in the browser. The editor's Download button keeps a copy.",
-			"tips.5": "The game needs a recent browser with WebGL 2 (Firefox, Chrome, Edge, Safari)."
+			"tips.5": "The game needs a recent browser with WebGL 2 (Firefox, Chrome, Edge, Safari).",
+			"kubes.title": "Players' kubes",
+			"kubes.intro": "Made in the game's kube editor and approved by the team. To share yours, use the Gallery button in the editor.",
+			"kubes.latest": "Latest",
+			"kubes.random": "Random",
+			"kubes.popular": "Popular",
+			"kubes.by": "by",
+			"kubes.empty": "No kubes yet.",
+			"kubes.more": "Show more",
+			"kubes.shuffle": "Shuffle",
+			"kubes.mine": "Yours",
+			"kubes.like": "Like",
+			"kubes.login": "Log in with your Eternaltwin account to like kubes.",
+			"kubes.loginlink": "Log in",
+			"kubes.error": "The gallery is not answering. Try again in a moment.",
+			"kubes.impl.planned": "Planned",
+			"kubes.impl.declined": "Not planned",
+			"kubes.impl.done": "Implemented",
+			"kubes.view": "View in 3D",
+			"kubes.tile": "Tiling",
+			"kubes.spin": "Auto-rotate",
+			"kubes.close": "Close"
 		},
 		es: {
 			"nav.about": "Presentación",
 			"nav.play": "Jugar",
 			"nav.discord": "Discord",
-			"nav.login": "Conectarse",
+			"nav.kubes": "Kubes",
 			"account.as": "Conectado: ",
 			"account.logout": "Salir",
 			"home.playnow": "¡Jugar ahora!",
@@ -313,7 +355,28 @@
 			"tips.title": "Conviene saber",
 			"tips.3": "Las partidas, en línea y en solitario, se guardan en la cuenta de Eternaltwin.",
 			"tips.4": "Los kubes del editor se guardan en el navegador. El botón Descargar del editor permite conservar una copia.",
-			"tips.5": "El juego necesita un navegador reciente con WebGL 2 (Firefox, Chrome, Edge, Safari)."
+			"tips.5": "El juego necesita un navegador reciente con WebGL 2 (Firefox, Chrome, Edge, Safari).",
+			"kubes.title": "Los kubes de los jugadores",
+			"kubes.intro": "Hechos en el editor de kubes del juego y validados por el equipo. Para proponer los tuyos: botón Galería del editor.",
+			"kubes.latest": "Últimos",
+			"kubes.random": "Al azar",
+			"kubes.popular": "Populares",
+			"kubes.by": "de",
+			"kubes.empty": "Todavía no hay kubes.",
+			"kubes.more": "Ver más",
+			"kubes.shuffle": "Mezclar",
+			"kubes.mine": "Tuyo",
+			"kubes.like": "Me gusta",
+			"kubes.login": "Conéctate con tu cuenta de Eternaltwin para darle me gusta a los kubes.",
+			"kubes.loginlink": "Conectarse",
+			"kubes.error": "La galería no responde. Vuelve a intentarlo en un momento.",
+			"kubes.impl.planned": "Previsto",
+			"kubes.impl.declined": "No previsto",
+			"kubes.impl.done": "Implementado",
+			"kubes.view": "Ver en 3D",
+			"kubes.tile": "Mosaico",
+			"kubes.spin": "Girar solo",
+			"kubes.close": "Cerrar"
 		}
 	};
 
@@ -344,7 +407,7 @@
 		if( window.G55.onLang ) window.G55.onLang(l);
 	}
 
-	// la session de Eternaltwin (GET /api/session): el menu ensena Se connecter o la cuenta con Deconnexion
+	// la session de Eternaltwin (GET /api/session): arriba, la cuenta con Deconnexion (sin cuenta, se entra desde /play)
 	var session = null;
 	var sessionReady = fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 		if( !r.ok ) return null;
@@ -352,10 +415,7 @@
 	}).catch(function() { return null; }).then(function( o ) {
 		session = o;
 		var user = o && o.user;
-		var login = document.getElementById("nav-login");
 		var acc = document.getElementById("account");
-		if( login ) login.style.display = user ? "none" : "";
-		if( login && o && o.login ) login.href = o.login + "?next=" + encodeURIComponent("/play");
 		if( acc ) {
 			acc.style.display = user ? "" : "none";
 			if( user ) document.getElementById("account-name").textContent = user.name;

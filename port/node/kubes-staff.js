@@ -1,0 +1,252 @@
+// Moderacion de la galeria de kubes (pagina /kubes), para el staff (GALAXY55_OPERATORS): el servidor Node solo le manda este script a
+// el (GET /api/kubes/staff.js, KubeGalleryHttp) y comprueba el rol en cada peticion. No esta entre los archivos del sitio.
+(function() {
+	"use strict";
+	var G = window.G55;
+	var T = {
+		fr: {
+			"tab": "Modération",
+			"pending": "À valider", "refused": "Refusés", "online": "En ligne", "withdrawn": "Retirés",
+			"empty": "Rien ici.",
+			"approve": "Valider", "refuse": "Refuser", "unrefuse": "Annuler le refus", "takedown": "Retirer de la page",
+			"download": "Télécharger",
+			"state.pending": "En attente", "state.approved": "Validé", "state.refused": "Refusé", "state.previous": "Version précédente",
+			"online.version": "En ligne",
+			"modified": "Modifié",
+			"new": "Nouveau",
+			"by": "par", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
+			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "ajout prévu", "impl.declined": "ajout non prévu", "impl.done": "implémenté",
+			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
+			"error": "Le serveur n'a pas pu le faire.",
+			"more": "Voir plus"
+		},
+		en: {
+			"tab": "Moderation",
+			"pending": "To review", "refused": "Refused", "online": "Online", "withdrawn": "Withdrawn",
+			"empty": "Nothing here.",
+			"approve": "Approve", "refuse": "Refuse", "unrefuse": "Undo refusal", "takedown": "Take off the page",
+			"download": "Download",
+			"state.pending": "Pending", "state.approved": "Approved", "state.refused": "Refused", "state.previous": "Previous version",
+			"online.version": "Online",
+			"modified": "Modified",
+			"new": "New",
+			"by": "by", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
+			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "planned", "impl.declined": "not planned", "impl.done": "implemented",
+			"changed": "This kube changed in the meantime: the list is reloaded.",
+			"error": "The server could not do it.",
+			"more": "Show more"
+		},
+		es: {
+			"tab": "Moderación",
+			"pending": "Por validar", "refused": "Rechazados", "online": "Publicados", "withdrawn": "Retirados",
+			"empty": "Nada por aquí.",
+			"approve": "Validar", "refuse": "Rechazar", "unrefuse": "Anular el rechazo", "takedown": "Quitar de la página",
+			"download": "Descargar",
+			"state.pending": "Pendiente", "state.approved": "Validado", "state.refused": "Rechazado", "state.previous": "Versión anterior",
+			"online.version": "Publicado",
+			"modified": "Modificado",
+			"new": "Nuevo",
+			"by": "de", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
+			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "previsto", "impl.declined": "no previsto", "impl.done": "implementado",
+			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
+			"error": "El servidor no ha podido hacerlo.",
+			"more": "Ver más"
+		}
+	};
+	function t( k ) { var l = T[G.lang()] || T.en; return l[k] != null ? l[k] : (T.en[k] != null ? T.en[k] : k); }
+
+	var css = document.createElement("style");
+	css.textContent = [
+		".kubeTabs button.staff { margin-left: auto; }",
+		"#kubes-staff .sub { margin: 0 4px 10px; }",
+		"#kubes-staff .msg { margin: 0 4px 10px; color: #ffd76a; }",
+		".staffKube { margin: 0 4px 10px; background: var(--slate); border-radius: 2px; box-shadow: 0 0 1px #000; padding: 8px 10px; color: var(--cream); }",
+		".staffKube .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }",
+		".staffKube .head b { font: 700 20px/1.1 var(--cond); color: #fff; }",
+		".staffKube .head .tag { padding: 0 6px; border-radius: 2px; background: var(--gold); color: #2a1406; font: bold 11px/16px Arial, sans-serif; }",
+		".staffKube .head .tag.new { background: var(--key); color: #fff; }",
+		".staffKube .versions { display: flex; gap: 10px; flex-wrap: wrap; }",
+		".staffKube .ver { width: 230px; background: var(--box-dark); border-radius: 2px; padding: 6px; text-align: center; font-size: 11px; }",
+		".staffKube .ver.cur { box-shadow: 0 0 0 1px var(--gold); }",
+		".staffKube .ver .st { font: 700 15px var(--cond); color: #fff; }",
+		".staffKube .ver img { display: block; width: 206px; height: 206px; margin: 4px auto; background: radial-gradient(#3d4448, #24282b 70%); }",
+		".staffKube .ver .smallButton { margin-top: 4px; }",
+		".staffKube .ver .desc { margin: 4px 2px; font-style: italic; color: #fff; overflow-wrap: anywhere; }",
+		".staffKube .ver .desc.none { color: inherit; opacity: 0.6; }",
+		".staffKube .info { margin: 6px 0; font-size: 11px; }",
+		".staffKube .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
+		".staffKube .acts .bigButton { width: auto; display: inline-block; }",
+		".staffKube .acts .bigButton.gold { font-size: 16px; padding: 4px 16px; }",
+		".staffKube .acts select { font: 12px Arial, sans-serif; }"
+	].join("\n");
+	document.head.appendChild(css);
+
+	var tabs = document.getElementById("kubes-tabs");
+	var pub = document.getElementById("kubes-public");
+	var tab = document.createElement("button");
+	tab.type = "button";
+	tab.className = "staff";
+	tabs.appendChild(tab);
+	var panel = document.createElement("div");
+	panel.id = "kubes-staff";
+	panel.style.display = "none";
+	pub.parentNode.appendChild(panel);
+
+	var list = "pending", data = null, offset = 0, msgKey = null;
+
+	function el( tag, cls, text ) {
+		var e = document.createElement(tag);
+		if( cls ) e.className = cls;
+		if( text != null ) e.textContent = text;
+		return e;
+	}
+
+	function day( ms ) {
+		return ms == null ? "" : new Date(ms).toLocaleString(G.lang(), { dateStyle: "short", timeStyle: "short" });
+	}
+
+	function show() {
+		var bs = tabs.querySelectorAll("button");
+		for( var i = 0; i < bs.length; i++ ) bs[i].classList.toggle("on", bs[i] === tab);
+		pub.style.display = "none";
+		panel.style.display = "";
+		load(false);
+	}
+
+	G.kubesStaff = { hide: function() { panel.style.display = "none"; tab.classList.remove("on"); } };
+	tab.onclick = show;
+
+	function load( append ) {
+		if( !append ) offset = 0;
+		fetch("/api/kubes/staff?list=" + list + "&offset=" + offset, { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+			if( !r.ok ) throw r.status;
+			return r.json();
+		}).then(function( o ) {
+			if( append && data ) o.kubes = data.kubes.concat(o.kubes);
+			data = o;
+			offset = o.kubes.length;
+			render();
+		}).catch(function() {
+			msgKey = "error";
+			render();
+		});
+	}
+
+	function version( k, v, which ) {
+		var box = el("div", "ver" + (which == "cur" ? " cur" : ""));
+		var st = which == "old" && v.state == "approved" ? t("online.version") : t("state." + v.state);
+		box.appendChild(el("div", "st", st + " · v" + v.version));
+		var img = el("img");
+		img.src = "/api/kubes/staff/" + k.id + "/" + which + ".png?v=" + v.version;
+		img.alt = v.name;
+		box.appendChild(img);
+		box.appendChild(el("div", null, v.name));
+		box.appendChild(el("div", "desc" + (v.desc ? "" : " none"), v.desc || t("nodesc")));
+		box.appendChild(el("div", null, t("sent") + " " + day(v.sent) + " · " + Math.ceil(v.size / 1024) + " Ko"));
+		var dl = el("a", "smallButton", t("download"));
+		dl.href = "/api/kubes/staff/" + k.id + "/" + which + ".kube";
+		dl.setAttribute("download", "");
+		box.appendChild(dl);
+		return box;
+	}
+
+	function act( k, body ) {
+		msgKey = null;
+		fetch("/api/kubes/staff/" + k.id, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+			.then(function( r ) {
+				if( r.status == 409 ) msgKey = "changed";
+				else if( !r.ok ) msgKey = "error";
+			}).catch(function() { msgKey = "error"; }).then(function() { load(false); });
+	}
+
+	function button( label, cls, f ) {
+		var b = el("button", cls, label);
+		b.type = "button";
+		b.onclick = function() { b.disabled = true; f(); };
+		return b;
+	}
+
+	function entry( k ) {
+		var e = el("div", "staffKube");
+		var head = el("div", "head");
+		head.appendChild(el("b", null, k.cur.name));
+		// una version validada espera a la que la sustituye: es una modificacion
+		if( k.cur.state == "pending" ) head.appendChild(el("span", "tag" + (k.old && k.old.state == "approved" ? "" : " new"), t(k.old && k.old.state == "approved" ? "modified" : "new")));
+		head.appendChild(el("span", null, t("by") + " " + k.author));
+		e.appendChild(head);
+		var vs = el("div", "versions");
+		if( k.old ) vs.appendChild(version(k, k.old, "old"));
+		vs.appendChild(version(k, k.cur, "cur"));
+		e.appendChild(vs);
+		var info = [t("file") + " " + k.file + ".kube", k.likes + " " + t("likes")];
+		if( k.published != null ) info.push(t("published") + " " + day(k.published));
+		if( k.withdrawn != null ) info.push(t("withdrawn.on") + " " + day(k.withdrawn));
+		e.appendChild(el("div", "info", info.join(" · ")));
+		var acts = el("div", "acts");
+		if( k.withdrawn == null ) {
+			var v = k.cur.version;
+			if( k.cur.state == "pending" ) {
+				acts.appendChild(button(t("approve"), "bigButton gold", function() { act(k, { action: "approve", version: v }); }));
+				acts.appendChild(button(t("refuse"), "bigButton", function() { act(k, { action: "refuse", version: v }); }));
+			} else if( k.cur.state == "refused" )
+				acts.appendChild(button(t("unrefuse"), "bigButton", function() { act(k, { action: "unrefuse", version: v }); }));
+			else if( k.cur.state == "approved" )
+				acts.appendChild(button(t("takedown"), "bigButton", function() { act(k, { action: "refuse", version: v }); }));
+		}
+		acts.appendChild(el("span", null, t("impl")));
+		var sel = el("select");
+		for( var i = 0; i < data.impls.length; i++ ) {
+			var o = el("option", null, t("impl." + data.impls[i]));
+			o.value = data.impls[i];
+			if( data.impls[i] === k.impl ) o.selected = true;
+			sel.appendChild(o);
+		}
+		sel.onchange = function() { act(k, { action: "impl", impl: sel.value }); };
+		acts.appendChild(sel);
+		e.appendChild(acts);
+		return e;
+	}
+
+	function render() {
+		tab.textContent = t("tab");
+		var pending = data && data.counts ? data.counts.pending : 0;
+		if( pending ) tab.appendChild(el("span", "count", String(pending)));
+		panel.textContent = "";
+		var sub = el("div", "kubeTabs sub");
+		["pending", "refused", "online", "withdrawn"].forEach(function( l ) {
+			var b = el("button", l == list ? "on" : null, t(l));
+			b.type = "button";
+			if( data && data.counts ) b.appendChild(el("span", "count", String(data.counts[l])));
+			b.onclick = function() { list = l; msgKey = null; load(false); };
+			sub.appendChild(b);
+		});
+		panel.appendChild(sub);
+		if( msgKey ) panel.appendChild(el("p", "msg", t(msgKey)));
+		if( !data ) return;
+		if( data.list != list ) return;
+		if( data.kubes.length == 0 ) panel.appendChild(el("p", "kubesNote", t("empty")));
+		for( var i = 0; i < data.kubes.length; i++ ) panel.appendChild(entry(data.kubes[i]));
+		if( data.more ) {
+			var p = el("p", "kubesMore");
+			p.appendChild(button(t("more"), "smallButton", function() { load(true); }));
+			panel.appendChild(p);
+		}
+	}
+
+	var onLang = G.onLang;
+	G.onLang = function( l ) {
+		if( onLang ) onLang(l);
+		render();
+	};
+
+	// el contador de la pestana: lo que espera una decision
+	render();
+	fetch("/api/kubes/staff?list=pending", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+		return r.ok ? r.json() : null;
+	}).then(function( o ) {
+		if( o && !data ) {
+			data = o;
+			render();
+		}
+	}).catch(function() {});
+})();
