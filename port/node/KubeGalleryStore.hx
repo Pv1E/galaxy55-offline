@@ -66,7 +66,8 @@ enum GallerySendResult {
 	Sent( mine : GalleryMine );
 	/** el mismo .kube y la misma descripcion que la ultima version: nada cambia */
 	Unchanged( mine : GalleryMine );
-	DailyLimit( max : Int );
+	/** la cuenta ya tiene max kubes nuevos esperando la validacion */
+	PendingLimit( max : Int );
 }
 
 enum GalleryActionResult {
@@ -85,8 +86,11 @@ enum GalleryActionResult {
  */
 class KubeGalleryStore {
 
-	/** kubes mandados al dia por cuenta (las nuevas versiones cuentan) */
-	public static inline var DAILY = 20;
+	/**
+	 * kubes nuevos esperando la validacion por cuenta: cuando el staff los valida, se pueden mandar otros. Una version nueva de un
+	 * kube que esta en la pagina no cuenta; el staff no tiene limite
+	 */
+	public static inline var PENDING_MAX = 20;
 	/** tamano maximo del .kube y de su imagen */
 	public static inline var MAX_KUBE = 64 << 10;
 	public static inline var MAX_IMAGE = 384 << 10;
@@ -106,18 +110,24 @@ class KubeGalleryStore {
 			+ " old_state TEXT, old_name TEXT, old_desc TEXT, old_version INTEGER, old_sent TIMESTAMPTZ, old_data BYTEA, old_image BYTEA, UNIQUE (etwin_id, file))",
 		"CREATE INDEX IF NOT EXISTS kube_gallery_published ON kube_gallery (published)",
 		"CREATE TABLE IF NOT EXISTS kube_gallery_likes (kube INTEGER NOT NULL REFERENCES kube_gallery (id), etwin_id TEXT NOT NULL, PRIMARY KEY (kube, etwin_id))",
-		"CREATE TABLE IF NOT EXISTS kube_gallery_sends (etwin_id TEXT NOT NULL, day DATE NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (etwin_id, day))",
 		// la imagen del otro lado y de abajo de cada version (solo para el staff): aparte, para no cambiar kube_gallery, que ya esta en
 		// las bases de los servidores
 		"CREATE TABLE IF NOT EXISTS kube_gallery_backs (kube INTEGER NOT NULL REFERENCES kube_gallery (id), version INTEGER NOT NULL, image BYTEA NOT NULL,"
 			+ " PRIMARY KEY (kube, version))",
 	];
-	public static var OBJECTS = ["kube_gallery", "kube_gallery_published", "kube_gallery_likes", "kube_gallery_sends", "kube_gallery_backs"];
+	public static var OBJECTS = ["kube_gallery", "kube_gallery_published", "kube_gallery_likes", "kube_gallery_backs"];
 
 	/** en la pagina publica: no retirado, con una version validada (la ultima o la otra) */
 	static inline var PUBLIC = "withdrawn IS NULL AND (cur_state = 'approved' OR old_state = 'approved')";
 	/** la version publica: la ultima si esta validada, si no la otra */
 	static inline var PUB_CUR = "cur_state = 'approved'";
+	/** un kube nuevo esperando la validacion: ni retirado, ni con una version en la pagina (PENDING_MAX) */
+	static inline var WAITING = "withdrawn IS NULL AND cur_state = 'pending' AND old_state IS DISTINCT FROM 'approved'";
+	/** largo maximo de lo que se busca */
+	public static inline var SEARCH_MAX = 40;
+	/** las letras con acento de la busqueda y lo que valen sin el (en minusculas y en mayusculas: lower() de Postgres no las baja siempre) */
+	static inline var ACCENTS = "àáâäãåçèéêëìíîïñòóôöõùúûüýÿÀÁÂÄÃÅÇÈÉÊËÌÍÎÏÑÒÓÔÖÕÙÚÛÜÝŸ";
+	static inline var PLAIN = "aaaaaaceeeeiiiinooooouuuuyyaaaaaaceeeeiiiinooooouuuuyy";
 
 	var pool : PgPool;
 
@@ -136,10 +146,28 @@ class KubeGalleryStore {
 
 	static inline var MINE_COLS = "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash";
 
+	/** la columna (o expresion) col en minusculas y sin acentos, para la busqueda */
+	static function fold( col : String ) : String return "translate(lower(" + col + "), '" + ACCENTS + "', '" + PLAIN + "')";
+
+	/** lo que se busca (null: nada) como patron de LIKE contra fold(): en minusculas, sin acentos, y los % y _ como letras */
+	static function pattern( q : Null<String> ) : Null<String> {
+		if( q == null ) return null;
+		q = StringTools.trim(SafeText.clean(q, SEARCH_MAX)).toLowerCase();
+		if( q == "" ) return null;
+		var out = new StringBuf();
+		for( i in 0...q.length ) {
+			var c = q.charAt(i), a = ACCENTS.indexOf(c);
+			if( a >= 0 ) c = PLAIN.charAt(a);
+			if( c == "%" || c == "_" || c == "\\" ) out.add("\\");
+			out.add(c);
+		}
+		return "%" + out.toString() + "%";
+	}
+
 	// ---------------------------------------------------------------- pagina publica
 
-	/** los kubes validados: latest (los ultimos publicados), popular (mas likes) o random */
-	public function list( view : String, offset : Int, viewer : Null<String> ) : Promise<{ kubes : Array<GalleryCard>, more : Bool }> {
+	/** los kubes validados: latest (los ultimos publicados), popular (mas likes) o random; q: los que lo tienen en su nombre o en el del autor */
+	public function list( view : String, offset : Int, viewer : Null<String>, q : Null<String> ) : Promise<{ kubes : Array<GalleryCard>, more : Bool }> {
 		var order = switch( view ) {
 			case "popular": "likes DESC, published DESC, id DESC";
 			case "random": "random()";
@@ -149,8 +177,10 @@ class KubeGalleryStore {
 		var sql = "SELECT id, author, likes, impl, CASE WHEN " + PUB_CUR + " THEN cur_name ELSE old_name END AS name,"
 			+ " CASE WHEN " + PUB_CUR + " THEN cur_version ELSE old_version END AS version, CASE WHEN " + PUB_CUR + " THEN cur_desc ELSE old_desc END AS about,"
 			+ " etwin_id = $1 AS mine, EXISTS (SELECT 1 FROM kube_gallery_likes l WHERE l.kube = g.id AND l.etwin_id = $1) AS liked"
-			+ " FROM kube_gallery g WHERE " + PUBLIC + " ORDER BY " + order + " LIMIT " + (PAGE + 1) + " OFFSET $2";
-		return pool.query(sql, [viewer == null ? "" : viewer, offset]).then(function( r : PgResult ) {
+			+ " FROM kube_gallery g WHERE " + PUBLIC
+			+ " AND ($3::text IS NULL OR " + fold("CASE WHEN " + PUB_CUR + " THEN cur_name ELSE old_name END") + " LIKE $3 OR " + fold("author") + " LIKE $3)"
+			+ " ORDER BY " + order + " LIMIT " + (PAGE + 1) + " OFFSET $2";
+		return pool.query(sql, [viewer == null ? "" : viewer, offset, pattern(q)]).then(function( r : PgResult ) {
 			var more = r.rows.length > PAGE;
 			var kubes = [for( i in 0...Std.int(Math.min(PAGE, r.rows.length)) ) {
 				var o = r.rows[i];
@@ -185,31 +215,41 @@ class KubeGalleryStore {
 
 	// ---------------------------------------------------------------- el jugador
 
-	public function mine( etwinId : String ) : Promise<{ kubes : Array<GalleryMine>, today : Int }> {
-		var kubes : Array<GalleryMine> = null;
+	/** los kubes de la cuenta y cuantos son nuevos y esperan la validacion (PENDING_MAX) */
+	public function mine( etwinId : String ) : Promise<{ kubes : Array<GalleryMine>, waiting : Int }> {
 		return pool.query("SELECT " + MINE_COLS + " FROM kube_gallery WHERE etwin_id = $1 ORDER BY id", [etwinId]).then(function( r : PgResult ) {
-			kubes = [for( o in r.rows ) mineOf(o)];
-			return pool.query("SELECT count FROM kube_gallery_sends WHERE etwin_id = $1 AND day = CURRENT_DATE", [etwinId]);
-		}).then(r -> { kubes : kubes, today : r.rows.length == 0 ? 0 : (r.rows[0].count : Int) });
+			var kubes = [for( o in r.rows ) mineOf(o)];
+			return { kubes : kubes, waiting : [for( m in kubes ) if( m.state == "pending" && !m.withdrawn && !m.online ) m].length };
+		});
+	}
+
+	/** el nombre de la ultima version que la cuenta ha mandado de su kube file (null: nunca lo ha mandado) */
+	public function sentName( etwinId : String, file : String ) : Promise<Null<String>> {
+		return pool.query("SELECT cur_name FROM kube_gallery WHERE etwin_id = $1 AND file = $2", [etwinId, file])
+			.then(r -> r.rows.length == 0 ? null : (r.rows[0].cur_name : String));
 	}
 
 	/**
 	 * El jugador manda su kube (file: su archivo en el editor). La primera vez espera la validacion; despues es una version nueva:
 	 * si la ultima estaba validada, se queda en la pagina (old) mientras se valida esta; si no, esta la sustituye. Un kube retirado
-	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada ni cuenta en el limite del dia
+	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada. Un kube que pasa a esperar la validacion
+	 * sin estar en la pagina (nuevo, rechazado o retirado) cuenta en PENDING_MAX, salvo para el staff
 	 */
-	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer, back : Null<Buffer> ) : Promise<GallerySendResult> {
+	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer, back : Null<Buffer>, staff : Bool ) : Promise<GallerySendResult> {
 		return transaction(function( c : PgClient ) {
 			var row : Dynamic = null;
 			return c.query("SELECT pg_advisory_xact_lock(55056, hashtext($1))", [etwinId]).then(function(_) {
 				return c.query("SELECT " + MINE_COLS + ", cur_version, cur_data FROM kube_gallery WHERE etwin_id = $1 AND file = $2", [etwinId, file]);
 			}).then(function( r : PgResult ) {
 				row = r.rows.length == 0 ? null : r.rows[0];
-				return c.query("SELECT count FROM kube_gallery_sends WHERE etwin_id = $1 AND day = CURRENT_DATE", [etwinId]);
-			}).then(function( r : PgResult ) : Promise<GallerySendResult> {
+				// ya esperaba la validacion sin estar en la pagina, o va a estar en ella (validada, o la de antes mientras se valida): no suma
+				var waiting = row != null && row.withdrawn == null && row.cur_state == "pending" && row.old_state != "approved";
+				var online = row != null && (row.cur_state == "approved" || row.old_state == "approved");
+				return staff || waiting || online ? Promise.resolve(0)
+					: c.query("SELECT count(*)::int AS n FROM kube_gallery WHERE etwin_id = $1 AND " + WAITING, [etwinId]).then(r -> (r.rows[0].n : Int));
+			}).then(function( waiting : Int ) : Promise<GallerySendResult> {
 				if( row != null && row.withdrawn == null && row.cur_desc == desc && (row.cur_data : Buffer).equals(data) ) return Promise.resolve(Unchanged(mineOf(row)));
-				var today = r.rows.length == 0 ? 0 : (r.rows[0].count : Int);
-				if( today >= DAILY ) return Promise.resolve(DailyLimit(DAILY));
+				if( waiting >= PENDING_MAX ) return Promise.resolve(PendingLimit(PENDING_MAX));
 				var q = row == null
 					? c.query("INSERT INTO kube_gallery (etwin_id, file, author, cur_state, cur_name, cur_desc, cur_version, cur_sent, cur_data, cur_image)"
 						+ " VALUES ($1, $2, $3, 'pending', $4, $7, 1, now(), $5, $6) RETURNING " + MINE_COLS, [etwinId, file, author, name, data, image, desc])
@@ -228,12 +268,6 @@ class KubeGalleryStore {
 					// solo se guardan las de las dos versiones que quedan
 					return c.query("DELETE FROM kube_gallery_backs b USING kube_gallery g WHERE b.kube = g.id AND g.id = $1 AND b.version <> g.cur_version"
 						+ " AND b.version IS DISTINCT FROM g.old_version", [mine.id]);
-				}).then(function(_) {
-					// los dias de antes ya no sirven
-					return c.query("DELETE FROM kube_gallery_sends WHERE etwin_id = $1 AND day < CURRENT_DATE", [etwinId]);
-				}).then(function(_) {
-					return c.query("INSERT INTO kube_gallery_sends (etwin_id, day, count) VALUES ($1, CURRENT_DATE, 1)"
-						+ " ON CONFLICT (etwin_id, day) DO UPDATE SET count = kube_gallery_sends.count + 1", [etwinId]);
 				}).then(_ -> Sent(mine));
 			});
 		});
@@ -258,16 +292,28 @@ class KubeGalleryStore {
 			old : o.old_state == null ? null : { state : o.old_state, name : o.old_name, desc : o.old_desc == null ? "" : o.old_desc, version : o.old_version, sent : time(o.old_sent), size : o.old_size, back : o.old_back } };
 	}
 
-	/** pending (a validar, los mas viejos primero), refused, online (en la pagina) o withdrawn (retirados por su autor) */
-	public function staffList( list : String, offset : Int ) : Promise<{ kubes : Array<GalleryEntry>, more : Bool, counts : Dynamic }> {
+	/**
+	 * pending (a validar, los mas viejos primero), refused, online (en la pagina) o withdrawn (retirados por su autor); q: los que lo
+	 * tienen en el nombre de una de sus versiones, en el del autor o en el de su archivo. Los contadores son los de las listas enteras
+	 */
+	public function staffList( list : String, offset : Int, q : Null<String> ) : Promise<{ kubes : Array<GalleryEntry>, more : Bool, counts : Dynamic }> {
 		var where = switch( list ) {
-			case "refused": "withdrawn IS NULL AND cur_state = 'refused' ORDER BY decided DESC, id DESC";
-			case "online": PUBLIC + " ORDER BY published DESC, id DESC";
-			case "withdrawn": "withdrawn IS NOT NULL ORDER BY withdrawn DESC, id DESC";
-			default: "withdrawn IS NULL AND cur_state = 'pending' ORDER BY cur_sent, id";
+			case "refused": "withdrawn IS NULL AND cur_state = 'refused'";
+			case "online": PUBLIC;
+			case "withdrawn": "withdrawn IS NOT NULL";
+			default: "withdrawn IS NULL AND cur_state = 'pending'";
 		}
+		var order = switch( list ) {
+			case "refused": "decided DESC, id DESC";
+			case "online": "published DESC, id DESC";
+			case "withdrawn": "withdrawn DESC, id DESC";
+			default: "cur_sent, id";
+		}
+		var search = " AND ($2::text IS NULL OR " + fold("cur_name") + " LIKE $2 OR " + fold("COALESCE(old_name, '')") + " LIKE $2 OR " + fold("author") + " LIKE $2"
+			+ " OR " + fold("file") + " LIKE $2)";
 		var out = null;
-		return pool.query("SELECT " + ENTRY_COLS + " FROM kube_gallery WHERE " + where + " LIMIT " + (STAFF_PAGE + 1) + " OFFSET $1", [offset]).then(function( r : PgResult ) {
+		return pool.query("SELECT " + ENTRY_COLS + " FROM kube_gallery WHERE " + where + search + " ORDER BY " + order + " LIMIT " + (STAFF_PAGE + 1) + " OFFSET $1",
+			[offset, pattern(q)]).then(function( r : PgResult ) {
 			out = { kubes : [for( i in 0...Std.int(Math.min(STAFF_PAGE, r.rows.length)) ) entryOf(r.rows[i])], more : r.rows.length > STAFF_PAGE, counts : null };
 			return pool.query("SELECT count(*) FILTER (WHERE withdrawn IS NULL AND cur_state = 'pending')::int AS pending,"
 				+ " count(*) FILTER (WHERE withdrawn IS NULL AND cur_state = 'refused')::int AS refused,"

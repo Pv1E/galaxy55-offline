@@ -228,72 +228,33 @@ class KubeData {
 	}
 
 	/** forma del editor que corresponde a un bloque del juego */
-	public static function shapeOf( b : Block ) : KubeCore.KubeShape {
-		if( b.wall >= 0 ) return shapeById("painting");
-		// antes que BTReduced: una escalera salia como una caja entera (su BFSize no existe, ocupa la celda)
-		if( b.stair >= 0 ) return shapeById("stairs");
-		return shapeById(switch( b.type ) {
-			case BTExtended: "cube6";
-			case BTReduced: b.toggle != null && b.toggle.model != null ? "door" : "box";
-			case BTModel, BTModel2Side, BTModelMultiTex, BTSprite:
-				switch( b.model != null ? b.model : MCross ) {
-					case MCross: "cross";
-					case MCrossSquare: "crosssquare";
-					case MPlanX, MPlanY, MPlanZ: "plane";
-					case MCrossPyramid: "pyramid";
-					case MColumn: "column";
-					case MBigColumn: "bigcolumn";
-					case MMiniTop: "hanging";
-					case MPipeX, MPipeY: "pipe";
-					case MCrossBox: "cage";
-					case MHalf, MMini: "box";
-					case MDoorOpenX, MDoorOpenY: "door";
-				}
-			default: "cube";
-		});
-	}
+	public static function shapeOf( b : Block ) : KubeCore.KubeShape return KubeCore.shapeOfBlock(b);
 
 	/** kube con la forma, las opciones y las casillas (del atlas ya parcheado, Atlas.pixels) de un bloque del juego */
 	public static function fromBlock( b : Block ) : KubeData {
 		var k = new KubeData(blockName(b));
 		k.base = Type.enumConstructor(b.k);
 		k.shape = shapeOf(b);
-		var tiles = [for( _ in FACES ) -1];
-		tiles[SIDE] = b.tlr;
-		tiles[UP] = b.tu;
-		tiles[DOWN] = b.td;
+		var tiles = KubeCore.blockTiles(b);
 		inline function setBox( s : { x1 : Float, y1 : Float, z1 : Float, x2 : Float, y2 : Float, z2 : Float } ) {
 			if( s != null ) k.box = [for( v in [s.x1, s.y1, s.z1, s.x2, s.y2, s.z2] ) Math.round(v * SIZE)];
 		}
 		switch( b.type ) {
 		case BTFull, BTTransp, BTAlpha, BTWater, BTInvisible:
 			k.render = b.type == BTAlpha || b.type == BTWater ? 2 : b.type == BTTransp ? 1 : 0;
-		case BTExtended:
-			tiles[FRONT] = b.tlr >> 12;
-			tiles[BACK] = b.tlr & 0xFFF;
-			tiles[LEFT] = b.tu >> 12;
-			tiles[UP] = b.tu & 0xFFF;
-			tiles[RIGHT] = b.td >> 12;
-			tiles[DOWN] = b.td & 0xFFF;
 		case BTReduced:
 			setBox(b.size);
-			if( k.shape.id == "door" ) tiles[OPEN] = b.toggle.tlr;
 		case BTModel, BTModel2Side, BTModelMultiTex, BTSprite:
 			switch( b.model != null ? b.model : MCross ) {
 			case MHalf: k.box = BOXES.get("slab").copy();
 			case MMini: k.box = BOXES.get("small").copy();
 			case MDoorOpenX, MDoorOpenY:
-				// la puerta abierta: su caja y sus caras cerradas son las del bloque con el que alterna
-				tiles[OPEN] = b.tlr;
-				if( b.toggle != null ) {
-					tiles[SIDE] = b.toggle.tlr;
-					tiles[UP] = b.toggle.tu;
-					tiles[DOWN] = b.toggle.td;
-					setBox(b.toggle.size);
-				} else
-					k.box = BOXES.get("door").copy();
+				// la puerta abierta: su caja es la del bloque con el que alterna
+				if( b.toggle != null ) setBox(b.toggle.size);
+				else k.box = BOXES.get("door").copy();
 			default:
 			}
+		default:
 		}
 		for( f in b.flags )
 			switch( f ) {

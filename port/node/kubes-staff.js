@@ -1,5 +1,6 @@
 // Moderacion de la galeria de kubes (pagina /kubes), para el staff (GALAXY55_OPERATORS): el servidor Node solo le manda este script a
-// el (GET /api/kubes/staff.js, KubeGalleryHttp) y comprueba el rol en cada peticion. No esta entre los archivos del sitio.
+// el (GET /api/kubes/staff.js, KubeGalleryHttp) y comprueba el rol en cada peticion. No esta entre los archivos del sitio. La busqueda
+// es la de la pagina (kubes.js, G.kubesQuery): vale para la lista que se ve.
 (function() {
 	"use strict";
 	var G = window.G55;
@@ -15,7 +16,7 @@
 			"modified": "Modifié",
 			"new": "Nouveau",
 			"by": "par", "front": "Devant", "back": "Derrière et dessous", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
-			"impl": "Mise en jeu :", "impl.": "pas encore décidé", "impl.planned": "ajout prévu", "impl.declined": "ajout non prévu", "impl.done": "implémenté",
+			"impl": "Mise en jeu :", "impl.": "Pas décidé", "impl.planned": "Ajout prévu", "impl.declined": "Ajout non prévu", "impl.done": "Implémenté",
 			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
 			"error": "Le serveur n'a pas pu le faire.",
 			"more": "Voir plus"
@@ -31,7 +32,7 @@
 			"modified": "Modified",
 			"new": "New",
 			"by": "by", "front": "Front", "back": "Back and bottom", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
-			"impl": "In the game:", "impl.": "not decided yet", "impl.planned": "planned", "impl.declined": "not planned", "impl.done": "implemented",
+			"impl": "In the game:", "impl.": "Not decided", "impl.planned": "Planned", "impl.declined": "Not planned", "impl.done": "Implemented",
 			"changed": "This kube changed in the meantime: the list is reloaded.",
 			"error": "The server could not do it.",
 			"more": "Show more"
@@ -47,7 +48,7 @@
 			"modified": "Modificado",
 			"new": "Nuevo",
 			"by": "de", "front": "Delante", "back": "Detrás y abajo", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
-			"impl": "En el juego:", "impl.": "sin decidir", "impl.planned": "previsto", "impl.declined": "no previsto", "impl.done": "implementado",
+			"impl": "En el juego:", "impl.": "Sin decidir", "impl.planned": "Previsto", "impl.declined": "No previsto", "impl.done": "Implementado",
 			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
 			"error": "El servidor no ha podido hacerlo.",
 			"more": "Ver más"
@@ -81,7 +82,14 @@
 		".staffKube .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
 		".staffKube .acts .bigButton { width: auto; display: inline-block; }",
 		".staffKube .acts .bigButton.gold { font-size: 16px; padding: 4px 16px; }",
-		".staffKube .acts select { font: 12px Arial, sans-serif; }"
+		".staffKube .impls { display: inline-flex; gap: 3px; flex-wrap: wrap; }",
+		".staffKube .impls button { padding: 4px 10px; border: 0; border-radius: 2px; background: var(--box-dark); color: var(--cream); cursor: pointer;",
+		"	font: bold 12px Arial, sans-serif; box-shadow: 0 0 1px #000; }",
+		".staffKube .impls button:hover { color: var(--gold); }",
+		".staffKube .impls button.on { color: #fff; cursor: default; background: var(--key); }",
+		".staffKube .impls button.on.planned { background: #b9861f; }",
+		".staffKube .impls button.on.declined { background: #b8372d; }",
+		".staffKube .impls button.on.done { background: #3f9b2f; }"
 	].join("\n");
 	document.head.appendChild(css);
 
@@ -117,12 +125,17 @@
 		load(false);
 	}
 
-	G.kubesStaff = { hide: function() { panel.style.display = "none"; tab.classList.remove("on"); } };
+	G.kubesStaff = {
+		hide: function() { panel.style.display = "none"; tab.classList.remove("on"); },
+		shown: function() { return panel.style.display != "none"; },
+		reload: function() { load(false); }
+	};
 	tab.onclick = show;
 
 	function load( append ) {
 		if( !append ) offset = 0;
-		fetch("/api/kubes/staff?list=" + list + "&offset=" + offset, { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+		var q = G.kubesQuery ? G.kubesQuery() : "";
+		fetch("/api/kubes/staff?list=" + list + "&offset=" + offset + (q ? "&q=" + encodeURIComponent(q) : ""), { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 			if( !r.ok ) throw r.status;
 			return r.json();
 		}).then(function( o ) {
@@ -208,16 +221,18 @@
 			else if( k.cur.state == "approved" )
 				acts.appendChild(button(t("takedown"), "bigButton", function() { act(k, { action: "refuse", version: v }); }));
 		}
+		// la puesta en el juego: un boton por estado, el actual marcado
 		acts.appendChild(el("span", null, t("impl")));
-		var sel = el("select");
-		for( var i = 0; i < data.impls.length; i++ ) {
-			var o = el("option", null, t("impl." + data.impls[i]));
-			o.value = data.impls[i];
-			if( data.impls[i] === k.impl ) o.selected = true;
-			sel.appendChild(o);
-		}
-		sel.onchange = function() { act(k, { action: "impl", impl: sel.value }); };
-		acts.appendChild(sel);
+		var impls = el("span", "impls");
+		data.impls.forEach(function( impl ) {
+			if( impl === k.impl ) {
+				var cur = el("button", "on " + impl, t("impl." + impl));
+				cur.type = "button";
+				cur.setAttribute("aria-pressed", "true");
+				impls.appendChild(cur);
+			} else impls.appendChild(button(t("impl." + impl), null, function() { act(k, { action: "impl", impl: impl }); }));
+		});
+		acts.appendChild(impls);
 		e.appendChild(acts);
 		return e;
 	}

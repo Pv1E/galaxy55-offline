@@ -21,6 +21,8 @@ typedef NodeHttpConfig = {
 	var isOperator : Null<String -> Bool>;
 	/** la galeria de kubes (KubeGalleryHttp, /api/kubes); null: sin galeria */
 	var gallery : Null<KubeGalleryStore>;
+	/** los kubes del servidor (la galeria no acepta sus nombres de un jugador); null: ninguno */
+	var serverKubes : Null<Void -> Array<KubeCore.NetKube>>;
 	var log : String -> Void;
 }
 
@@ -86,7 +88,7 @@ class NodeHttp {
 			}
 		}
 		if( config.webDir != null ) webRoot = js.node.Path.resolve(config.webDir);
-		if( config.gallery != null ) gallery = new KubeGalleryHttp(this, config.gallery, isOperator);
+		if( config.gallery != null ) gallery = new KubeGalleryHttp(this, config.gallery, isOperator, config.serverKubes != null ? config.serverKubes : () -> []);
 	}
 
 	/** la cuenta es del staff (GALAXY55_OPERATORS) */

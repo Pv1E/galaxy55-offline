@@ -1,6 +1,7 @@
 // Page Kubes (/kubes) : les kubes des joueurs validés par l'équipe (GET /api/kubes), avec un like par compte. Un clic sur un kube
 // ouvre sa fiche : sa description et sa vue 3D (kubeview.js, chargé au premier clic ; l'image si le navigateur n'a pas WebGL2).
-// Pour le staff, le serveur ajoute la modération (/api/kubes/staff.js, envoyé à lui seul).
+// Pour le staff, le serveur ajoute la modération (/api/kubes/staff.js, envoyé à lui seul). La recherche (nom du kube ou de l'auteur)
+// vaut pour la liste affichée : la galerie ou la modération (G.kubesQuery).
 (function() {
 	"use strict";
 	if( document.documentElement.className.split(" ").indexOf("on-kubes") < 0 ) return;
@@ -10,6 +11,8 @@
 	var note = document.getElementById("kubes-note");
 	var more = document.getElementById("kubes-more");
 	var tabs = document.getElementById("kubes-tabs");
+	var search = document.getElementById("kubes-search");
+	var query = "", searchTimer = null;
 	var view = "latest", offset = 0, cards = [], session = null, loading = 0, noteKey = null;
 	// la fiche ouverte (null : fermée) et la vue 3D (chargée au premier clic)
 	var sheet = null, shown = null, viewerWaiting = null;
@@ -245,7 +248,7 @@
 		var id = ++loading;
 		if( !append ) offset = 0;
 		more.disabled = true;
-		fetch("/api/kubes?view=" + view + "&offset=" + offset, { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+		fetch("/api/kubes?view=" + view + "&offset=" + offset + (query ? "&q=" + encodeURIComponent(query) : ""), { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 			if( !r.ok ) throw r.status;
 			return r.json();
 		}).then(function( o ) {
@@ -253,7 +256,7 @@
 			cards = append ? cards.concat(o.kubes) : o.kubes;
 			offset = cards.length;
 			render();
-			setNote(cards.length == 0 ? "kubes.empty" : null);
+			setNote(cards.length == 0 ? (query ? "kubes.nomatch" : "kubes.empty") : null);
 			// al azar: otra tirada; si no, lo que sigue de la lista
 			more.textContent = t(view == "random" ? "kubes.shuffle" : "kubes.more");
 			more.parentNode.style.display = view == "random" ? (cards.length ? "" : "none") : (o.more ? "" : "none");
@@ -281,12 +284,31 @@
 	};
 	more.onclick = function() { load(view != "random"); };
 
+	// la recherche : un peu après la dernière touche, sur la liste affichée
+	G.kubesQuery = function() { return query; };
+	function translateSearch() {
+		search.placeholder = t("kubes.search");
+		search.setAttribute("aria-label", t("kubes.search"));
+	}
+	translateSearch();
+	search.oninput = function() {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(function() {
+			var q = search.value.trim();
+			if( q == query ) return;
+			query = q;
+			if( G.kubesStaff && G.kubesStaff.shown() ) G.kubesStaff.reload();
+			else load(false);
+		}, 250);
+	};
+
 	var onLang = G.onLang;
 	G.onLang = function( l ) {
 		if( onLang ) onLang(l);
 		render();
 		setNote(noteKey);
 		more.textContent = t(view == "random" ? "kubes.shuffle" : "kubes.more");
+		translateSearch();
 		if( shown ) fillSheet();
 	};
 
