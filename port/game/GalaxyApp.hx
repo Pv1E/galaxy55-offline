@@ -2719,14 +2719,27 @@ class GalaxyApp extends hxd.App {
 	function buildKubes() : Screen {
 		var k = new KubeEditor(ui, atlas);
 		k.onClose = function() show("main");
+		#if web
+		k.onGallery = function() openKubeGallery(k);
+		#end
 		return k;
 	}
+
+	#if web
+	/** la galeria de kubes de Eternaltwin desde el editor (KubeGalleryWindow), encima de el como askKubeInvite */
+	function openKubeGallery( k : KubeEditor ) {
+		if( modal != null && modal.parent != null ) return;
+		k.refreshView();
+		k.active = false;
+		modal = new KubeGallery.KubeGalleryWindow(ui, k, function() k.active = true);
+	}
+	#end
 
 	/** invitacion del Discord de Galaxy55 (askKubeInvite) */
 	static inline var DISCORD = "https://discord.gg/7GG3NT3bQz";
 
-	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord
-	    (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
+	/** Menu principal > Editor de kubes: el editor y, encima, la primera vez, la invitacion a mandar los kubes al Discord (en la
+	    version web con cuenta, a la galeria de Eternaltwin) (Settings.kubeInvited). Los guiones de prueba (Dev) entran sin ella, como sin la eleccion de idioma, salvo despues de la
 	    orden kubeinvite */
 	function openKubes() {
 		show("kubes");
@@ -2754,10 +2767,19 @@ class GalaxyApp extends hxd.App {
 		Theme.fullRect(bg, 0x000000, 0.55);
 		Theme.rect(bg, x, y, w, h, Theme.PANEL, 1);
 		Theme.rect(bg, x, y, w, 4, Theme.ACCENT);
+		// la version web con cuenta manda los kubes a la galeria de Eternaltwin (KubeGallery), no al Discord
+		var url = DISCORD, text = "kube.invite.text", go2 = "kube.invite.join";
+		#if web
+		if( KubeGallery.enabled() ) {
+			url = js.Browser.location.origin + KubeGallery.PAGE;
+			text = "kube.invite.gallery";
+			go2 = "kube.gallery.open";
+		}
+		#end
 		// titulo, texto y la direccion a la vista (por si el navegador no se abre), centrados encima de los botones
 		var t = Theme.text(m, Lang.t("kube.invite.title"), 2.6, Theme.ACCENT);
-		var n = Theme.text(m, Lang.t("kube.invite.text"), 1.8, Theme.TEXT);
-		var link = Theme.text(m, DISCORD.substr(DISCORD.indexOf("//") + 2), 1.6, Theme.CYAN);
+		var n = Theme.text(m, Lang.t(text), 1.8, Theme.TEXT);
+		var link = Theme.text(m, url.substr(url.indexOf("//") + 2), 1.6, Theme.CYAN);
 		var lines = [t, n, link], gaps = [22, 18, 0], tall = 0.;
 		for( i in 0...lines.length ) {
 			var l = lines[i];
@@ -2772,7 +2794,7 @@ class GalaxyApp extends hxd.App {
 			ty += lines[i].textHeight * lines[i].scaleY + gaps[i];
 		}
 		var go = new Button(m, Lang.t("kube.invite.go"), 320, 52);
-		var join = new Button(m, Lang.t("kube.invite.join"), 320, 52);
+		var join = new Button(m, Lang.t(go2), 320, 52);
 		m.add(go, x + 50, y + h - 80);
 		m.add(join, x + w - 370, y + h - 80);
 		m.setFocus(0);
@@ -2783,7 +2805,7 @@ class GalaxyApp extends hxd.App {
 		go.onActivate = close;
 		m.onBack = close;
 		join.onActivate = function() {
-			openLink(DISCORD);
+			openLink(url);
 			close();
 		};
 		modal = m;
