@@ -73689,8 +73689,9 @@ KubeData.prototype = {
 	,save: function(thumb,flips) {
 		var path = this.targetPath();
 		var files = new haxe_ds_List();
+		var time = new Date(2020,0,1,0,0,0);
 		var add = function(n,data) {
-			files.add({ fileName : n, fileSize : data.length, fileTime : new Date(), compressed : false, dataSize : data.length, data : data, crc32 : haxe_crypto_Crc32.make(data)});
+			files.add({ fileName : n, fileSize : data.length, fileTime : time, compressed : false, dataSize : data.length, data : data, crc32 : haxe_crypto_Crc32.make(data)});
 		};
 		add("kube.json",haxe_io_Bytes.ofString(this.toJson()));
 		var _g = 0;
@@ -74299,9 +74300,9 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		this.pageButtons.push(b);
 		var hw = 686;
 		if(KubeGallery.enabled()) {
-			var g = new KButton(this,Lang.t("kube.gallery"),140,34,1.5);
+			var g = new KButton(this,Lang.t("kube.gallery"),250,34,1.5);
 			g.posChanged = true;
-			g.x = 1124;
+			g.x = 1014;
 			g.posChanged = true;
 			g.y = 14;
 			g.onClick = function() {
@@ -74311,7 +74312,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 					_gthis.onGallery();
 				}
 			};
-			hw = 536;
+			hw = 426;
 		}
 		this.helpText = Theme.text(this,Lang.t("kube.help"),1.1,8819635,578,14);
 		this.msgText = Theme.text(this,"",1.2,16751135,578,14);
@@ -74319,6 +74320,14 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		t.set_maxWidth(hw / t.scaleX);
 		var t = this.msgText;
 		t.set_maxWidth(hw / t.scaleX);
+		if(this.helpText.get_textHeight() > this.helpText.font.lineHeight * 3.5) {
+			var _this = this.helpText;
+			_this.posChanged = true;
+			_this.scaleX = 0.95;
+			_this.posChanged = true;
+			_this.scaleY = 0.95;
+			this.helpText.set_maxWidth(hw / this.helpText.scaleX);
+		}
 		this.msgText.set_visible(false);
 		this.modelRoot = new h2d_Object(this);
 		var mbg = new h2d_Graphics(this.modelRoot);
@@ -74956,7 +74965,9 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		save.x = 904;
 		save.posChanged = true;
 		save.y = 634;
-		save.onClick = $bind(this,this.saveKube);
+		save.onClick = function() {
+			_gthis.saveKube();
+		};
 		var download = new KButton(this,Lang.t("kube.download"),114,30,1.4);
 		download.posChanged = true;
 		download.x = 1027;
@@ -75763,7 +75774,10 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			Theme.rect(this.zoomBack,this.zoomText.x - 6,576,w + 12,20,329485,0.75);
 		}
 	}
-	,isoPixels: function(clear,frame,target) {
+	,isoPixels: function(clear,frame,target,back) {
+		if(back == null) {
+			back = false;
+		}
 		var y0 = this.yaw;
 		var p0 = this.pitch;
 		var t0 = this.tiles;
@@ -75793,8 +75807,8 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		if(x1 == null) {
 			x1 = 0.;
 		}
-		this.yaw = -Math.PI / 4;
-		this.pitch = 0.53;
+		this.yaw = back ? Math.PI * 3 / 4 : -Math.PI / 4;
+		this.pitch = back ? -0.53 : 0.53;
 		this.zoomIndex = 3;
 		var _this = this.lookAt;
 		_this.x = 0.5;
@@ -76789,7 +76803,10 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		this.pendingKey = null;
 		action();
 	}
-	,saveKube: function() {
+	,saveKube: function(forGallery) {
+		if(forGallery == null) {
+			forGallery = false;
+		}
 		this.commitFloat();
 		if(StringTools.trim(this.kube.name) == "") {
 			this.kube.name = Lang.t("kube.newname");
@@ -76804,6 +76821,11 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			}
 			if(this.page == 1) {
 				this.blockPage.setKube();
+			}
+			var g = KubeGallery.get(this.galleryFile());
+			if(!forGallery && g != null && !g.withdrawn && this.galleryHash() != g.hash) {
+				this.message(Lang.t("kube.saved.gallery"),false,8);
+				return;
 			}
 			this.message(StringTools.replace(Lang.t("kube.saved.web"),"%p%",new haxe_io_Path(path).file + ".kube"));
 		} catch( _g ) {
@@ -76828,14 +76850,17 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 	,galleryPayload: function() {
 		this.commitFloat();
 		if(this.kube.file == null || this.dirty) {
-			this.saveKube();
+			this.saveKube(true);
 		}
 		if(this.kube.file == null || this.dirty || !sys_FileSystem.exists(this.kube.file)) {
 			return null;
 		}
+		return { file : this.galleryFile(), kube : sys_io_File.getBytes(this.kube.file), image : this.galleryPng(false), back : this.galleryPng(true)};
+	}
+	,galleryPng: function(back) {
 		var tex = new h3d_mat_Texture(824,824,[h3d_mat_TextureFlags.Target]);
 		tex.depthBuffer = new h3d_mat_Texture(824,824,[h3d_mat_TextureFlags.Target],hxd_PixelFormat.Depth24Stencil8);
-		var full = this.isoPixels(0,false,tex);
+		var full = this.isoPixels(0,false,tex,back);
 		tex.depthBuffer.dispose();
 		tex.dispose();
 		var out = hxd_Pixels.alloc(412,412,hxd_PixelFormat.BGRA);
@@ -76876,7 +76901,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 				out.setPixel(x,y,a == 0 ? 0 : a + 2 >> 2 << 24 | (r / a | 0) << 16 | (g / a | 0) << 8 | (b / a | 0));
 			}
 		}
-		return { file : this.galleryFile(), kube : sys_io_File.getBytes(this.kube.file), image : out.toPNG()};
+		return out.toPNG();
 	}
 	,downloadKube: function() {
 		if(this.kube.file == null || this.dirty) {
@@ -76958,7 +76983,10 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 			this.onClose();
 		}
 	}
-	,message: function(s,warn) {
+	,message: function(s,warn,time) {
+		if(time == null) {
+			time = 4.;
+		}
 		if(warn == null) {
 			warn = false;
 		}
@@ -76966,7 +76994,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 		this.msgText.set_textColor(warn ? 16735324 : 16751135);
 		this.msgText.set_visible(true);
 		this.helpText.set_visible(false);
-		this.msgTime = 4;
+		this.msgTime = time;
 	}
 	,onRemove: function() {
 		Screen.prototype.onRemove.call(this);
@@ -77324,12 +77352,12 @@ KubeGallery.refresh = function(done) {
 		}
 	});
 };
-KubeGallery.send = function(file,kube,image,desc,done) {
+KubeGallery.send = function(file,kube,image,back,desc,done) {
 	if(kube.length > 65536) {
 		done(GallerySend.TooBig);
 		return;
 	}
-	var body = JSON.stringify({ charter : true, desc : desc, kube : haxe_crypto_Base64.encode(kube), image : haxe_crypto_Base64.encode(image)});
+	var body = JSON.stringify({ charter : true, desc : desc, kube : haxe_crypto_Base64.encode(kube), image : haxe_crypto_Base64.encode(image), back : haxe_crypto_Base64.encode(back)});
 	KubeGallery.req("POST","/api/kubes/mine/" + encodeURIComponent(file),body).then(function(r) {
 		var status = r.status;
 		return r.json().then(function(o) {
@@ -77624,7 +77652,7 @@ KubeGalleryWindow.prototype = $extend(Screen.prototype,{
 		this.descText = desc;
 		this.message(Lang.t("kube.gallery.sending"));
 		this.refresh();
-		KubeGallery.send(p.file,p.kube,p.image,desc,function(r) {
+		KubeGallery.send(p.file,p.kube,p.image,p.back,desc,function(r) {
 			_gthis.busy = false;
 			switch(r._hx_index) {
 			case 0:
@@ -253682,6 +253710,7 @@ KubeEditor.RX = 904;
 KubeEditor.RW = 360;
 KubeEditor.PV = 206;
 KubeEditor.GALLERY = 412;
+KubeEditor.GALLERY_BUTTON = 250;
 KubeEditor.PVY = 390;
 KubeEditor.ORIENTED = ["cube","cube6","box","door","column","bigcolumn","hanging","pipe","stairs"];
 KubeEditor.MODEL = 0;
@@ -254617,7 +254646,7 @@ Lang.T = (function($this) {
 	_g.h["find.robot.4"] = ["%n% da con un robot abandonado. Lleva mucho tiempo esperando.","%n% stumbles upon an abandoned robot. It has been waiting a long time.","%n% tombe sur un robot abandonné. Il attend depuis longtemps."];
 	_g.h["kubes"] = ["Editor de kubes","Kube editor","Éditeur de Kubes"];
 	_g.h["kube.title"] = ["EDITOR DE KUBES","KUBE EDITOR","ÉDITEUR DE KUBES"];
-	_g.h["kube.invite.gallery"] = ["Mándalos a la galería con el botón Galería del editor: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to the gallery with the editor's Gallery button: we need them to bring new things to the game. Contributors will be rewarded!","Envoyez-les dans la galerie avec le bouton Galerie de l'éditeur : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
+	_g.h["kube.invite.gallery"] = ["Propónlos a la galería con el botón de arriba a la derecha del editor: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Submit them to the gallery with the button at the top right of the editor: we need them to bring new things to the game. Contributors will be rewarded!","Proposez-les à la galerie avec le bouton en haut à droite de l'éditeur : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
 	_g.h["kube.invite.title"] = ["¡Crea muchos kubes!","Make lots of kubes!","Créez plein de kubes !"];
 	_g.h["kube.invite.text"] = ["Mándanoslos al Discord de Galaxy55: nos hacen falta para traer novedades al juego. ¡Quien participe tendrá su recompensa!","Send them to us on the Galaxy55 Discord: we need them to bring new things to the game. Contributors will be rewarded!","Envoyez-les-nous sur le Discord de Galaxy55 : on en a besoin pour ajouter des nouveautés au jeu. Ceux qui participent seront récompensés !"];
 	_g.h["kube.invite.go"] = ["¡A dibujar!","Let's draw!","À mes pinceaux !"];
@@ -254764,7 +254793,7 @@ Lang.T = (function($this) {
 	_g.h["kube.guide.seams"] = ["Un bloque hecho para ponerse junto a otros debe unirse sin costura: la madera se apila sin línea marcada, la roca y la tierra siguen en todas sus caras. Salvo si el corte es a propósito, como en el Cristal azul o el Corazón negro.","A block meant to sit against others must join without a seam: wood stacks with no visible line, rock and dirt flow on every face. Unless the break is on purpose, like Blue Etherium or the Black Heart.","Un bloc fait pour être posé contre d'autres doit se raccorder sans couture : le bois s'empile sans trait marqué, la roche et la terre se suivent sur toutes leurs faces. Sauf si la coupure est voulue, comme pour l'Etherium bleu ou le Coeur noir."];
 	_g.h["kube.guide.ok"] = ["Entendido","Got it","Compris"];
 	_g.h["kube.guide.open"] = ["Consejos","Tips","Conseils"];
-	_g.h["kube.gallery"] = ["Galería","Gallery","Galerie"];
+	_g.h["kube.gallery"] = ["Proponer a la galería","Submit to gallery","Proposer à la galerie"];
 	_g.h["kube.gallery.title"] = ["Galería de kubes","Kube gallery","Galerie des kubes"];
 	_g.h["kube.gallery.none"] = ["Aún no está en la galería","Not in the gallery yet","Pas encore dans la galerie"];
 	_g.h["kube.gallery.pending"] = ["En espera de validación","Waiting for approval","En attente de validation"];
@@ -254803,6 +254832,7 @@ Lang.T = (function($this) {
 	_g.h["kube.gallery.error"] = ["No se ha podido. Inténtalo de nuevo","That did not work. Try again","Ça n'a pas marché. Réessayez"];
 	_g.h["kube.gallery.close"] = ["Cerrar","Close","Fermer"];
 	_g.h["kube.saved.web"] = ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.","Saved: %p%. To keep it on your PC, click Download.","Enregistré : %p%. Pour le garder sur votre PC, cliquez sur Télécharger."];
+	_g.h["kube.saved.gallery"] = ["Guardado. Vuelve a proponer este kube para que la galería tenga estos cambios.","Saved. Submit this kube again so the gallery gets these changes.","Enregistré. Pour que la galerie ait ces changements, proposez à nouveau ce kube."];
 	_g.h["kube.saved"] = ["Guardado: %p% (el botón Abrir la carpeta te lleva a él)","Saved: %p% (the Open folder button takes you to it)","Enregistré : %p% (le bouton Ouvrir le dossier y mène)"];
 	_g.h["kube.savefail"] = ["No se pudo guardar: %e%","Could not save: %e%","Impossible d'enregistrer : %e%"];
 	_g.h["kube.folderpath"] = ["Tus kubes están en %p%","Your kubes are in %p%","Vos kubes sont dans %p%"];
