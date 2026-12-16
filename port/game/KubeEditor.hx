@@ -794,7 +794,7 @@ class KubeEditor extends Screen {
 		// navegador: sin carpeta, los kubes se descargan y se importan (se quedan en este navegador, nunca en el servidor)
 		var save = new KButton(this, Lang.t("kube.save"), 114, 30, 1.4);
 		save.setPosition(RX, 634);
-		save.onClick = saveKube;
+		save.onClick = function() saveKube();
 		var download = new KButton(this, Lang.t("kube.download"), 114, 30, 1.4);
 		download.setPosition(RX + 123, 634);
 		download.onClick = downloadKube;
@@ -804,7 +804,7 @@ class KubeEditor extends Screen {
 		#else
 		var save = new KButton(this, Lang.t("kube.save"), 176, 30, 1.4);
 		save.setPosition(RX, 634);
-		save.onClick = saveKube;
+		save.onClick = function() saveKube();
 		var folder = new KButton(this, Lang.t("kube.folder"), 176, 30, 1.4);
 		folder.setPosition(RX + RW - 176, 634);
 		folder.onClick = openFolder;
@@ -1984,7 +1984,8 @@ class KubeEditor extends Screen {
 		action();
 	}
 
-	public function saveKube() {
+	/** guarda el kube; forGallery: lo guarda la ventana de la galeria justo antes de mandarlo (sin el aviso de volver a mandarlo) */
+	public function saveKube( forGallery = false ) {
 		commitFloat();
 		if( StringTools.trim(kube.name) == "" ) {
 			kube.name = Lang.t("kube.newname");
@@ -1996,6 +1997,14 @@ class KubeEditor extends Screen {
 			deleteButton.enabled = true;
 			if( mine != null ) loadMine();
 			if( page == BLOCK ) blockPage.setKube();
+			#if web
+			// ya propuesto a la galeria y distinto de lo mandado: la galeria no lo tendra hasta que se vuelva a proponer
+			var g = KubeGallery.get(galleryFile());
+			if( !forGallery && g != null && !g.withdrawn && galleryHash() != g.hash ) {
+				message(Lang.t("kube.saved.gallery"), false, 8);
+				return;
+			}
+			#end
 			message(StringTools.replace(Lang.t(#if web "kube.saved.web" #else "kube.saved" #end), "%p%", new haxe.io.Path(path).file + ".kube"));
 		} catch( e : Dynamic ) {
 			message(StringTools.replace(Lang.t("kube.savefail"), "%e%", Std.string(e)), true);
@@ -2017,7 +2026,7 @@ class KubeEditor extends Screen {
 	/** lo que se manda a la galeria: el .kube (guardado antes si tiene cambios) y su imagen; null si no se ha podido guardar */
 	public function galleryPayload() : Null<{ file : String, kube : haxe.io.Bytes, image : haxe.io.Bytes, back : haxe.io.Bytes }> {
 		commitFloat();
-		if( kube.file == null || dirty ) saveKube();
+		if( kube.file == null || dirty ) saveKube(true);
 		if( kube.file == null || dirty || !sys.FileSystem.exists(kube.file) ) return null;
 		// la imagen de la pagina (la vista de la miniatura) y, para el staff, la del otro lado y de abajo
 		return { file : galleryFile(), kube : sys.io.File.getBytes(kube.file), image : galleryPng(false), back : galleryPng(true) };
@@ -2110,12 +2119,12 @@ class KubeEditor extends Screen {
 		if( onClose != null ) onClose();
 	}
 
-	public function message( s : String, warn = false ) {
+	public function message( s : String, warn = false, time = 4. ) {
 		msgText.text = s;
 		msgText.textColor = warn ? Theme.DANGER : Theme.ACCENT;
 		msgText.visible = true;
 		helpText.visible = false;
-		msgTime = 4;
+		msgTime = time;
 	}
 
 	// ---------------------------------------------------------------- cada imagen

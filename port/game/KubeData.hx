@@ -360,8 +360,10 @@ class KubeData {
 	public function save( thumb : hxd.Pixels, flips : Array<Bool> ) : String {
 		var path = targetPath();
 		var files = new List<haxe.zip.Entry>();
+		// la misma fecha en cada entrada: el mismo kube da el mismo archivo, y la galeria no ve cambios donde no los hay
+		var time = new Date(2020, 0, 1, 0, 0, 0);
 		function add( n : String, data : haxe.io.Bytes ) {
-			files.add({ fileName : n, fileSize : data.length, fileTime : Date.now(), compressed : false, dataSize : data.length, data : data, crc32 : haxe.crypto.Crc32.make(data) });
+			files.add({ fileName : n, fileSize : data.length, fileTime : time, compressed : false, dataSize : data.length, data : data, crc32 : haxe.crypto.Crc32.make(data) });
 		}
 		add("kube.json", haxe.io.Bytes.ofString(toJson()));
 		for( f in shape.faces ) add(FACES[f] + ".png", facePixels(faces[f], flips[f]).toPNG());

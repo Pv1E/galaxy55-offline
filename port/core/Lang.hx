@@ -1192,6 +1192,7 @@ class Lang {
 		"kube.gallery.error" => ["No se ha podido. Inténtalo de nuevo", "That did not work. Try again", "Ça n'a pas marché. Réessayez"],
 		"kube.gallery.close" => ["Cerrar", "Close", "Fermer"],
 		"kube.saved.web" => ["Guardado: %p%. Para tenerlo en tu PC, pulsa Descargar.", "Saved: %p%. To keep it on your PC, click Download.", "Enregistré : %p%. Pour le garder sur votre PC, cliquez sur Télécharger."],
+		"kube.saved.gallery" => ["Guardado. Vuelve a proponer este kube para que la galería tenga estos cambios.", "Saved. Submit this kube again so the gallery gets these changes.", "Enregistré. Pour que la galerie ait ces changements, proposez à nouveau ce kube."],
 		"kube.saved" => ["Guardado: %p% (el botón Abrir la carpeta te lleva a él)", "Saved: %p% (the Open folder button takes you to it)", "Enregistré : %p% (le bouton Ouvrir le dossier y mène)"],
 		"kube.savefail" => ["No se pudo guardar: %e%", "Could not save: %e%", "Impossible d'enregistrer : %e%"],
 		"kube.folderpath" => ["Tus kubes están en %p%", "Your kubes are in %p%", "Vos kubes sont dans %p%"],
