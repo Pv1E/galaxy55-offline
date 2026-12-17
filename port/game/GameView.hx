@@ -233,9 +233,16 @@ class GameView {
 		} else if( info.life != null && info.life <= 0 ) {
 			// guardada con la vida a 0 (durante el fundido de la muerte): de vuelta en la nave, como hero.hit(0) en Game.init
 			gotoShip(true);
+		} else if( !Math.isFinite(info.px) || !Math.isFinite(info.py) || !Math.isFinite(info.pz) ) {
+			// anadido del port: un sitio que no es un numero: en la nave
+			gotoShip(true);
 		} else {
-			px = info.px;
-			py = info.py;
+			// anadido del port: el sitio dentro de este mundo. El planeta da la vuelta, pero voxel solo una vez: una partida del
+			// servidor en el espacio carga su planeta con el sitio de otro mas grande (el de otro jugador, antes de que el servidor
+			// dejara de guardarlo) y leia fuera de las celdas en cada imagen: la carga se quedaba parada
+			var s = world.size;
+			px = ((info.px % s) + s) % s;
+			py = ((info.py % s) + s) % s;
 			pz = info.pz;
 			// cambio del port: -PI..PI (las partidas de antes lo guardaban sin limite; en multijugador un yaw muy grande cerraba la
 			// conexion, Msg.readState)

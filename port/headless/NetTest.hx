@@ -95,6 +95,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo el sitio en el planeta de otro jugador, que no pasa a la partida: hl port/out/net_test.hl --ajeno
+		if( Sys.args().indexOf("--ajeno") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			foreignPlaceTest("port/out/net_test_ajeno");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo /join del chat de los administradores: hl port/out/net_test.hl --commandes
 		if( Sys.args().indexOf("--commandes") >= 0 ) {
 			PortRules.apply();
@@ -186,6 +193,7 @@ class NetTest {
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
+		foreignPlaceTest(Sys.args().length > 0 ? Sys.args()[0] + "_ajeno" : "port/out/net_test_ajeno");
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
@@ -4769,6 +4777,104 @@ class NetTest {
 		until(() -> false, 0.3);
 		check("llegadas: invisible que se desconecta, sin linea", allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
 		check("llegadas: Sam, en el espacio, nada en todo el rato", allPlanetLines(sa) == 0);
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * El planeta de otro jugador al que se ha ido (CLand con su galaxia) es como uno suyo: la partida lo apunta (uni.visit) con el
+	 * sitio de alli, y al volver se entra en el, en el mismo sitio. Al despegar, o si ya no se puede entrar, en el espacio de su
+	 * galaxia y en su nave (antes el sitio de alli quedaba en su partida en el espacio: al volver, el juego cargaba el planeta de la
+	 * partida, a veces mas pequeno, con ese sitio, y en el navegador la carga se quedaba parada). En su propio planeta, como siempre
+	 */
+	static function foreignPlaceTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55124);
+		clients = [];
+		var pl = add(new TestClient("Pia", secret(150)));
+		var se = add(new TestClient("Sek", secret(151)));
+		for( c in [pl, se] ) {
+			c.tcp(55124);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		// la partida que manda c con el sitio (px, px, 40) y la vida life: true cuando el servidor la ha tomado (su vida)
+		function save( c : TestClient, px : Float, life : Float ) : Bool {
+			var s = sess(c);
+			var r : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+			r.px = px;
+			r.py = px;
+			r.pz = 40;
+			r.life = life;
+			c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
+			return until(() -> s.record.life == life, 6);
+		}
+		// Sek se va (leave) y vuelve a entrar (join: la partida que le llega, en JSON)
+		var sek = se;
+		function leave() {
+			sek.client.close();
+			var old = sek.id;
+			until(() -> @:privateAccess server.sessionById(old) == null);
+		}
+		function join() : Dynamic {
+			sek = add(new TestClient("Sek", secret(151)));
+			sek.tcp(55124);
+			var rec : Dynamic = null;
+			until(() -> {
+				for( m in sek.msgs ) switch( m ) {
+					case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 64 << 20));
+					default:
+				}
+				rec != null;
+			});
+			return rec;
+		}
+		function reconnect() : Dynamic {
+			leave();
+			return join();
+		}
+		check("ajeno: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("ajeno: el planeta de Pia se genera", until(() -> pinst.ready(), 30));
+		var pid = pinst.row.pid, ppub = server.db.pubOf(sess(pl).uid), gkey = pinst.row.gkey;
+		pl.client.send(CInvite(pid, se.id));
+		until(() -> se.notice("mp.invited"));
+		var suid = sess(se).uid;
+		se.client.send(CLand(ppub, pid));
+		check("ajeno: Sek aterriza invitado en el de Pia", until(() -> sess(se).instance == pinst));
+		check("ajeno: su partida apunta el planeta de Pia", sess(se).record.uni.visit == gkey && sess(se).record.uni.space != true);
+		check("ajeno: la partida de Sek llega desde alli", save(se, 300.5, 7));
+		check("ajeno: el sitio de alli se guarda, como en los suyos", sess(se).record.px == 300.5 && sess(se).record.pz == 40, "" + sess(se).record.px);
+		var rec = reconnect();
+		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(suid).record);
+		check("ajeno: guardada al salir con el planeta de Pia y su sitio", Std.string(saved.uni.visit) == gkey && saved.uni.space != true && (saved.px : Float) == 300.5,
+			saved.uni.visit + " " + saved.uni.space + " " + saved.px);
+		check("ajeno: al volver, en el planeta de Pia (su terreno detras)", rec.planetData == true && rec.foreignAt != null && Std.string(rec.foreignAt.pub) == ppub
+			&& rec.foreignAt.pid == pid && until(() -> sek.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _)))), Std.string(rec.foreignAt));
+		check("ajeno: dentro del mismo planeta que Pia, en el mismo sitio", sess(sek).instance == pinst && (rec.px : Float) == 300.5 && sess(sek).record.px == 300.5,
+			rec.px + "");
+		// despega: al volver, en el espacio de su galaxia
+		sek.client.send(CTakeoff);
+		until(() -> sess(sek).instance == null);
+		check("ajeno: al despegar, ya no apunta el planeta de Pia", sess(sek).record.uni.visit == null && sess(sek).record.uni.space == true);
+		rec = reconnect();
+		check("ajeno: despegado, al volver en el espacio", rec.planetData != true && rec.uni.space == true && sess(sek).instance == null);
+		// vuelve a aterrizar alli, se va, y Pia le quita el acceso: al volver, en el espacio y en su nave (el sitio de alli no vale)
+		sek.client.send(CLand(ppub, pid));
+		until(() -> sess(sek).instance == pinst);
+		save(sek, 200.5, 6);
+		leave();
+		pl.client.send(CRemoveGuest(pid, server.db.pubOf(suid)));
+		until(() -> false, 0.3);
+		rec = join();
+		check("ajeno: sin acceso, al volver en el espacio y en su nave", rec.planetData != true && rec.uni.space == true && (rec.px : Float) == -1
+			&& sess(sek).instance == null && sess(sek).record.uni.visit == null, rec.px + " " + rec.uni.space);
+		check("ajeno: en su planeta, el sitio de Pia se guarda", save(pl, 20.5, 6) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
 		server.stop();
 		clients = [];
 	}
