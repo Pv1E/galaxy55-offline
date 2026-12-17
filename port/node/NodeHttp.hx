@@ -29,9 +29,10 @@ typedef NodeHttpConfig = {
 /**
  * El servidor HTTP del juego web (anadido del port, lote 3), en el puerto principal del despliegue (PORT, el main_port de Katal;
  * nginx le pasa /api y /oauth):
- * - GET /oauth/login: a Eternaltwin (/oauth/authorize), con un state en una cookie corta; GET /oauth/callback: el code por un
- *   token (/oauth/token, client_id y secreto en Basic) y el token por la cuenta (/api/v1/auth/self); se abre la sesion: un token
- *   de 32 bytes al azar en la cookie g55_session, su sha-256 en web_sessions, 30 dias.
+ * - GET /oauth/login: a Eternaltwin (/oauth/authorize), con un state en una cookie corta y apuntado aqui (de un solo uso, 10
+ *   minutos); GET /oauth/callback: solo con ese state, el code por un token (/oauth/token, client_id y secreto en Basic) y el
+ *   token por la cuenta (/api/v1/auth/self); se abre la sesion: un token de 32 bytes al azar en la cookie g55_session, su
+ *   sha-256 en web_sessions, 30 dias. /oauth/login da AUTH_BURST state por IP y despues AUTH_PER_MINUTE por minuto.
  * - GET /api/session, POST /api/logout, GET /api/status (nombre, version, jugadores conectados).
  * - /api/files: los archivos de la cuenta (WebStore): GET lista; GET, PUT y DELETE /api/files/<ruta>, con la version en ETag y
  *   If-Match (dos pestanas no se pisan), If-None-Match: * para crear; GET ...?previous: la version anterior.
@@ -46,6 +47,15 @@ class NodeHttp {
 	public static inline var SESSION_COOKIE = "g55_session";
 	static inline var STATE_COOKIE = "g55_oauth";
 	static inline var STATE_SECONDS = 600;
+	/** state esperando su vuelta como mucho: con mas, se olvida el mas antiguo (memoria acotada aunque lleguen muchas IP) */
+	static inline var STATES_MAX = 20000;
+	/**
+	 * state de /oauth/login por IP: 20 seguidos y despues 4 por minuto (una casa o una clase detras de la misma IP entra 20 veces
+	 * seguidas). /oauth/callback solo llama a Eternaltwin con uno de ellos, una vez: como mucho lo mismo por IP. Un callback con
+	 * otro state gasta tambien del cubo de su IP (429 si esta vacio), sin llamar a nadie
+	 */
+	static inline var AUTH_BURST = 20;
+	static inline var AUTH_PER_MINUTE = 4;
 	static inline var FETCH_MS = 15000;
 	/** purga de las sesiones caducadas: cada hora */
 	static inline var PURGE_MS = 3600 * 1000;
@@ -66,6 +76,9 @@ class NodeHttp {
 	var purgeTimer : js.node.Timers.Timeout;
 	var closed = false;
 	var gallery : KubeGalleryHttp;
+	/** los state dados por /oauth/login que esperan su /oauth/callback -> cuando caducan (ms); en orden de llegada */
+	var states = new js.lib.Map<String, Float>();
+	var authLimit = new RateLimit(AUTH_BURST, AUTH_PER_MINUTE);
 
 	function new( store : WebStore, config : NodeHttpConfig ) {
 		this.store = store;
@@ -217,7 +230,7 @@ class NodeHttp {
 		switch( path ) {
 			case "/oauth/login":
 				if( !allow(res, method, ["GET"]) ) return null;
-				login(res, queryParams(query));
+				login(req, res, queryParams(query));
 				return null;
 			case "/oauth/callback":
 				if( !allow(res, method, ["GET"]) ) return null;
@@ -331,6 +344,15 @@ class NodeHttp {
 		res.end(body);
 	}
 
+	/** la peticion pasa el limite de key; si no, 429 con Retry-After (los segundos que faltan) */
+	function within( res : ServerResponse, limit : RateLimit, key : String ) : Bool {
+		var wait = limit.take(key);
+		if( wait == 0 ) return true;
+		res.setHeader("Retry-After", Std.string(wait));
+		sendError(res, 429, "rate_limited", "too many requests: try again in " + wait + " s", { retryAfter : wait });
+		return false;
+	}
+
 	static function sendError( res : ServerResponse, code : Int, error : String, message : String, ?extra : Dynamic ) {
 		var o : Dynamic = { error : error, message : message };
 		if( extra != null ) for( f in Reflect.fields(extra) ) Reflect.setField(o, f, Reflect.field(extra, f));
@@ -369,13 +391,21 @@ class NodeHttp {
 	}
 
 	/** GET /oauth/login[?next=/ruta]: a la pagina de autorizacion de Eternaltwin */
-	function login( res : ServerResponse, params : Map<String, String> ) {
+	function login( req : IncomingMessage, res : ServerResponse, params : Map<String, String> ) {
 		if( !loginEnabled ) {
 			sendError(res, 503, "login_disabled", "Eternaltwin login is not configured on this server");
 			return;
 		}
-		var state = randomToken(24);
 		var next = localPath(params.get("next"));
+		var wait = authLimit.take(RateLimit.ipKey(clientIp(req)));
+		if( wait > 0 ) {
+			// es una navegacion: de vuelta a la pagina, que dice que se intente mas tarde (login=error)
+			res.setHeader("Retry-After", Std.string(wait));
+			redirect(res, withParam(next, "login", "error"));
+			return;
+		}
+		var state = randomToken(24);
+		keepState(state);
 		var url = etwinUrl + "/oauth/authorize?response_type=code"
 			+ "&client_id=" + StringTools.urlEncode(config.clientId)
 			+ "&redirect_uri=" + StringTools.urlEncode(selfUrl + "/oauth/callback")
@@ -383,6 +413,27 @@ class NodeHttp {
 			+ "&state=" + StringTools.urlEncode(state);
 		var value = state + "." + Buffer.from(next).toString("base64url");
 		redirect(res, url, [cookie(stateName, value, "/", STATE_SECONDS)]);
+	}
+
+	/** apunta un state dado por /oauth/login; antes olvida los caducados (los primeros: todos duran lo mismo) */
+	function keepState( state : String ) {
+		var now = Date.now().getTime();
+		var it = states.entries();
+		while( true ) {
+			var r = it.next();
+			if( r.done || (r.value.value > now && states.size < STATES_MAX) ) break;
+			states.delete(r.value.key);
+		}
+		states.set(state, now + STATE_SECONDS * 1000);
+	}
+
+	/** el state lo ha dado /oauth/login y no ha caducado; se gasta (de un solo uso, salga bien o no lo que sigue) */
+	function useState( state : Null<String> ) : Bool {
+		if( state == null ) return false;
+		var expires = states.get(state);
+		if( expires == null ) return false;
+		states.delete(state);
+		return expires > Date.now().getTime();
 	}
 
 	static function sameText( a : String, b : String ) : Bool {
@@ -402,9 +453,15 @@ class NodeHttp {
 			redirect(res, withParam(next, "login", "disabled"), [clear]);
 			return null;
 		}
+		var ip = clientIp(req);
 		var state = params.get("state");
-		if( dot < 0 || !sameText(saved.substr(0, dot), state) ) {
-			// sin la cookie (caducada, otro navegador) o una respuesta que no es la de este navegador
+		// el state lo ha dado este servidor (useState: de un solo uso, STATE_SECONDS) y a este navegador (la cookie). Si no, ni se
+		// llama a Eternaltwin: cualquiera podia mandar aqui un state con su cookie y un code inventado, y cada vez se pedia un token
+		var known = useState(state);
+		if( dot < 0 || !sameText(saved.substr(0, dot), state) || !known ) {
+			// uno que no viene de /oauth/login gasta del cubo de la IP (el de /oauth/login ya lo ha pagado)
+			if( !known && !within(res, authLimit, RateLimit.ipKey(ip)) ) return null;
+			// sin la cookie (caducada, otro navegador), una respuesta que no es la de este navegador o un state ya usado o caducado
 			redirect(res, withParam(next, "login", "expired"), [clear]);
 			return null;
 		}
@@ -414,7 +471,6 @@ class NodeHttp {
 			redirect(res, withParam(next, "login", error == "access_denied" ? "denied" : "error"), [clear]);
 			return null;
 		}
-		var ip = clientIp(req);
 		return etwinUser(code).then(function( u : { id : String, name : String } ) {
 			var token = randomToken(32);
 			return store.createSession(token, u.id, u.name).then(function( s : WebSession ) {
