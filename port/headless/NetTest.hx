@@ -158,6 +158,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los limites de una conexion (lo que se descifra, lo que espera por mandar, las conexiones a medias): --limites
+		if( Sys.args().indexOf("--limites") >= 0 ) {
+			limitsTest("port/out/net_test_limites");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la lectura de los .kube (KubeCore.fromKubeFile), para probar deprisa: hl port/out/net_test.hl --kubes
 		if( Sys.args().indexOf("--kubes") >= 0 ) {
 			kubeFormatTest();
@@ -216,6 +222,7 @@ class NetTest {
 		hostPortTest(Sys.args().length > 0 ? Sys.args()[0] + "_hospedar" : "port/out/net_test_hospedar");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
+		limitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_limites" : "port/out/net_test_limites");
 		positionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_posiciones" : "port/out/net_test_posiciones");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
@@ -6376,6 +6383,132 @@ class NetTest {
 		deleteDir(fd);
 	}
 
+	/** bytes al azar (no se comprimen) */
+	static function noise( n : Int ) : Bytes {
+		var b = Bytes.alloc(n);
+		for( i in 0...n ) b.set(i, Std.random(256));
+		return b;
+	}
+
+	/** la ultima conexion recogida por el servidor (las de PipeTransport, por addSource) */
+	static function lastSession() : GameServer.Session {
+		var l : Array<GameServer.Session> = @:privateAccess server.sessions;
+		return l[l.length - 1];
+	}
+
+	/**
+	 * Limites de una conexion (anadido del port). Lo que se descifra de un jugador por segundo (Channel.inRate): un cliente que manda
+	 * cien tramas de 1 MiB (partidas que no lo son, que el servidor tira sin echarle) no para el servidor para los demas y sus
+	 * tramas esperan sin descifrar; una partida grande de verdad pasa enseguida. Lo que espera por mandar: quien no lee sale ya con
+	 * mas de 16 MiB esperando, quien lee un byte de vez en cuando tambien (stallTime), pero el terreno que esta saliendo no cuenta y
+	 * quien lee despacio sigue. Las conexiones a medias: dos por cuenta, ocho por IP.
+	 */
+	static function limitsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55163);
+		clients = [];
+		var a = add(new TestClient("Atacante", secret(90)));
+		a.tcp(55163);
+		var b = add(new TestClient("Bruno", secret(91)));
+		b.tcp(55163);
+		check("limites: entran", until(() -> a.welcome != null && b.welcome != null), a.lastEvent() + " / " + b.lastEvent());
+		for( c in [a, b] ) c.client.send(CNewGame(false));
+		until(() -> a.has(m -> m.match(SRecord(_))) && b.has(m -> m.match(SRecord(_))));
+		var as = @:privateAccess server.sessionById(a.id), bs = @:privateAccess server.sessionById(b.id);
+		function record( s : GameServer.Session, px : Float, junk : Int ) : Bytes {
+			var r : Dynamic = haxe.Json.parse(haxe.Json.stringify(SaveData.forServer(s.record)));
+			r.px = px;
+			if( junk > 0 ) r.junk = noise(junk).toHex();
+			return NetZip.packString(haxe.Json.stringify(r));
+		}
+
+		// cien tramas de 1 MiB: antes se descifraban todas (200 por vuelta) y el servidor se paraba para todos
+		for( i in 0...4 ) a.client.send(CSaveRecord(record(as, i, 0)));
+		var junk = noise(Msg.RECORD_ZIP_MAX);
+		for( _ in 0...100 ) a.client.send(CSaveRecord(junk));
+		var worst = 0., heard = -1., t0 = haxe.Timer.stamp();
+		b.client.send(CTalk(CWorld, 0, "sigo aqui"));
+		while( haxe.Timer.stamp() - t0 < 3 ) {
+			var p0 = haxe.Timer.stamp();
+			server.pump(0.01);
+			worst = Math.max(worst, haxe.Timer.stamp() - p0);
+			for( c in clients ) c.pump();
+			if( heard < 0 && b.heard("sigo aqui") ) heard = haxe.Timer.stamp() - t0;
+			Sys.sleep(0.002);
+		}
+		var read = @:privateAccess as.channel.bytesIn;
+		var info = "vuelta mas larga " + Std.int(worst * 1000) + " ms, chat en " + Std.int(heard * 1000) + " ms, " + (read >> 20) + " MiB leidos del atacante";
+		Sys.println("     " + info);
+		check("limites: 100 tramas de 1 MiB: el servidor sigue para los demas", worst < 0.15 && heard >= 0 && heard < 0.5, info);
+		check("limites: 100 tramas de 1 MiB: esperan sin descifrar", read < 8 << 20, info);
+		check("limites: 100 tramas de 1 MiB: sin echarle", a.kicked == null && @:privateAccess server.sessionById(a.id) != null, a.lastEvent());
+		a.client.close();
+		until(() -> @:privateAccess server.sessionById(a.id) == null);
+		// una partida grande de verdad (cerca del limite, Msg.RECORD_ZIP_MAX) se toma sin esperar
+		var big = record(bs, 42.5, 600 << 10);
+		b.client.send(CSaveRecord(big));
+		check("limites: una partida grande (" + (big.length >> 10) + " KiB) pasa enseguida", until(() -> bs.record.px == 42.5, 0.5), "" + bs.record.px);
+
+		// lo que espera por mandar, con un transporte que solo lee cuando se le dice (PipeTransport)
+		server.loginTimeout = 60;
+		var pipes = new Array<PipeTransport>();
+		server.addSource(() -> pipes.shift());
+		function pipe( ip : String, ?account : String ) : { t : PipeTransport, s : GameServer.Session } {
+			var t = new PipeTransport(ip, account);
+			pipes.push(t);
+			until(() -> pipes.length == 0, 1);
+			return { t : t, s : t.closed ? null : lastSession() };
+		}
+		// no lee: con mas de 16 MiB esperando (antes 160 MiB), fuera ya
+		var p = pipe("198.51.100.1");
+		for( _ in 0...7 ) p.s.send(SRecord(Bytes.alloc(3 << 20)));
+		check("limites: no lee con 21 MiB esperando: fuera", until(() -> p.t.closed, 0.5), p.t.pending() + " bytes esperando");
+		// el terreno que sale no cuenta: 20 MiB de terreno y 2 MiB detras siguen; 17 MiB mas detras, no
+		var q = pipe("198.51.100.2");
+		q.s.send(SPlanetData("x:1", 1, "", 256, 1, "", "", noise(20 << 20), "Bruno", 0));
+		q.s.send(SRecord(Bytes.alloc(2 << 20)));
+		until(() -> false, 0.3);
+		check("limites: un terreno de 20 MiB que sale no cuenta", !q.t.closed, q.t.closeReason);
+		for( _ in 0...5 ) q.s.send(SRecord(Bytes.alloc(3 << 20)));
+		q.s.send(SRecord(Bytes.alloc(2 << 20)));
+		check("limites: con 17 MiB mas detras del terreno: fuera", until(() -> q.t.closed, 0.5), q.t.pending() + " bytes esperando");
+		// lee un byte de vez en cuando (antes bastaba para seguir siempre): fuera; quien lee despacio pero de verdad sigue
+		server.stallTime = 1.5;
+		var slow = pipe("198.51.100.3"), drip = pipe("198.51.100.4");
+		for( x in [slow, drip] ) for( _ in 0...3 ) x.s.send(SRecord(Bytes.alloc(3 << 20)));
+		var t1 = haxe.Timer.stamp();
+		until(() -> {
+			if( haxe.Timer.stamp() - t1 > 0.25 ) {
+				t1 = haxe.Timer.stamp();
+				slow.t.drain(64 << 10);
+				drip.t.drain(100);
+			}
+			drip.t.closed;
+		}, 4);
+		check("limites: lee un byte de vez en cuando: fuera", drip.t.closed, drip.t.pending() + " bytes esperando");
+		check("limites: lee despacio (256 KiB/s): sigue", !slow.t.closed, slow.t.closeReason);
+		server.stallTime = 15;
+		for( x in [slow, drip] ) x.t.close("fin");
+		until(() -> false, 0.2);
+
+		// conexiones a medias: dos por cuenta (antes, una cuenta llenaba las 64 desde varias IP), ocho por IP
+		var x1 = pipe("198.51.100.7", "cuenta-x"), x2 = pipe("198.51.100.8", "cuenta-x"), x3 = pipe("198.51.100.9", "cuenta-x");
+		check("limites: tres a medias de una cuenta: la tercera RFull", !x1.t.closed && !x2.t.closed && x3.t.closed);
+		var same = [for( i in 0...7 ) pipe("198.51.100.7", "cuenta-" + i)];
+		check("limites: ocho a medias de una IP entran", !Lambda.exists(same, x -> x.t.closed));
+		var ninth = pipe("198.51.100.7", "cuenta-9");
+		check("limites: la novena de esa IP: RFull", ninth.t.closed);
+		for( x in same.concat([x1, x2]) ) x.t.close("fin");
+		b.client.send(CTalk(CWorld, 0, "todo bien"));
+		check("limites: los que juegan siguen", until(() -> b.heard("todo bien")));
+		server.loginTimeout = 15;
+		server.stop();
+		clients = [];
+	}
+
 	/** dentro de un planeta de lado size: x e y en 0..size (un cliente lee un real de 4 bytes: justo size, redondeado) y z de la roca madre a la nave */
 	static function inPlanet( size : Int, x : Float, y : Float, z : Float ) : Bool {
 		return x >= 0 && x <= size && y >= 0 && y <= size && z >= -50 && z <= WorldData.SHIP_Z + 2;
@@ -7631,6 +7764,48 @@ class NetTest {
 		try f() catch( e : NetReader.NetError ) return true catch( e : Dynamic ) return false;
 		return false;
 	}
+}
+
+/**
+ * transporte de prueba que el servidor recoge por addSource (anadido del port, NetTest.limitsTest): lo que se le manda se queda
+ * esperando (pending) hasta drain, como un cliente que no lee; con su IP y su cuenta (como el WebSocket)
+ */
+class PipeTransport implements Transport {
+	public var closed(get, never) : Bool;
+	public var closeReason(get, never) : String;
+	var reason : String;
+	var peer : String;
+	var acc : Transport.TransportAccount;
+	var queued = 0;
+
+	public function new( ip : String, ?account : String ) {
+		peer = ip + ":ws";
+		if( account != null ) acc = { id : account, name : account };
+	}
+
+	function get_closed() return reason != null;
+	function get_closeReason() return reason;
+
+	public function peerName() return peer;
+
+	public function send( b : Bytes ) if( reason == null ) queued += b.length;
+
+	public function flush() {}
+
+	public function pending() return queued;
+
+	/** el otro lado lee n bytes */
+	public function drain( n : Int ) queued = n > queued ? 0 : queued - n;
+
+	public function read() : Null<Bytes> return null;
+
+	public function close( r : String ) if( reason == null ) reason = r;
+
+	public function setReadMax( n : Int ) {}
+
+	public function account() : Null<Transport.TransportAccount> return acc;
+
+	public function heardAt() : Float return 0;
 }
 
 /** cliente de prueba: guarda lo que le llega */
