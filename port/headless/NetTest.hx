@@ -174,6 +174,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la contrasena del servidor (PBKDF2, la de antes que pasa a PBKDF2, una comprobacion por segundo): --contrasena
+		if( Sys.args().indexOf("--contrasena") >= 0 ) {
+			passwordTest("port/out/net_test_contrasena");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los limites de una conexion (lo que se descifra, lo que espera por mandar, las conexiones a medias): --limites
 		if( Sys.args().indexOf("--limites") >= 0 ) {
 			limitsTest("port/out/net_test_limites");
@@ -6607,6 +6613,76 @@ class NetTest {
 	static function lastSession() : GameServer.Session {
 		var l : Array<GameServer.Session> = @:privateAccess server.sessions;
 		return l[l.length - 1];
+	}
+
+	/**
+	 * La contrasena del servidor (PasswordHash): PBKDF2-HMAC-SHA256 con los vectores de la RFC 7914, el SHA-256 de un serveur.json
+	 * de antes que sigue valiendo y pasa a PBKDF2 en cuanto alguien entra con el, y una comprobacion por segundo para todos
+	 */
+	static function passwordTest( dir : String ) {
+		deleteDir(dir);
+		check("contrasena: PBKDF2-HMAC-SHA256 (RFC 7914, 1 vuelta)", PasswordHash.derive(Bytes.ofString("passwd"), Bytes.ofString("salt"), 1, 64).toHex()
+			== "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783");
+		check("contrasena: PBKDF2-HMAC-SHA256 (RFC 7914, 80 000 vueltas)", PasswordHash.derive(Bytes.ofString("Password"), Bytes.ofString("NaCl"), 80000, 64).toHex()
+			== "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d");
+		// un puerto libre (otra prueba puede tener los de siempre)
+		var probe = new sys.net.Socket();
+		probe.bind(new sys.net.Host("127.0.0.1"), 0);
+		var port = probe.host().port;
+		probe.close();
+		// el serveur.json de un servidor hospedado con una version anterior: SHA-256 de sal + contrasena
+		sys.FileSystem.createDirectory(dir);
+		var salt = "00112233445566778899aabbccddeeff", old = haxe.crypto.Sha256.encode(salt + "secreto");
+		sys.io.File.saveContent(dir + "/serveur.json", haxe.Json.stringify({ name : "Viejo", port : port, passwordHash : old, passwordSalt : salt,
+			lanVisible : false, upnp : false, deathDrop : true, idleMinutes : 0, test : false }));
+		function stored() : Dynamic return haxe.Json.parse(sys.io.File.getContent(dir + "/serveur.json"));
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", port);
+		clients = [];
+		var bad = add(new TestClient("Malo", secret(71), "otra"));
+		bad.tcp(port);
+		check("contrasena de antes: una mala no entra", until(() -> bad.refused == RPassword), bad.lastEvent());
+		check("contrasena de antes: una mala no la cambia", stored().passwordHash == old);
+		var good = add(new TestClient("Bueno", secret(72), "secreto"));
+		good.tcp(port);
+		check("contrasena de antes: la buena entra", until(() -> good.welcome != null), good.lastEvent());
+		var j = stored();
+		check("contrasena de antes: pasa a PBKDF2 con otra sal", StringTools.startsWith(j.passwordHash, PasswordHash.PREFIX + PasswordHash.ITERATIONS + "$")
+			&& j.passwordSalt != salt && j.passwordSalt.length == 32, j.passwordHash);
+		var again = add(new TestClient("Otro", secret(73), "secreto"));
+		again.tcp(port);
+		check("contrasena nueva: la buena entra", until(() -> again.welcome != null), again.lastEvent());
+		var bad2 = add(new TestClient("Malo", secret(74), "secret0"));
+		bad2.tcp(port);
+		check("contrasena nueva: una mala no entra", until(() -> bad2.refused == RPassword), bad2.lastEvent());
+		// una comprobacion por segundo (passwordRate): cuatro malas a la vez tardan; el servidor no se para entre tanto
+		Sys.sleep(2.5);
+		var many = [for( i in 0...4 ) add(new TestClient("Prisa", secret(75 + i), "nada" + i))];
+		for( c in many ) c.tcp(port);
+		var t0 = haxe.Timer.stamp();
+		var done = until(function() {
+			return Lambda.count(many, c -> c.refused == RPassword) == many.length;
+		}, 10);
+		var took = haxe.Timer.stamp() - t0;
+		check("contrasena: una comprobacion por segundo (4 malas: unos 2 s)", done && took >= 1.5, Std.int(took * 1000) + " ms");
+		server.stop();
+		clients = [];
+		// cambiada en el juego (setPassword) y leida otra vez
+		var files = new ServerFiles(dir);
+		files.setPassword("nueva");
+		var reread = new ServerFiles(dir);
+		check("contrasena: setPassword guarda PBKDF2 y se lee igual", PasswordHash.isCurrent(reread.options.passwordHash) && reread.checkPassword("nueva")
+			&& !reread.checkPassword("secreto") && !reread.checkPassword(""));
+		files.setPassword("");
+		check("contrasena: quitada", !new ServerFiles(dir).hasPassword());
+		// un serveur.json tocado a mano: vueltas fuera de lo razonable o hash estropeado, nadie entra (ni se para el servidor)
+		files.setPassword("nueva");
+		var o = stored();
+		o.passwordHash = StringTools.replace(o.passwordHash, "$" + PasswordHash.ITERATIONS + "$", "$9999999$");
+		sys.io.File.saveContent(dir + "/serveur.json", haxe.Json.stringify(o));
+		var t1 = haxe.Timer.stamp();
+		check("contrasena: demasiadas vueltas a mano, no entra nadie (y no tarda)", !new ServerFiles(dir).checkPassword("nueva") && haxe.Timer.stamp() - t1 < 1);
+		deleteDir(dir);
 	}
 
 	/**
