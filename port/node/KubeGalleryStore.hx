@@ -77,17 +77,29 @@ enum GalleryActionResult {
 	Changed;
 }
 
+enum GalleryDeleteResult {
+	/** borrado: lo que era (para el registro) */
+	Deleted( file : String, author : String, name : String );
+	/** no esta (ya borrado: otro moderador ha ido mas rapido) */
+	Gone;
+	/** el jugador ha mandado otra version desde que el staff la vio */
+	Moved;
+	/** en la pagina o esperando la validacion: solo se borra un kube retirado o rechazado */
+	Kept;
+}
+
 /**
  * La galeria de kubes del juego web (anadido del port): los kubes que los jugadores mandan desde el editor, el staff los valida y
  * los validados salen en la pagina /kubes. De cada kube, dos versiones como mucho: cur, la ultima mandada (pending, approved,
  * refused), y old, la otra: la que sigue en la pagina mientras se valida o se rechaza la nueva (approved), o la de antes, que se
- * guarda para el staff (previous). Una version mas nueva tira la mas vieja. Nada se borra: un kube retirado por su autor o
- * rechazado se queda para el staff. Las tablas las crea PgStore con las demas (SCHEMA, --db-sync).
+ * guarda para el staff (previous). Una version mas nueva tira la mas vieja. Nada se borra solo: un kube retirado por su autor o
+ * rechazado se queda para el staff, que lo puede borrar a mano (staffDelete). Las tablas las crea PgStore con las demas (SCHEMA,
+ * --db-sync).
  */
 class KubeGalleryStore {
 
 	/**
-	 * kubes mandados al dia por cuenta, esten como esten despues (en espera, validados, retirados o rechazados): como nada se borra,
+	 * kubes mandados al dia por cuenta, esten como esten despues (en espera, validados, retirados o rechazados): como nada se borra solo,
 	 * es lo que cada cuenta puede guardar al dia en la base. Un kube mandado otra vez el mismo dia no vuelve a contar (sus versiones
 	 * se sustituyen); el staff no tiene limite. La pagina /kubes lo dice (kubes.intro en site.js)
 	 */
@@ -356,6 +368,33 @@ class KubeGalleryStore {
 			[id, version, by]).then(function( r : PgResult ) : Promise<GalleryActionResult> {
 			if( r.rowCount > 0 ) return Promise.resolve(Done);
 			return pool.query("SELECT 1 FROM kube_gallery WHERE id = $1", [id]).then(r -> r.rows.length == 0 ? NotFound : Changed);
+		});
+	}
+
+	/**
+	 * lo que el staff puede borrar: retirado por su autor, o rechazado y fuera de la pagina (no la version de antes validada). IS NOT
+	 * TRUE: sin version de antes (old_state NULL), PUBLIC vale NULL y no FALSE
+	 */
+	static var DELETABLE = "(withdrawn IS NOT NULL OR cur_state = 'refused') AND (" + PUBLIC + ") IS NOT TRUE";
+
+	/**
+	 * El staff borra un kube retirado por su autor o rechazado (la ultima version que ha visto: version), con todo lo suyo: sus dos
+	 * versiones (.kube e imagen), las vistas del otro lado y de abajo, y sus likes. Nunca uno de la pagina ni uno en espera. La fila
+	 * se bloquea primero: dos moderadores a la vez, o un envio del autor entre medias, no borran nada de mas
+	 */
+	public function staffDelete( id : Int, version : Int ) : Promise<GalleryDeleteResult> {
+		return transaction(function( c : PgClient ) {
+			return c.query("SELECT file, author, cur_name, cur_version, " + DELETABLE + " AS deletable FROM kube_gallery WHERE id = $1 FOR UPDATE", [id])
+				.then(function( r : PgResult ) : Promise<GalleryDeleteResult> {
+				if( r.rows.length == 0 ) return Promise.resolve(Gone);
+				var o = r.rows[0];
+				if( o.cur_version != version ) return Promise.resolve(Moved);
+				if( o.deletable != true ) return Promise.resolve(Kept);
+				return c.query("DELETE FROM kube_gallery_backs WHERE kube = $1", [id])
+					.then(_ -> c.query("DELETE FROM kube_gallery_likes WHERE kube = $1", [id]))
+					.then(_ -> c.query("DELETE FROM kube_gallery WHERE id = $1", [id]))
+					.then(_ -> Deleted(o.file, o.author, o.cur_name));
+			});
 		});
 	}
 

@@ -17,7 +17,8 @@ import WebStore;
  *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de DAILY kubes al dia; el staff si.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
  *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn&q=texto; GET
- *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
+ *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl };
+ *   POST /api/kubes/staff/<id> { action: delete, version }: borra de la base un kube retirado o rechazado (nada se borra solo).
  */
 @:access(NodeHttp)
 class KubeGalleryHttp {
@@ -321,6 +322,7 @@ class KubeGalleryHttp {
 		return withStaff(req, res, s -> NodeHttp.readBody(req, 4096).then(function( body : Null<Buffer> ) : Promise<Dynamic> {
 			var o : Dynamic = body == null ? null : try haxe.Json.parse(body.toString()) catch( e : Dynamic ) null;
 			var action : String = o == null ? null : o.action;
+			if( action == "delete" ) return staffDelete(res, s, id, o);
 			var p : Promise<GalleryActionResult> = null;
 			switch( action ) {
 				case "approve", "refuse", "unrefuse":
@@ -336,7 +338,7 @@ class KubeGalleryHttp {
 					}
 					p = store.setImpl(id, o.impl);
 				default:
-					sendError(res, 400, "bad_request", "action: approve, refuse, unrefuse or impl");
+					sendError(res, 400, "bad_request", "action: approve, refuse, unrefuse, impl or delete");
 					return Promise.resolve(null);
 			}
 			return p.then(function( r : GalleryActionResult ) {
@@ -352,5 +354,32 @@ class KubeGalleryHttp {
 				return null;
 			});
 		}));
+	}
+
+	/**
+	 * { action: delete, version }: el staff borra un kube retirado o rechazado, la version que ha visto (KubeGalleryStore.staffDelete).
+	 * 409 si el kube ha cambiado o esta en la pagina o en espera; 404 si ya no esta
+	 */
+	function staffDelete( res : ServerResponse, s : WebSession, id : Int, o : Dynamic ) : Promise<Dynamic> {
+		if( !Std.isOfType(o.version, Int) ) {
+			sendError(res, 400, "bad_request", "expected { action, version }");
+			return Promise.resolve(null);
+		}
+		return store.staffDelete(id, o.version).then(function( r : GalleryDeleteResult ) {
+			switch( r ) {
+				case Deleted(file, author, name):
+					// lo que era: en la base ya no queda nada
+					http.log("web: " + SafeText.clean(NodeHttp.accountName(s.name), 64) + " (staff) deleted gallery kube " + id + " (" + SafeText.clean(name, 64)
+						+ ", " + file + ".kube of " + SafeText.clean(author, 64) + ")");
+					sendJson(res, 200, { ok : true });
+				case Gone:
+					sendError(res, 404, "not_found", "no such kube");
+				case Moved:
+					sendError(res, 409, "changed", "the kube changed in the meantime: reload the list");
+				case Kept:
+					sendError(res, 409, "not_deletable", "only a withdrawn or refused kube can be deleted");
+			}
+			return null;
+		});
 	}
 }
