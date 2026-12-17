@@ -47,7 +47,7 @@ class SaveTest {
 		for( f in [{ n : "tablas", f : tables }, { n : "ida y vuelta", f : roundTrip }, { n : "desconocidos", f : unknownNames },
 			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }, { n : "mejoras", f : upgrades },
 			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "bioma desconocido", f : unknownBiome },
-			{ n : "servidor", f : serverRecord }] ) {
+			{ n : "servidor", f : serverRecord }, { n : "mapa de otros jugadores", f : foreignMapIds }] ) {
 			var t = haxe.Timer.stamp();
 			try f.f() catch( e : Dynamic ) check(f.n + ": sin excepciones", false, Std.string(e) + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
 			times.push(f.n + " " + Std.int((haxe.Timer.stamp() - t) * 1000));
@@ -580,6 +580,40 @@ class SaveTest {
 	}
 
 	// ---------------------------------------------------------------- multijugador
+
+	/**
+	 * Multijugador: los ids en el mapa de los sistemas de otros jugadores (ForeignMap) son los mismos con cualquier orden de la
+	 * lista del servidor (SForeign: cambia al reiniciar y con cada planeta guardado) y con una galaxia mas o menos. La nave guardada
+	 * junto a uno de sus planetas (uni.pos) aparecia junto al sistema de otro jugador
+	 */
+	static function foreignMapIds() {
+		function galaxy( pub : String, owner : String, seed : Int ) : Msg.NetForeign {
+			var d = ExpData.ExpOffline.make(seed);
+			var p = d.systems[0].planets[0];
+			return { pub : pub, owner : owner, seed : seed, startSeed : 0, startBiome : "", startSize : 0, gone : [],
+				planets : [{ pid : p.id, status : Type.enumIndex(ExpData.ExpPlanetStatus.PVisit), guest : false }] };
+		}
+		var a = galaxy("a1b2c3d4e5f60718", "Geodude", 111), b = galaxy("ffee000011112222", "Switool", 222);
+		var c = galaxy("0000aaaa0000bbbb", "Autre", 333);
+		var pa = a.planets[0].pid;
+		var id1 = ForeignMap.mapIdOf([a, b], a.pub, pa);
+		var id2 = ForeignMap.mapIdOf([b, a], a.pub, pa);
+		var id3 = ForeignMap.mapIdOf([c, b, a], a.pub, pa);
+		check("mapa ajeno: el planeta de otro jugador tiene el mismo id con la lista en otro orden y con otra galaxia",
+			id1 >= 0 && id1 == id2 && id1 == id3, id1 + " " + id2 + " " + id3);
+		// la nave guardada junto a el: con la lista en otro orden, junto al de esa galaxia
+		var d = ExpData.ExpOffline.make(1, null, null, [2, id1]);
+		ForeignMap.inject(d, [c, b, a]);
+		var at = switch( d.shipPos ) { case PPlanet(id): ForeignMap.target(id); default: null; };
+		var sys = null;
+		for( s in d.systems ) for( p in s.planets ) if( p.id == id1 ) sys = s;
+		check("mapa ajeno: la nave guardada junto a un planeta de otro jugador sigue junto a el con la lista en otro orden",
+			at != null && at.pub == a.pub && at.pid == pa && sys != null && sys.name.indexOf("Geodude") >= 0, at == null ? "-" : at.pub + " " + (sys == null ? "-" : sys.name));
+		// los ids de antes (BASE + el orden de la lista) que guardan unas partidas no caen en ningun sistema de ahora
+		var low = true;
+		for( s in d.systems ) if( ForeignMap.isForeign(s.id) && s.id < ForeignMap.BASE + 1000 ) low = false;
+		check("mapa ajeno: los ids nuevos no se cruzan con los de antes", low);
+	}
 
 	/** la partida que manda el servidor (SRecord) con bloques y cargas que este juego no tiene: NetSanitize.sanitizeRecord */
 	// ---------------------------------------------------------------- bioma desconocido
