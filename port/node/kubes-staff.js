@@ -128,7 +128,8 @@
 	G.kubesStaff = {
 		hide: function() { panel.style.display = "none"; tab.classList.remove("on"); },
 		shown: function() { return panel.style.display != "none"; },
-		reload: function() { load(false); }
+		reload: function() { load(false); },
+		show: show
 	};
 	tab.onclick = show;
 
@@ -271,6 +272,11 @@
 
 	// el contador de la pestana: lo que espera una decision
 	render();
+	// /kubes#moderation: el enlace Moderation de la barra Eternaltwin (bar.js) desde otra pagina abre esta pestana
+	if( location.hash == "#moderation" ) {
+		show();
+		try { history.replaceState(null, "", location.pathname + location.search); } catch( e ) {}
+	}
 	fetch("/api/kubes/staff?list=pending", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 		return r.ok ? r.json() : null;
 	}).then(function( o ) {

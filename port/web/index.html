@@ -43,10 +43,55 @@
 <link rel="stylesheet" href="/site/site.css">
 </head>
 <body>
+<!-- la barre Eternaltwin, la de arriba de los juegos de Eternaltwin (LaBrute, DinoRPG, CroqueMotel): el portal y los otros juegos a la
+     izquierda; a la derecha la conexion, o el pseudo que abre el cajon de la cuenta (port/web/site/bar.js). Iconos de los juegos:
+     port/web/site/img/etwin (NOTICE) -->
+<div id="etwBar"><div class="etwIn">
+	<nav class="etwGames" data-t-label="bar.games">
+		<a id="etw-portal" href="https://eternaltwin.org/" target="_blank" rel="noopener" title="Eternaltwin"><img src="/site/img/etwin/eternaltwin.png" alt="Eternaltwin"></a>
+		<span class="etwSep"></span>
+		<a href="https://alphabounce.eternaltwin.org/" target="_blank" rel="noopener" title="AlphaBounce"><img src="/site/img/etwin/alphabounce.png" alt="AlphaBounce"></a>
+		<a href="https://croquemotel.eternaltwin.org/" target="_blank" rel="noopener" title="CroqueMotel"><img src="/site/img/etwin/croquemotel.png" alt="CroqueMotel"></a>
+		<a href="https://dinocard.eternaltwin.org/" target="_blank" rel="noopener" title="DinoCard"><img src="/site/img/etwin/dinocard.png" alt="DinoCard"></a>
+		<a href="https://dinorpg.eternaltwin.org/" target="_blank" rel="noopener" title="DinoRPG"><img src="/site/img/etwin/dinorpg.png" alt="DinoRPG"></a>
+		<a href="https://directquiz.org/" target="_blank" rel="noopener" title="DirectQuiz"><img src="/site/img/etwin/directquiz.png" alt="DirectQuiz"></a>
+		<a href="https://emush.eternaltwin.org/" target="_blank" rel="noopener" title="eMush"><img src="/site/img/etwin/emush.png" alt="eMush"></a>
+		<a href="https://epopotamo.eternaltwin.org/" target="_blank" rel="noopener" title="Epopotamo"><img src="/site/img/etwin/epopotamo.png" alt="Epopotamo"></a>
+		<a href="https://eternalfest.net/" target="_blank" rel="noopener" title="Eternalfest"><img src="/site/img/etwin/eternalfest.png" alt="Eternalfest"></a>
+		<a href="https://kingdom.eternaltwin.org/" target="_blank" rel="noopener" title="Kingdom"><img src="/site/img/etwin/kingdom.png" alt="Kingdom"></a>
+		<a href="https://mybrute.eternaltwin.org/" target="_blank" rel="noopener" title="MyBrute"><img src="/site/img/etwin/mybrute.png" alt="MyBrute"></a>
+		<a href="https://myhordes.eu/" target="_blank" rel="noopener" title="MyHordes"><img src="/site/img/etwin/myhordes.png" alt="MyHordes"></a>
+		<a href="https://neoparc.eternaltwin.org/" target="_blank" rel="noopener" title="NeoParc"><img src="/site/img/etwin/neoparc.png" alt="NeoParc"></a>
+		<a href="https://pioupiouz.eternaltwin.org/" target="_blank" rel="noopener" title="PiouPiouz"><img src="/site/img/etwin/pioupiouz.png" alt="PiouPiouz"></a>
+	</nav>
+	<div class="etwRight">
+		<span class="etwFlags" id="etw-flags" hidden>
+			<a href="#" data-lang="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="1" height="2" fill="#0055a4"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ef4135"/></svg></a>
+			<a href="#" data-lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#012169"/><path d="M0 0L60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0L60 30M60 0L0 30" stroke="#c8102e" stroke-width="2"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg></a>
+			<a href="#" data-lang="es" title="Español" aria-label="Español"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#aa151b"/><rect y=".5" width="3" height="1" fill="#f1bf00"/></svg></a>
+		</span>
+		<a class="etwLogin" id="etw-login" href="/oauth/login" data-t="bar.login" hidden></a>
+		<button class="etwUser" id="etw-user" type="button" aria-expanded="false" aria-controls="etw-drawer" data-t-title="bar.menu" hidden><span class="name" id="etw-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span class="etwBadge" hidden></span></button>
+	</div>
+</div></div>
+<div class="etwBackdrop" id="etw-backdrop" hidden></div>
+<div class="etwDrawer" id="etw-drawer" role="dialog" aria-labelledby="etw-dname" aria-hidden="true">
+	<div class="etwHead"><button class="etwClose" id="etw-close" type="button" data-t-title="bar.close" data-t-label="bar.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button><h2 id="etw-dname"></h2></div>
+	<div class="etwBody">
+		<div class="etwTiles">
+			<a class="etwTile" id="etw-account" href="https://eternaltwin.org/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span data-t="bar.account"></span></a>
+			<a class="etwTile" href="/play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span data-t="nav.play"></span></a>
+			<a class="etwTile" href="/kubes"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5zM3.5 7.25L12 12l8.5-4.75M12 12v9.5"/></svg><span data-t="nav.kubes"></span></a>
+			<button class="etwTile" id="etw-news-tile" type="button" aria-expanded="false" aria-controls="etw-news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 12l-2.44-2.78.34-3.68-3.61-.82-1.89-3.18L12 3 8.6 1.54 6.71 4.72l-3.61.81.34 3.68L1 12l2.44 2.78-.34 3.69 3.61.82 1.89 3.18L12 21l3.4 1.46 1.89-3.18 3.61-.82-.34-3.68L23 12zm-10 5h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg><span data-t="bar.news"></span><span class="etwBadge" hidden></span></button>
+			<a class="etwTile" id="etw-staff" href="/kubes#moderation" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h12v2H1zM5.245 8.07l2.83-2.827 14.14 14.142-2.828 2.828zM12.317 1l5.657 5.656-2.83 2.83-5.654-5.66zM3.825 9.485l5.657 5.657-2.828 2.828-5.657-5.657z"/></svg><span data-t="bar.staff"></span></a>
+			<button class="etwTile out" id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg><span data-t="account.logout"></span></button>
+		</div>
+		<div class="etwLangs" id="etw-langs"></div>
+		<div class="etwNews" id="etw-news" hidden><h3 data-t="bar.news"></h3><div id="etw-news-list"></div></div>
+	</div>
+</div>
 <div id="siteHeader"><div class="banner">
 	<a class="logo" href="/" aria-label="Galaxy55"></a>
-	<div class="account" id="account" style="display: none"><span data-t="account.as"></span><b id="account-name"></b><button id="logout" type="button" data-t="account.logout"></button></div>
-	<div class="tools"><a href="#" data-lang="fr">FR</a> <a href="#" data-lang="en">EN</a> <a href="#" data-lang="es">ES</a></div>
 	<nav>
 		<span class="side left"><a href="/" class="about" data-t="nav.about"></a></span><a class="mid" href="/play" data-t="nav.play"></a><span class="side right"><a href="/kubes" class="kubes" data-t="nav.kubes"></a><a href="https://discord.gg/7GG3NT3bQz" target="_blank" rel="noopener" data-t="nav.discord"></a></span>
 	</nav>
@@ -195,6 +240,7 @@
 <div id="siteFooter"><span data-t="footer.credits"></span> · <a href="https://eternaltwin.org/">Eternaltwin</a> · <a href="https://github.com/eternaltwin/galaxy55">GitHub</a></div>
 
 <script src="/site/site.js"></script>
+<script src="/site/bar.js"></script>
 <script src="/site/kubes.js"></script>
 <script>
 if( document.documentElement.className == "on-play" ) (function() {
