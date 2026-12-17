@@ -36309,20 +36309,8 @@ KubeCore.cleanName = function(s) {
 };
 KubeCore.fromKubeFile = function(bytes,id) {
 	try {
-		var files_h = Object.create(null);
-		var _g_head = haxe_zip_Reader.readZip(new haxe_io_BytesInput(bytes)).h;
-		while(_g_head != null) {
-			var val = _g_head.item;
-			_g_head = _g_head.next;
-			if(val.fileSize > 1048576) {
-				continue;
-			}
-			var n = val.fileName.split("/").pop().split("\\").pop().toLowerCase();
-			if(n != "") {
-				files_h[n] = haxe_zip_Reader.unzip(val);
-			}
-		}
-		var j = JSON.parse(files_h["kube.json"].toString());
+		var files = KubeCore.kubeFiles(bytes);
+		var j = JSON.parse(files.h["kube.json"].toString());
 		var shape = KubeCore.shapeIndex(Std.string(j.shape));
 		var r = j.render;
 		var box = [0,0,0,32,32,32];
@@ -36356,23 +36344,21 @@ KubeCore.fromKubeFile = function(bytes,id) {
 		var _g2 = KubeCore.FACES.length;
 		while(_g1 < _g2) {
 			var f = _g1++;
-			var png = files_h[KubeCore.FACES[f] + ".png"];
+			var png = files.h[KubeCore.FACES[f] + ".png"];
 			if(png == null) {
 				continue;
 			}
-			var d = new format_png_Reader(new haxe_io_BytesInput(png)).read();
-			var h = format_png_Tools.getHeader(d);
-			var px = format_png_Tools.extract32(d);
+			var p = KubeCore.readPng(png,1,256);
 			var flip = KubeCore.oldMirrored(version,KubeCore.SHAPES[shape].id,f);
 			var _g3 = 0;
-			var _g4 = Math.min(32,h.height) | 0;
+			var _g4 = Math.min(32,p.height) | 0;
 			while(_g3 < _g4) {
 				var y = _g3++;
 				var _g5 = 0;
-				var _g6 = Math.min(32,h.width) | 0;
+				var _g6 = Math.min(32,p.width) | 0;
 				while(_g5 < _g6) {
 					var x = _g5++;
-					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,px.getInt32((y * h.width + x) * 4));
+					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,p.pixels.getInt32((y * p.width + x) * 4));
 				}
 			}
 			_g[f] = true;
@@ -36408,6 +36394,93 @@ KubeCore.fromKubeFile = function(bytes,id) {
 		haxe_NativeStackTrace.lastError = _g;
 		return null;
 	}
+};
+KubeCore.kubeFiles = function(bytes) {
+	var input = new haxe_io_BytesInput(bytes);
+	var reader = new haxe_zip_Reader(input);
+	var files = new haxe_ds_StringMap();
+	var entries = 0;
+	var total = 0;
+	while(true) {
+		var e = reader.readEntryHeader();
+		if(e == null) {
+			break;
+		}
+		if(++entries > 16) {
+			throw haxe_Exception.thrown("too many files in the kube");
+		}
+		if(e.crc32 == null) {
+			throw haxe_Exception.thrown("zip entry with a data descriptor");
+		}
+		if(e.dataSize < 0 || e.dataSize > bytes.length - input.pos || e.fileSize < 0) {
+			throw haxe_Exception.thrown("invalid zip entry");
+		}
+		var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
+		if(n != "kube.json" && !(StringTools.endsWith(n,".png") && KubeCore.FACES.indexOf(HxOverrides.substr(n,0,n.length - 4)) >= 0)) {
+			input.set_position(input.pos + e.dataSize);
+			continue;
+		}
+		total += e.compressed ? e.fileSize : e.dataSize;
+		if(total > 1048576) {
+			throw haxe_Exception.thrown("kube too large");
+		}
+		var data = input.read(e.dataSize);
+		if(e.compressed) {
+			data = KubeCore.inflate(data,e.fileSize,true);
+			if(data.length != e.fileSize) {
+				throw haxe_Exception.thrown("invalid compressed data");
+			}
+		}
+		files.h[n] = data;
+	}
+	return files;
+};
+KubeCore.readPng = function(bytes,minSide,maxSide) {
+	var d = new format_png_Reader(new haxe_io_BytesInput(bytes)).read();
+	var h = format_png_Tools.getHeader(d);
+	if(h.width < minSide || h.height < minSide || h.width > maxSide || h.height > maxSide || h.interlaced) {
+		throw haxe_Exception.thrown("unsupported png");
+	}
+	var _g = h.color;
+	var bits;
+	switch(_g._hx_index) {
+	case 0:
+		bits = _g.alpha ? 2 : 1;
+		break;
+	case 1:
+		bits = _g.alpha ? 4 : 3;
+		break;
+	case 2:
+		bits = 1;
+		break;
+	}
+	var bits1 = h.colbits * bits;
+	var idat = new haxe_io_BytesBuffer();
+	var _g_head = d.h;
+	while(_g_head != null) {
+		var val = _g_head.item;
+		_g_head = _g_head.next;
+		if(val._hx_index == 2) {
+			idat.add(val.b);
+		}
+	}
+	KubeCore.inflate(idat.getBytes(),h.height * ((h.width * bits1 + 7 >> 3) + 1),false);
+	return { width : h.width, height : h.height, pixels : format_png_Tools.extract32(d)};
+};
+KubeCore.inflate = function(b,max,raw) {
+	var data = b.b;
+	var src = js_node_buffer_Buffer.from(data.buffer,data.byteOffset,b.length);
+	var out = null;
+	try {
+		out = raw ? js_node_Zlib.inflateRawSync(src,{ maxOutputLength : max + 1}) : js_node_Zlib.inflateSync(src,{ maxOutputLength : max + 1});
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		throw haxe_Exception.thrown("invalid compressed data");
+	}
+	if(out.length > max) {
+		throw haxe_Exception.thrown("compressed data too large");
+	}
+	return js_node_buffer__$Buffer_Helper.bytesOfBuffer(js_node_buffer_Buffer.from(out));
 };
 var KubeGalleryHttp = function(http,store,isOperator,serverKubes) {
 	this.http = http;
@@ -36459,39 +36532,14 @@ KubeGalleryHttp.readKube = function(data,file) {
 	if(data.length == 0) {
 		return null;
 	}
-	var bytes = js_node_buffer__$Buffer_Helper.bytesOfBuffer(data);
-	try {
-		var entries = haxe_zip_Reader.readZip(new haxe_io_BytesInput(bytes));
-		if(entries.length > 16) {
-			return null;
-		}
-		var total = 0;
-		var _g_head = entries.h;
-		while(_g_head != null) {
-			var val = _g_head.item;
-			_g_head = _g_head.next;
-			total += val.fileSize;
-		}
-		if(total > 1048576) {
-			return null;
-		}
-	} catch( _g ) {
-		haxe_NativeStackTrace.lastError = _g;
-		return null;
-	}
-	return KubeCore.fromKubeFile(bytes,file);
+	return KubeCore.fromKubeFile(js_node_buffer__$Buffer_Helper.bytesOfBuffer(data),file);
 };
 KubeGalleryHttp.validImage = function(data) {
 	if(data.length < 8) {
 		return false;
 	}
 	try {
-		var d = new format_png_Reader(new haxe_io_BytesInput(js_node_buffer__$Buffer_Helper.bytesOfBuffer(data))).read();
-		var h = format_png_Tools.getHeader(d);
-		if(h.width < 16 || h.height < 16 || h.width > 512 || h.height > 512) {
-			return false;
-		}
-		format_png_Tools.extract32(d);
+		KubeCore.readPng(js_node_buffer__$Buffer_Helper.bytesOfBuffer(data),16,512);
 		return true;
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
@@ -36584,7 +36632,7 @@ KubeGalleryHttp.prototype = {
 			}
 			return this.http.withSession(req,res,function(s) {
 				return _gthis.store.mine(s.etwinId).then(function(r) {
-					NodeHttp.sendJson(res,200,{ kubes : r.kubes, waiting : r.waiting, limit : 20});
+					NodeHttp.sendJson(res,200,{ kubes : r.kubes, today : r.today, limit : 10});
 					return null;
 				});
 			});
@@ -36680,7 +36728,7 @@ KubeGalleryHttp.prototype = {
 						break;
 					case 2:
 						var _g = r.max;
-						NodeHttp.sendError(res,429,"pending_limit","at most " + _g + " new kubes waiting for approval",{ limit : _g});
+						NodeHttp.sendError(res,429,"daily_limit","at most " + _g + " kubes a day",{ limit : _g});
 						break;
 					}
 					return null;
@@ -36835,9 +36883,9 @@ KubeGalleryHttp.prototype = {
 var GallerySendResult = $hxEnums["GallerySendResult"] = { __ename__:true,__constructs__:null
 	,Sent: ($_=function(mine) { return {_hx_index:0,mine:mine,__enum__:"GallerySendResult",toString:$estr}; },$_._hx_name="Sent",$_.__params__ = ["mine"],$_)
 	,Unchanged: ($_=function(mine) { return {_hx_index:1,mine:mine,__enum__:"GallerySendResult",toString:$estr}; },$_._hx_name="Unchanged",$_.__params__ = ["mine"],$_)
-	,PendingLimit: ($_=function(max) { return {_hx_index:2,max:max,__enum__:"GallerySendResult",toString:$estr}; },$_._hx_name="PendingLimit",$_.__params__ = ["max"],$_)
+	,DailyLimit: ($_=function(max) { return {_hx_index:2,max:max,__enum__:"GallerySendResult",toString:$estr}; },$_._hx_name="DailyLimit",$_.__params__ = ["max"],$_)
 };
-GallerySendResult.__constructs__ = [GallerySendResult.Sent,GallerySendResult.Unchanged,GallerySendResult.PendingLimit];
+GallerySendResult.__constructs__ = [GallerySendResult.Sent,GallerySendResult.Unchanged,GallerySendResult.DailyLimit];
 var GalleryActionResult = $hxEnums["GalleryActionResult"] = { __ename__:true,__constructs__:null
 	,Done: {_hx_name:"Done",_hx_index:0,__enum__:"GalleryActionResult",toString:$estr}
 	,NotFound: {_hx_name:"NotFound",_hx_index:1,__enum__:"GalleryActionResult",toString:$estr}
@@ -36942,21 +36990,22 @@ KubeGalleryStore.prototype = {
 		});
 	}
 	,mine: function(etwinId) {
-		return this.pool.query("SELECT " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash" + " FROM kube_gallery WHERE etwin_id = $1 ORDER BY id",[etwinId]).then(function(r) {
+		return this.pool.query("SELECT " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash" + ", " + "cur_sent >= CURRENT_DATE" + " AS today FROM kube_gallery WHERE etwin_id = $1 ORDER BY id",[etwinId]).then(function(r) {
 			var _g = [];
 			var _g1 = 0;
 			var _g2 = r.rows;
 			while(_g1 < _g2.length) _g.push(KubeGalleryStore.mineOf(_g2[_g1++]));
 			var _g1 = [];
 			var _g2 = 0;
-			while(_g2 < _g.length) {
-				var m = _g[_g2];
+			var _g3 = r.rows;
+			while(_g2 < _g3.length) {
+				var o = _g3[_g2];
 				++_g2;
-				if(m.state == "pending" && !m.withdrawn && !m.online) {
-					_g1.push(m);
+				if(o.today == true) {
+					_g1.push(o);
 				}
 			}
-			return { kubes : _g, waiting : _g1.length};
+			return { kubes : _g, today : _g1.length};
 		});
 	}
 	,sentName: function(etwinId,file) {
@@ -36972,22 +37021,22 @@ KubeGalleryStore.prototype = {
 		return this.transaction(function(c) {
 			var row = null;
 			return c.query("SELECT pg_advisory_xact_lock(55056, hashtext($1))",[etwinId]).then(function(_) {
-				return c.query("SELECT " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash" + ", cur_version, cur_data FROM kube_gallery WHERE etwin_id = $1 AND file = $2",[etwinId,file]);
+				return c.query("SELECT " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash" + ", cur_version, cur_data, " + "cur_sent >= CURRENT_DATE" + " AS today FROM kube_gallery WHERE etwin_id = $1 AND file = $2",[etwinId,file]);
 			}).then(function(r) {
 				row = r.rows.length == 0 ? null : r.rows[0];
-				if(staff || row != null && row.withdrawn == null && row.cur_state == "pending" && row.old_state != "approved" || row != null && (row.cur_state == "approved" || row.old_state == "approved")) {
+				if(staff || row != null && row.today == true) {
 					return Promise.resolve(0);
 				} else {
-					return c.query("SELECT count(*)::int AS n FROM kube_gallery WHERE etwin_id = $1 AND " + "withdrawn IS NULL AND cur_state = 'pending' AND old_state IS DISTINCT FROM 'approved'",[etwinId]).then(function(r) {
+					return c.query("SELECT count(*)::int AS n FROM kube_gallery WHERE etwin_id = $1 AND " + "cur_sent >= CURRENT_DATE",[etwinId]).then(function(r) {
 						return r.rows[0].n;
 					});
 				}
-			}).then(function(waiting) {
+			}).then(function(today) {
 				if(row != null && row.withdrawn == null && row.cur_desc == desc && row.cur_data.equals(data)) {
 					return Promise.resolve(GallerySendResult.Unchanged(KubeGalleryStore.mineOf(row)));
 				}
-				if(waiting >= 20) {
-					return Promise.resolve(GallerySendResult.PendingLimit(20));
+				if(today >= 10) {
+					return Promise.resolve(GallerySendResult.DailyLimit(10));
 				}
 				var q = row == null ? c.query("INSERT INTO kube_gallery (etwin_id, file, author, cur_state, cur_name, cur_desc, cur_version, cur_sent, cur_data, cur_image)" + " VALUES ($1, $2, $3, 'pending', $4, $7, 1, now(), $5, $6) RETURNING " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash",[etwinId,file,author,name,data,image,desc]) : row.cur_state == "approved" ? c.query("UPDATE kube_gallery SET old_state = 'approved', old_name = cur_name, old_desc = cur_desc, old_version = cur_version, old_sent = cur_sent, old_data = cur_data, old_image = cur_image," + " cur_state = 'pending', cur_name = $3, cur_desc = $7, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL" + " WHERE id = $1 AND etwin_id = $2 RETURNING " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash",[row.id,etwinId,name,data,image,author,desc]) : c.query("UPDATE kube_gallery SET cur_state = 'pending', cur_name = $3, cur_desc = $7, cur_version = cur_version + 1, cur_sent = now(), cur_data = $4, cur_image = $5, author = $6, withdrawn = NULL" + " WHERE id = $1 AND etwin_id = $2 RETURNING " + "id, file, cur_state, cur_desc, old_state, withdrawn, impl, likes, encode(sha256(cur_data), 'hex') AS hash",[row.id,etwinId,name,data,image,author,desc]);
 				var mine = null;
@@ -45614,6 +45663,39 @@ NodeServer.errorText = function(e) {
 		return Std.string(e);
 	}
 };
+NodeServer.stackText = function(e) {
+	var s = e == null ? null : e.stack;
+	if(typeof(s) == "string") {
+		return s;
+	} else {
+		return NodeServer.errorText(e);
+	}
+};
+NodeServer.log = function(s) {
+	if(NodeServer.server != null) {
+		NodeServer.server.files.log(s);
+	} else {
+		process.stdout.write(Std.string(s));
+		process.stdout.write("\n");
+	}
+};
+NodeServer.catchErrors = function() {
+	process.on("uncaughtException",function(e) {
+		NodeServer.log("server error [uncaught, stopping]: " + NodeServer.stackText(e));
+		process.exitCode = 1;
+		if(!NodeServer.dying) {
+			NodeServer.dying = true;
+			var t = global.setTimeout(function() {
+				process.exit(1);
+			},30000);
+			t.unref();
+		}
+		NodeServer.shutdown(1);
+	});
+	process.on("unhandledRejection",function(e) {
+		NodeServer.log("server error [unhandled rejection]: " + NodeServer.stackText(e));
+	});
+};
 NodeServer.loadEnvFile = function() {
 	var path = haxe_io_Path.join([haxe_io_Path.addTrailingSlash(process.cwd()),".env"]);
 	if(!sys_FileSystem.exists(path)) {
@@ -45673,6 +45755,7 @@ NodeServer.dbSync = function() {
 	});
 };
 NodeServer.start = function() {
+	NodeServer.catchErrors();
 	var port = NodeServer.gamePort();
 	var host = NodeServer.env("GALAXY55_HOST");
 	if(host == null) {
@@ -45931,6 +46014,9 @@ NodeServer.openWebSocket = function() {
 	}
 };
 NodeServer.shutdown = function(code) {
+	if(code > NodeServer.exitCode) {
+		NodeServer.exitCode = code;
+	}
 	if(NodeServer.stopping) {
 		return;
 	}
@@ -45963,7 +46049,7 @@ NodeServer.shutdown = function(code) {
 		}
 	}
 	if(NodeServer.store == null) {
-		process.exit(code);
+		process.exit(NodeServer.exitCode);
 		return;
 	}
 	NodeServer.store.drain(20000,function(ok) {
@@ -45973,11 +46059,11 @@ NodeServer.shutdown = function(code) {
 			process.stdout.write("\n");
 		}
 		NodeServer.store.end().then(function(_) {
-			var tmp = ok ? code : 1;
+			var tmp = ok ? NodeServer.exitCode : 1;
 			process.exit(tmp);
 			return null;
 		},function(_) {
-			var tmp = ok ? code : 1;
+			var tmp = ok ? NodeServer.exitCode : 1;
 			process.exit(tmp);
 			return null;
 		});
@@ -46132,44 +46218,70 @@ NodeWsListener.attach = function(server,origin,account,log) {
 				haxe_NativeStackTrace.lastError = _g;
 			}
 		};
-		var url = req.url;
-		var q = url.indexOf("?");
-		if((q < 0 ? url : HxOverrides.substr(url,0,q)) != "/ws") {
-			refuse(404,"Not Found");
-			return;
-		}
-		if(l.closed) {
-			refuse(503,"Service Unavailable");
-			return;
-		}
-		var o = req.headers["origin"];
-		if(origin != null && o != origin) {
-			refuse(403,"Forbidden");
-			return;
-		}
-		socket.on("error",function(_) {
-		});
-		var ip = NodeWsListener.clientIp(req);
-		account(req).then(function(acc) {
-			if(acc == null) {
-				refuse(401,"Unauthorized");
+		var fail = function(e) {
+			log("websocket: error on " + req.url + " (" + Std.string(e) + ")");
+			refuse(500,"Internal Server Error");
+		};
+		try {
+			var url = req.url;
+			var q = url.indexOf("?");
+			if((q < 0 ? url : HxOverrides.substr(url,0,q)) != "/ws") {
+				refuse(404,"Not Found");
 				return;
 			}
-			if(l.closed || l.waiting.length >= 256) {
+			if(l.closed) {
 				refuse(503,"Service Unavailable");
 				return;
 			}
-			l.wss.handleUpgrade(req,socket,head,function(ws) {
-				if(l.closed) {
-					ws.terminate();
-					return;
-				}
-				l.waiting.push(new NodeWsTransport(ws,acc,ip));
+			var o = req.headers["origin"];
+			if(origin != null && o != origin) {
+				refuse(403,"Forbidden");
+				return;
+			}
+			socket.on("error",function(_) {
 			});
-		},function(e) {
-			log("websocket: session lookup failed (" + Std.string(e) + ")");
-			refuse(500,"Internal Server Error");
-		});
+			var ip = NodeWsListener.clientIp(req);
+			account(req).then(function(acc) {
+				try {
+					if(acc == null) {
+						refuse(401,"Unauthorized");
+						return;
+					}
+					if(l.closed || l.waiting.length >= 256) {
+						refuse(503,"Service Unavailable");
+						return;
+					}
+					l.wss.handleUpgrade(req,socket,head,function(ws) {
+						if(l.closed) {
+							ws.terminate();
+							return;
+						}
+						try {
+							l.waiting.push(new NodeWsTransport(ws,acc,ip));
+						} catch( _g ) {
+							haxe_NativeStackTrace.lastError = _g;
+							var _g1 = haxe_Exception.caught(_g).unwrap();
+							log("websocket: error on " + req.url + " (" + Std.string(_g1) + ")");
+							try {
+								ws.terminate();
+							} catch( _g1 ) {
+							}
+						}
+					});
+				} catch( _g ) {
+					haxe_NativeStackTrace.lastError = _g;
+					var _g1 = haxe_Exception.caught(_g).unwrap();
+					fail(_g1);
+				}
+			},function(e) {
+				log("websocket: session lookup failed (" + Std.string(e) + ")");
+				refuse(500,"Internal Server Error");
+			});
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			fail(_g1);
+		}
 	});
 	return l;
 };
@@ -46215,11 +46327,15 @@ NodeWsListener.prototype = {
 };
 var NodeWsTransport = function(ws,acc,ip) {
 	this.heard = 0.;
+	this.gone = false;
+	this.lateBytes = 0;
+	this.late = 0;
 	this.paused = false;
 	this.readMax = 4194304;
 	this.outBytes = 0;
 	this.out = [];
 	this.inboxBytes = 0;
+	this.inboxHead = 0;
 	this.inbox = [];
 	var _gthis = this;
 	this.ws = ws;
@@ -46227,17 +46343,32 @@ var NodeWsTransport = function(ws,acc,ip) {
 	this.peer = ip + ":ws";
 	ws.on("message",function(data,isBinary) {
 		if(_gthis.reason != null) {
+			var n = data.length;
+			if(n != null) {
+				_gthis.lateBytes += n;
+			}
+			if(++_gthis.late > 256 || _gthis.lateBytes > 1048576) {
+				_gthis.hangUp();
+			}
 			return;
 		}
 		if(isBinary != true) {
-			_gthis.close("text message");
+			_gthis.cut("text message");
 			return;
 		}
 		var b = ((data) instanceof Array) ? js_node_buffer_Buffer.concat(data) : data;
+		if(b.length == 0) {
+			_gthis.cut("empty message");
+			return;
+		}
 		_gthis.inbox.push(b);
 		_gthis.inboxBytes += b.length;
 		if(_gthis.inboxBytes > 16777216) {
-			_gthis.close("too much data");
+			_gthis.cut("too much data");
+			return;
+		}
+		if(_gthis.inbox.length - _gthis.inboxHead > 4096) {
+			_gthis.cut("too many messages waiting");
 			return;
 		}
 		if(_gthis.inboxBytes > 8388608 && !_gthis.paused) {
@@ -46309,25 +46440,32 @@ NodeWsTransport.prototype = {
 		}
 	}
 	,read: function() {
-		if(this.inbox.length == 0) {
+		if(this.inboxHead >= this.inbox.length) {
 			return null;
 		}
 		var parts = [];
 		var n = 0;
-		while(this.inbox.length > 0 && n < this.readMax) {
-			var c = this.inbox[0];
+		while(this.inboxHead < this.inbox.length && n < this.readMax) {
+			var c = this.inbox[this.inboxHead];
 			if(n + c.length <= this.readMax) {
 				parts.push(c);
 				n += c.length;
-				this.inbox.shift();
+				this.inbox[this.inboxHead++] = null;
 			} else {
 				var k = this.readMax - n;
 				parts.push(c.slice(0,k));
-				this.inbox[0] = c.slice(k);
+				this.inbox[this.inboxHead] = c.slice(k);
 				n += k;
 			}
 		}
 		this.inboxBytes -= n;
+		if(this.inboxHead >= this.inbox.length) {
+			this.inbox = [];
+			this.inboxHead = 0;
+		} else if(this.inboxHead >= 1024 && this.inboxHead * 2 >= this.inbox.length) {
+			this.inbox = this.inbox.slice(this.inboxHead);
+			this.inboxHead = 0;
+		}
 		var got = parts.length == 1 ? parts[0] : js_node_buffer_Buffer.concat(parts,n);
 		if(this.paused && this.inboxBytes < 4194304 && this.reason == null) {
 			this.paused = false;
@@ -46347,6 +46485,7 @@ NodeWsTransport.prototype = {
 		this.reason = r;
 		global.clearInterval(this.pinger);
 		this.inbox = [];
+		this.inboxHead = 0;
 		this.inboxBytes = 0;
 		var w = this.ws;
 		try {
@@ -46362,6 +46501,24 @@ NodeWsTransport.prototype = {
 			}
 		},5000);
 		t.unref();
+	}
+	,cut: function(r) {
+		if(this.reason != null) {
+			return;
+		}
+		this.close(r);
+		this.hangUp();
+	}
+	,hangUp: function() {
+		if(this.gone) {
+			return;
+		}
+		this.gone = true;
+		try {
+			this.ws.terminate();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+		}
 	}
 	,setReadMax: function(n) {
 		this.readMax = n;
@@ -47544,6 +47701,20 @@ WorldData.prototype = {
 		while(_g < n) {
 			var p = _g++;
 			this.cells.setUInt16(p << 1,src.b[p]);
+		}
+	}
+	,wrapCoord: function(v) {
+		if(!isFinite(v)) {
+			return 0;
+		}
+		v %= this.size;
+		if(v < 0) {
+			v += this.size;
+		}
+		if(v < this.size) {
+			return v;
+		} else {
+			return 0;
 		}
 	}
 	,voxel: function(x,y,z) {
@@ -50322,69 +50493,70 @@ SaveData.readUni = function(o) {
 		tmp3 = null;
 	}
 	var tmp5 = o.space == true ? true : null;
-	var tmp6 = SaveData.readMapShip(o.ship);
-	var tmp7;
+	var tmp6 = typeof(o.visit) == "string" ? o.visit : null;
+	var tmp7 = SaveData.readMapShip(o.ship);
+	var tmp8;
 	if(o.traveled != null) {
 		var v = o.traveled;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp7 = v;
+		tmp8 = v;
 	} else {
-		tmp7 = 0;
+		tmp8 = 0;
 	}
-	var tmp8 = SaveData.ints(o.licenses);
-	var tmp9;
+	var tmp9 = SaveData.ints(o.licenses);
+	var tmp10;
 	if(o.main != null) {
 		var v = o.main;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp9 = v | 0;
+		tmp10 = v | 0;
 	} else {
-		tmp9 = null;
+		tmp10 = null;
 	}
-	var tmp10;
+	var tmp11;
 	if(o.mainTime != null) {
 		var v = o.mainTime;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp10 = v;
+		tmp11 = v;
 	} else {
-		tmp10 = null;
+		tmp11 = null;
 	}
-	var tmp11;
+	var tmp12;
 	if(o.mainChanges != null) {
 		var v = o.mainChanges;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp11 = v | 0;
+		tmp12 = v | 0;
 	} else {
-		tmp11 = 0;
+		tmp12 = 0;
 	}
-	var tmp12;
 	var tmp13;
+	var tmp14;
 	if(o.licenseBonus != null) {
 		var v = o.licenseBonus;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp13 = Licenses.clampBonus(v | 0) > 0;
+		tmp14 = Licenses.clampBonus(v | 0) > 0;
 	} else {
-		tmp13 = false;
+		tmp14 = false;
 	}
-	if(tmp13) {
+	if(tmp14) {
 		var v = o.licenseBonus;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp12 = Licenses.clampBonus(v | 0);
+		tmp13 = Licenses.clampBonus(v | 0);
 	} else {
-		tmp12 = null;
+		tmp13 = null;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, visit : tmp6, ship : tmp7, traveled : tmp8, licenses : tmp9, main : tmp10, mainTime : tmp11, mainChanges : tmp12, licenseBonus : tmp13, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMapShip = function(o) {
 	if(o == null) {
@@ -51471,6 +51643,9 @@ SaveData.delete = function(id) {
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
+	SaveData.deleteServer(id);
+};
+SaveData.deleteServer = function(id) {
 	if(id != "" && !new EReg("[/\\\\:]","").match(id)) {
 		try {
 			SaveData.deleteTree(SaveData.serverDir(id));
@@ -54819,6 +54994,19 @@ ServerFiles.readText = function(path,retry) {
 		return s;
 	}
 };
+ServerFiles.hasPlayers = function(dir) {
+	var path = dir + "/gestionnaires.txt";
+	if(ServerFiles.exists(path)) {
+		return true;
+	}
+	if(ServerFiles.exists(path + ".tmp")) {
+		return true;
+	}
+	if(ServerFiles.exists(path + ".bak")) {
+		return true;
+	}
+	return false;
+};
 ServerFiles.exists = function(path) {
 	return PgStore.current.file(haxe_io_Path.withoutDirectory(path)) != null;
 };
@@ -56103,11 +56291,12 @@ ServerItems.prototype = {
 			n = 1;
 		}
 		var it = inst.items;
+		var w = inst.world;
 		var d = new ServerDrop();
 		d.id = it.nextId++;
-		d.x = x;
-		d.y = y;
-		d.z = z;
+		d.x = w.wrapCoord(x);
+		d.y = w.wrapCoord(y);
+		d.z = isFinite(z) ? Math.max(0,Math.min(z,130)) : 128;
 		d.b = b;
 		d.n = n;
 		d.vx = vx != null ? vx : (Std.random(2) * 2 - 1) * Math.random() * 0.04;
@@ -56121,6 +56310,9 @@ ServerItems.prototype = {
 			d.time = Infinity;
 			d.vx = d.vy = 0;
 			loot.id = d.id;
+			loot.x = d.x;
+			loot.y = d.y;
+			loot.z = d.z;
 			it.dirtyLoot.h[d.id] = true;
 		}
 		it.drops.h[d.id] = d;
@@ -58315,6 +58507,7 @@ var ServerWorlds = function(server,db) {
 	this.galaxyMapCount = 0;
 	this.galaxyMaps = new haxe_ds_StringMap();
 	this.offlineGalaxies = new haxe_ds_StringMap();
+	this.tickFailing = new haxe_ds_StringMap();
 	this.reported = new haxe_ds_StringMap();
 	this.commitAcc = 0.;
 	this.tickAcc = 0.;
@@ -58492,14 +58685,21 @@ ServerWorlds.prototype = {
 			this.saveRecord(s);
 		}
 		var inst = null;
+		var visit = info.uni != null ? info.uni.visit : null;
 		if(info.uni != null && info.uni.space != true && info.hangar != true && info.mothership != true) {
-			inst = this.enter(s,s.uid + ":" + info.uni.planetId,info.uni.planetId);
+			inst = visit != null ? this.enterVisit(s,visit) : this.enter(s,s.uid + ":" + info.uni.planetId,info.uni.planetId);
 			if(inst != null) {
 				s.send(ServerMsg.SRights(s.rights));
 			} else {
 				info.uni.space = true;
 				this.saveRecord(s);
 			}
+		}
+		if(inst == null && visit != null) {
+			info.uni.visit = null;
+			info.uni.space = true;
+			info.px = info.py = info.pz = -1;
+			this.saveRecord(s);
 		}
 		var out = Reflect.copy(info);
 		out.edits = [];
@@ -58517,6 +58717,9 @@ ServerWorlds.prototype = {
 		}
 		if(inst != null) {
 			out["planetData"] = true;
+			if(inst.row.galaxy != s.uid) {
+				out["foreignAt"] = { pub : this.db.pubOf(inst.row.galaxy), pid : inst.row.pid};
+			}
 			out.genVersion = inst.row.gen;
 			out.events = CalendarEvents.decode(inst.row.events);
 			out.shipAt = ServerWorlds.readShipAt(inst.row.shipAt);
@@ -58612,12 +58815,15 @@ ServerWorlds.prototype = {
 			return;
 		}
 		this.server.cheat.recordPlace(s,info,r);
-		r.px = info.px;
-		r.py = info.py;
-		r.pz = info.pz;
-		r.yaw = info.yaw;
-		r.pitch = info.pitch;
-		r.fly = info.fly;
+		var foreign = this.elsewhere(s);
+		if(!foreign) {
+			r.px = info.px;
+			r.py = info.py;
+			r.pz = info.pz;
+			r.yaw = info.yaw;
+			r.pitch = info.pitch;
+			r.fly = info.fly;
+		}
 		r.life = info.life;
 		r.saved = info.saved;
 		r.savedWith = info.savedWith;
@@ -58643,7 +58849,7 @@ ServerWorlds.prototype = {
 				this.server.stats.add("ship",dt);
 			}
 			ru.traveled = u.traveled;
-			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
+			ru.space = foreign ? true : u.space;
 			var kept_h = { };
 			var _g = 0;
 			var _g1 = ru.planets;
@@ -58829,6 +59035,24 @@ ServerWorlds.prototype = {
 		}
 		return this.enterRow(s,row);
 	}
+	,enterVisit: function(s,gkey) {
+		var row = this.db.getPlanet(gkey);
+		if(row == null || row.galaxy == s.uid || (this.rightsFor(s.uid,row) & 1) == 0) {
+			return null;
+		}
+		return this.enterRow(s,row);
+	}
+	,elsewhere: function(s) {
+		if(s.instance != null && s.instance.row.galaxy != s.uid) {
+			if(!(s.record == null || s.record.uni == null)) {
+				return s.record.uni.visit != s.instance.row.gkey;
+			} else {
+				return true;
+			}
+		} else {
+			return false;
+		}
+	}
 	,leaveInstance: function(s,depart) {
 		if(depart == null) {
 			depart = true;
@@ -58910,11 +59134,16 @@ ServerWorlds.prototype = {
 			var uni = s.record.uni;
 			uni.planetId = pid;
 			uni.space = null;
+			uni.visit = null;
 			if(row.owner == s.uid) {
 				Licenses.claim(s.record,pid);
 			}
 			this.saveRecord(s);
 			s.send(ServerMsg.SPatch("licenses",JSON.stringify({ licenses : uni.licenses, main : uni.main})));
+		} else if(s.record.uni != null) {
+			s.record.uni.visit = row.gkey;
+			s.record.uni.space = null;
+			this.saveRecord(s);
 		}
 		s.send(ServerMsg.SPlanetData(inst.key,row.seed,row.biome,row.size,row.gen,row.events != null ? row.events : "",row.shipAt,NetZip.packInts(this.currentEdits(inst)),this.server.db.displayOf(row.owner),s.rights));
 		this.seedTutorial(inst);
@@ -58933,6 +59162,7 @@ ServerWorlds.prototype = {
 		}
 		if(s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
+			s.record.uni.visit = null;
 			this.saveRecord(s);
 		}
 	}
@@ -58974,6 +59204,7 @@ ServerWorlds.prototype = {
 			} else {
 				uni.space = true;
 			}
+			uni.visit = null;
 			this.saveRecord(s);
 		}
 		var a = this.joinAnchor(t);
@@ -59120,7 +59351,7 @@ ServerWorlds.prototype = {
 		if(this.endComet(s) && s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
 		}
-		if(s.instance != null && s.instance.row.galaxy != s.uid && s.record != null && s.record.uni != null) {
+		if(this.elsewhere(s) && s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
 			this.saveRecord(s);
 		}
@@ -59152,6 +59383,7 @@ ServerWorlds.prototype = {
 		}
 		uni.planetId = p.id;
 		uni.space = null;
+		uni.visit = null;
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info)))};
 		this.saveRecord(s);
 		this.server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
@@ -59433,6 +59665,7 @@ ServerWorlds.prototype = {
 		this.leaveInstance(p);
 		if(p.record != null && p.record.uni != null) {
 			p.record.uni.space = true;
+			p.record.uni.visit = null;
 			this.saveRecord(p);
 		}
 		p.send(ServerMsg.SPlanetLost(reason));
@@ -59654,6 +59887,11 @@ ServerWorlds.prototype = {
 				s.send(ServerMsg.SNotice("mp.transfer.full",[t.display]));
 				return;
 			}
+			var today = ServerStats.dayKey(Date.now() / 1000);
+			if(this.db.meta("transfer:" + t.uid) == today) {
+				s.send(ServerMsg.SNotice("mp.transfer.daily",[t.display]));
+				return;
+			}
 			var a = ServerWorlds.readAccess(row.access);
 			var _this = a.guests;
 			var _g1 = [];
@@ -59683,6 +59921,8 @@ ServerWorlds.prototype = {
 				s.record.uni.licenses = _g1;
 			}
 			this.saveRecord(s);
+			this.db.begin();
+			this.db.setMeta("transfer:" + t.uid,today);
 			this.saveAccess(row,a,before);
 			this.server.files.log(s.display + " gives " + row.gkey + " to " + t.display);
 			t.send(ServerMsg.SNotice("mp.transfer.got",[s.display]));
@@ -59941,6 +60181,11 @@ ServerWorlds.prototype = {
 		case 10:
 			var _g = m.s;
 			_g.id = s.id;
+			if(s.instance != null) {
+				var w = s.instance.world;
+				_g.x = w.wrapCoord(_g.x);
+				_g.y = w.wrapCoord(_g.y);
+			}
 			var q = this.server.cheat.onState(s,_g);
 			if(q != null) {
 				var old = s.pos;
@@ -60198,55 +60443,78 @@ ServerWorlds.prototype = {
 			if(!inst.isReady) {
 				continue;
 			}
-			if(!(inst != null && CometRules.isComet(inst.row.biome)) && !this.server.stats.planetCounted(inst.key)) {
-				this.server.stats.planetReady(inst.key,inst.world.anomalies().length);
-			}
-			var dropped = inst.tick(0.05);
-			this.items.tick(inst,0.05);
-			var ch = inst.takeChanges();
-			if(ch != null) {
-				var i = 0;
-				while(i < ch.length) {
-					var part = ch.slice(i,i + 65536);
-					var _g = 0;
-					var _g1 = inst.players;
-					while(_g < _g1.length) _g1[_g++].send(ServerMsg.SChanges(part));
-					i += 65536;
+			try {
+				this.tickPlanet(inst);
+				var n = this.tickFailing.h[inst.key];
+				if(n != null) {
+					var key = inst.key;
+					var _this = this.tickFailing;
+					if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
+						delete(_this.h[key]);
+					}
+					this.server.files.log("planet " + inst.key + " ticks again (" + n + " failed steps)");
+				}
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				var _g1 = haxe_Exception.caught(_g).unwrap();
+				this.db.rollback();
+				var n1 = this.tickFailing.h[inst.key];
+				this.tickFailing.h[inst.key] = n1 == null ? 1 : n1 + 1;
+				if(n1 == null) {
+					this.server.files.log("planet " + inst.key + ": tick failed (" + Std.string(_g1) + "), the other planets go on" + haxe_CallStack.toString(haxe_CallStack.exceptionStack().slice(0,6)));
 				}
 			}
-			if(dropped) {
-				var _g2 = 0;
-				var _g3 = inst.players;
-				while(_g2 < _g3.length) _g3[_g2++].send(ServerMsg.SReduceWater);
+		}
+	}
+	,tickPlanet: function(inst) {
+		if(!(inst != null && CometRules.isComet(inst.row.biome)) && !this.server.stats.planetCounted(inst.key)) {
+			this.server.stats.planetReady(inst.key,inst.world.anomalies().length);
+		}
+		var dropped = inst.tick(0.05);
+		this.items.tick(inst,0.05);
+		var ch = inst.takeChanges();
+		if(ch != null) {
+			var i = 0;
+			while(i < ch.length) {
+				var part = ch.slice(i,i + 65536);
+				var _g = 0;
+				var _g1 = inst.players;
+				while(_g < _g1.length) _g1[_g++].send(ServerMsg.SChanges(part));
+				i += 65536;
 			}
-			var _g4 = [];
-			var _g5 = 0;
-			var _g6 = inst.players;
-			while(_g5 < _g6.length) {
-				var p = _g6[_g5];
-				++_g5;
-				if(p.pos != null && !p.hidden) {
-					_g4.push(p.pos);
+		}
+		if(dropped) {
+			var _g = 0;
+			var _g1 = inst.players;
+			while(_g < _g1.length) _g1[_g++].send(ServerMsg.SReduceWater);
+		}
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = inst.players;
+		while(_g1 < _g2.length) {
+			var p = _g2[_g1];
+			++_g1;
+			if(p.pos != null && !p.hidden) {
+				_g.push(p.pos);
+			}
+		}
+		if(_g.length > 0) {
+			var _g1 = 0;
+			var _g2 = inst.players;
+			while(_g1 < _g2.length) {
+				var p = _g2[_g1];
+				++_g1;
+				var _g3 = [];
+				var _g4 = 0;
+				while(_g4 < _g.length) {
+					var st = _g[_g4];
+					++_g4;
+					if(st.id != p.id) {
+						_g3.push(st);
+					}
 				}
-			}
-			if(_g4.length > 0) {
-				var _g7 = 0;
-				var _g8 = inst.players;
-				while(_g7 < _g8.length) {
-					var p1 = _g8[_g7];
-					++_g7;
-					var _g9 = [];
-					var _g10 = 0;
-					while(_g10 < _g4.length) {
-						var st = _g4[_g10];
-						++_g10;
-						if(st.id != p1.id) {
-							_g9.push(st);
-						}
-					}
-					if(_g9.length > 0) {
-						p1.send(ServerMsg.SStates(_g9));
-					}
+				if(_g3.length > 0) {
+					p.send(ServerMsg.SStates(_g3));
 				}
 			}
 		}
@@ -60281,6 +60549,11 @@ ServerWorlds.prototype = {
 		inst.cancel();
 		var key = inst.key;
 		var _this = this.instances;
+		if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
+			delete(_this.h[key]);
+		}
+		var key = inst.key;
+		var _this = this.tickFailing;
 		if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
 			delete(_this.h[key]);
 		}
@@ -68967,42 +69240,6 @@ haxe_ValueException.prototype = $extend(haxe_Exception.prototype,{
 	}
 	,__class__: haxe_ValueException
 });
-var haxe_crypto_Adler32 = function() {
-	this.a1 = 1;
-	this.a2 = 0;
-};
-$hxClasses["haxe.crypto.Adler32"] = haxe_crypto_Adler32;
-haxe_crypto_Adler32.__name__ = true;
-haxe_crypto_Adler32.read = function(i) {
-	var a = new haxe_crypto_Adler32();
-	var a2a = i.readByte();
-	var a2b = i.readByte();
-	a.a1 = i.readByte() << 8 | i.readByte();
-	a.a2 = a2a << 8 | a2b;
-	return a;
-};
-haxe_crypto_Adler32.prototype = {
-	update: function(b,pos,len) {
-		var a1 = this.a1;
-		var a2 = this.a2;
-		var _g = pos;
-		var _g1 = pos + len;
-		while(_g < _g1) {
-			a1 = (a1 + b.b[_g++]) % 65521;
-			a2 = (a2 + a1) % 65521;
-		}
-		this.a1 = a1;
-		this.a2 = a2;
-	}
-	,equals: function(a) {
-		if(a.a1 == this.a1) {
-			return a.a2 == this.a2;
-		} else {
-			return false;
-		}
-	}
-	,__class__: haxe_crypto_Adler32
-};
 var haxe_crypto_Base64 = function() { };
 $hxClasses["haxe.crypto.Base64"] = haxe_crypto_Base64;
 haxe_crypto_Base64.__name__ = true;
@@ -69772,7 +70009,16 @@ $hxClasses["haxe.io.BytesInput"] = haxe_io_BytesInput;
 haxe_io_BytesInput.__name__ = true;
 haxe_io_BytesInput.__super__ = haxe_io_Input;
 haxe_io_BytesInput.prototype = $extend(haxe_io_Input.prototype,{
-	readByte: function() {
+	set_position: function(p) {
+		if(p < 0) {
+			p = 0;
+		} else if(p > this.totlen) {
+			p = this.totlen;
+		}
+		this.len = this.totlen - p;
+		return this.pos = p;
+	}
+	,readByte: function() {
 		if(this.len == 0) {
 			throw haxe_Exception.thrown(new haxe_io_Eof());
 		}
@@ -70052,506 +70298,11 @@ var haxe_zip_FlushMode = $hxEnums["haxe.zip.FlushMode"] = { __ename__:true,__con
 	,BLOCK: {_hx_name:"BLOCK",_hx_index:4,__enum__:"haxe.zip.FlushMode",toString:$estr}
 };
 haxe_zip_FlushMode.__constructs__ = [haxe_zip_FlushMode.NO,haxe_zip_FlushMode.SYNC,haxe_zip_FlushMode.FULL,haxe_zip_FlushMode.FINISH,haxe_zip_FlushMode.BLOCK];
-var haxe_zip_Huffman = $hxEnums["haxe.zip.Huffman"] = { __ename__:true,__constructs__:null
-	,Found: ($_=function(i) { return {_hx_index:0,i:i,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="Found",$_.__params__ = ["i"],$_)
-	,NeedBit: ($_=function(left,right) { return {_hx_index:1,left:left,right:right,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="NeedBit",$_.__params__ = ["left","right"],$_)
-	,NeedBits: ($_=function(n,table) { return {_hx_index:2,n:n,table:table,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="NeedBits",$_.__params__ = ["n","table"],$_)
-};
-haxe_zip_Huffman.__constructs__ = [haxe_zip_Huffman.Found,haxe_zip_Huffman.NeedBit,haxe_zip_Huffman.NeedBits];
-var haxe_zip_HuffTools = function() {
-};
-$hxClasses["haxe.zip.HuffTools"] = haxe_zip_HuffTools;
-haxe_zip_HuffTools.__name__ = true;
-haxe_zip_HuffTools.prototype = {
-	treeDepth: function(t) {
-		switch(t._hx_index) {
-		case 0:
-			return 0;
-		case 1:
-			var da = this.treeDepth(t.left);
-			var db = this.treeDepth(t.right);
-			return 1 + (da < db ? da : db);
-		case 2:
-			throw haxe_Exception.thrown("assert");
-		}
-	}
-	,treeCompress: function(t) {
-		var d = this.treeDepth(t);
-		if(d == 0) {
-			return t;
-		}
-		if(d == 1) {
-			if(t._hx_index == 1) {
-				return haxe_zip_Huffman.NeedBit(this.treeCompress(t.left),this.treeCompress(t.right));
-			} else {
-				throw haxe_Exception.thrown("assert");
-			}
-		}
-		var size = 1 << d;
-		var table = [];
-		var _g = 0;
-		while(_g < size) {
-			++_g;
-			table.push(haxe_zip_Huffman.Found(-1));
-		}
-		this.treeWalk(table,0,0,d,t);
-		return haxe_zip_Huffman.NeedBits(d,table);
-	}
-	,treeWalk: function(table,p,cd,d,t) {
-		if(t._hx_index == 1) {
-			if(d > 0) {
-				this.treeWalk(table,p,cd + 1,d - 1,t.left);
-				this.treeWalk(table,p | 1 << cd,cd + 1,d - 1,t.right);
-			} else {
-				table[p] = this.treeCompress(t);
-			}
-		} else {
-			table[p] = this.treeCompress(t);
-		}
-	}
-	,treeMake: function(bits,maxbits,v,len) {
-		if(len > maxbits) {
-			throw haxe_Exception.thrown("Invalid huffman");
-		}
-		var idx = v << 5 | len;
-		if(bits.h.hasOwnProperty(idx)) {
-			return haxe_zip_Huffman.Found(bits.h[idx]);
-		}
-		v <<= 1;
-		++len;
-		return haxe_zip_Huffman.NeedBit(this.treeMake(bits,maxbits,v,len),this.treeMake(bits,maxbits,v | 1,len));
-	}
-	,make: function(lengths,pos,nlengths,maxbits) {
-		if(nlengths == 1) {
-			return haxe_zip_Huffman.NeedBit(haxe_zip_Huffman.Found(0),haxe_zip_Huffman.Found(0));
-		}
-		var counts = [];
-		var tmp = [];
-		if(maxbits > 32) {
-			throw haxe_Exception.thrown("Invalid huffman");
-		}
-		var _g = 0;
-		while(_g < maxbits) {
-			++_g;
-			counts.push(0);
-			tmp.push(0);
-		}
-		var _g = 0;
-		while(_g < nlengths) {
-			var p = lengths[_g++ + pos];
-			if(p >= maxbits) {
-				throw haxe_Exception.thrown("Invalid huffman");
-			}
-			counts[p]++;
-		}
-		var code = 0;
-		var _g = 1;
-		var _g1 = maxbits - 1;
-		while(_g < _g1) {
-			var i = _g++;
-			code = code + counts[i] << 1;
-			tmp[i] = code;
-		}
-		var bits = new haxe_ds_IntMap();
-		var _g = 0;
-		while(_g < nlengths) {
-			var i = _g++;
-			var l = lengths[i + pos];
-			if(l != 0) {
-				var n = tmp[l - 1];
-				tmp[l - 1] = n + 1;
-				bits.h[n << 5 | l] = i;
-			}
-		}
-		return this.treeCompress(haxe_zip_Huffman.NeedBit(this.treeMake(bits,maxbits,0,1),this.treeMake(bits,maxbits,1,1)));
-	}
-	,__class__: haxe_zip_HuffTools
-};
-var haxe_zip__$InflateImpl_Window = function(hasCrc) {
-	this.buffer = new haxe_io_Bytes(new ArrayBuffer(65536));
-	this.pos = 0;
-	if(hasCrc) {
-		this.crc = new haxe_crypto_Adler32();
-	}
-};
-$hxClasses["haxe.zip._InflateImpl.Window"] = haxe_zip__$InflateImpl_Window;
-haxe_zip__$InflateImpl_Window.__name__ = true;
-haxe_zip__$InflateImpl_Window.prototype = {
-	slide: function() {
-		if(this.crc != null) {
-			this.crc.update(this.buffer,0,32768);
-		}
-		var b = new haxe_io_Bytes(new ArrayBuffer(65536));
-		this.pos -= 32768;
-		b.blit(0,this.buffer,32768,this.pos);
-		this.buffer = b;
-	}
-	,addBytes: function(b,p,len) {
-		if(this.pos + len > 65536) {
-			this.slide();
-		}
-		this.buffer.blit(this.pos,b,p,len);
-		this.pos += len;
-	}
-	,addByte: function(c) {
-		if(this.pos == 65536) {
-			this.slide();
-		}
-		this.buffer.b[this.pos] = c;
-		this.pos++;
-	}
-	,getLastChar: function() {
-		return this.buffer.b[this.pos - 1];
-	}
-	,available: function() {
-		return this.pos;
-	}
-	,checksum: function() {
-		if(this.crc != null) {
-			this.crc.update(this.buffer,0,this.pos);
-		}
-		return this.crc;
-	}
-	,__class__: haxe_zip__$InflateImpl_Window
-};
-var haxe_zip__$InflateImpl_State = $hxEnums["haxe.zip._InflateImpl.State"] = { __ename__:true,__constructs__:null
-	,Head: {_hx_name:"Head",_hx_index:0,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Block: {_hx_name:"Block",_hx_index:1,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,CData: {_hx_name:"CData",_hx_index:2,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Flat: {_hx_name:"Flat",_hx_index:3,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Crc: {_hx_name:"Crc",_hx_index:4,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Dist: {_hx_name:"Dist",_hx_index:5,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,DistOne: {_hx_name:"DistOne",_hx_index:6,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Done: {_hx_name:"Done",_hx_index:7,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-};
-haxe_zip__$InflateImpl_State.__constructs__ = [haxe_zip__$InflateImpl_State.Head,haxe_zip__$InflateImpl_State.Block,haxe_zip__$InflateImpl_State.CData,haxe_zip__$InflateImpl_State.Flat,haxe_zip__$InflateImpl_State.Crc,haxe_zip__$InflateImpl_State.Dist,haxe_zip__$InflateImpl_State.DistOne,haxe_zip__$InflateImpl_State.Done];
-var haxe_zip_InflateImpl = function(i,header,crc) {
-	if(crc == null) {
-		crc = true;
-	}
-	if(header == null) {
-		header = true;
-	}
-	this.isFinal = false;
-	this.htools = new haxe_zip_HuffTools();
-	this.huffman = this.buildFixedHuffman();
-	this.huffdist = null;
-	this.len = 0;
-	this.dist = 0;
-	this.state = header ? haxe_zip__$InflateImpl_State.Head : haxe_zip__$InflateImpl_State.Block;
-	this.input = i;
-	this.bits = 0;
-	this.nbits = 0;
-	this.needed = 0;
-	this.output = null;
-	this.outpos = 0;
-	this.lengths = [];
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.window = new haxe_zip__$InflateImpl_Window(crc);
-};
-$hxClasses["haxe.zip.InflateImpl"] = haxe_zip_InflateImpl;
-haxe_zip_InflateImpl.__name__ = true;
-haxe_zip_InflateImpl.prototype = {
-	buildFixedHuffman: function() {
-		if(haxe_zip_InflateImpl.FIXED_HUFFMAN != null) {
-			return haxe_zip_InflateImpl.FIXED_HUFFMAN;
-		}
-		var a = [];
-		var _g = 0;
-		while(_g < 288) {
-			var n = _g++;
-			a.push(n <= 143 ? 8 : n <= 255 ? 9 : n <= 279 ? 7 : 8);
-		}
-		haxe_zip_InflateImpl.FIXED_HUFFMAN = this.htools.make(a,0,288,10);
-		return haxe_zip_InflateImpl.FIXED_HUFFMAN;
-	}
-	,readBytes: function(b,pos,len) {
-		this.needed = len;
-		this.outpos = pos;
-		this.output = b;
-		if(len > 0) {
-			while(this.inflateLoop()) {
-			}
-		}
-		return len - this.needed;
-	}
-	,getBits: function(n) {
-		while(this.nbits < n) {
-			this.bits |= this.input.readByte() << this.nbits;
-			this.nbits += 8;
-		}
-		var b = this.bits & (1 << n) - 1;
-		this.nbits -= n;
-		this.bits >>= n;
-		return b;
-	}
-	,getBit: function() {
-		if(this.nbits == 0) {
-			this.nbits = 8;
-			this.bits = this.input.readByte();
-		}
-		var b = (this.bits & 1) == 1;
-		this.nbits--;
-		this.bits >>= 1;
-		return b;
-	}
-	,getRevBits: function(n) {
-		if(n == 0) {
-			return 0;
-		} else if(this.getBit()) {
-			return 1 << n - 1 | this.getRevBits(n - 1);
-		} else {
-			return this.getRevBits(n - 1);
-		}
-	}
-	,resetBits: function() {
-		this.bits = 0;
-		this.nbits = 0;
-	}
-	,addBytes: function(b,p,len) {
-		this.window.addBytes(b,p,len);
-		this.output.blit(this.outpos,b,p,len);
-		this.needed -= len;
-		this.outpos += len;
-	}
-	,addByte: function(b) {
-		this.window.addByte(b);
-		this.output.b[this.outpos] = b;
-		this.needed--;
-		this.outpos++;
-	}
-	,addDistOne: function(n) {
-		var c = this.window.getLastChar();
-		var _g = 0;
-		while(_g < n) {
-			++_g;
-			this.addByte(c);
-		}
-	}
-	,addDist: function(d,len) {
-		this.addBytes(this.window.buffer,this.window.pos - d,len);
-	}
-	,applyHuffman: function(h) {
-		switch(h._hx_index) {
-		case 0:
-			return h.i;
-		case 1:
-			return this.applyHuffman(this.getBit() ? h.right : h.left);
-		case 2:
-			return this.applyHuffman(h.table[this.getBits(h.n)]);
-		}
-	}
-	,inflateLengths: function(a,max) {
-		var i = 0;
-		var prev = 0;
-		while(i < max) {
-			var n = this.applyHuffman(this.huffman);
-			switch(n) {
-			case 0:case 1:case 2:case 3:case 4:case 5:case 6:case 7:case 8:case 9:case 10:case 11:case 12:case 13:case 14:case 15:
-				prev = n;
-				a[i] = n;
-				++i;
-				break;
-			case 16:
-				var end = i + 3 + this.getBits(2);
-				if(end > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				while(i < end) {
-					a[i] = prev;
-					++i;
-				}
-				break;
-			case 17:
-				i += 3 + this.getBits(3);
-				if(i > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				break;
-			case 18:
-				i += 11 + this.getBits(7);
-				if(i > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				break;
-			default:
-				throw haxe_Exception.thrown("Invalid data");
-			}
-		}
-	}
-	,inflateLoop: function() {
-		switch(this.state._hx_index) {
-		case 0:
-			var cmf = this.input.readByte();
-			if((cmf & 15) != 8) {
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			var flg = this.input.readByte();
-			if(((cmf << 8) + flg) % 31 != 0) {
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			if((flg & 32) != 0) {
-				throw haxe_Exception.thrown("Unsupported dictionary");
-			}
-			this.state = haxe_zip__$InflateImpl_State.Block;
-			return true;
-		case 1:
-			this.isFinal = this.getBit();
-			switch(this.getBits(2)) {
-			case 0:
-				this.len = this.input.readUInt16();
-				if(this.input.readUInt16() != 65535 - this.len) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.state = haxe_zip__$InflateImpl_State.Flat;
-				var r = this.inflateLoop();
-				this.resetBits();
-				return r;
-			case 1:
-				this.huffman = this.buildFixedHuffman();
-				this.huffdist = null;
-				this.state = haxe_zip__$InflateImpl_State.CData;
-				return true;
-			case 2:
-				var hlit = this.getBits(5) + 257;
-				var hdist = this.getBits(5) + 1;
-				var hclen = this.getBits(4) + 4;
-				var _g = 0;
-				while(_g < hclen) this.lengths[haxe_zip_InflateImpl.CODE_LENGTHS_POS[_g++]] = this.getBits(3);
-				var _g = hclen;
-				while(_g < 19) this.lengths[haxe_zip_InflateImpl.CODE_LENGTHS_POS[_g++]] = 0;
-				this.huffman = this.htools.make(this.lengths,0,19,8);
-				var lengths = [];
-				var _g = 0;
-				var _g1 = hlit + hdist;
-				while(_g < _g1) {
-					++_g;
-					lengths.push(0);
-				}
-				this.inflateLengths(lengths,hlit + hdist);
-				this.huffdist = this.htools.make(lengths,hlit,hdist,16);
-				this.huffman = this.htools.make(lengths,0,hlit,16);
-				this.state = haxe_zip__$InflateImpl_State.CData;
-				return true;
-			default:
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			break;
-		case 2:
-			var n = this.applyHuffman(this.huffman);
-			if(n < 256) {
-				this.addByte(n);
-				return this.needed > 0;
-			} else if(n == 256) {
-				this.state = this.isFinal ? haxe_zip__$InflateImpl_State.Crc : haxe_zip__$InflateImpl_State.Block;
-				return true;
-			} else {
-				n -= 257;
-				var extra_bits = haxe_zip_InflateImpl.LEN_EXTRA_BITS_TBL[n];
-				if(extra_bits == -1) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.len = haxe_zip_InflateImpl.LEN_BASE_VAL_TBL[n] + this.getBits(extra_bits);
-				var dist_code = this.huffdist == null ? this.getRevBits(5) : this.applyHuffman(this.huffdist);
-				extra_bits = haxe_zip_InflateImpl.DIST_EXTRA_BITS_TBL[dist_code];
-				if(extra_bits == -1) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.dist = haxe_zip_InflateImpl.DIST_BASE_VAL_TBL[dist_code] + this.getBits(extra_bits);
-				if(this.dist > this.window.available()) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.state = this.dist == 1 ? haxe_zip__$InflateImpl_State.DistOne : haxe_zip__$InflateImpl_State.Dist;
-				return true;
-			}
-			break;
-		case 3:
-			var rlen = this.len < this.needed ? this.len : this.needed;
-			var bytes = this.input.read(rlen);
-			this.len -= rlen;
-			this.addBytes(bytes,0,rlen);
-			if(this.len == 0) {
-				this.state = this.isFinal ? haxe_zip__$InflateImpl_State.Crc : haxe_zip__$InflateImpl_State.Block;
-			}
-			return this.needed > 0;
-		case 4:
-			var calc = this.window.checksum();
-			if(calc == null) {
-				this.state = haxe_zip__$InflateImpl_State.Done;
-				return true;
-			}
-			if(!calc.equals(haxe_crypto_Adler32.read(this.input))) {
-				throw haxe_Exception.thrown("Invalid CRC");
-			}
-			this.state = haxe_zip__$InflateImpl_State.Done;
-			return true;
-		case 5:
-			while(this.len > 0 && this.needed > 0) {
-				var rdist = this.len < this.dist ? this.len : this.dist;
-				var rlen = this.needed < rdist ? this.needed : rdist;
-				this.addDist(this.dist,rlen);
-				this.len -= rlen;
-			}
-			if(this.len == 0) {
-				this.state = haxe_zip__$InflateImpl_State.CData;
-			}
-			return this.needed > 0;
-		case 6:
-			var rlen = this.len < this.needed ? this.len : this.needed;
-			this.addDistOne(rlen);
-			this.len -= rlen;
-			if(this.len == 0) {
-				this.state = haxe_zip__$InflateImpl_State.CData;
-			}
-			return this.needed > 0;
-		case 7:
-			return false;
-		}
-	}
-	,__class__: haxe_zip_InflateImpl
-};
 var haxe_zip_Reader = function(i) {
 	this.i = i;
 };
 $hxClasses["haxe.zip.Reader"] = haxe_zip_Reader;
 haxe_zip_Reader.__name__ = true;
-haxe_zip_Reader.readZip = function(i) {
-	return new haxe_zip_Reader(i).read();
-};
-haxe_zip_Reader.unzip = function(f) {
-	if(!f.compressed) {
-		return f.data;
-	}
-	var c = new haxe_zip_Uncompress(-15);
-	var s = new haxe_io_Bytes(new ArrayBuffer(f.fileSize));
-	var r = c.execute(f.data,0,s,0);
-	c.close();
-	if(!r.done || r.read != f.data.length || r.write != f.fileSize) {
-		throw haxe_Exception.thrown("Invalid compressed data for " + f.fileName);
-	}
-	f.compressed = false;
-	f.dataSize = f.fileSize;
-	f.data = s;
-	return f.data;
-};
 haxe_zip_Reader.prototype = {
 	readZipDate: function() {
 		var t = this.i.readUInt16();
@@ -70621,47 +70372,6 @@ haxe_zip_Reader.prototype = {
 			crc32 = null;
 		}
 		return { fileName : fname, fileSize : usize, fileTime : mtime, compressed : compressed, dataSize : csize, data : null, crc32 : crc32, extraFields : fields};
-	}
-	,read: function() {
-		var l = new haxe_ds_List();
-		var tmp = null;
-		while(true) {
-			var e = this.readEntryHeader();
-			if(e == null) {
-				break;
-			}
-			if(e.crc32 == null) {
-				if(e.compressed) {
-					if(tmp == null) {
-						tmp = new haxe_io_Bytes(new ArrayBuffer(65536));
-					}
-					var out = new haxe_io_BytesBuffer();
-					var z = new haxe_zip_InflateImpl(this.i,false,false);
-					while(true) {
-						var n = z.readBytes(tmp,0,65536);
-						out.addBytes(tmp,0,n);
-						if(n < 65536) {
-							break;
-						}
-					}
-					e.data = out.getBytes();
-				} else {
-					e.data = this.i.read(e.dataSize);
-				}
-				e.crc32 = this.i.readInt32();
-				if(e.crc32 == 134695760) {
-					e.crc32 = this.i.readInt32();
-				}
-				e.dataSize = this.i.readInt32();
-				e.fileSize = this.i.readInt32();
-				e.dataSize = e.fileSize;
-				e.compressed = false;
-			} else {
-				e.data = this.i.read(e.dataSize);
-			}
-			l.add(e);
-		}
-		return l;
 	}
 	,__class__: haxe_zip_Reader
 };
@@ -71944,6 +71654,9 @@ KubeCore.NAME_MAX = 24;
 KubeCore.ID_MAX = 40;
 KubeCore.FACE_BYTES = 4096;
 KubeCore.FACES = ["side","up","down","front","back","left","right","open"];
+KubeCore.ZIP_ENTRIES = 16;
+KubeCore.ZIP_BYTES = 1048576;
+KubeCore.PNG_SIDE = 256;
 KubeCore.FORMAT = 2;
 KubeCore.LANGS = ["es","en","fr"];
 KubeCore.SINGLE = 0;
@@ -71963,9 +71676,8 @@ KubeCore.langNames = new haxe_ds_IntMap();
 KubeGalleryHttp.FILE = new EReg("^[a-z0-9_.\\-]{1,40}$","");
 KubeGalleryHttp.ID = new EReg("^[1-9][0-9]{0,8}$","");
 KubeGalleryHttp.MAX_BODY = 1228800;
-KubeGalleryHttp.MAX_ENTRIES = 16;
 KubeGalleryHttp.VERSION_FILE = new EReg("^(cur|old)(\\.kube|\\.png|-back\\.png)$","");
-KubeGalleryStore.PENDING_MAX = 20;
+KubeGalleryStore.DAILY = 10;
 KubeGalleryStore.MAX_KUBE = 65536;
 KubeGalleryStore.MAX_IMAGE = 393216;
 KubeGalleryStore.MAX_DESC = 200;
@@ -71977,7 +71689,7 @@ KubeGalleryStore.SCHEMA = ["CREATE TABLE IF NOT EXISTS kube_gallery (id SERIAL P
 KubeGalleryStore.OBJECTS = ["kube_gallery","kube_gallery_published","kube_gallery_likes","kube_gallery_backs"];
 KubeGalleryStore.PUBLIC = "withdrawn IS NULL AND (cur_state = 'approved' OR old_state = 'approved')";
 KubeGalleryStore.PUB_CUR = "cur_state = 'approved'";
-KubeGalleryStore.WAITING = "withdrawn IS NULL AND cur_state = 'pending' AND old_state IS DISTINCT FROM 'approved'";
+KubeGalleryStore.TODAY = "cur_sent >= CURRENT_DATE";
 KubeGalleryStore.SEARCH_MAX = 40;
 KubeGalleryStore.ACCENTS = "àáâäãåçèéêëìíîïñòóôöõùúûüýÿÀÁÂÄÃÅÇÈÉÊËÌÍÎÏÑÒÓÔÖÕÙÚÛÜÝŸ";
 KubeGalleryStore.PLAIN = "aaaaaaceeeeiiiinooooouuuuyyaaaaaaceeeeiiiinooooouuuuyy";
@@ -72588,6 +72300,7 @@ Lang.T = (function($this) {
 	_g.h["mp.create.upnp"] = ["Abrir en Internet (UPnP)","Open to the Internet (UPnP)","Ouvrir sur Internet (UPnP)"];
 	_g.h["mp.create.go"] = ["Crear","Create","Créer"];
 	_g.h["mp.create.fail"] = ["No se pudo crear la partida: %e%","Could not create the game: %e%","Impossible de créer la partie : %e%"];
+	_g.h["mp.create.busy"] = ["El puerto %n% no está disponible: elige otro.","Port %n% is not available: choose another one.","Le port %n% n'est pas disponible : choisissez-en un autre."];
 	_g.h["mp.create.unknown"] = ["Esta partida tiene %n% bloques que esta versión no conoce: no se puede hospedar","This save has %n% blocks this version doesn't know: it cannot be hosted","Cette partie contient %n% blocs que cette version ne connaît pas : impossible de l'héberger"];
 	_g.h["mp.port.changed"] = ["La partida escucha ahora en el puerto %n%","The game now listens on port %n%","La partie écoute maintenant sur le port %n%"];
 	_g.h["mp.port.fail"] = ["No se puede usar el puerto %n%: %e%","Port %n% cannot be used: %e%","Impossible d'utiliser le port %n% : %e%"];
@@ -72622,6 +72335,7 @@ Lang.T = (function($this) {
 	_g.h["mp.transfer.got"] = ["%n% te cede su planeta.","%n% hands you their planet.","%n% vous cède sa planète."];
 	_g.h["mp.transfer.done"] = ["Planeta cedido a %n%.","Planet handed over to %n%.","Planète cédée à %n%."];
 	_g.h["mp.transfer.main"] = ["No puedes ceder tu planeta principal.","You cannot hand over your main planet.","Vous ne pouvez pas céder votre planète principale."];
+	_g.h["mp.transfer.daily"] = ["%n% ya ha recibido un planeta hoy.","%n% has already received a planet today.","%n% a déjà reçu une planète aujourd'hui."];
 	_g.h["mp.system.of"] = ["Sistema de %n%","%n%'s system","Système de %n%"];
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
@@ -73075,7 +72789,7 @@ Lang.T = (function($this) {
 	_g.h["kube.gallery.sending"] = ["Enviando...","Sending...","Envoi..."];
 	_g.h["kube.gallery.sent"] = ["Enviado: el equipo lo revisará pronto","Sent: the team will review it soon","Envoyé : l'équipe va le regarder"];
 	_g.h["kube.gallery.same"] = ["Esta versión ya está enviada","This version was already sent","Cette version est déjà envoyée"];
-	_g.h["kube.gallery.limit"] = ["Ya hay %n% kubes en espera: envía los demás cuando se validen","%n% kubes already waiting: send the others once they are approved","%n% kubes déjà en attente : envoyez les autres après leur validation"];
+	_g.h["kube.gallery.daily"] = ["%n% kubes al día como máximo: vuelve mañana","%n% kubes a day at most: come back tomorrow","%n% kubes par jour au maximum : revenez demain"];
 	_g.h["kube.gallery.copy"] = ["Este kube ya existe en el juego: tiene que ser original para enviarlo","This kube already exists in the game: it must be original to be sent","Ce kube existe déjà dans le jeu : il doit être original pour être envoyé"];
 	_g.h["kube.gallery.name"] = ["Este nombre ya existe en el juego: elige otro","This name already exists in the game: choose another one","Ce nom existe déjà dans le jeu : choisissez-en un autre"];
 	_g.h["kube.gallery.toobig"] = ["Este kube es demasiado pesado para la galería","This kube is too heavy for the gallery","Ce kube est trop lourd pour la galerie"];
@@ -73492,6 +73206,8 @@ NodeHttp.TYPES = (function($this) {
 }(this));
 NodeListener.WAITING_MAX = 256;
 NodeServer.stopping = false;
+NodeServer.exitCode = 0;
+NodeServer.dying = false;
 NodeServer.HTTP_DEFAULT_PORT = 8080;
 NodeServer.wsSource = false;
 NodeTransport.INBOX_MAX = 8388608;
@@ -73499,6 +73215,9 @@ NodeWsListener.WAITING_MAX = 256;
 NodeWsListener.MAX_PAYLOAD = 4194304;
 NodeWsTransport.INBOX_MAX = 8388608;
 NodeWsTransport.INBOX_HARD = 16777216;
+NodeWsTransport.INBOX_MSGS = 4096;
+NodeWsTransport.LATE_MSGS = 256;
+NodeWsTransport.LATE_BYTES = 1048576;
 NodeWsTransport.PING_MS = 10000;
 Painting.TE = 0.999;
 Painting.S = 32;
@@ -73679,6 +73398,7 @@ ServerCheatLog.KEY = "cheatlog";
 ServerDb.VERSION = 2;
 ServerDb.GIFTS_KEY = "gifts:";
 ServerDb.WELCOME_KEY = "welcome:";
+ServerDb.TRANSFER_KEY = "transfer:";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
 ServerGifts.ESCORP = "escorp";
@@ -73887,10 +73607,5 @@ haxe_Int32._mul = Math.imul != null ? Math.imul : function(a,b) {
 haxe_crypto_Base64.CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 haxe_crypto_Base64.BYTES = haxe_io_Bytes.ofString(haxe_crypto_Base64.CHARS);
 haxe_io_FPHelper.helper = new DataView(new ArrayBuffer(8));
-haxe_zip_InflateImpl.LEN_EXTRA_BITS_TBL = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,-1,-1];
-haxe_zip_InflateImpl.LEN_BASE_VAL_TBL = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
-haxe_zip_InflateImpl.DIST_EXTRA_BITS_TBL = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,-1,-1];
-haxe_zip_InflateImpl.DIST_BASE_VAL_TBL = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
-haxe_zip_InflateImpl.CODE_LENGTHS_POS = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
 ServerMain.main();
 })(typeof window != "undefined" ? window : typeof global != "undefined" ? global : typeof self != "undefined" ? self : this);

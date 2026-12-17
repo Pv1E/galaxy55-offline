@@ -93,7 +93,7 @@ class CheatTrack {
 
 	public function new() {}
 
-	/** deja de contar (otro planeta, el hangar, la nave nodriza, el creativo): recuerda donde estaba en el planeta */
+	/** deja de contar (otro planeta, una cometa, el creativo): recuerda donde estaba en el planeta */
 	public function forget() {
 		if( has && !ship ) {
 			anchorX = x;
@@ -568,13 +568,14 @@ class ServerAnticheat {
 
 	/**
 	 * un estado nuevo (CState): el que vale. p si es posible; si no, el de donde se le devuelve (los demas le ven alli); null si
-	 * no cuenta (lo que manda antes de aplicar una correccion)
+	 * no cuenta (lo que manda antes de aplicar una correccion). Del hangar y de la nave nodriza no llega ninguno (ServerWorlds.away):
+	 * no se olvida donde estaba, y al volver se sigue desde alli
 	 */
 	public function onState( s : Session, p : NetState ) : NetState {
 		if( !enabled ) return p;
 		var tr = track(s);
 		var inst = s.instance;
-		if( !watched(s) || inst == null || !inst.ready() || CometRules.isComet(inst.row.biome) || s.clientPlace != WNone ) {
+		if( !watched(s) || inst == null || !inst.ready() || CometRules.isComet(inst.row.biome) ) {
 			tr.forget();
 			if( s.creative ) tr.fromCreative = true;
 			return p;

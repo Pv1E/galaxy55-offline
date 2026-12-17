@@ -127,6 +127,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo lo que manda quien dice estar fuera del planeta (hangar, nave nodriza: CWhere): hl port/out/net_test.hl --fuera
+		if( Sys.args().indexOf("--fuera") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			awayTest("port/out/net_test_fuera");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la inactividad (ServerIdle, con un reloj falso): hl port/out/net_test.hl --inactividad
 		if( Sys.args().indexOf("--inactividad") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
@@ -155,6 +163,12 @@ class NetTest {
 			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			hostPortTest("port/out/net_test_hospedar");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo los limites de una conexion (lo que se descifra, lo que espera por mandar, las conexiones a medias): --limites
+		if( Sys.args().indexOf("--limites") >= 0 ) {
+			limitsTest("port/out/net_test_limites");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -216,7 +230,9 @@ class NetTest {
 		hostPortTest(Sys.args().length > 0 ? Sys.args()[0] + "_hospedar" : "port/out/net_test_hospedar");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
+		limitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_limites" : "port/out/net_test_limites");
 		positionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_posiciones" : "port/out/net_test_posiciones");
+		awayTest(Sys.args().length > 0 ? Sys.args()[0] + "_fuera" : "port/out/net_test_fuera");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -6376,6 +6392,132 @@ class NetTest {
 		deleteDir(fd);
 	}
 
+	/** bytes al azar (no se comprimen) */
+	static function noise( n : Int ) : Bytes {
+		var b = Bytes.alloc(n);
+		for( i in 0...n ) b.set(i, Std.random(256));
+		return b;
+	}
+
+	/** la ultima conexion recogida por el servidor (las de PipeTransport, por addSource) */
+	static function lastSession() : GameServer.Session {
+		var l : Array<GameServer.Session> = @:privateAccess server.sessions;
+		return l[l.length - 1];
+	}
+
+	/**
+	 * Limites de una conexion (anadido del port). Lo que se descifra de un jugador por segundo (Channel.inRate): un cliente que manda
+	 * cien tramas de 1 MiB (partidas que no lo son, que el servidor tira sin echarle) no para el servidor para los demas y sus
+	 * tramas esperan sin descifrar; una partida grande de verdad pasa enseguida. Lo que espera por mandar: quien no lee sale ya con
+	 * mas de 16 MiB esperando, quien lee un byte de vez en cuando tambien (stallTime), pero el terreno que esta saliendo no cuenta y
+	 * quien lee despacio sigue. Las conexiones a medias: dos por cuenta, ocho por IP.
+	 */
+	static function limitsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55163);
+		clients = [];
+		var a = add(new TestClient("Atacante", secret(90)));
+		a.tcp(55163);
+		var b = add(new TestClient("Bruno", secret(91)));
+		b.tcp(55163);
+		check("limites: entran", until(() -> a.welcome != null && b.welcome != null), a.lastEvent() + " / " + b.lastEvent());
+		for( c in [a, b] ) c.client.send(CNewGame(false));
+		until(() -> a.has(m -> m.match(SRecord(_))) && b.has(m -> m.match(SRecord(_))));
+		var as = @:privateAccess server.sessionById(a.id), bs = @:privateAccess server.sessionById(b.id);
+		function record( s : GameServer.Session, px : Float, junk : Int ) : Bytes {
+			var r : Dynamic = haxe.Json.parse(haxe.Json.stringify(SaveData.forServer(s.record)));
+			r.px = px;
+			if( junk > 0 ) r.junk = noise(junk).toHex();
+			return NetZip.packString(haxe.Json.stringify(r));
+		}
+
+		// cien tramas de 1 MiB: antes se descifraban todas (200 por vuelta) y el servidor se paraba para todos
+		for( i in 0...4 ) a.client.send(CSaveRecord(record(as, i, 0)));
+		var junk = noise(Msg.RECORD_ZIP_MAX);
+		for( _ in 0...100 ) a.client.send(CSaveRecord(junk));
+		var worst = 0., heard = -1., t0 = haxe.Timer.stamp();
+		b.client.send(CTalk(CWorld, 0, "sigo aqui"));
+		while( haxe.Timer.stamp() - t0 < 3 ) {
+			var p0 = haxe.Timer.stamp();
+			server.pump(0.01);
+			worst = Math.max(worst, haxe.Timer.stamp() - p0);
+			for( c in clients ) c.pump();
+			if( heard < 0 && b.heard("sigo aqui") ) heard = haxe.Timer.stamp() - t0;
+			Sys.sleep(0.002);
+		}
+		var read = @:privateAccess as.channel.bytesIn;
+		var info = "vuelta mas larga " + Std.int(worst * 1000) + " ms, chat en " + Std.int(heard * 1000) + " ms, " + (read >> 20) + " MiB leidos del atacante";
+		Sys.println("     " + info);
+		check("limites: 100 tramas de 1 MiB: el servidor sigue para los demas", worst < 0.15 && heard >= 0 && heard < 0.5, info);
+		check("limites: 100 tramas de 1 MiB: esperan sin descifrar", read < 8 << 20, info);
+		check("limites: 100 tramas de 1 MiB: sin echarle", a.kicked == null && @:privateAccess server.sessionById(a.id) != null, a.lastEvent());
+		a.client.close();
+		until(() -> @:privateAccess server.sessionById(a.id) == null);
+		// una partida grande de verdad (cerca del limite, Msg.RECORD_ZIP_MAX) se toma sin esperar
+		var big = record(bs, 42.5, 600 << 10);
+		b.client.send(CSaveRecord(big));
+		check("limites: una partida grande (" + (big.length >> 10) + " KiB) pasa enseguida", until(() -> bs.record.px == 42.5, 0.5), "" + bs.record.px);
+
+		// lo que espera por mandar, con un transporte que solo lee cuando se le dice (PipeTransport)
+		server.loginTimeout = 60;
+		var pipes = new Array<PipeTransport>();
+		server.addSource(() -> pipes.shift());
+		function pipe( ip : String, ?account : String ) : { t : PipeTransport, s : GameServer.Session } {
+			var t = new PipeTransport(ip, account);
+			pipes.push(t);
+			until(() -> pipes.length == 0, 1);
+			return { t : t, s : t.closed ? null : lastSession() };
+		}
+		// no lee: con mas de 16 MiB esperando (antes 160 MiB), fuera ya
+		var p = pipe("198.51.100.1");
+		for( _ in 0...7 ) p.s.send(SRecord(Bytes.alloc(3 << 20)));
+		check("limites: no lee con 21 MiB esperando: fuera", until(() -> p.t.closed, 0.5), p.t.pending() + " bytes esperando");
+		// el terreno que sale no cuenta: 20 MiB de terreno y 2 MiB detras siguen; 17 MiB mas detras, no
+		var q = pipe("198.51.100.2");
+		q.s.send(SPlanetData("x:1", 1, "", 256, 1, "", "", noise(20 << 20), "Bruno", 0));
+		q.s.send(SRecord(Bytes.alloc(2 << 20)));
+		until(() -> false, 0.3);
+		check("limites: un terreno de 20 MiB que sale no cuenta", !q.t.closed, q.t.closeReason);
+		for( _ in 0...5 ) q.s.send(SRecord(Bytes.alloc(3 << 20)));
+		q.s.send(SRecord(Bytes.alloc(2 << 20)));
+		check("limites: con 17 MiB mas detras del terreno: fuera", until(() -> q.t.closed, 0.5), q.t.pending() + " bytes esperando");
+		// lee un byte de vez en cuando (antes bastaba para seguir siempre): fuera; quien lee despacio pero de verdad sigue
+		server.stallTime = 1.5;
+		var slow = pipe("198.51.100.3"), drip = pipe("198.51.100.4");
+		for( x in [slow, drip] ) for( _ in 0...3 ) x.s.send(SRecord(Bytes.alloc(3 << 20)));
+		var t1 = haxe.Timer.stamp();
+		until(() -> {
+			if( haxe.Timer.stamp() - t1 > 0.25 ) {
+				t1 = haxe.Timer.stamp();
+				slow.t.drain(64 << 10);
+				drip.t.drain(100);
+			}
+			drip.t.closed;
+		}, 4);
+		check("limites: lee un byte de vez en cuando: fuera", drip.t.closed, drip.t.pending() + " bytes esperando");
+		check("limites: lee despacio (256 KiB/s): sigue", !slow.t.closed, slow.t.closeReason);
+		server.stallTime = 15;
+		for( x in [slow, drip] ) x.t.close("fin");
+		until(() -> false, 0.2);
+
+		// conexiones a medias: dos por cuenta (antes, una cuenta llenaba las 64 desde varias IP), ocho por IP
+		var x1 = pipe("198.51.100.7", "cuenta-x"), x2 = pipe("198.51.100.8", "cuenta-x"), x3 = pipe("198.51.100.9", "cuenta-x");
+		check("limites: tres a medias de una cuenta: la tercera RFull", !x1.t.closed && !x2.t.closed && x3.t.closed);
+		var same = [for( i in 0...7 ) pipe("198.51.100.7", "cuenta-" + i)];
+		check("limites: ocho a medias de una IP entran", !Lambda.exists(same, x -> x.t.closed));
+		var ninth = pipe("198.51.100.7", "cuenta-9");
+		check("limites: la novena de esa IP: RFull", ninth.t.closed);
+		for( x in same.concat([x1, x2]) ) x.t.close("fin");
+		b.client.send(CTalk(CWorld, 0, "todo bien"));
+		check("limites: los que juegan siguen", until(() -> b.heard("todo bien")));
+		server.loginTimeout = 15;
+		server.stop();
+		clients = [];
+	}
+
 	/** dentro de un planeta de lado size: x e y en 0..size (un cliente lee un real de 4 bytes: justo size, redondeado) y z de la roca madre a la nave */
 	static function inPlanet( size : Int, x : Float, y : Float, z : Float ) : Bool {
 		return x >= 0 && x <= size && y >= 0 && y <= size && z >= -50 && z <= WorldData.SHIP_Z + 2;
@@ -6410,8 +6552,174 @@ class NetTest {
 	}
 
 	/**
-	 * Posiciones fuera del mundo (anadido del port). Un cliente dice estar en el hangar (CWhere: el anti-triche ya no mira donde
-	 * esta), manda un estado a 99000 bloques, tira un bloque y muere alli: el suelto y el contenedor nacian fuera del planeta (en
+	 * Fuera del planeta (CWhere, anadido del port): el hangar y la nave nodriza se juegan en el cliente, que alli no manda estados
+	 * ni toca el planeta (sin NetGame). Mal dice estar en el hangar para que el anti-triche no le mire, manda un estado lejos y
+	 * desde alli rompe, pone, recoge, abre una cantina, activa una bomba y tira: nada de eso se hace y no se mueve del ultimo sitio
+	 * visto; lo mismo desde la nave nodriza. Al volver, el anti-triche sigue desde ese sitio: el salto se corrige. Hugo juega
+	 * normal, con su paso por el hangar desde su nave: todo le vale y el anti-triche no le apunta nada.
+	 */
+	static function awayTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.cheat.enabled = true;
+		server.listen("127.0.0.1", 55125);
+		clients = [];
+		// Olga, la primera: propietaria, en creativo (el anti-triche no la mira)
+		var own = add(new TestClient("Olga", secret(195)));
+		own.tcp(55125);
+		until(() -> own.welcome != null);
+		var mal = add(new TestClient("Mal", secret(196)));
+		var hon = add(new TestClient("Hugo", secret(197)));
+		for( c in [mal, hon] ) c.tcp(55125);
+		until(() -> mal.welcome != null && hon.welcome != null);
+		for( c in [mal, hon] ) c.client.send(CNewGame(false));
+		until(() -> mal.has(m -> m.match(SRecord(_))) && hon.has(m -> m.match(SRecord(_))));
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var pid = TutoSetup.PLANET;
+		// cada uno en su planeta (el mismo terreno: la misma semilla)
+		for( c in [mal, hon] ) c.client.send(CLand("", pid));
+		var ms = sess(mal), hs = sess(hon);
+		check("fuera: planetas listos", until(() -> ms.instance != null && ms.instance.ready() && hs.instance != null && hs.instance.ready(), 90));
+		var cheat = server.cheat;
+		function flags() return [for( k => v in cheat.counts ) k + " " + v].join(", ");
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function at( s : GameServer.Session, x : Float, y : Float, z : Float ) : Bool
+			return s.pos != null && Math.abs(s.pos.x - x) < 0.001 && Math.abs(s.pos.y - y) < 0.001 && Math.abs(s.pos.z - z) < 0.001;
+		function where( s : GameServer.Session ) return s.pos == null ? "sin estado" : s.pos.x + "," + s.pos.y + "," + s.pos.z;
+		var ship = WorldData.SHIP_Z + 2;
+		var rock = Block.get(BRock), chest = Block.get(BChest);
+		function give( c : TestClient, s : GameServer.Session ) {
+			for( i in 0...s.record.inv.t.length ) s.record.inv.t[i] = null;
+			s.record.inv.t[0] = { k : rock.index, n : 10 };
+			s.record.inv.t[1] = { k : chest.index, n : 1 };
+			server.worlds.items.sendInv(s);
+			until(() -> count(lastInv(c), rock.index) == 10);
+		}
+		var seq = 100;
+		// la respuesta a la orden q (SSetResult); null si no llega
+		function answer( c : TestClient, q : Int ) : Null<Bool> {
+			until(() -> result(c, q) != null, 2);
+			return result(c, q);
+		}
+		function invAck( c : TestClient, q : Int ) return until(() -> c.has(m -> switch( m ) { case SInventory(a, _): a == q; default: false; }), 2);
+		function chestFor( c : TestClient, x : Int, y : Int, z : Int ) : Bool
+			return c.has(m -> switch( m ) { case SChest(cx, cy, cz, v, _, _): cx == x && cy == y && cz == z && v >= 0; default: false; });
+		// llega en su nave y baja por el teletransportador, como en el juego
+		function arrive( c : TestClient, s : GameServer.Session, sp : { x : Float, y : Float, z : Float } ) {
+			c.client.send(CState(st(sp.x, sp.y, ship)));
+			c.client.send(CState(st(sp.x, sp.y, sp.z)));
+			return until(() -> at(s, sp.x, sp.y, sp.z));
+		}
+
+		// 1) Hugo: un juego normal. Llega, vuelve a su nave, entra en el hangar (el juego ya no manda estados), sale, baja y juega
+		var hw = hs.instance.world, hsp = dryPoint(hw);
+		give(hon, hs);
+		var arrived = arrive(hon, hs, hsp);
+		hon.client.send(CState(st(hsp.x, hsp.y, ship)));
+		until(() -> at(hs, hsp.x, hsp.y, ship));
+		hon.client.send(CWhere(WHangar));
+		until(() -> hs.clientPlace == WHangar);
+		until(() -> false, 1);
+		hon.client.send(CWhere(WNone));
+		check("fuera: Hugo entra en el hangar desde su nave, sale y baja por el teletransportador",
+			arrived && until(() -> hs.clientPlace == WNone) && arrive(hon, hs, hsp) && flags() == "", where(hs) + " " + flags());
+		var hx = Std.int(hsp.x) + 1, hy = Std.int(hsp.y), hz = hw.topCollide(hx, hy) - 1;
+		var hb = hw.block(hx, hy, hz);
+		var q = ++seq;
+		hon.client.send(CBreak(q, hx, hy, hz, hb.index));
+		check("fuera: despues del hangar, Hugo rompe", answer(hon, q) == true && hw.block(hx, hy, hz) == null);
+		q = ++seq;
+		hon.client.send(CPlace(q, hx, hy, hz, rock.index, 0, 1));
+		check("fuera: pone", answer(hon, q) == true && hw.block(hx, hy, hz) == rock && until(() -> count(lastInv(hon), rock.index) == 9));
+		var hd = server.worlds.items.spawn(hs.instance, hsp.x, hsp.y, hsp.z + 0.5, rock, 1);
+		q = ++seq;
+		hon.client.send(CPick(q, hd.id));
+		check("fuera: recoge", invAck(hon, q) && count(lastInv(hon), rock.index) == 10 && !hs.instance.items.drops.exists(hd.id));
+		var cx = Std.int(hsp.x) + 2, cz = hw.topCollide(cx, hy);
+		q = ++seq;
+		hon.client.send(CPlace(q, cx, hy, cz, chest.index, 0, 2));
+		answer(hon, q);
+		hon.client.send(CChestOpen(cx, hy, cz));
+		check("fuera: abre su cantina", until(() -> chestFor(hon, cx, hy, cz)));
+		hon.client.send(CChestClose);
+		var drops0 = Lambda.count(hs.instance.items.drops);
+		q = ++seq;
+		hon.client.send(CThrow(q, 1, 1));
+		check("fuera: tira", invAck(hon, q) && count(lastInv(hon), rock.index) == 9 && Lambda.count(hs.instance.items.drops) == drops0 + 1);
+		check("fuera: el anti-triche no le apunta nada a Hugo", flags() == "", flags());
+
+		// 2) Mal llega, dice estar en el hangar y manda un estado lejos, en tierra
+		var mi = ms.instance, mw = mi.world, size = mw.size, msp = dryPoint(mw);
+		give(mal, ms);
+		arrive(mal, ms, msp);
+		var bx = Std.int(msp.x), by = Std.int(msp.y);
+		var under = mw.block(bx, by, Std.int(msp.z) - 1);
+		// lejos (mas que lo que se deja al volver, ServerAnticheat.ARRIVAL), sobre el mismo bloque que en su sitio
+		var fx = -1, off = Std.int(Math.min(40, size / 2 - 4));
+		for( d in off...off + 20 ) {
+			var x = (bx + d) % size;
+			if( fx < 0 && mw.block(x, by, mw.topCollide(x, by) - 1) == under && mw.block(x + 1, by, mw.topCollide(x + 1, by) - 1) == under ) fx = x;
+		}
+		var fz = mw.topCollide(fx, by), far = st(fx + 0.5, by + 0.5, fz + 0.01);
+		mal.client.send(CWhere(WHangar));
+		until(() -> ms.clientPlace == WHangar);
+		mal.client.send(CState(far));
+		until(() -> false, 0.3);
+		check("fuera: en el hangar, un estado no le mueve en el planeta", at(ms, msp.x, msp.y, msp.z), where(ms));
+		q = ++seq;
+		mal.client.send(CBreak(q, fx, by, fz - 1, under.index));
+		check("fuera: en el hangar no rompe", answer(mal, q) == false && mw.block(fx, by, fz - 1) == under);
+		q = ++seq;
+		var px = (fx + 1) % size, pz = mw.topCollide(px, by);
+		mal.client.send(CPlace(q, px, by, pz, rock.index, 0, 1));
+		check("fuera: no pone, y su inventario vuelve a ser el del servidor", answer(mal, q) == false && mw.block(px, by, pz) != rock
+			&& invAck(mal, q) && count(lastInv(mal), rock.index) == 10);
+		var md = server.worlds.items.spawn(mi, far.x, far.y, far.z + 0.5, rock, 1);
+		q = ++seq;
+		mal.client.send(CPick(q, md.id));
+		check("fuera: no recoge", invAck(mal, q) && count(lastInv(mal), rock.index) == 10 && mi.items.drops.exists(md.id));
+		var kx = (fx + 2) % size, kz = mw.topCollide(kx, by);
+		mw.setBlock(kx, by, kz, chest);
+		mal.client.send(CChestOpen(kx, by, kz));
+		until(() -> false, 0.3);
+		check("fuera: no abre una cantina", !chestFor(mal, kx, by, kz) && mi.items.leases.get(kx + "," + by + "," + kz) != ms);
+		var bomb = Block.get(BArtiBomb), ox = (fx + 3) % size, oz = mw.topCollide(ox, by);
+		mw.setBlock(ox, by, oz, bomb);
+		mal.client.send(CActivate(ox, by, oz));
+		until(() -> false, 0.3);
+		check("fuera: no activa una bomba", mw.block(ox, by, oz) == bomb && !mal.has(m -> m.match(SBomb(_, _, _))));
+		var mdrops = Lambda.count(mi.items.drops);
+		q = ++seq;
+		mal.client.send(CThrow(q, 1, 1));
+		check("fuera: no tira", invAck(mal, q) && count(lastInv(mal), rock.index) == 10 && Lambda.count(mi.items.drops) == mdrops);
+
+		// 3) lo mismo desde la nave nodriza
+		mal.client.send(CWhere(WMother));
+		until(() -> ms.clientPlace == WMother);
+		mal.client.send(CState(far));
+		q = ++seq;
+		mal.client.send(CBreak(q, fx, by, fz - 1, under.index));
+		check("fuera: desde la nave nodriza tampoco", answer(mal, q) == false && mw.block(fx, by, fz - 1) == under && at(ms, msp.x, msp.y, msp.z), where(ms));
+
+		// 4) vuelve al planeta lejos de donde estaba: el anti-triche sigue desde el ultimo sitio visto y le devuelve alli
+		var corrects = Lambda.count(mal.msgs, m -> m.match(SCorrect(_, _, _, _)));
+		mal.client.send(CWhere(WNone));
+		until(() -> ms.clientPlace == WNone);
+		mal.client.send(CState(far));
+		check("fuera: al volver, el salto desde el hangar se corrige", until(() -> Lambda.count(mal.msgs, m -> m.match(SCorrect(_, _, _, _))) > corrects)
+			&& at(ms, msp.x, msp.y, msp.z), where(ms));
+		check("fuera: todos siguen conectados", Lambda.foreach([own, mal, hon], c -> !c.closed && c.kicked == null));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Posiciones fuera del mundo (anadido del port). En un servidor sin el anti-triche (el de PC, por defecto; antes tambien
+	 * diciendo estar en el hangar: awayTest) un cliente manda un estado a 99000 bloques, tira un bloque y muere alli: el suelto y el
+	 * contenedor nacian fuera del planeta (en
 	 * Node, mirar sus celdas lanzaba en cada paso y el mundo entero dejaba de simularse; el contenedor, guardado, volvia con cada
 	 * arranque) y, en el borde de lo que acepta el protocolo, un bloque mas alla: ningun cliente del planeta podia leer el mensaje.
 	 * Aqui: el servidor no guarda ni manda nada fuera del planeta (dando la vuelta: quien pilota manda su sitio sin ella), una fila
@@ -6422,7 +6730,7 @@ class NetTest {
 		sys.FileSystem.createDirectory(dir);
 		server = new GameServer(dir);
 		server.genBudgetMs = 50;
-		// con el anti-triche, como el servidor de Eternaltwin: el hangar es justo lo que lo calla
+		// con el anti-triche, como el servidor de Eternaltwin; lo que llega de lejos, con el apagado (el de PC, por defecto)
 		server.cheat.enabled = true;
 		server.listen("127.0.0.1", 55122);
 		clients = [];
@@ -6517,9 +6825,9 @@ class NetTest {
 		oto.client.send(CState(st(sp.x, sp.y, sp.z)));
 		until(() -> at(os, sp.x, sp.y, sp.z));
 
-		// 1) Mal dice estar en el hangar, manda un estado a 99000 bloques y tira una roca
+		// 1) sin el anti-triche, Mal manda un estado a 99000 bloques y tira una roca
 		var far = 99000.5, fx = far % size, fy = size - far % size;
-		mal.client.send(CWhere(WHangar));
+		cheat.enabled = false;
 		mal.client.send(CState(st(far, -far, sp.z)));
 		throwOne(mal);
 		check("posiciones: un estado a 99000 bloques se guarda dentro del planeta, dando la vuelta", at(ms, fx, fy, sp.z), where(ms));
@@ -6565,7 +6873,7 @@ class NetTest {
 
 		// 4) el planeta se descarga y se vuelve a cargar con filas guardadas fuera (un servidor de antes las guardaba tal cual) o
 		// con numeros imposibles: quedan dentro, tambien en la base, y quien llega las recibe sin perder la conexion
-		mal.client.send(CWhere(WNone));
+		cheat.enabled = true;
 		mal.client.send(CTakeoff);
 		vic.client.send(CTakeoff);
 		until(() -> ms.instance == null && vs.instance == null);
@@ -6606,11 +6914,12 @@ class NetTest {
 		arrive(mal, ms);
 		arrive(vic, vs);
 		give(mal, ms);
-		mal.client.send(CWhere(WHangar));
+		cheat.enabled = false;
 		mal.client.send(CState(st(100000, 100000, sp.z)));
 		throwOne(mal);
 		mal.client.send(CState(st(-100000, -100000, sp.z, Math.PI)));
 		throwOne(mal);
+		cheat.enabled = true;
 		until(() -> false, 1);
 		check("posiciones: en el borde del protocolo, lo tirado queda dentro y nadie pierde la conexion", connected() && count(lastInv(mal), rock.index) == 8
 			&& strayDrops(inst).length == 0 && strayLoots(vic, size, vfrom).length == 0 && strayLoots(mal, size, mfrom).length == 0,
@@ -6624,7 +6933,8 @@ class NetTest {
 	/**
 	 * Lo de positionsTest contra un servidor de pruebas ya en marcha, solo de este PC (nunca el de Eternaltwin): el de Node, donde
 	 * leer fuera de las celdas lanza un RangeError (en HashLink da 0 y el suelto solo cae). Se arranca con GALAXY55_PORT=PUERTO,
-	 * GALAXY55_REQUIRE_ETWIN=0 y una base vacia (los jugadores son siempre los mismos). Mal aterriza el primero e invita a Vic; Oto va
+	 * GALAXY55_REQUIRE_ETWIN=0, GALAXY55_ANTICHEAT=0 (sin el, nada para un estado lejano; con el, ni desde el hangar: awayTest) y una
+	 * base vacia (los jugadores son siempre los mismos). Mal aterriza el primero e invita a Vic; Oto va
 	 * a su planeta, que el servidor simula despues del de Mal (antes, el fallo de uno paraba los dos). Lo que queda en la base se
 	 * mira fuera (planet_loot)
 	 */
@@ -6723,9 +7033,8 @@ class NetTest {
 		function connected() return Lambda.foreach(all, c -> !c.closed && c.kicked == null);
 		check("posiciones remoto: los dos planetas se simulan", alive(vic) && alive(oto));
 
-		// 1) Mal dice estar en el hangar (el anti-triche ya no le mira), manda un estado a 99000 bloques y tira uno
+		// 1) Mal manda un estado a 99000 bloques y tira uno
 		var far = 99000.5, vfrom = vic.msgs.length;
-		mal.client.send(CWhere(WHangar));
 		mal.client.send(CState(st(far, -far, sm.z)));
 		throwOne(mal);
 		var seen : NetState = null;
@@ -6753,7 +7062,6 @@ class NetTest {
 		// 3) en el borde de lo que acepta el protocolo (100000) Vic tira dos: lo tirado nacia un bloque mas alla y ningun cliente del
 		// planeta podia leer el mensaje (Mal y Vic fuera)
 		vfrom = vic.msgs.length;
-		vic.client.send(CWhere(WHangar));
 		vic.client.send(CState(st(100000, 100000, sm.z)));
 		throwOne(vic);
 		vic.client.send(CState(st(-100000, -100000, sm.z, Math.PI)));
@@ -6763,7 +7071,6 @@ class NetTest {
 		edge = edge.filter(l -> l != null);
 		check("posiciones remoto: en el borde del protocolo, lo tirado queda dentro y nadie pierde la conexion", connected() && edge.length == 2
 			&& !Lambda.exists(edge, l -> !inPlanet(size, l.x, l.y, l.z)), [for( l in edge ) where(l)].join(" ") + " " + mal.lastEvent() + " " + vic.lastEvent());
-		vic.client.send(CWhere(WNone));
 		arrive(vic, sm);
 		until(() -> false, 0.5);
 		check("posiciones remoto: al final, los dos planetas se siguen simulando", alive(vic) && alive(oto));
@@ -7631,6 +7938,48 @@ class NetTest {
 		try f() catch( e : NetReader.NetError ) return true catch( e : Dynamic ) return false;
 		return false;
 	}
+}
+
+/**
+ * transporte de prueba que el servidor recoge por addSource (anadido del port, NetTest.limitsTest): lo que se le manda se queda
+ * esperando (pending) hasta drain, como un cliente que no lee; con su IP y su cuenta (como el WebSocket)
+ */
+class PipeTransport implements Transport {
+	public var closed(get, never) : Bool;
+	public var closeReason(get, never) : String;
+	var reason : String;
+	var peer : String;
+	var acc : Transport.TransportAccount;
+	var queued = 0;
+
+	public function new( ip : String, ?account : String ) {
+		peer = ip + ":ws";
+		if( account != null ) acc = { id : account, name : account };
+	}
+
+	function get_closed() return reason != null;
+	function get_closeReason() return reason;
+
+	public function peerName() return peer;
+
+	public function send( b : Bytes ) if( reason == null ) queued += b.length;
+
+	public function flush() {}
+
+	public function pending() return queued;
+
+	/** el otro lado lee n bytes */
+	public function drain( n : Int ) queued = n > queued ? 0 : queued - n;
+
+	public function read() : Null<Bytes> return null;
+
+	public function close( r : String ) if( reason == null ) reason = r;
+
+	public function setReadMax( n : Int ) {}
+
+	public function account() : Null<Transport.TransportAccount> return acc;
+
+	public function heardAt() : Float return 0;
 }
 
 /** cliente de prueba: guarda lo que le llega */

@@ -43,6 +43,10 @@ The repository is laid out for Katal's automatic deployment of Node applications
   port of the server. It listens on `::` (nginx uses `[::1]`): every interface, so the firewall must keep that port closed from
   outside. `GALAXY55_HTTP_HOST=::1` closes it in the server itself, once the address nginx uses is checked (an address that is
   not nginx's leaves the game without its server).
+- The limits by address of the game (connections not logged in yet, handshakes) need the player's address in `X-Real-IP`
+  (`proxy_set_header X-Real-IP $remote_addr;` on `/ws`, which also replaces one sent by the browser). The server only reads it
+  on connections from the machine itself. Without it, the log says so once and those limits count each Eternaltwin account
+  apart.
 - `GALAXY55_PORT` and `GALAXY55_REQUIRE_ETWIN=0` are for tests only and must not be in the environment of the channel: the log
   says `WARNING` at start when they are.
 - Account files go up to 2 MiB (`PUT /api/files/...`): nginx refuses bodies over `client_max_body_size` (1 MiB by default)
