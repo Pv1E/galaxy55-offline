@@ -46164,6 +46164,19 @@ ForeignMap.planetName = function(mapId) {
 		return new StarNames(t.sector).planet(t.pid / 10 | 0,t.pid % 10);
 	}
 };
+ForeignMap.mapIdOf = function(list,pub,pid) {
+	ForeignMap.inject({ sector : null, systems : [], shipPos : null, energy : 0, freeLicense : false},list);
+	var this1 = ForeignMap.targets;
+	var _g_keys = this1.keys();
+	while(_g_keys.hasNext()) {
+		var key = _g_keys.next();
+		var _g_value = this1.get(key);
+		if(_g_value.pub == pub && _g_value.pid == pid) {
+			return key;
+		}
+	}
+	return -1;
+};
 ForeignMap.inject = function(d,list) {
 	ForeignMap.targets = new haxe_ds_IntMap();
 	if(list == null) {
@@ -47294,7 +47307,7 @@ var SaveRow = function(parent,info) {
 	}
 	Theme.text(this,info.name,2.4,15265529,190,10);
 	var size = Comets.isComet(info.biome) ? 96 : 128 * info.sizeChunks;
-	Theme.text(this,(info.inSpace == true || info.uni != null && info.uni.space == true ? Lang.t("save.space") : Lang.t("biome." + info.biome) + "  ·  " + size + "x" + size) + "  ·  " + Lang.t("seed") + " " + info.seed + (info.creative == true ? "  ·  " + Lang.t(info.survival == true ? "mode.creative.survival" : "mode.creative") : "") + (sys_FileSystem.exists(SaveData.dir() + "/" + info.id + ".serveur") ? "  ·  " + Lang.t("mp.title") : ""),1.7,5032432,190,48);
+	Theme.text(this,(info.inSpace == true || info.uni != null && info.uni.space == true ? Lang.t("save.space") : Lang.t("biome." + info.biome) + "  ·  " + size + "x" + size) + "  ·  " + Lang.t("seed") + " " + info.seed + (info.creative == true ? "  ·  " + Lang.t(info.survival == true ? "mode.creative.survival" : "mode.creative") : "") + (GalaxyApp.hasServer(info) ? "  ·  " + Lang.t("mp.title") : ""),1.7,5032432,190,48);
 	Theme.text(this,Lang.t("played") + " " + Lang.duration(info.playSeconds) + "   " + Lang.t("saved") + " " + Lang.date(info.saved),1.5,8819635,190,74);
 	var ver = SaveRow.versions(info);
 	if(ver != null) {
@@ -48790,6 +48803,9 @@ GalaxyApp.idleTime = function(secs) {
 };
 GalaxyApp.serverDir = function(info) {
 	return SaveData.serverDir(info.id);
+};
+GalaxyApp.hasServer = function(info) {
+	return ServerFiles.hasPlayers(GalaxyApp.serverDir(info));
 };
 GalaxyApp.hostPortFor = function(info) {
 	if(info != null) {
@@ -51843,7 +51859,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				start(info);
 				return;
 			}
-			if(sys_FileSystem.exists(GalaxyApp.serverDir(listed))) {
+			if(GalaxyApp.hasServer(listed)) {
 				close();
 				start(listed);
 				return;
@@ -51903,7 +51919,8 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			return;
 		}
 		var dir = GalaxyApp.serverDir(info);
-		var record = !sys_FileSystem.exists(dir) ? EditorKubes.encodeForServer(info) : null;
+		var fresh = !GalaxyApp.hasServer(info);
+		var record = fresh ? EditorKubes.encodeForServer(info) : null;
 		sys_FileSystem.createDirectory(dir);
 		var m;
 		try {
@@ -51922,7 +51939,14 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		} catch( _g ) {
 			haxe_NativeStackTrace.lastError = _g;
 			var _g1 = haxe_Exception.caught(_g).unwrap();
-			this.showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(_g1)),6);
+			if(fresh) {
+				SaveData.deleteServer(info.id);
+			}
+			if(((_g1) instanceof PortUnavailable)) {
+				this.showToast(Lang.t("mp.create.busy").split("%n%").join("" + port),6);
+			} else {
+				this.showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(_g1)),6);
+			}
 			return;
 		}
 		this.joining = null;
@@ -52283,7 +52307,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,playSave: function(parent,listed) {
 		var _gthis = this;
 		this.closeMulti();
-		if(sys_FileSystem.exists(GalaxyApp.serverDir(listed))) {
+		if(GalaxyApp.hasServer(listed)) {
 			this.playServerSave(listed);
 			return;
 		}
@@ -52402,7 +52426,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		n.posChanged = true;
 		n.x = v;
 		var by = 390.;
-		if(sys_FileSystem.exists(GalaxyApp.serverDir(info))) {
+		if(GalaxyApp.hasServer(info)) {
 			var w = Theme.text(m,Lang.t("delete.server"),1.6,16735324,410,365);
 			w.set_maxWidth(460 / w.scaleX);
 			w.set_textAlign(h2d_Align.Center);
@@ -55849,6 +55873,22 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		this.giftAfterTuto = false;
 		this.mp.onMessage = $bind(this,this.onMpMessage);
 	}
+	,foreignAtResolve: function() {
+		var at = this.mpForeignAt;
+		if(at == null || this.mp == null || this.mp.foreign == null || this.mp.foreign.length == 0 || this.explorer != null) {
+			return;
+		}
+		if(!(this.game != null ? this.game.info == at.info : this.state == State.Loading && (this.pendingLand == at.info || this.loadInfo == at.info))) {
+			this.mpForeignAt = null;
+			return;
+		}
+		var id = ForeignMap.mapIdOf(this.mp.foreign,at.pub,at.pid);
+		if(id < 0) {
+			return;
+		}
+		at.info.uni.planetId = id;
+		this.mpForeignAt = null;
+	}
 	,onMpMessage: function(m) {
 		switch(m._hx_index) {
 		case 5:
@@ -55911,6 +55951,19 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.leaveGame();
 			}
 			this.saveOnMap = false;
+			this.mpForeignAt = null;
+			var fa = o.foreignAt;
+			var tmp;
+			if(o.planetData == true && fa != null && typeof(fa.pub) == "string") {
+				var v = fa.pid;
+				tmp = typeof(v) == "number" && ((v | 0) === v);
+			} else {
+				tmp = false;
+			}
+			if(tmp && info.uni != null) {
+				info.uni.planetId = -1;
+				this.mpForeignAt = { info : info, pub : fa.pub, pid : fa.pid};
+			}
 			if(o.planetData == true) {
 				this.pendingLand = info;
 				this.state = State.Loading;
@@ -55968,6 +56021,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				old.pitch = 0;
 			}
 			this.startGame(old);
+			this.foreignAtResolve();
 			break;
 		case 18:
 			var _g = m.pid;
@@ -55981,6 +56035,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			if(this.explorer != null && this.game == null && this.spaceInfo != null && this.foreignKey() != this.mapForeign) {
 				this.foreignStale = true;
 			}
+			this.foreignAtResolve();
 			break;
 		case 20:
 			var _g = m.reason;
@@ -61158,43 +61213,40 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 	} else if(info.life != null && info.life <= 0) {
 		this.gotoShip(true);
 	} else {
-		this.px = info.px;
-		this.py = info.py;
-		this.pz = info.pz;
-		this.yaw = GameView.angleDiff(info.yaw);
-		this.pitch = info.pitch;
-		var amax = Math.PI / 2.01;
-		if(this.pitch < -amax) {
-			this.pitch = -amax;
-		} else if(this.pitch > amax) {
-			this.pitch = amax;
-		}
-		var ix = Math.floor(this.px) | 0;
-		var iy = Math.floor(this.py) | 0;
-		var iz = Math.floor(this.pz) | 0;
 		var tmp;
-		var x = ix;
-		var y = iy;
-		if(ix < 0) {
-			x = ix + world.size;
-		} else if(ix >= world.size) {
-			x = ix - world.size;
-		}
-		if(iy < 0) {
-			y = iy + world.size;
-		} else if(iy >= world.size) {
-			y = iy - world.size;
-		}
-		var id = iz < 0 ? 1 : iz >= 128 ? 0 : world.cells.getUInt16((x + y * world.size << 7 | iz) << 1);
 		var tmp1;
-		if(id == 0) {
-			tmp1 = false;
+		var f = info.px;
+		if(isFinite(f)) {
+			var f = info.py;
+			tmp1 = !isFinite(f);
 		} else {
-			var b = world.gen.blocks[id];
-			tmp1 = b != null && b.get_collide();
+			tmp1 = true;
 		}
 		if(!tmp1) {
-			var z = iz + 1;
+			var f = info.pz;
+			tmp = !isFinite(f);
+		} else {
+			tmp = true;
+		}
+		if(tmp) {
+			this.gotoShip(true);
+		} else {
+			var s = world.size;
+			this.px = (info.px % s + s) % s;
+			this.py = (info.py % s + s) % s;
+			this.pz = info.pz;
+			this.yaw = GameView.angleDiff(info.yaw);
+			this.pitch = info.pitch;
+			var amax = Math.PI / 2.01;
+			if(this.pitch < -amax) {
+				this.pitch = -amax;
+			} else if(this.pitch > amax) {
+				this.pitch = amax;
+			}
+			var ix = Math.floor(this.px) | 0;
+			var iy = Math.floor(this.py) | 0;
+			var iz = Math.floor(this.pz) | 0;
+			var tmp;
 			var x = ix;
 			var y = iy;
 			if(ix < 0) {
@@ -61207,18 +61259,41 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 			} else if(iy >= world.size) {
 				y = iy - world.size;
 			}
-			var id = z < 0 ? 1 : z >= 128 ? 0 : world.cells.getUInt16((x + y * world.size << 7 | z) << 1);
+			var id = iz < 0 ? 1 : iz >= 128 ? 0 : world.cells.getUInt16((x + y * world.size << 7 | iz) << 1);
+			var tmp1;
 			if(id == 0) {
-				tmp = false;
+				tmp1 = false;
 			} else {
 				var b = world.gen.blocks[id];
-				tmp = b != null && b.get_collide();
+				tmp1 = b != null && b.get_collide();
 			}
-		} else {
-			tmp = true;
-		}
-		if(tmp) {
-			this.pz = world.topCollide(ix,iy) + 0.01;
+			if(!tmp1) {
+				var z = iz + 1;
+				var x = ix;
+				var y = iy;
+				if(ix < 0) {
+					x = ix + world.size;
+				} else if(ix >= world.size) {
+					x = ix - world.size;
+				}
+				if(iy < 0) {
+					y = iy + world.size;
+				} else if(iy >= world.size) {
+					y = iy - world.size;
+				}
+				var id = z < 0 ? 1 : z >= 128 ? 0 : world.cells.getUInt16((x + y * world.size << 7 | z) << 1);
+				if(id == 0) {
+					tmp = false;
+				} else {
+					var b = world.gen.blocks[id];
+					tmp = b != null && b.get_collide();
+				}
+			} else {
+				tmp = true;
+			}
+			if(tmp) {
+				this.pz = world.topCollide(ix,iy) + 0.01;
+			}
 		}
 	}
 	DeathDropsPlay.spawnAll(this);
@@ -73121,20 +73196,8 @@ KubeCore.cleanName = function(s) {
 };
 KubeCore.fromKubeFile = function(bytes,id) {
 	try {
-		var files_h = Object.create(null);
-		var _g_head = haxe_zip_Reader.readZip(new haxe_io_BytesInput(bytes)).h;
-		while(_g_head != null) {
-			var val = _g_head.item;
-			_g_head = _g_head.next;
-			if(val.fileSize > 1048576) {
-				continue;
-			}
-			var n = val.fileName.split("/").pop().split("\\").pop().toLowerCase();
-			if(n != "") {
-				files_h[n] = haxe_zip_Reader.unzip(val);
-			}
-		}
-		var j = JSON.parse(files_h["kube.json"].toString());
+		var files = KubeCore.kubeFiles(bytes);
+		var j = JSON.parse(files.h["kube.json"].toString());
 		var shape = KubeCore.shapeIndex(Std.string(j.shape));
 		var r = j.render;
 		var box = [0,0,0,32,32,32];
@@ -73168,23 +73231,21 @@ KubeCore.fromKubeFile = function(bytes,id) {
 		var _g2 = KubeCore.FACES.length;
 		while(_g1 < _g2) {
 			var f = _g1++;
-			var png = files_h[KubeCore.FACES[f] + ".png"];
+			var png = files.h[KubeCore.FACES[f] + ".png"];
 			if(png == null) {
 				continue;
 			}
-			var d = new format_png_Reader(new haxe_io_BytesInput(png)).read();
-			var h = format_png_Tools.getHeader(d);
-			var px = format_png_Tools.extract32(d);
+			var p = KubeCore.readPng(png,1,256);
 			var flip = KubeCore.oldMirrored(version,KubeCore.SHAPES[shape].id,f);
 			var _g3 = 0;
-			var _g4 = Math.min(32,h.height) | 0;
+			var _g4 = Math.min(32,p.height) | 0;
 			while(_g3 < _g4) {
 				var y = _g3++;
 				var _g5 = 0;
-				var _g6 = Math.min(32,h.width) | 0;
+				var _g6 = Math.min(32,p.width) | 0;
 				while(_g5 < _g6) {
 					var x = _g5++;
-					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,px.getInt32((y * h.width + x) * 4));
+					faces.setInt32(f * 4096 + (y * 32 + (flip ? 31 - x : x)) * 4,p.pixels.getInt32((y * p.width + x) * 4));
 				}
 			}
 			_g[f] = true;
@@ -73220,6 +73281,107 @@ KubeCore.fromKubeFile = function(bytes,id) {
 		haxe_NativeStackTrace.lastError = _g;
 		return null;
 	}
+};
+KubeCore.kubeFiles = function(bytes) {
+	var input = new haxe_io_BytesInput(bytes);
+	var reader = new haxe_zip_Reader(input);
+	var files = new haxe_ds_StringMap();
+	var entries = 0;
+	var total = 0;
+	while(true) {
+		var e = reader.readEntryHeader();
+		if(e == null) {
+			break;
+		}
+		if(++entries > 16) {
+			throw haxe_Exception.thrown("too many files in the kube");
+		}
+		if(e.crc32 == null) {
+			throw haxe_Exception.thrown("zip entry with a data descriptor");
+		}
+		if(e.dataSize < 0 || e.dataSize > bytes.length - input.pos || e.fileSize < 0) {
+			throw haxe_Exception.thrown("invalid zip entry");
+		}
+		var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
+		if(n != "kube.json" && !(StringTools.endsWith(n,".png") && KubeCore.FACES.indexOf(HxOverrides.substr(n,0,n.length - 4)) >= 0)) {
+			input.set_position(input.pos + e.dataSize);
+			continue;
+		}
+		total += e.compressed ? e.fileSize : e.dataSize;
+		if(total > 1048576) {
+			throw haxe_Exception.thrown("kube too large");
+		}
+		var data = input.read(e.dataSize);
+		if(e.compressed) {
+			data = KubeCore.inflate(data,e.fileSize,true);
+			if(data.length != e.fileSize) {
+				throw haxe_Exception.thrown("invalid compressed data");
+			}
+		}
+		files.h[n] = data;
+	}
+	return files;
+};
+KubeCore.readPng = function(bytes,minSide,maxSide) {
+	var d = new format_png_Reader(new haxe_io_BytesInput(bytes)).read();
+	var h = format_png_Tools.getHeader(d);
+	if(h.width < minSide || h.height < minSide || h.width > maxSide || h.height > maxSide || h.interlaced) {
+		throw haxe_Exception.thrown("unsupported png");
+	}
+	var _g = h.color;
+	var bits;
+	switch(_g._hx_index) {
+	case 0:
+		bits = _g.alpha ? 2 : 1;
+		break;
+	case 1:
+		bits = _g.alpha ? 4 : 3;
+		break;
+	case 2:
+		bits = 1;
+		break;
+	}
+	var bits1 = h.colbits * bits;
+	var idat = new haxe_io_BytesBuffer();
+	var _g_head = d.h;
+	while(_g_head != null) {
+		var val = _g_head.item;
+		_g_head = _g_head.next;
+		if(val._hx_index == 2) {
+			idat.add(val.b);
+		}
+	}
+	KubeCore.inflate(idat.getBytes(),h.height * ((h.width * bits1 + 7 >> 3) + 1),false);
+	return { width : h.width, height : h.height, pixels : format_png_Tools.extract32(d)};
+};
+KubeCore.inflate = function(b,max,raw) {
+	var u = new haxe_zip_Uncompress(raw ? -15 : null);
+	var out = new haxe_io_BytesBuffer();
+	var buf = new haxe_io_Bytes(new ArrayBuffer(65536));
+	var pos = 0;
+	try {
+		while(true) {
+			var r = u.execute(b,pos,buf,0);
+			pos += r.read;
+			if(out.pos + r.write > max) {
+				throw haxe_Exception.thrown("compressed data too large");
+			}
+			out.addBytes(buf,0,r.write);
+			if(r.done) {
+				break;
+			}
+			if(r.read == 0 && r.write == 0) {
+				throw haxe_Exception.thrown("compressed data cut off");
+			}
+		}
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		var _g1 = haxe_Exception.caught(_g).unwrap();
+		u.close();
+		throw haxe_Exception.thrown(_g1);
+	}
+	u.close();
+	return out.getBytes();
 };
 var KubeData = function(name) {
 	this.noCollide = false;
@@ -77310,7 +77472,7 @@ KubeEditor.prototype = $extend(Screen.prototype,{
 var GallerySend = $hxEnums["GallerySend"] = { __ename__:"GallerySend",__constructs__:null
 	,Sent: {_hx_name:"Sent",_hx_index:0,__enum__:"GallerySend",toString:$estr}
 	,Same: {_hx_name:"Same",_hx_index:1,__enum__:"GallerySend",toString:$estr}
-	,PendingLimit: ($_=function(max) { return {_hx_index:2,max:max,__enum__:"GallerySend",toString:$estr}; },$_._hx_name="PendingLimit",$_.__params__ = ["max"],$_)
+	,DailyLimit: ($_=function(max) { return {_hx_index:2,max:max,__enum__:"GallerySend",toString:$estr}; },$_._hx_name="DailyLimit",$_.__params__ = ["max"],$_)
 	,NotOriginal: {_hx_name:"NotOriginal",_hx_index:3,__enum__:"GallerySend",toString:$estr}
 	,NameTaken: {_hx_name:"NameTaken",_hx_index:4,__enum__:"GallerySend",toString:$estr}
 	,TooBig: {_hx_name:"TooBig",_hx_index:5,__enum__:"GallerySend",toString:$estr}
@@ -77318,7 +77480,7 @@ var GallerySend = $hxEnums["GallerySend"] = { __ename__:"GallerySend",__construc
 	,NoSession: {_hx_name:"NoSession",_hx_index:7,__enum__:"GallerySend",toString:$estr}
 	,Failed: {_hx_name:"Failed",_hx_index:8,__enum__:"GallerySend",toString:$estr}
 };
-GallerySend.__constructs__ = [GallerySend.Sent,GallerySend.Same,GallerySend.PendingLimit,GallerySend.NotOriginal,GallerySend.NameTaken,GallerySend.TooBig,GallerySend.Invalid,GallerySend.NoSession,GallerySend.Failed];
+GallerySend.__constructs__ = [GallerySend.Sent,GallerySend.Same,GallerySend.DailyLimit,GallerySend.NotOriginal,GallerySend.NameTaken,GallerySend.TooBig,GallerySend.Invalid,GallerySend.NoSession,GallerySend.Failed];
 GallerySend.__empty_constructs__ = [GallerySend.Sent,GallerySend.Same,GallerySend.NotOriginal,GallerySend.NameTaken,GallerySend.TooBig,GallerySend.Invalid,GallerySend.NoSession,GallerySend.Failed];
 var KubeGallery = function() { };
 $hxClasses["KubeGallery"] = KubeGallery;
@@ -77418,7 +77580,7 @@ KubeGallery.send = function(file,kube,image,back,desc,done) {
 				} else {
 					tmp1 = false;
 				}
-				tmp = GallerySend.PendingLimit(tmp1 ? o.limit : 20);
+				tmp = GallerySend.DailyLimit(tmp1 ? o.limit : 10);
 				break;
 			default:
 				tmp = GallerySend.Failed;
@@ -77701,7 +77863,7 @@ KubeGalleryWindow.prototype = $extend(Screen.prototype,{
 				_gthis.message(Lang.t("kube.gallery.same"));
 				break;
 			case 2:
-				_gthis.message(StringTools.replace(Lang.t("kube.gallery.limit"),"%n%","" + r.max),true);
+				_gthis.message(StringTools.replace(Lang.t("kube.gallery.daily"),"%n%","" + r.max),true);
 				break;
 			case 3:
 				_gthis.message(Lang.t("kube.gallery.copy"),true);
@@ -80501,6 +80663,19 @@ haxe_io_Bytes.prototype = {
 		}
 		return new haxe_io_Bytes(this.b.buffer.slice(pos + this.b.byteOffset,pos + this.b.byteOffset + len));
 	}
+	,compare: function(other) {
+		var b1 = this.b;
+		var b2 = other.b;
+		var _g = 0;
+		var _g1 = this.length < other.length ? this.length : other.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(b1[i] != b2[i]) {
+				return b1[i] - b2[i];
+			}
+		}
+		return this.length - other.length;
+	}
 	,getDouble: function(pos) {
 		if(this.data == null) {
 			this.data = new DataView(this.b.buffer,this.b.byteOffset,this.b.byteLength);
@@ -82461,16 +82636,31 @@ MultiSession.host = function(dir,listenPort,bindHost,save,adventure) {
 		}
 	}
 	m.server = new GameServer(dir);
-	m.server.hostSave = save;
-	m.server.adventureWorld = adventure;
-	m.server.loadKubes(KubeData.dir());
-	if(listenPort > 0) {
-		m.server.listen(bindHost,listenPort);
+	try {
+		m.server.hostSave = save;
+		m.server.adventureWorld = adventure;
+		m.server.loadKubes(KubeData.dir());
+		if(listenPort > 0) {
+			try {
+				m.server.listen(bindHost,listenPort);
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				throw haxe_Exception.thrown(new PortUnavailable(listenPort,haxe_Exception.caught(_g).unwrap()));
+			}
+		}
+		var tmp = Settings.myPseudo();
+		var tmp1 = Handshake.pin(m.server.publicKey());
+		m.client = new NetClient(id,tmp,"",0,tmp1);
+		m.client.connectLocal(m.server.connectLocal());
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		var _g1 = haxe_Exception.caught(_g).unwrap();
+		try {
+			m.server.stop();
+		} catch( _g2 ) {
+		}
+		throw haxe_Exception.thrown(_g1);
 	}
-	var tmp = Settings.myPseudo();
-	var tmp1 = Handshake.pin(m.server.publicKey());
-	m.client = new NetClient(id,tmp,"",0,tmp1);
-	m.client.connectLocal(m.server.connectLocal());
 	WorldData.onGenerated = function(w) {
 		if(m.server != null && ((w) instanceof World)) {
 			m.server.worlds.adoptTerrain(w);
@@ -82786,6 +82976,19 @@ MultiSession.prototype = {
 		return "mp " + (this.client != null && this.client.state == _$NetClient_ClientState.CPlaying ? "jugando" : "no") + " yo=" + this.myName + " papel=" + this.role + " derechos=" + this.grants + " creativo=" + Std.string(this.creative) + (this.hidden ? " invisible" : "") + " servidor=\"" + this.serverName + "\" jugadores=[" + _g.join(",") + "] chat=" + this.chat.length + " ultimo=" + last + " fin=" + this.ended + (this.server != null ? " escucha=" + (this.server.listener != null ? "si" : "no") : "");
 	}
 	,__class__: MultiSession
+};
+var PortUnavailable = function(port,cause) {
+	this.port = 0;
+	this.port = port;
+	this.cause = cause;
+};
+$hxClasses["PortUnavailable"] = PortUnavailable;
+PortUnavailable.__name__ = "PortUnavailable";
+PortUnavailable.prototype = {
+	toString: function() {
+		return "port " + this.port + " unavailable: " + Std.string(this.cause);
+	}
+	,__class__: PortUnavailable
 };
 var haxe__$Int64__$_$_$Int64 = function(high,low) {
 	this.high = high;
@@ -89626,6 +89829,20 @@ WorldData.prototype = {
 			this.cells.setUInt16(p << 1,src.b[p]);
 		}
 	}
+	,wrapCoord: function(v) {
+		if(!isFinite(v)) {
+			return 0;
+		}
+		v %= this.size;
+		if(v < 0) {
+			v += this.size;
+		}
+		if(v < this.size) {
+			return v;
+		} else {
+			return 0;
+		}
+	}
 	,voxel: function(x,y,z) {
 		if(x < 0) {
 			x += this.size;
@@ -93374,69 +93591,70 @@ SaveData.readUni = function(o) {
 		tmp3 = null;
 	}
 	var tmp5 = o.space == true ? true : null;
-	var tmp6 = SaveData.readMapShip(o.ship);
-	var tmp7;
+	var tmp6 = typeof(o.visit) == "string" ? o.visit : null;
+	var tmp7 = SaveData.readMapShip(o.ship);
+	var tmp8;
 	if(o.traveled != null) {
 		var v = o.traveled;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp7 = v;
+		tmp8 = v;
 	} else {
-		tmp7 = 0;
+		tmp8 = 0;
 	}
-	var tmp8 = SaveData.ints(o.licenses);
-	var tmp9;
+	var tmp9 = SaveData.ints(o.licenses);
+	var tmp10;
 	if(o.main != null) {
 		var v = o.main;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp9 = v | 0;
+		tmp10 = v | 0;
 	} else {
-		tmp9 = null;
+		tmp10 = null;
 	}
-	var tmp10;
+	var tmp11;
 	if(o.mainTime != null) {
 		var v = o.mainTime;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp10 = v;
+		tmp11 = v;
 	} else {
-		tmp10 = null;
+		tmp11 = null;
 	}
-	var tmp11;
+	var tmp12;
 	if(o.mainChanges != null) {
 		var v = o.mainChanges;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp11 = v | 0;
+		tmp12 = v | 0;
 	} else {
-		tmp11 = 0;
+		tmp12 = 0;
 	}
-	var tmp12;
 	var tmp13;
+	var tmp14;
 	if(o.licenseBonus != null) {
 		var v = o.licenseBonus;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp13 = Licenses.clampBonus(v | 0) > 0;
+		tmp14 = Licenses.clampBonus(v | 0) > 0;
 	} else {
-		tmp13 = false;
+		tmp14 = false;
 	}
-	if(tmp13) {
+	if(tmp14) {
 		var v = o.licenseBonus;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp12 = Licenses.clampBonus(v | 0);
+		tmp13 = Licenses.clampBonus(v | 0);
 	} else {
-		tmp12 = null;
+		tmp13 = null;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, ship : tmp6, traveled : tmp7, licenses : tmp8, main : tmp9, mainTime : tmp10, mainChanges : tmp11, licenseBonus : tmp12, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, visit : tmp6, ship : tmp7, traveled : tmp8, licenses : tmp9, main : tmp10, mainTime : tmp11, mainChanges : tmp12, licenseBonus : tmp13, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMapShip = function(o) {
 	if(o == null) {
@@ -94523,6 +94741,9 @@ SaveData.delete = function(id) {
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 	}
+	SaveData.deleteServer(id);
+};
+SaveData.deleteServer = function(id) {
 	if(id != "" && !new EReg("[/\\\\:]","").match(id)) {
 		try {
 			SaveData.deleteTree(SaveData.serverDir(id));
@@ -98157,6 +98378,19 @@ ServerFiles.readText = function(path,retry) {
 	}
 	return "";
 };
+ServerFiles.hasPlayers = function(dir) {
+	var path = dir + "/gestionnaires.txt";
+	if(ServerFiles.exists(path)) {
+		return true;
+	}
+	if(ServerFiles.exists(path + ".tmp")) {
+		return true;
+	}
+	if(ServerFiles.exists(path + ".bak")) {
+		return true;
+	}
+	return false;
+};
 ServerFiles.exists = function(path) {
 	return sys_FileSystem.exists(path);
 };
@@ -99476,11 +99710,12 @@ ServerItems.prototype = {
 			n = 1;
 		}
 		var it = inst.items;
+		var w = inst.world;
 		var d = new ServerDrop();
 		d.id = it.nextId++;
-		d.x = x;
-		d.y = y;
-		d.z = z;
+		d.x = w.wrapCoord(x);
+		d.y = w.wrapCoord(y);
+		d.z = isFinite(z) ? Math.max(0,Math.min(z,130)) : 128;
 		d.b = b;
 		d.n = n;
 		d.vx = vx != null ? vx : (Std.random(2) * 2 - 1) * Math.random() * 0.04;
@@ -99494,6 +99729,9 @@ ServerItems.prototype = {
 			d.time = Infinity;
 			d.vx = d.vy = 0;
 			loot.id = d.id;
+			loot.x = d.x;
+			loot.y = d.y;
+			loot.z = d.z;
 			it.dirtyLoot.h[d.id] = true;
 		}
 		it.drops.h[d.id] = d;
@@ -101573,6 +101811,7 @@ var ServerWorlds = function(server,db) {
 	this.galaxyMapCount = 0;
 	this.galaxyMaps = new haxe_ds_StringMap();
 	this.offlineGalaxies = new haxe_ds_StringMap();
+	this.tickFailing = new haxe_ds_StringMap();
 	this.reported = new haxe_ds_StringMap();
 	this.commitAcc = 0.;
 	this.tickAcc = 0.;
@@ -101750,14 +101989,21 @@ ServerWorlds.prototype = {
 			this.saveRecord(s);
 		}
 		var inst = null;
+		var visit = info.uni != null ? info.uni.visit : null;
 		if(info.uni != null && info.uni.space != true && info.hangar != true && info.mothership != true) {
-			inst = this.enter(s,s.uid + ":" + info.uni.planetId,info.uni.planetId);
+			inst = visit != null ? this.enterVisit(s,visit) : this.enter(s,s.uid + ":" + info.uni.planetId,info.uni.planetId);
 			if(inst != null) {
 				s.send(ServerMsg.SRights(s.rights));
 			} else {
 				info.uni.space = true;
 				this.saveRecord(s);
 			}
+		}
+		if(inst == null && visit != null) {
+			info.uni.visit = null;
+			info.uni.space = true;
+			info.px = info.py = info.pz = -1;
+			this.saveRecord(s);
 		}
 		var out = Reflect.copy(info);
 		out.edits = [];
@@ -101775,6 +102021,9 @@ ServerWorlds.prototype = {
 		}
 		if(inst != null) {
 			out["planetData"] = true;
+			if(inst.row.galaxy != s.uid) {
+				out["foreignAt"] = { pub : this.db.pubOf(inst.row.galaxy), pid : inst.row.pid};
+			}
 			out.genVersion = inst.row.gen;
 			out.events = CalendarEvents.decode(inst.row.events);
 			out.shipAt = ServerWorlds.readShipAt(inst.row.shipAt);
@@ -101870,12 +102119,15 @@ ServerWorlds.prototype = {
 			return;
 		}
 		this.server.cheat.recordPlace(s,info,r);
-		r.px = info.px;
-		r.py = info.py;
-		r.pz = info.pz;
-		r.yaw = info.yaw;
-		r.pitch = info.pitch;
-		r.fly = info.fly;
+		var foreign = this.elsewhere(s);
+		if(!foreign) {
+			r.px = info.px;
+			r.py = info.py;
+			r.pz = info.pz;
+			r.yaw = info.yaw;
+			r.pitch = info.pitch;
+			r.fly = info.fly;
+		}
 		r.life = info.life;
 		r.saved = info.saved;
 		r.savedWith = info.savedWith;
@@ -101901,7 +102153,7 @@ ServerWorlds.prototype = {
 				this.server.stats.add("ship",dt);
 			}
 			ru.traveled = u.traveled;
-			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
+			ru.space = foreign ? true : u.space;
 			var kept_h = { };
 			var _g = 0;
 			var _g1 = ru.planets;
@@ -102086,6 +102338,24 @@ ServerWorlds.prototype = {
 		}
 		return this.enterRow(s,row);
 	}
+	,enterVisit: function(s,gkey) {
+		var row = this.db.getPlanet(gkey);
+		if(row == null || row.galaxy == s.uid || (this.rightsFor(s.uid,row) & 1) == 0) {
+			return null;
+		}
+		return this.enterRow(s,row);
+	}
+	,elsewhere: function(s) {
+		if(s.instance != null && s.instance.row.galaxy != s.uid) {
+			if(!(s.record == null || s.record.uni == null)) {
+				return s.record.uni.visit != s.instance.row.gkey;
+			} else {
+				return true;
+			}
+		} else {
+			return false;
+		}
+	}
 	,leaveInstance: function(s,depart) {
 		if(depart == null) {
 			depart = true;
@@ -102166,11 +102436,16 @@ ServerWorlds.prototype = {
 			var uni = s.record.uni;
 			uni.planetId = pid;
 			uni.space = null;
+			uni.visit = null;
 			if(row.owner == s.uid) {
 				Licenses.claim(s.record,pid);
 			}
 			this.saveRecord(s);
 			s.send(ServerMsg.SPatch("licenses",JSON.stringify({ licenses : uni.licenses, main : uni.main})));
+		} else if(s.record.uni != null) {
+			s.record.uni.visit = row.gkey;
+			s.record.uni.space = null;
+			this.saveRecord(s);
 		}
 		s.send(ServerMsg.SPlanetData(inst.key,row.seed,row.biome,row.size,row.gen,row.events != null ? row.events : "",row.shipAt,NetZip.packInts(this.currentEdits(inst)),this.server.db.displayOf(row.owner),s.rights));
 		this.seedTutorial(inst);
@@ -102189,6 +102464,7 @@ ServerWorlds.prototype = {
 		}
 		if(s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
+			s.record.uni.visit = null;
 			this.saveRecord(s);
 		}
 	}
@@ -102230,6 +102506,7 @@ ServerWorlds.prototype = {
 			} else {
 				uni.space = true;
 			}
+			uni.visit = null;
 			this.saveRecord(s);
 		}
 		var a = this.joinAnchor(t);
@@ -102376,7 +102653,7 @@ ServerWorlds.prototype = {
 		if(this.endComet(s) && s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
 		}
-		if(s.instance != null && s.instance.row.galaxy != s.uid && s.record != null && s.record.uni != null) {
+		if(this.elsewhere(s) && s.record != null && s.record.uni != null) {
 			s.record.uni.space = true;
 			this.saveRecord(s);
 		}
@@ -102408,6 +102685,7 @@ ServerWorlds.prototype = {
 		}
 		uni.planetId = p.id;
 		uni.space = null;
+		uni.visit = null;
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info)))};
 		this.saveRecord(s);
 		this.server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
@@ -102689,6 +102967,7 @@ ServerWorlds.prototype = {
 		this.leaveInstance(p);
 		if(p.record != null && p.record.uni != null) {
 			p.record.uni.space = true;
+			p.record.uni.visit = null;
 			this.saveRecord(p);
 		}
 		p.send(ServerMsg.SPlanetLost(reason));
@@ -102910,6 +103189,11 @@ ServerWorlds.prototype = {
 				s.send(ServerMsg.SNotice("mp.transfer.full",[t.display]));
 				return;
 			}
+			var today = ServerStats.dayKey(Sys.time());
+			if(this.db.meta("transfer:" + t.uid) == today) {
+				s.send(ServerMsg.SNotice("mp.transfer.daily",[t.display]));
+				return;
+			}
 			var a = ServerWorlds.readAccess(row.access);
 			var _this = a.guests;
 			var _g1 = [];
@@ -102939,6 +103223,8 @@ ServerWorlds.prototype = {
 				s.record.uni.licenses = _g1;
 			}
 			this.saveRecord(s);
+			this.db.begin();
+			this.db.setMeta("transfer:" + t.uid,today);
 			this.saveAccess(row,a,before);
 			this.server.files.log(s.display + " gives " + row.gkey + " to " + t.display);
 			t.send(ServerMsg.SNotice("mp.transfer.got",[s.display]));
@@ -103197,6 +103483,11 @@ ServerWorlds.prototype = {
 		case 10:
 			var _g = m.s;
 			_g.id = s.id;
+			if(s.instance != null) {
+				var w = s.instance.world;
+				_g.x = w.wrapCoord(_g.x);
+				_g.y = w.wrapCoord(_g.y);
+			}
 			var q = this.server.cheat.onState(s,_g);
 			if(q != null) {
 				var old = s.pos;
@@ -103418,55 +103709,78 @@ ServerWorlds.prototype = {
 			if(!inst.isReady) {
 				continue;
 			}
-			if(!(inst != null && CometRules.isComet(inst.row.biome)) && !this.server.stats.planetCounted(inst.key)) {
-				this.server.stats.planetReady(inst.key,inst.world.anomalies().length);
-			}
-			var dropped = inst.tick(0.05);
-			this.items.tick(inst,0.05);
-			var ch = inst.takeChanges();
-			if(ch != null) {
-				var i = 0;
-				while(i < ch.length) {
-					var part = ch.slice(i,i + 65536);
-					var _g = 0;
-					var _g1 = inst.players;
-					while(_g < _g1.length) _g1[_g++].send(ServerMsg.SChanges(part));
-					i += 65536;
+			try {
+				this.tickPlanet(inst);
+				var n = this.tickFailing.h[inst.key];
+				if(n != null) {
+					var key = inst.key;
+					var _this = this.tickFailing;
+					if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
+						delete(_this.h[key]);
+					}
+					this.server.files.log("planet " + inst.key + " ticks again (" + n + " failed steps)");
+				}
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				var _g1 = haxe_Exception.caught(_g).unwrap();
+				this.db.rollback();
+				var n1 = this.tickFailing.h[inst.key];
+				this.tickFailing.h[inst.key] = n1 == null ? 1 : n1 + 1;
+				if(n1 == null) {
+					this.server.files.log("planet " + inst.key + ": tick failed (" + Std.string(_g1) + "), the other planets go on" + haxe_CallStack.toString(haxe_CallStack.exceptionStack().slice(0,6)));
 				}
 			}
-			if(dropped) {
-				var _g2 = 0;
-				var _g3 = inst.players;
-				while(_g2 < _g3.length) _g3[_g2++].send(ServerMsg.SReduceWater);
+		}
+	}
+	,tickPlanet: function(inst) {
+		if(!(inst != null && CometRules.isComet(inst.row.biome)) && !this.server.stats.planetCounted(inst.key)) {
+			this.server.stats.planetReady(inst.key,inst.world.anomalies().length);
+		}
+		var dropped = inst.tick(0.05);
+		this.items.tick(inst,0.05);
+		var ch = inst.takeChanges();
+		if(ch != null) {
+			var i = 0;
+			while(i < ch.length) {
+				var part = ch.slice(i,i + 65536);
+				var _g = 0;
+				var _g1 = inst.players;
+				while(_g < _g1.length) _g1[_g++].send(ServerMsg.SChanges(part));
+				i += 65536;
 			}
-			var _g4 = [];
-			var _g5 = 0;
-			var _g6 = inst.players;
-			while(_g5 < _g6.length) {
-				var p = _g6[_g5];
-				++_g5;
-				if(p.pos != null && !p.hidden) {
-					_g4.push(p.pos);
+		}
+		if(dropped) {
+			var _g = 0;
+			var _g1 = inst.players;
+			while(_g < _g1.length) _g1[_g++].send(ServerMsg.SReduceWater);
+		}
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = inst.players;
+		while(_g1 < _g2.length) {
+			var p = _g2[_g1];
+			++_g1;
+			if(p.pos != null && !p.hidden) {
+				_g.push(p.pos);
+			}
+		}
+		if(_g.length > 0) {
+			var _g1 = 0;
+			var _g2 = inst.players;
+			while(_g1 < _g2.length) {
+				var p = _g2[_g1];
+				++_g1;
+				var _g3 = [];
+				var _g4 = 0;
+				while(_g4 < _g.length) {
+					var st = _g[_g4];
+					++_g4;
+					if(st.id != p.id) {
+						_g3.push(st);
+					}
 				}
-			}
-			if(_g4.length > 0) {
-				var _g7 = 0;
-				var _g8 = inst.players;
-				while(_g7 < _g8.length) {
-					var p1 = _g8[_g7];
-					++_g7;
-					var _g9 = [];
-					var _g10 = 0;
-					while(_g10 < _g4.length) {
-						var st = _g4[_g10];
-						++_g10;
-						if(st.id != p1.id) {
-							_g9.push(st);
-						}
-					}
-					if(_g9.length > 0) {
-						p1.send(ServerMsg.SStates(_g9));
-					}
+				if(_g3.length > 0) {
+					p.send(ServerMsg.SStates(_g3));
 				}
 			}
 		}
@@ -103500,6 +103814,11 @@ ServerWorlds.prototype = {
 		inst.cancel();
 		var key = inst.key;
 		var _this = this.instances;
+		if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
+			delete(_this.h[key]);
+		}
+		var key = inst.key;
+		var _this = this.tickFailing;
 		if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
 			delete(_this.h[key]);
 		}
@@ -113075,6 +113394,10 @@ UnknownBlocks.where = function(r) {
 	return parts.join(", ");
 };
 var WebAccountStore = function() {
+	this.unanswered = new haxe_ds_StringMap();
+	this.held = new haxe_ds_StringMap();
+	this.blocked = new haxe_ds_StringMap();
+	this.live = false;
 	this.unauthorized = false;
 	this.applying = false;
 	this.current = Promise.resolve(null);
@@ -113102,6 +113425,7 @@ WebAccountStore.open = function() {
 		return st.pull();
 	}).then(function(_) {
 		WebFs.onChange.push($bind(st,st.changed));
+		st.live = true;
 		return st;
 	});
 };
@@ -113226,12 +113550,16 @@ WebAccountStore.prototype = {
 								if(Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel[0])) {
 									return null;
 								}
+								var data = haxe_io_Bytes.ofData(a);
 								_gthis.apply((function(rel,f) {
 									return function() {
-										WebFs.write("/data/Galaxy55" + "/" + rel[0],haxe_io_Bytes.ofData(a),f[0].updated);
+										WebFs.write("/data/Galaxy55" + "/" + rel[0],data,f[0].updated);
 									};
 								})(rel,f));
 								_gthis.versions.h[rel[0]] = v != null ? v : ver[0];
+								if(Object.prototype.hasOwnProperty.call(_gthis.blocked.h,rel[0])) {
+									_gthis.held.h[rel[0]] = data;
+								}
 								return null;
 							};
 						})(ver,rel,f));
@@ -113244,7 +113572,7 @@ WebAccountStore.prototype = {
 				var p = [_g1[_g]];
 				++_g;
 				var rel1 = WebAccountStore.accountPath(p[0]);
-				if(rel1 != null && !Object.prototype.hasOwnProperty.call(seen_h,rel1) && !Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel1) && Object.prototype.hasOwnProperty.call(_gthis.versions.h,rel1)) {
+				if(rel1 != null && !Object.prototype.hasOwnProperty.call(seen_h,rel1) && !Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel1) && (Object.prototype.hasOwnProperty.call(_gthis.versions.h,rel1) || Object.prototype.hasOwnProperty.call(_gthis.blocked.h,rel1))) {
 					_gthis.apply((function(p) {
 						return function() {
 							WebFs.deleteFile(p[0]);
@@ -113254,6 +113582,15 @@ WebAccountStore.prototype = {
 					if(Object.prototype.hasOwnProperty.call(_this.h,rel1)) {
 						delete(_this.h[rel1]);
 					}
+				}
+			}
+			var rel_keys = Object.keys(_gthis.blocked.h);
+			var rel_length = rel_keys.length;
+			var rel_current = 0;
+			while(rel_current < rel_length) {
+				var rel1 = rel_keys[rel_current++];
+				if(!Object.prototype.hasOwnProperty.call(seen_h,rel1)) {
+					_gthis.held.h[rel1] = null;
 				}
 			}
 			return Promise.all(gets);
@@ -113291,9 +113628,26 @@ WebAccountStore.prototype = {
 		if(rel == null) {
 			return;
 		}
+		if(Object.prototype.hasOwnProperty.call(this.blocked.h,rel)) {
+			if(Object.prototype.hasOwnProperty.call(this.held.h,rel)) {
+				this.restore(p,this.held.h[rel]);
+			}
+			return;
+		}
 		this.pending.h[rel] = true;
 		this.writeMeta();
 		this.schedule(800);
+	}
+	,restore: function(p,b) {
+		if(b != null) {
+			this.apply(function() {
+				WebFs.write(p,b);
+			});
+		} else if(WebFs.isFile(p)) {
+			this.apply(function() {
+				WebFs.deleteFile(p);
+			});
+		}
 	}
 	,schedule: function(ms) {
 		var _gthis = this;
@@ -113380,6 +113734,9 @@ WebAccountStore.prototype = {
 		if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
 			delete(_this.h[rel]);
 		}
+		if(Object.prototype.hasOwnProperty.call(this.blocked.h,rel)) {
+			return Promise.resolve(null);
+		}
 		if(!WebFs.isFile(p)) {
 			if(known == null) {
 				return Promise.resolve(null);
@@ -113400,9 +113757,14 @@ WebAccountStore.prototype = {
 			});
 		}
 		var b = WebFs.read(p);
+		var lost = this.unanswered.h[rel];
 		var headers = known == null ? { "If-None-Match" : "*"} : { "If-Match" : "\"" + known + "\""};
 		headers["Content-Type"] = "application/octet-stream";
 		return WebAccountStore.req("PUT",rel,headers,new Uint8Array(b.b.bufferValue,0,b.length),keepalive && b.length < 60000).then(function(r) {
+			var _this = _gthis.unanswered;
+			if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
+				delete(_this.h[rel]);
+			}
 			if(r.ok) {
 				var v = WebAccountStore.unquote(r.headers.get("ETag"));
 				if(v != null) {
@@ -113411,15 +113773,17 @@ WebAccountStore.prototype = {
 				return null;
 			}
 			if(r.status == 412 || r.status == 428) {
-				$global.console.warn("account: " + rel + " changed elsewhere, keeping the account's version");
-				var _this = _gthis.versions;
-				if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
-					delete(_this.h[rel]);
+				if(lost != null) {
+					return _gthis.afterLost(rel,lost);
+				} else {
+					return _gthis.conflict(rel);
 				}
-				return _gthis.pull();
 			}
 			if(r.status == 409 || r.status == 507 || r.status == 413) {
 				$global.console.error("account: " + rel + " refused (" + r.status + ")");
+				if(_gthis.onRefused != null) {
+					_gthis.onRefused(rel,r.status);
+				}
 				return null;
 			}
 			if(r.status == 401) {
@@ -113427,7 +113791,41 @@ WebAccountStore.prototype = {
 			}
 			_gthis.pending.h[rel] = true;
 			throw haxe_Exception.thrown("PUT " + r.status);
+		},function(e) {
+			_gthis.unanswered.h[rel] = b;
+			throw haxe_Exception.thrown(e);
 		});
+	}
+	,afterLost: function(rel,lost) {
+		var _gthis = this;
+		return WebAccountStore.req("GET",rel).then(function(r) {
+			var v = WebAccountStore.unquote(r.headers.get("ETag"));
+			if(!r.ok || v == null) {
+				return _gthis.conflict(rel);
+			}
+			return r.arrayBuffer().then(function(a) {
+				if(haxe_io_Bytes.ofData(a).compare(lost) != 0) {
+					return _gthis.conflict(rel);
+				}
+				_gthis.versions.h[rel] = v;
+				_gthis.pending.h[rel] = true;
+				return Promise.resolve(null);
+			});
+		});
+	}
+	,conflict: function(rel) {
+		$global.console.warn("account: " + rel + " changed elsewhere, keeping the account's version");
+		var _this = this.versions;
+		if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
+			delete(_this.h[rel]);
+		}
+		if(this.live && rel != "identite.g55" && !Object.prototype.hasOwnProperty.call(this.blocked.h,rel)) {
+			this.blocked.h[rel] = true;
+			if(this.onConflict != null) {
+				this.onConflict(rel);
+			}
+		}
+		return this.pull();
 	}
 	,__class__: WebAccountStore
 	,__properties__: {get_busy:"get_busy"}
@@ -113881,6 +114279,8 @@ WebMain.main = function() {
 				acc.onBusy = function(b) {
 					WebMain.setText("saving",b ? WebMain.t("play.saving") : "");
 				};
+				acc.onConflict = WebMain.conflict;
+				acc.onRefused = WebMain.refused;
 			}
 			return true;
 		});
@@ -114013,6 +114413,48 @@ WebMain.showLogin = function(login,answered) {
 	if(why == "denied" || why == "expired" || why == "error" || why == "disabled") {
 		WebMain.setKey("login-message","login." + why);
 	}
+};
+WebMain.conflict = function(rel) {
+	var settings = rel == "settings.json";
+	if(settings && WebMain.notice == "conflict") {
+		return;
+	}
+	WebMain.notice = "conflict";
+	WebMain.showNotice(settings ? "play.conflict.settings" : "play.conflict","play.reload",function() {
+		if(WebMain.site != null) {
+			WebMain.site.leaving = true;
+		}
+		$global.location.reload();
+	});
+};
+WebMain.refused = function(rel,status) {
+	var key = status + " " + rel;
+	if(WebMain.notice == "conflict" || Object.prototype.hasOwnProperty.call(WebMain.refusedSeen.h,key)) {
+		return;
+	}
+	WebMain.refusedSeen.h[key] = true;
+	WebMain.notice = "refused";
+	WebMain.showNotice("play.refused." + status,"play.continue",function() {
+		WebMain.notice = null;
+		window.document.getElementById("notice").style.display = "none";
+		window.document.getElementById("webgl").focus();
+	});
+};
+WebMain.showNotice = function(title,button,action) {
+	var d = window.document;
+	var box = d.getElementById("notice");
+	if(box == null) {
+		return;
+	}
+	WebMain.setKey("notice-title",title);
+	WebMain.setKey("notice-button",button);
+	box.style.display = "block";
+	if(d.pointerLockElement != null) {
+		d.exitPointerLock();
+	}
+	var b = d.getElementById("notice-button");
+	b.onclick = action;
+	b.focus();
 };
 WebMain.loadResources = function() {
 	return WebMain.fetchBytes("res/manifest.json").then(function(b) {
@@ -253696,6 +254138,9 @@ KubeCore.NAME_MAX = 24;
 KubeCore.ID_MAX = 40;
 KubeCore.FACE_BYTES = 4096;
 KubeCore.FACES = ["side","up","down","front","back","left","right","open"];
+KubeCore.ZIP_ENTRIES = 16;
+KubeCore.ZIP_BYTES = 1048576;
+KubeCore.PNG_SIDE = 256;
 KubeCore.FORMAT = 2;
 KubeCore.LANGS = ["es","en","fr"];
 KubeCore.SINGLE = 0;
@@ -254388,6 +254833,7 @@ Lang.T = (function($this) {
 	_g.h["mp.create.upnp"] = ["Abrir en Internet (UPnP)","Open to the Internet (UPnP)","Ouvrir sur Internet (UPnP)"];
 	_g.h["mp.create.go"] = ["Crear","Create","Créer"];
 	_g.h["mp.create.fail"] = ["No se pudo crear la partida: %e%","Could not create the game: %e%","Impossible de créer la partie : %e%"];
+	_g.h["mp.create.busy"] = ["El puerto %n% no está disponible: elige otro.","Port %n% is not available: choose another one.","Le port %n% n'est pas disponible : choisissez-en un autre."];
 	_g.h["mp.create.unknown"] = ["Esta partida tiene %n% bloques que esta versión no conoce: no se puede hospedar","This save has %n% blocks this version doesn't know: it cannot be hosted","Cette partie contient %n% blocs que cette version ne connaît pas : impossible de l'héberger"];
 	_g.h["mp.port.changed"] = ["La partida escucha ahora en el puerto %n%","The game now listens on port %n%","La partie écoute maintenant sur le port %n%"];
 	_g.h["mp.port.fail"] = ["No se puede usar el puerto %n%: %e%","Port %n% cannot be used: %e%","Impossible d'utiliser le port %n% : %e%"];
@@ -254422,6 +254868,7 @@ Lang.T = (function($this) {
 	_g.h["mp.transfer.got"] = ["%n% te cede su planeta.","%n% hands you their planet.","%n% vous cède sa planète."];
 	_g.h["mp.transfer.done"] = ["Planeta cedido a %n%.","Planet handed over to %n%.","Planète cédée à %n%."];
 	_g.h["mp.transfer.main"] = ["No puedes ceder tu planeta principal.","You cannot hand over your main planet.","Vous ne pouvez pas céder votre planète principale."];
+	_g.h["mp.transfer.daily"] = ["%n% ya ha recibido un planeta hoy.","%n% has already received a planet today.","%n% a déjà reçu une planète aujourd'hui."];
 	_g.h["mp.system.of"] = ["Sistema de %n%","%n%'s system","Système de %n%"];
 	_g.h["mp.chest.busy"] = ["Cantina abierta por %n%","Chest in use by %n%","Coffre utilisé par %n%"];
 	_g.h["mp.ship.refused"] = ["El servidor no ha aceptado la nave del hangar: se queda la de antes.","The server did not accept the hangar ship: the previous one stays.","Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."];
@@ -254875,7 +255322,7 @@ Lang.T = (function($this) {
 	_g.h["kube.gallery.sending"] = ["Enviando...","Sending...","Envoi..."];
 	_g.h["kube.gallery.sent"] = ["Enviado: el equipo lo revisará pronto","Sent: the team will review it soon","Envoyé : l'équipe va le regarder"];
 	_g.h["kube.gallery.same"] = ["Esta versión ya está enviada","This version was already sent","Cette version est déjà envoyée"];
-	_g.h["kube.gallery.limit"] = ["Ya hay %n% kubes en espera: envía los demás cuando se validen","%n% kubes already waiting: send the others once they are approved","%n% kubes déjà en attente : envoyez les autres après leur validation"];
+	_g.h["kube.gallery.daily"] = ["%n% kubes al día como máximo: vuelve mañana","%n% kubes a day at most: come back tomorrow","%n% kubes par jour au maximum : revenez demain"];
 	_g.h["kube.gallery.copy"] = ["Este kube ya existe en el juego: tiene que ser original para enviarlo","This kube already exists in the game: it must be original to be sent","Ce kube existe déjà dans le jeu : il doit être original pour être envoyé"];
 	_g.h["kube.gallery.name"] = ["Este nombre ya existe en el juego: elige otro","This name already exists in the game: choose another one","Ce nom existe déjà dans le jeu : choisissez-en un autre"];
 	_g.h["kube.gallery.toobig"] = ["Este kube es demasiado pesado para la galería","This kube is too heavy for the gallery","Ce kube est trop lourd pour la galerie"];
@@ -255517,6 +255964,7 @@ ServerCheatLog.KEY = "cheatlog";
 ServerDb.VERSION = 2;
 ServerDb.GIFTS_KEY = "gifts:";
 ServerDb.WELCOME_KEY = "welcome:";
+ServerDb.TRANSFER_KEY = "transfer:";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
 ServerGifts.ESCORP = "escorp";
@@ -255788,6 +256236,7 @@ WebFs.onChange = [];
 WebIdbStore.STORE = "files";
 WebMain.hiddenSaved = false;
 WebMain.loginShown = false;
+WebMain.refusedSeen = new haxe_ds_StringMap();
 WebTextInput.composing = false;
 WheelSteps.browser = new WheelSteps();
 WheelSteps.STEP_PX = 50.;
