@@ -5,11 +5,14 @@ import Msg;
  * todo lo guardado va a PostgreSQL (PgStore) y nada a una carpeta; se configura con variables de entorno (o un archivo .env en
  * la carpeta de trabajo, el que escribe Katal, el desplegador de Eternaltwin; las variables ya puestas mandan):
  * - GALAXY55_PORT: puerto TCP del juego para los clientes del PC, solo si se pone (pruebas: RemoteTest); sin el, el servidor es
- *   solo para el navegador, por el WebSocket /ws del HTTP; GALAXY55_HOST: donde escucha (0.0.0.0, todas las interfaces);
+ *   solo para el navegador, por el WebSocket /ws del HTTP; GALAXY55_HOST: donde escucha (0.0.0.0, todas las interfaces). Nunca en
+ *   el despliegue de Eternaltwin (el registro lo avisa al arrancar);
  * - GALAXY55_REQUIRE_ETWIN: 0 deja entrar sin cuenta de Eternaltwin (con la identidad del juego, pruebas); si no, solo con
- *   cuenta, la de la sesion del WebSocket;
+ *   cuenta, la de la sesion del WebSocket. Tampoco en el despliegue (el registro lo avisa);
  * - PORT: puerto HTTP del juego web (NodeHttp: cuentas de Eternaltwin, archivos de las cuentas), el main_port de Katal (si no,
- *   8080); GALAXY55_HTTP_HOST: donde escucha (::, todas las interfaces, IPv6 e IPv4: los upstream de nginx son [::1]);
+ *   8080); GALAXY55_HTTP_HOST: donde escucha (::, todas las interfaces, IPv6 e IPv4: los upstream de nginx son [::1]). Se queda
+ *   en :: aunque solo nginx de la misma maquina deba llegar: la direccion que usa el nginx de Katal no se ha podido comprobar, y
+ *   una que no fuera la suya dejaria el juego sin servidor. ::1 lo cierra al exterior una vez comprobado; si no, el cortafuegos;
  * - SELF_URL, ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID y ETERNALTWIN_CLIENT_SECRET (los pone Katal): entrar con Eternaltwin;
  *   GALAXY55_WEB_DIR: carpeta del juego web que sirve el HTTP (solo desarrollo: en produccion la sirve nginx);
  * - GALAXY55_DATABASE_URL: postgres://usuario:contrasena@host:puerto/base (si no, DATABASE_URL, la de Katal; si no, las PGHOST,
@@ -224,6 +227,8 @@ class NodeServer {
 		server.adventureWorld = true;
 		server.adventureGrants = true;
 		server.requireAccount = env("GALAXY55_REQUIRE_ETWIN") != "0";
+		if( !server.requireAccount ) files.log("WARNING: GALAXY55_REQUIRE_ETWIN=0, players can join without an Eternaltwin account (tests only)");
+		if( port != null ) files.log("WARNING: GALAXY55_PORT is set, the TCP port of the PC game is open on " + host + ":" + port + " (tests only)");
 		server.officialKubesOnly();
 		server.loadKubes(null);
 		// anti-triche (ServerAnticheat): siempre, salvo GALAXY55_ANTICHEAT=0
@@ -284,6 +289,8 @@ class NodeServer {
 				return row != null && row.record != "";
 			},
 			isOperator : id -> server.operators.exists(id),
+			banned : banned,
+			sessionEnded : function( key : String ) closeSockets(function( k, _ ) return k == key, "logged out"),
 			gallery : new KubeGalleryStore(webDb),
 			serverKubes : () -> server.kubes.list,
 			log : s -> server.files.log(s),
@@ -317,16 +324,77 @@ class NodeServer {
 		var origin : Null<String> = self == null ? null : try (js.Syntax.code("new URL({0}).origin", self) : String) catch( e : Dynamic ) null;
 		if( origin == null ) server.files.log("web: SELF_URL is not set, the WebSocket accepts any Origin (development only)");
 		ws = NodeWsListener.attach(http.server, origin, function( req ) {
-			return http.socketSession(req).then(function( s ) return s == null ? null : { id : s.etwinId, name : s.name });
+			var key = http.sessionKey(req);
+			return http.socketSession(req).then(function( s ) {
+				if( s == null ) return null;
+				var acc : Transport.TransportAccount = { id : s.etwinId, name : s.name };
+				wsKeys.set(acc, key);
+				return acc;
+			});
 		}, function( s ) server.files.log(s));
 		if( !wsSource ) {
 			wsSource = true;
-			server.addSource(function() return ws == null ? null : ws.accept());
+			server.addSource(function() {
+				var t = ws == null ? null : ws.accept();
+				if( t != null ) wsLive.push(t);
+				return t;
+			});
+			revalidateTimer = js.Node.setInterval(revalidate, REVALIDATE_MS);
+			revalidateTimer.unref();
 		}
 	}
 
 	static var ws : NodeWsListener;
 	static var wsSource = false;
+	/** los WebSocket que el juego ya ha recogido, para revisar sus sesiones (revalidate) */
+	static var wsLive = new Array<NodeWsTransport>();
+	/** la cuenta de cada WebSocket (el objeto de su account()) -> su sesion (sha-256 del token en hexadecimal) */
+	static var wsKeys = new js.lib.WeakMap<String>();
+	static var revalidateTimer : js.node.Timers.Timeout;
+	/** cada cuanto se revisan las sesiones de los WebSocket abiertos */
+	static inline var REVALIDATE_MS = 60000;
+
+	/** la cuenta de Eternaltwin esta prohibida en el servidor (bannis.txt), como al entrar en el juego (un operador nunca) */
+	static function banned( etwinId : String ) : Bool {
+		if( server.operators.exists(etwinId) ) return false;
+		var uid = server.db.findIdentity("etwin", etwinId);
+		return uid != null && server.files.banned.exists(uid);
+	}
+
+	/** cierra los WebSocket abiertos de las sesiones que cumplen cut (su sesion, su cuenta) */
+	static function closeSockets( cut : String -> Transport.TransportAccount -> Bool, why : String ) {
+		var live = [];
+		for( t in wsLive ) {
+			if( t.closed ) continue;
+			var acc = t.account();
+			if( acc != null && cut(wsKeys.get(acc), acc) ) t.close(why) else live.push(t);
+		}
+		wsLive = live;
+	}
+
+	/**
+	 * Un WebSocket se abria con la sesion de la cookie y ya no se miraba mas: seguia abierto tras cerrar la sesion (Deconnexion en
+	 * otra pestana, sesion borrada o caducada). Cada REVALIDATE_MS se cierran los de las sesiones que ya no estan en web_sessions y
+	 * los de las cuentas prohibidas (el juego ya echa al prohibido al prohibirlo; esto cubre lo demas). Si la base no contesta, se
+	 * espera a la vuelta siguiente
+	 */
+	static function revalidate() {
+		closeSockets(function( _, acc ) return banned(acc.id), "banned");
+		var keys = [];
+		for( t in wsLive ) {
+			var acc = t.account();
+			var k = acc == null ? null : wsKeys.get(acc);
+			if( k != null && keys.indexOf(k) < 0 ) keys.push(k);
+		}
+		if( keys.length == 0 ) return;
+		http.store.liveSessions(keys).then(function( live : Array<String> ) {
+			closeSockets(function( k, _ ) return k != null && keys.indexOf(k) >= 0 && live.indexOf(k) < 0, "session ended");
+			return null;
+		}, function( e : Dynamic ) {
+			if( !PgGate.isBusy(e) ) log("web: cannot check the sessions of the open games (" + errorText(e) + ")");
+			return null;
+		});
+	}
 
 	/** para el servidor: los jugadores lo saben, se guarda todo y se espera a PostgreSQL */
 	static function shutdown( code : Int ) {
@@ -334,6 +402,7 @@ class NodeServer {
 		if( stopping ) return;
 		stopping = true;
 		if( loop != null ) js.Node.clearInterval(loop);
+		if( revalidateTimer != null ) js.Node.clearInterval(revalidateTimer);
 		if( ws != null ) try ws.close() catch( e : Dynamic ) {}
 		if( http != null ) try http.close() catch( e : Dynamic ) {}
 		if( server != null ) try server.stop() catch( e : Dynamic ) Sys.println("server error [stop]: " + e);

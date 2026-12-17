@@ -117,6 +117,13 @@ class WebStore {
 		});
 	}
 
+	/** de esas sesiones (sha-256 de sus tokens en hexadecimal), las que siguen abiertas y sin caducar */
+	public function liveSessions( keys : Array<String> ) : Promise<Array<String>> {
+		if( keys.length == 0 ) return Promise.resolve([]);
+		return pool.query("SELECT encode(token_hash, 'hex') AS k FROM web_sessions WHERE token_hash = ANY(ARRAY(SELECT decode(k, 'hex') FROM unnest($1::text[]) AS k)) AND expires > now()",
+			[keys]).then(function( r : PgResult ) return [for( o in r.rows ) (o.k : String)]);
+	}
+
 	public function deleteSession( token : String ) : Promise<Dynamic> {
 		return pool.query("DELETE FROM web_sessions WHERE token_hash = $1", [hashToken(token)]);
 	}
