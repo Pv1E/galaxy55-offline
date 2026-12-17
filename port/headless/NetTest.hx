@@ -151,6 +151,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo lo que el servidor mira al romper, poner, tirar y en las cantinas: hl port/out/net_test.hl --acciones
+		if( Sys.args().indexOf("--acciones") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			actionsTest("port/out/net_test_acciones");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la progresion (tienda del robot, tambien en la nave nodriza, y contratos): hl port/out/net_test.hl --eco
 		if( Sys.args().indexOf("--eco") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
@@ -195,6 +203,7 @@ class NetTest {
 		ServerWorlds.fixedSeed = 4242;
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
 		itemsTest(Sys.args().length > 0 ? Sys.args()[0] + "_objets" : "port/out/net_test_objets");
+		actionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acciones" : "port/out/net_test_acciones");
 		econTest(Sys.args().length > 0 ? Sys.args()[0] + "_eco" : "port/out/net_test_eco");
 		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
@@ -1128,6 +1137,201 @@ class NetTest {
 		var r : Null<Bool> = null;
 		for( m in c.msgs ) switch( m ) { case SSetResult(s, ok, _) if( s == seq ): r = ok; default: }
 		return r;
+	}
+
+	/**
+	 * Lo que el servidor mira al romper, poner, tirar y en las cantinas (anadido del port). El agua puesta lleva el nivel del juego
+	 * (con el del mensaje, 0 era agua del mar, que inunda sin fin); solo se rompe lo que el laser apunta (no el agua) o la hierba
+	 * alta que se pisa al poner; una pose o una rotura rechazadas devuelven la celda y el inventario (quedaba un kube de menos, y
+	 * sin derecho a construir la celda volvia vacia); un visitante no tira nada al planeta; lo tirado a bordo con un estado muy alto
+	 * no corta la conexion; una cantina abierta deja de ser de quien se aleja o no mueve nada en ella, y de lejos no se usa.
+	 */
+	static function actionsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		// sin el anti-triche (el de PC, por defecto): los estados valen tal cual
+		server.cheat.enabled = false;
+		server.listen("127.0.0.1", 55126);
+		clients = [];
+		// Olga, la primera: propietaria del servidor, en creativo
+		var own = add(new TestClient("Olga", secret(200)));
+		own.tcp(55126);
+		until(() -> own.welcome != null);
+		var pia = add(new TestClient("Pia", secret(201)));
+		var quim = add(new TestClient("Quim", secret(202)));
+		var vic = add(new TestClient("Vic", secret(203)));
+		var all = [pia, quim, vic];
+		for( c in all ) c.tcp(55126);
+		until(() -> Lambda.foreach(all, c -> c.welcome != null));
+		for( c in all ) c.client.send(CNewGame(false));
+		until(() -> Lambda.foreach(all, c -> c.has(m -> m.match(SRecord(_)))));
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var ps = sess(pia), qs = sess(quim), vs = sess(vic);
+		var pid = TutoSetup.PLANET;
+		pia.client.send(CLand("", pid));
+		check("acciones: el planeta de Pia listo", until(() -> ps.instance != null && ps.instance.ready(), 90));
+		// Quim y Vic, invitados; Vic pasa a visitante (como con la visita de todo el servidor: solo mira)
+		for( c in [quim, vic] ) pia.client.send(CInvite(pid, c.id));
+		until(() -> quim.notice("mp.invited") && vic.notice("mp.invited"));
+		var ppub = server.db.pubOf(ps.uid);
+		for( c in [quim, vic] ) c.client.send(CLand(ppub, pid));
+		check("acciones: Quim y Vic en el planeta de Pia", until(() -> qs.instance == ps.instance && vs.instance == ps.instance, 30),
+			quim.lastEvent() + " " + vic.lastEvent());
+		vs.rights = (REnter : Int) | (RVisitor : Int);
+		var inst = ps.instance, w = inst.world, size = w.size, sp = dryPoint(w);
+		var bx = Std.int(sp.x), by = Std.int(sp.y);
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function at( s : GameServer.Session, x : Float, y : Float, z : Float ) : Bool
+			return s.pos != null && Math.abs(s.pos.x - x) < 0.001 && Math.abs(s.pos.y - y) < 0.001 && Math.abs(s.pos.z - z) < 0.001;
+		function goTo( c : TestClient, s : GameServer.Session, x : Float, y : Float, z : Float ) {
+			c.client.send(CState(st(x, y, z)));
+			return until(() -> at(s, x, y, z));
+		}
+		var rock = Block.get(BRock), water = Block.get(BWater), chest = Block.get(BChest), herb = Block.get(BHighHerb1);
+		function give( c : TestClient, s : GameServer.Session ) {
+			for( i in 0...s.record.inv.t.length ) s.record.inv.t[i] = null;
+			s.record.inv.t[0] = { k : rock.index, n : 10 };
+			s.record.inv.t[1] = { k : water.index, n : 2 };
+			s.record.inv.t[2] = { k : chest.index, n : 1 };
+			server.worlds.items.sendInv(s);
+			until(() -> count(lastInv(c), rock.index) == 10);
+		}
+		for( c in all ) {
+			give(c, sess(c));
+			goTo(c, sess(c), sp.x, sp.y, sp.z);
+		}
+		var seq = 100;
+		function answer( c : TestClient, q : Int ) : Null<Bool> {
+			until(() -> result(c, q) != null, 2);
+			return result(c, q);
+		}
+		// la celda que manda el servidor con su respuesta a la orden q
+		function answerValue( c : TestClient, q : Int ) : Null<Int> {
+			var v : Null<Int> = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SSetResult(s, _, cur) if( s == q ): v = cur; default: } v != null; }, 2);
+			return v;
+		}
+		function invAck( c : TestClient, q : Int ) return until(() -> c.has(m -> switch( m ) { case SInventory(a, _): a >= q; default: false; }), 2);
+		function top( x : Int ) return w.topCollide(x % size, by);
+
+		// 1) solo se rompe lo que el laser apunta (el agua no: al final, que corre); si la hierba alta que se pisa al poner, y la tierra
+		var hx = (bx + 5) % size, hz = top(hx);
+		w.setBlock(hx, by, hz, herb);
+		var q = ++seq;
+		pia.client.send(CBreak(q, hx, by, hz, herb.index));
+		var q2 = ++seq;
+		pia.client.send(CPlace(q2, hx, by, hz, rock.index, 0, 1));
+		check("acciones: la hierba alta se rompe para poner encima, como en el juego", answer(pia, q) == true && answer(pia, q2) == true && w.block(hx, by, hz) == rock);
+		var gx = (bx + 1) % size, gz = top(gx) - 1, ground = w.block(gx, by, gz);
+		q = ++seq;
+		pia.client.send(CBreak(q, gx, by, gz, ground.index));
+		check("acciones: la tierra se rompe", answer(pia, q) == true && w.block(gx, by, gz) == null);
+
+		// 2) una pose rechazada (lejos) devuelve el inventario hasta esa orden; sin derecho a construir, la celda es la del servidor
+		var rocks = count(lastInv(pia), rock.index);
+		var fx = (bx + 25) % size, fz = top(fx);
+		q = ++seq;
+		pia.client.send(CPlace(q, fx, by, fz, rock.index, 0, 1));
+		check("acciones: pose rechazada, el inventario vuelve hasta esa orden", answer(pia, q) == false && invAck(pia, q)
+			&& count(lastInv(pia), rock.index) == rocks);
+		var vx = (bx + 2) % size, vz = top(vx) - 1, vb = w.block(vx, by, vz);
+		q = ++seq;
+		vic.client.send(CBreak(q, vx, by, vz, vb.index));
+		var v = answerValue(vic, q);
+		check("acciones: un visitante no rompe, y la celda vuelve a ser la del servidor", result(vic, q) == false && v != null
+			&& v == w.valueAt(((vx + by * size) << WorldData.ZBITS) | vz) && v != 0, "" + v);
+		q = ++seq;
+		vic.client.send(CPlace(q, vx, by, vz + 1, rock.index, 0, 1));
+		check("acciones: un visitante no pone, y su inventario vuelve", answer(vic, q) == false && invAck(vic, q) && count(lastInv(vic), rock.index) == 10);
+
+		// 3) tirar al planeta: un visitante no; un invitado si
+		var drops = Lambda.count(inst.items.drops);
+		q = ++seq;
+		vic.client.send(CThrow(q, 1, 1));
+		check("acciones: un visitante no tira nada al planeta", invAck(vic, q) && count(lastInv(vic), rock.index) == 10
+			&& Lambda.count(inst.items.drops) == drops);
+		q = ++seq;
+		quim.client.send(CThrow(q, 1, 1));
+		check("acciones: un invitado tira", invAck(quim, q) && count(lastInv(quim), rock.index) == 9 && Lambda.count(inst.items.drops) == drops + 1);
+
+		// 4) la cantina abierta por Pia: ocupada para Quim mientras la usa; de Quim si Pia se aleja o no mueve nada en ella
+		var cx = (bx + 2) % size, cy = (by + 2) % size, cz = w.topCollide(cx, cy);
+		q = ++seq;
+		pia.client.send(CPlace(q, cx, cy, cz, chest.index, 0, 3));
+		answer(pia, q);
+		var key = cx + "," + cy + "," + cz;
+		function opened( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, ver, _, ""): if( x == cx && y == cy && z == cz && ver >= 0 ) return true; default: }
+			return false;
+		}
+		function busy( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, -1, _, b): if( x == cx && y == cy && z == cz && b != "" ) return true; default: }
+			return false;
+		}
+		function closed( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, -1, _, ""): if( x == cx && y == cy && z == cz ) return true; default: }
+			return false;
+		}
+		function ask( c : TestClient ) : Int {
+			var from = c.msgs.length;
+			c.client.send(CChestOpen(cx, cy, cz));
+			until(() -> opened(c, from) || busy(c, from), 2);
+			return from;
+		}
+		var pf = ask(pia);
+		var qf = ask(quim);
+		check("acciones: abierta por Pia, ocupada para Quim", opened(pia, pf) && busy(quim, qf));
+		pf = pia.msgs.length;
+		goTo(pia, ps, (sp.x + 20) % size, sp.y, sp.z);
+		qf = ask(quim);
+		check("acciones: Pia se aleja sin cerrarla: Quim la abre y a Pia se le cierra", opened(quim, qf) && until(() -> closed(pia, pf), 1));
+		goTo(pia, ps, sp.x, sp.y, sp.z);
+		pf = ask(pia);
+		check("acciones: abierta hace poco por Quim, ocupada para Pia", busy(pia, pf) && inst.items.leases.get(key) == qs);
+		ServerItems.LEASE_IDLE = 0.5;
+		until(() -> false, 0.7);
+		qf = quim.msgs.length;
+		pf = ask(pia);
+		ServerItems.LEASE_IDLE = 120;
+		check("acciones: sin mover nada en ella un rato, Pia la abre y a Quim se le cierra", opened(pia, pf) && until(() -> closed(quim, qf), 1));
+		var inv0 = lastInv(pia), moved = inv0.t.copy();
+		moved[0] = null;
+		goTo(pia, ps, (sp.x + 20) % size, sp.y, sp.z);
+		pf = pia.msgs.length;
+		pia.client.send(CChestMove(cx, cy, cz, inst.items.chestVer.exists(key) ? inst.items.chestVer.get(key) : 0, [inv0.t[0], null, null, null],
+			{ t : moved, charges : inv0.charges }));
+		until(() -> closed(pia, pf), 1);
+		check("acciones: de lejos no se mete nada en ella y se le cierra", closed(pia, pf) && inst.items.chests.get(key).filter(s -> s != null).length == 0
+			&& ps.record.inv.t[0] != null && ps.record.inv.t[0].k == rock.index);
+
+		// 5) el agua puesta: el nivel lo pone el servidor, el del juego (WorldProcess.PLACED), no el del mensaje (0: agua del mar, que
+		// inunda sin fin); y no se rompe. Lo ultimo: el agua puesta corre y rompe las cantinas que alcanza
+		goTo(pia, ps, sp.x, sp.y, sp.z);
+		var wx = (bx + 3) % size, wz = top(wx);
+		q = ++seq;
+		pia.client.send(CPlace(q, wx, by, wz, water.index, 0, 2));
+		check("acciones: el agua puesta con nivel 0 no es agua del mar", answer(pia, q) == true && w.block(wx, by, wz) == water
+			&& w.waterLevelAt(wx, by, wz) == WorldProcess.PLACED, "nivel " + w.waterLevelAt(wx, by, wz));
+		q = ++seq;
+		pia.client.send(CBreak(q, wx, by, wz, water.index));
+		check("acciones: el agua no se rompe", answer(pia, q) == false && w.block(wx, by, wz) == water);
+
+		// 6) a bordo con un estado muy alto (Msg.readState deja hasta 10000): lo tirado queda en la nave y no corta la conexion
+		give(pia, ps);
+		goTo(pia, ps, sp.x, sp.y, 9999.5);
+		var from = pia.msgs.length;
+		q = ++seq;
+		pia.client.send(CThrow(q, 1, 1));
+		var shipLoot : NetLoot = null;
+		until(() -> { for( i in from...pia.msgs.length ) switch( pia.msgs[i] ) { case SAddLoot(l): shipLoot = l; default: } shipLoot != null || pia.closed; }, 2);
+		check("acciones: lo tirado a bordo muy alto queda en la nave y Pia sigue conectada", !pia.closed && shipLoot != null
+			&& shipLoot.z <= WorldData.SHIP_Z + WorldData.HEIGHT + 2, shipLoot == null ? pia.lastEvent() : "z " + shipLoot.z);
+		check("acciones: todos siguen conectados", Lambda.foreach([own, pia, quim, vic], c -> !c.closed && c.kicked == null));
+		server.stop();
+		clients = [];
 	}
 
 	/**

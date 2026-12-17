@@ -31,6 +31,8 @@ class PlanetItems {
 	public var chests = new Map<String, BlockInventory>();
 	public var chestVer = new Map<String, Int>();
 	public var leases = new Map<String, Session>();
+	/** cuando se abrio cada cantina abierta, o se movio algo en ella por ultima vez (haxe.Timer.stamp) */
+	public var leaseAt = new Map<String, Float>();
 	public var dirtyChests = new Map<String, Bool>();
 	public var dirtyLoot = new Map<Int, Bool>();
 	public var bombs = new Array<{ x : Int, y : Int, z : Int }>();
@@ -55,6 +57,13 @@ class ServerItems {
 	/** el fundido de la vuelta a la nave (GameView.returnToShip), en las unidades de Drops (1/32 s) */
 	static inline var DEATH_DELAY = 100.;
 	static inline var USE_REACH = 10.;
+	/**
+	 * una cantina abierta deja de ser de quien la abrio si se aparta (el juego cierra la ventana a 0.5 de donde la abrio, Chest.far:
+	 * esto es USE_REACH con margen) o si otro la pide tras LEASE_IDLE s sin mover nada en ella. Antes era suya sin limite
+	 */
+	static inline var LEASE_REACH = USE_REACH + 2;
+	/** segundos; variable para las pruebas */
+	public static var LEASE_IDLE = 120.;
 	/**
 	 * segundos de un minuto de la regla del chat ChatRules.DEATH_GAP (minutos entre dos muertes contadas de un mismo jugador: died).
 	 * Variable para las pruebas
@@ -378,6 +387,9 @@ class ServerItems {
 		var inst = s.instance, p = s.pos;
 		// sin sitio donde caer (en el espacio, sin posicion): no se tira nada (un juego normal no lo pide; asi nada se pierde)
 		if( !s.creative && (p == null || (p.z < WorldData.SHIP_Z && inst == null)) ) return;
+		// en el planeta, solo quien puede recoger (RPickup, como pick): un visitante, que solo mira, lo dejaba alli para el
+		// propietario; acabado el tiempo de una cometa, tampoco. A bordo (su nave) y en creativo (solo vacia la casilla), siempre
+		if( !s.creative && p.z < WorldData.SHIP_Z && (s.rights & RPickup == 0 || worlds.cometOver(s)) ) return;
 		var b = Block.all[st.k];
 		st.n -= n;
 		if( st.n <= 0 ) t[slot - 1] = null;
@@ -517,6 +529,7 @@ class ServerItems {
 		var l = inst.items.leases.get(k);
 		if( l != null ) {
 			inst.items.leases.remove(k);
+			inst.items.leaseAt.remove(k);
 			l.chest = null;
 			l.send(SChest(x, y, z, -1, [], ""));
 		}
@@ -530,8 +543,9 @@ class ServerItems {
 		if( b == null || !b.hasProp(PContainer) || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > USE_REACH * USE_REACH ) return;
 		var k = chestKey(x, y, z);
 		var l = inst.items.leases.get(k);
-		// la tiene abierta un administrador invisible (GameServer.setHidden): se le cierra y la abre este, que no sabe que esta alli
-		if( l != null && l != s && l.instance == inst && l.hidden && !s.hidden ) {
+		// se le cierra y la abre este: la tiene abierta un administrador invisible (GameServer.setHidden), que no sabe que esta alli,
+		// o alguien que ya no la usa (holds)
+		if( l != null && l != s && l.instance == inst && ((l.hidden && !s.hidden) || !holds(inst, l, k, x, y, z)) ) {
 			inst.items.leases.remove(k);
 			l.chest = null;
 			l.send(SChest(x, y, z, -1, [], ""));
@@ -543,6 +557,7 @@ class ServerItems {
 		}
 		release(s);
 		inst.items.leases.set(k, s);
+		inst.items.leaseAt.set(k, haxe.Timer.stamp());
 		s.chest = k;
 		var c = chestOf(inst, x, y, z, b);
 		var v = inst.items.chestVer.exists(k) ? inst.items.chestVer.get(k) : 0;
@@ -555,6 +570,12 @@ class ServerItems {
 		if( inst == null || s.chest != k || inst.items.leases.get(k) != s || !inWorld(inst, x, y) ) return;
 		var b = inst.world.block(x, y, z);
 		if( b == null || !b.hasProp(PContainer) ) return;
+		// lejos de ella, ya no es suya: se le cierra (el juego cierra la ventana antes, Chest.far)
+		if( s.pos == null || dist2(inst, s.pos, x + 0.5, y + 0.5, z + 0.5) > LEASE_REACH * LEASE_REACH ) {
+			release(s);
+			s.send(SChest(x, y, z, -1, [], ""));
+			return;
+		}
 		var c = chestOf(inst, x, y, z, b);
 		var v = inst.items.chestVer.exists(k) ? inst.items.chestVer.get(k) : 0;
 		var cur = s.record.inv;
@@ -574,6 +595,7 @@ class ServerItems {
 			cur.charges.splice(0, cur.charges.length);
 			for( ch in charges ) cur.charges.push(ch);
 			inst.items.chestVer.set(k, v + 1);
+			inst.items.leaseAt.set(k, haxe.Timer.stamp());
 			inst.items.dirtyChests.set(k, true);
 			worlds.markRecord(s);
 		} else server.files.log("chest refused from " + s.display + " in " + k);
@@ -584,8 +606,21 @@ class ServerItems {
 	public function release( s : Session ) {
 		var inst = s.instance;
 		if( s.chest == null ) return;
-		if( inst != null && inst.items.leases.get(s.chest) == s ) inst.items.leases.remove(s.chest);
+		if( inst != null && inst.items.leases.get(s.chest) == s ) {
+			inst.items.leases.remove(s.chest);
+			inst.items.leaseAt.remove(s.chest);
+		}
 		s.chest = null;
+	}
+
+	/**
+	 * l, que tiene abierta la cantina k de (x, y, z), la sigue usando: cerca de ella (LEASE_REACH), en el planeta (no en el hangar ni
+	 * en la nave nodriza, CWhere) y habiendo movido algo en ella hace menos de LEASE_IDLE s
+	 */
+	function holds( inst : PlanetInstance, l : Session, k : String, x : Int, y : Int, z : Int ) : Bool {
+		if( l.pos == null || l.clientPlace != WNone || dist2(inst, l.pos, x + 0.5, y + 0.5, z + 0.5) > LEASE_REACH * LEASE_REACH ) return false;
+		var at = inst.items.leaseAt.get(k);
+		return at == null || haxe.Timer.stamp() - at <= LEASE_IDLE;
 	}
 
 	// ---------------------------------------------------------------- bloques que se activan
