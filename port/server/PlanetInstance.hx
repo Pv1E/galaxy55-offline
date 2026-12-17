@@ -19,12 +19,24 @@ class ServerWorld extends WorldData {
 
 	function note( key : Int ) {
 		changed.push(key);
+		keep(key);
+	}
+
+	/** su trozo se vuelve a guardar */
+	function keep( key : Int ) {
 		var c = chunkOf(key);
 		dirty.set(c, true);
 		var m = chunkKeys.get(c);
 		if( m == null ) chunkKeys.set(c, m = new Map());
 		m.set(key, true);
 	}
+
+	/**
+	 * la bajada del mar deja en aire una celda de la capa cambiada en la partida: su trozo se vuelve a guardar. Antes la base seguia
+	 * con el agua de antes, que volvia al cargar el planeta (reinicio, planeta vacio descargado) una capa por encima del mar. No se
+	 * manda: los jugadores bajan el mar ellos (SReduceWater)
+	 */
+	override function seaEditCleared( key : Int ) keep(key);
 
 	override function cellChanged( x : Int, y : Int, z : Int, key : Int ) note(key);
 
