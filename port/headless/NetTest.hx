@@ -119,6 +119,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo hospedar una partida guardada con el puerto ocupado (ServerFiles.hasPlayers): hl port/out/net_test.hl --hospedar
+		if( Sys.args().indexOf("--hospedar") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			hostPortTest("port/out/net_test_hospedar");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -164,6 +172,7 @@ class NetTest {
 		rareFindTest(Sys.args().length > 0 ? Sys.args()[0] + "_anomalies" : "port/out/net_test_anomalies");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
+		hostPortTest(Sys.args().length > 0 ? Sys.args()[0] + "_hospedar" : "port/out/net_test_hospedar");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
@@ -5696,6 +5705,58 @@ class NetTest {
 		var saved : Dynamic = row == null ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
 		check("anfitrion que sale: su ultima partida (CSaveRecord) queda guardada", saved != null && saved.px == 77.25, saved == null ? "sin partida" : "px " + saved.px);
 		clients = [];
+	}
+
+	/**
+	 * Hospedar una partida guardada con el puerto ocupado (GalaxyApp.hostSave, MultiSession.host): el servidor que no llega a
+	 * escuchar se para y cierra su base, y su carpeta se puede borrar; una carpeta sin jugadores no cuenta como partida ya
+	 * hospedada (ServerFiles.hasPlayers), tampoco la que dejaba el fallo antes del arreglo: con el puerto libre la partida guardada
+	 * pasa al servidor sobre ella. Con el anfitrion dentro, si cuenta. hl port/out/net_test.hl --hospedar
+	 */
+	static function hostPortTest( dir : String ) {
+		deleteDir(dir);
+		// el puerto lo tiene otro programa
+		var busy = new sys.net.Socket();
+		busy.bind(new sys.net.Host("127.0.0.1"), 0);
+		busy.listen(1);
+		var port = busy.host().port;
+		server = new GameServer(dir);
+		var err : Dynamic = null;
+		try server.listen("127.0.0.1", port) catch( e : Dynamic ) err = e;
+		check("puerto ocupado: no se escucha", err != null && !server.listening, "" + err);
+		check("puerto ocupado: la carpeta sin jugadores no cuenta", !ServerFiles.hasPlayers(dir));
+		server.stop();
+		var gone = try { deleteDir(dir); true; } catch( e : Dynamic ) false;
+		check("puerto ocupado: parado, su carpeta se borra entera", gone && !sys.FileSystem.exists(dir));
+
+		// la carpeta que dejaba el fallo antes del arreglo (opciones, clave, base sin jugadores)
+		server = new GameServer(dir);
+		try server.listen("127.0.0.1", port) catch( e : Dynamic ) {}
+		server.stop();
+		check("carpeta del fallo: no cuenta", sys.FileSystem.exists(dir + "/monde.sqlite") && !ServerFiles.hasPlayers(dir));
+		busy.close();
+
+		// puerto libre: la partida guardada (sus creditos) pasa al servidor sobre esa carpeta
+		var save = TutoSetup.newGame("Solo", 4242, false);
+		save.credits = 4321;
+		server = new GameServer(dir);
+		server.hostSave = save;
+		server.listen("127.0.0.1", port);
+		check("puerto libre: se escucha", server.listening);
+		clients = [];
+		var h = add(new TestClient("Hugo", secret(62)));
+		h.local(server.connectLocal());
+		until(() -> h.welcome != null);
+		var huid = @:privateAccess server.sessionById(h.id).uid;
+		check("puerto libre: con el anfitrion dentro, la carpeta cuenta", ServerFiles.hasPlayers(dir));
+		server.stop();
+		clients = [];
+		// la partida del anfitrion en la base (se escribe en el commit: al parar)
+		var db = new ServerDb(dir + "/monde.sqlite");
+		var row = db.getPlayer(huid);
+		db.close();
+		var rec : Dynamic = row == null || row.record == "" ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
+		check("puerto libre: la partida guardada pasa al servidor", rec != null && rec.credits == 4321, rec == null ? "sin partida" : "creditos " + Std.string(rec.credits));
 	}
 
 	/**
