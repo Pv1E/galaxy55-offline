@@ -721,7 +721,13 @@ class SaveData {
 		for( p in [archivePath(id), archivePath(id) + ".tmp", archivePath(id) + ".bak", jsonPath(id), thumbPath(id)] )
 			try if( sys.FileSystem.exists(p) ) sys.FileSystem.deleteFile(p) catch( e : Dynamic ) {}
 		// y su servidor (se creo una partida multijugador con ella): sin la partida no se puede volver a el y se quedaba en la
-		// carpeta. Solo la carpeta de esa partida (un id sin separadores)
+		// carpeta
+		deleteServer(id);
+	}
+
+	/** la carpeta del servidor de la partida id, sin la partida (GalaxyApp.hostSave: un servidor que no llego a empezar). Solo la
+	    carpeta de esa partida (un id sin separadores) */
+	public static function deleteServer( id : String ) {
 		if( id != "" && !~/[\/\\:]/.match(id) ) try deleteTree(serverDir(id)) catch( e : Dynamic ) {}
 	}
 

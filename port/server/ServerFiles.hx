@@ -270,6 +270,18 @@ class ServerFiles {
 		#end
 	}
 
+	/**
+	 * Ya ha entrado alguien en el servidor de la carpeta dir (anadido del port): gestionnaires.txt se escribe al entrar el primer
+	 * jugador (setOwner), y es entonces cuando el anfitrion pasa su partida guardada al servidor (GameServer.hostSave). Una carpeta
+	 * sin el no tiene ninguna partida: la que dejaba un servidor que no llego a abrir su puerto (GalaxyApp.hasServer)
+	 */
+	public static function hasPlayers( dir : String ) : Bool {
+		var path = dir + "/gestionnaires.txt";
+		// sus copias de writeAtomic tambien: un corte a mitad de escribirlo no la deja sin partida
+		for( p in [path, path + ".tmp", path + ".bak"] ) if( exists(p) ) return true;
+		return false;
+	}
+
 	/** el archivo existe (en Node: su fila en server_files) */
 	static function exists( path : String ) : Bool {
 		#if nodejs

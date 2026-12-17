@@ -103,13 +103,20 @@ class MultiSession {
 		// pruebas: --mpseed=N, la galaxia de los jugadores nuevos (la de siempre, para repetir un caso)
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--mpseed=") ) ServerWorlds.fixedSeed = Std.parseInt(a.substr(9));
 		m.server = new GameServer(dir);
-		m.server.hostSave = save;
-		m.server.adventureWorld = adventure;
-		// los kubes del editor del anfitrion (su carpeta) son los del servidor
-		m.server.loadKubes(KubeData.dir());
-		if( listenPort > 0 ) m.server.listen(bindHost, listenPort);
-		m.client = new NetClient(id, Settings.myPseudo(), "", 0, Handshake.pin(m.server.publicKey()));
-		m.client.connectLocal(m.server.connectLocal());
+		try {
+			m.server.hostSave = save;
+			m.server.adventureWorld = adventure;
+			// los kubes del editor del anfitrion (su carpeta) son los del servidor
+			m.server.loadKubes(KubeData.dir());
+			if( listenPort > 0 ) try m.server.listen(bindHost, listenPort) catch( e : Dynamic ) throw new PortUnavailable(listenPort, e);
+			m.client = new NetClient(id, Settings.myPseudo(), "", 0, Handshake.pin(m.server.publicKey()));
+			m.client.connectLocal(m.server.connectLocal());
+		} catch( e : Dynamic ) {
+			// el servidor que no llega a empezar se para (cambio del port): su base (monde.sqlite) seguia abierta hasta cerrar el
+			// juego y su carpeta no se podia borrar (GalaxyApp.hostSave)
+			try m.server.stop() catch( _ : Dynamic ) {}
+			throw e;
+		}
 		// el planeta que genera el juego del anfitrion lo toma su servidor (ServerWorlds.adoptTerrain): no se genera dos veces
 		WorldData.onGenerated = function( w ) if( m.server != null && Std.isOfType(w, World) ) m.server.worlds.adoptTerrain(w);
 		return m;
@@ -314,4 +321,15 @@ class MultiSession {
 		var last = chat.length == 0 ? "-" : chat[chat.length - 1].name + ": " + chat[chat.length - 1].msg;
 		return 'mp ${isPlaying() ? "jugando" : "no"} yo=$myName papel=$role derechos=$grants creativo=$creative${hidden ? " invisible" : ""} servidor="$serverName" jugadores=[${ps.join(",")}] chat=${chat.length} ultimo=$last fin=$ended${server != null ? " escucha=" + (server.listening ? "si" : "no") : ""}';
 	}
+}
+
+/** el puerto para hospedar no se pudo abrir (MultiSession.host): lo usa otro programa u otra partida, o el sistema lo reserva */
+class PortUnavailable {
+	public var port(default, null) : Int;
+	public var cause(default, null) : Dynamic;
+	public function new( port : Int, cause : Dynamic ) {
+		this.port = port;
+		this.cause = cause;
+	}
+	public function toString() return "port " + port + " unavailable: " + Std.string(cause);
 }

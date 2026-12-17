@@ -62,7 +62,7 @@ class SaveRow extends Widget {
 		var where = info.inSpace == true || (info.uni != null && info.uni.space == true) ? Lang.t("save.space") : Lang.t("biome." + info.biome) + "  ·  " + size + "x" + size;
 		Theme.text(this, where + "  ·  " + Lang.t("seed") + " " + info.seed + (info.creative == true ? "  ·  " + Lang.t(info.survival == true ? "mode.creative.survival" : "mode.creative") : "")
 			// multijugador: la partida tiene servidor (se juega con el)
-			+ (sys.FileSystem.exists(SaveData.dir() + "/" + info.id + ".serveur") ? "  ·  " + Lang.t("mp.title") : ""), 1.7, Theme.CYAN, 190, 48);
+			+ (GalaxyApp.hasServer(info) ? "  ·  " + Lang.t("mp.title") : ""), 1.7, Theme.CYAN, 190, 48);
 		Theme.text(this, Lang.t("played") + " " + Lang.duration(info.playSeconds) + "   " + Lang.t("saved") + " " + Lang.date(info.saved), 1.5, Theme.DIM, 190, 74);
 		var ver = versions(info);
 		if( ver != null ) {
@@ -2624,7 +2624,7 @@ class GalaxyApp extends hxd.App {
 				return;
 			}
 			// ya tiene servidor: se sigue con la partida del servidor
-			if( sys.FileSystem.exists(serverDir(listed)) ) {
+			if( hasServer(listed) ) {
 				close();
 				start(listed);
 				return;
@@ -2671,6 +2671,14 @@ class GalaxyApp extends hxd.App {
 	/** el servidor de una partida guardada esta a su lado: saves/<id>.serveur */
 	static function serverDir( info : SaveInfo ) return SaveData.serverDir(info.id);
 
+	/**
+	 * la partida guardada ya tiene servidor: se creo una partida multijugador con ella y alguien entro (ServerFiles.hasPlayers).
+	 * Cambio del port: antes contaba la carpeta, y la que dejaba un hospedaje con el puerto ocupado tapaba la partida con un mundo
+	 * vacio (al hospedarla otra vez o al continuarla) y avisaba al borrarla de una partida multijugador que no existia; una carpeta
+	 * sin jugadores se toma como la primera vez, la partida pasa al servidor
+	 */
+	public static function hasServer( info : SaveInfo ) return ServerFiles.hasPlayers(serverDir(info));
+
 	/** puerto para hospedar info: el de su servidor (serveur.json) si ya se hospedo, si no el ultimo usado (Settings.hostPort) */
 	static function hostPortFor( info : SaveInfo ) : Int {
 		if( info != null ) {
@@ -2688,7 +2696,7 @@ class GalaxyApp extends hxd.App {
 	function hostSave( info : SaveInfo, name : String, port : Int, password : String, lan : Bool, upnp : Bool, drop : Bool ) {
 		if( mp != null ) return;
 		var dir = serverDir(info);
-		var fresh = !sys.FileSystem.exists(dir);
+		var fresh = !hasServer(info);
 		var record = fresh ? EditorKubes.encodeForServer(info) : null;
 		sys.FileSystem.createDirectory(dir);
 		// las opciones antes de escuchar (la red local se abre o no al empezar)
@@ -2706,7 +2714,10 @@ class GalaxyApp extends hxd.App {
 			Settings.save();
 			MultiSession.host(dir, port, "0.0.0.0", record, info.creative != true);
 		} catch( e : Dynamic ) {
-			showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
+			// la primera vez no queda la carpeta de un servidor que no ha empezado (cambio del port)
+			if( fresh ) SaveData.deleteServer(info.id);
+			if( Std.isOfType(e, MultiSession.PortUnavailable) ) showToast(Lang.t("mp.create.busy").split("%n%").join("" + port), 6);
+			else showToast(Lang.t("mp.create.fail").split("%e%").join(Std.string(e)), 6);
 			return;
 		};
 		joining = null;
@@ -3061,7 +3072,7 @@ class GalaxyApp extends hxd.App {
 		// una sesion multijugador aun viva: la partida en solo se jugaria con su servidor (NetGame, writeSave) y no en su archivo
 		closeMulti();
 		// multijugador: una partida que ya tiene servidor se juega con el, sin red (como en solo, el mundo se para en la pausa)
-		if( sys.FileSystem.exists(serverDir(listed)) ) {
+		if( hasServer(listed) ) {
 			playServerSave(listed);
 			return;
 		}
@@ -3171,7 +3182,7 @@ class GalaxyApp extends hxd.App {
 		// con su servidor (se creo una partida multijugador con ella): SaveData.delete lo borra tambien, con lo de los demas
 		// jugadores; se avisa debajo del nombre y la ventana crece lo que haga falta
 		var by = 390.;
-		if( sys.FileSystem.exists(serverDir(info)) ) {
+		if( hasServer(info) ) {
 			var w = Theme.text(m, Lang.t("delete.server"), 1.6, Theme.DANGER, 410, 365);
 			w.maxWidth = 460 / w.scaleX;
 			w.textAlign = Center;
