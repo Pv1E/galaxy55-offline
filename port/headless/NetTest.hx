@@ -42,11 +42,11 @@ class NetTest {
 		}
 	}
 
-	/** bombea servidor y clientes hasta que cond se cumpla (o pase el tiempo) */
+	/** bombea servidor (sin el: uno de fuera, positionsRemoteTest) y clientes hasta que cond se cumpla (o pase el tiempo) */
 	static function until( cond : Void -> Bool, secs = 5. ) : Bool {
 		var t0 = haxe.Timer.stamp();
 		while( haxe.Timer.stamp() - t0 < secs ) {
-			server.pump(0.01);
+			if( server != null ) server.pump(0.01);
 			for( c in clients ) c.pump();
 			if( cond() ) return true;
 			Sys.sleep(0.002);
@@ -101,6 +101,22 @@ class NetTest {
 			ServerWorlds.fixedSeed = 4242;
 			messages();
 			joinCommandTest("port/out/net_test_commandes");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo las posiciones fuera del mundo (estado lejano, tirar y morir alli, filas guardadas fuera, un planeta que falla):
+		// hl port/out/net_test.hl --posiciones
+		// o contra un servidor de pruebas ya en marcha en este PC (el de Node: positionsRemoteTest):
+		// hl port/out/net_test.hl --posiciones=127.0.0.1:PUERTO
+		for( a in Sys.args() ) if( a == "--posiciones" || StringTools.startsWith(a, "--posiciones=") ) {
+			PortRules.apply();
+			if( a == "--posiciones" ) {
+				ServerWorlds.fixedSeed = 4242;
+				positionsTest("port/out/net_test_posiciones");
+			} else {
+				var hp = a.substr("--posiciones=".length), i = hp.lastIndexOf(":");
+				positionsRemoteTest(i < 0 ? hp : hp.substr(0, i), i < 0 ? GameServer.DEFAULT_PORT : Std.parseInt(hp.substr(i + 1)));
+			}
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -166,6 +182,7 @@ class NetTest {
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
 		eventsTest(Sys.args().length > 0 ? Sys.args()[0] + "_evenements" : "port/out/net_test_evenements");
 		robustnessTest(Sys.args().length > 0 ? Sys.args()[0] + "_robustesse" : "port/out/net_test_robustesse");
+		positionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_posiciones" : "port/out/net_test_posiciones");
 		// endurance: 30 s por defecto; --soak=S para mas (port/headless: net_test.hl DIR --soak=600)
 		var soak = 30.;
 		for( a in Sys.args() ) if( StringTools.startsWith(a, "--soak=") ) soak = Std.parseFloat(a.substr(7));
@@ -6098,6 +6115,402 @@ class NetTest {
 		check("robustez: serveur.json cortado a mitad: la contrasena sigue", again.hasPassword() && again.checkPassword("secreto")
 			&& sys.FileSystem.exists(fd + "/serveur.json"));
 		deleteDir(fd);
+	}
+
+	/** dentro de un planeta de lado size: x e y en 0..size (un cliente lee un real de 4 bytes: justo size, redondeado) y z de la roca madre a la nave */
+	static function inPlanet( size : Int, x : Float, y : Float, z : Float ) : Bool {
+		return x >= 0 && x <= size && y >= 0 && y <= size && z >= -50 && z <= WorldData.SHIP_Z + 2;
+	}
+
+	/** los sueltos de inst (y el sitio guardado de los contenedores) que no estan dentro del planeta */
+	static function strayDrops( inst : PlanetInstance ) : Array<String> {
+		var size = inst.world.size, out = [];
+		for( d in inst.items.drops ) {
+			if( !(inPlanet(size, d.x, d.y, d.z) && d.x < size && d.y < size) ) out.push(d.id + " en " + d.x + "," + d.y + "," + d.z);
+			if( d.loot != null && !inPlanet(size, d.loot.x, d.loot.y, d.loot.z) ) out.push(d.id + " guardado en " + d.loot.x + "," + d.loot.y + "," + d.loot.z);
+		}
+		return out;
+	}
+
+	/** los sueltos que le han llegado a c desde su mensaje from (SAddLoot, SLootRest) fuera de un planeta de lado size */
+	static function strayLoots( c : TestClient, size : Int, from = 0 ) : Array<String> {
+		var out = [];
+		for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+			case SAddLoot(l): if( !inPlanet(size, l.x, l.y, l.z) ) out.push(l.id + " en " + l.x + "," + l.y + "," + l.z);
+			case SLootRest(id, x, y, z): if( !inPlanet(size, x, y, z) ) out.push(id + " parado en " + x + "," + y + "," + z);
+			default:
+		}
+		return out;
+	}
+
+	/** el ultimo estado del jugador id que le ha llegado a c (SStates) */
+	static function lastStateOf( c : TestClient, id : Int ) : NetState {
+		var r : NetState = null;
+		for( m in c.msgs ) switch( m ) { case SStates(l): for( st in l ) if( st.id == id ) r = st; default: }
+		return r;
+	}
+
+	/**
+	 * Posiciones fuera del mundo (anadido del port). Un cliente dice estar en el hangar (CWhere: el anti-triche ya no mira donde
+	 * esta), manda un estado a 99000 bloques, tira un bloque y muere alli: el suelto y el contenedor nacian fuera del planeta (en
+	 * Node, mirar sus celdas lanzaba en cada paso y el mundo entero dejaba de simularse; el contenedor, guardado, volvia con cada
+	 * arranque) y, en el borde de lo que acepta el protocolo, un bloque mas alla: ningun cliente del planeta podia leer el mensaje.
+	 * Aqui: el servidor no guarda ni manda nada fuera del planeta (dando la vuelta: quien pilota manda su sitio sin ella), una fila
+	 * de la base guardada fuera se arregla al cargarla, y un planeta cuyo paso falla no para los demas ni llena el registro.
+	 */
+	static function positionsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		// con el anti-triche, como el servidor de Eternaltwin: el hangar es justo lo que lo calla
+		server.cheat.enabled = true;
+		server.listen("127.0.0.1", 55122);
+		clients = [];
+		// Olga, la primera: propietaria, en creativo (el anti-triche no la mira)
+		var own = add(new TestClient("Olga", secret(190)));
+		own.tcp(55122);
+		until(() -> own.welcome != null);
+		var mal = add(new TestClient("Mal", secret(191)));
+		var vic = add(new TestClient("Vic", secret(192)));
+		var oto = add(new TestClient("Oto", secret(193)));
+		for( c in [mal, vic, oto] ) c.tcp(55122);
+		until(() -> mal.welcome != null && vic.welcome != null && oto.welcome != null);
+		var all = [own, mal, vic, oto];
+		for( c in all ) c.client.send(CNewGame(false));
+		until(() -> Lambda.foreach(all, c -> c.has(m -> m.match(SRecord(_)))));
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function landed( c : TestClient, from = 0 ) {
+			for( i in from...c.msgs.length ) if( c.msgs[i].match(SPlanetData(_, _, _, _, _, _, _, _, _, _)) ) return true;
+			return false;
+		}
+		var pid = TutoSetup.PLANET;
+		// cada uno en su planeta (el mismo terreno: la misma semilla) y Vic, invitado, en el de Mal
+		for( c in [own, mal, oto] ) c.client.send(CLand("", pid));
+		until(() -> landed(mal));
+		mal.client.send(CInvite(pid, vic.id));
+		until(() -> vic.has(m -> m.match(SForeign(_))) && vic.notice("mp.invited"));
+		var ms = sess(mal), vs = sess(vic), os = sess(oto), ws = sess(own);
+		var mpub = server.db.pubOf(ms.uid);
+		vic.client.send(CLand(mpub, pid));
+		check("posiciones: planetas listos", until(() -> Lambda.foreach([ms, os, ws], s -> s.instance != null && s.instance.ready()) && vs.instance == ms.instance, 90));
+		var inst = ms.instance, size = inst.world.size, key = inst.key;
+		var sp = dryPoint(inst.world);
+		var cheat = server.cheat;
+		function flags() return [for( k => v in cheat.counts ) k + " " + v].join(", ");
+		function st( x : Float, y : Float, z : Float, yaw = 0. ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : yaw, pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function at( s : GameServer.Session, x : Float, y : Float, z : Float ) : Bool
+			return s.pos != null && Math.abs(s.pos.x - x) < 0.001 && Math.abs(s.pos.y - y) < 0.001 && Math.abs(s.pos.z - z) < 0.001;
+		function where( s : GameServer.Session ) return s.pos == null ? "sin estado" : s.pos.x + "," + s.pos.y + "," + s.pos.z;
+		// llega en su nave y baja por el teletransportador, como en el juego
+		function arrive( c : TestClient, s : GameServer.Session ) {
+			c.client.send(CState(st(sp.x, sp.y, WorldData.SHIP_Z + 2)));
+			c.client.send(CState(st(sp.x, sp.y, sp.z)));
+			return until(() -> at(s, sp.x, sp.y, sp.z));
+		}
+		check("posiciones: llegan a pie a su sitio", arrive(mal, ms) && arrive(vic, vs) && arrive(oto, os) && flags() == "", flags());
+		var rock = Block.get(BRock);
+		function give( c : TestClient, s : GameServer.Session ) {
+			for( i in 0...s.record.inv.t.length ) s.record.inv.t[i] = null;
+			s.record.inv.t[0] = { k : rock.index, n : 10 };
+			server.worlds.items.sendInv(s);
+			until(() -> count(lastInv(c), rock.index) == 10);
+		}
+		for( c in [mal, vic, oto] ) give(c, sess(c));
+		var seq = 100;
+		function throwOne( c : TestClient ) {
+			var q = ++seq;
+			c.client.send(CThrow(q, 1, 1));
+			until(() -> c.has(m -> switch( m ) { case SInventory(a, _): a == q; default: false; }));
+		}
+		// tira una roca en su planeta y la ve posarse (SLootRest): los sueltos solo se mueven en el paso de su planeta
+		function alive( c : TestClient ) : Bool {
+			var from = c.msgs.length;
+			throwOne(c);
+			return until(() -> {
+				var id = -1, rest = false;
+				for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+					case SAddLoot(l): if( id < 0 && l.gi == rock.index && !l.container ) id = l.id;
+					case SLootRest(r, _, _, _): if( r == id ) rest = true;
+					default:
+				}
+				rest;
+			}, 10);
+		}
+		function logLines( text : String ) return sys.io.File.getContent(dir + "/serveur.log").split("\n").filter(l -> l.indexOf(text) >= 0);
+		function connected() return Lambda.foreach(all, c -> !c.closed && c.kicked == null);
+
+		// 0) lo que manda un juego normal: dentro del planeta se queda igual; en la costura (x justo en size, o algo por debajo de 0)
+		// y pilotando (Ship.slide no da la vuelta: vueltas enteras de mas) es el mismo sitio en 0..size
+		var ship = WorldData.SHIP_Z + 2;
+		own.client.send(CState(st(size - 0.25, 0.25, ship)));
+		var inside = until(() -> at(ws, size - 0.25, 0.25, ship));
+		own.client.send(CState(st(size, -0.25, ship)));
+		var seam = until(() -> at(ws, 0, size - 0.25, ship));
+		own.client.send(CState(st(3.5 + 5 * size, 7.25 - 4 * size, ship)));
+		check("posiciones: dentro del planeta se queda igual; en la costura y con vueltas de mas, el mismo sitio en 0..size",
+			inside && seam && until(() -> at(ws, 3.5, 7.25, ship)), inside + " " + seam + " " + where(ws));
+		// Oto en su nave, con una vuelta entera de mas: el mismo sitio, y el anti-triche no ve ningun salto
+		oto.client.send(CState(st(sp.x, sp.y, ship)));
+		oto.client.send(CState(st(sp.x + size, sp.y - 2 * size, ship)));
+		check("posiciones: una vuelta entera en su nave no es un salto para el anti-triche", until(() -> at(os, sp.x, sp.y, ship)) && flags() == "", where(os) + " " + flags());
+		oto.client.send(CState(st(sp.x, sp.y, sp.z)));
+		until(() -> at(os, sp.x, sp.y, sp.z));
+
+		// 1) Mal dice estar en el hangar, manda un estado a 99000 bloques y tira una roca
+		var far = 99000.5, fx = far % size, fy = size - far % size;
+		mal.client.send(CWhere(WHangar));
+		mal.client.send(CState(st(far, -far, sp.z)));
+		throwOne(mal);
+		check("posiciones: un estado a 99000 bloques se guarda dentro del planeta, dando la vuelta", at(ms, fx, fy, sp.z), where(ms));
+		var seen : NetState = null;
+		check("posiciones: los demas del planeta lo ven dentro", until(() -> { seen = lastStateOf(vic, mal.id); seen != null && Math.abs(seen.x - fx) < 0.001; })
+			&& inPlanet(size, seen.x, seen.y, seen.z), seen == null ? "sin estado" : seen.x + "," + seen.y);
+		check("posiciones: lo que tira alli nace dentro del planeta", count(lastInv(mal), rock.index) == 9 && Lambda.count(inst.items.drops) == 1
+			&& strayDrops(inst).length == 0, strayDrops(inst).join(" "));
+		check("posiciones: y asi lo reciben los demas", until(() -> Lambda.exists([for( l in loots(vic) ) l], l -> l.gi == rock.index && l.n == 1))
+			&& strayLoots(vic, size).length == 0, strayLoots(vic, size).join(" "));
+
+		// 2) y muere alli: el contenedor de su equipo, que se guarda
+		var patches = patchCount(mal, "escorp");
+		mal.client.send(CDeath(false));
+		until(() -> patchCount(mal, "escorp") > patches);
+		check("posiciones: el contenedor de quien muere alli queda dentro del planeta", Lambda.exists(inst.items.drops, d -> d.loot != null)
+			&& strayDrops(inst).length == 0, strayDrops(inst).join(" "));
+		check("posiciones: y asi lo reciben los demas", until(() -> Lambda.exists([for( l in loots(vic) ) l], l -> l.container))
+			&& strayLoots(vic, size).length == 0, strayLoots(vic, size).join(" "));
+		function saved() : Array<Dynamic> return [for( j in server.db.loadLoot(key) ) haxe.Json.parse(j)];
+		function savedOut() return [for( l in saved() ) if( !inPlanet(size, l.x, l.y, l.z) ) l.x + "," + l.y + "," + l.z];
+		server.worlds.commit();
+		check("posiciones: el contenedor se guarda dentro del planeta", saved().length == 1 && savedOut().length == 0, savedOut().join(" "));
+		until(() -> false, 1);
+		check("posiciones: ningun paso del mundo ha fallado y todos siguen conectados", logLines("server error").length == 0 && logLines("tick failed").length == 0
+			&& connected() && strayDrops(inst).length == 0, logLines("server error").concat(logLines("tick failed")).join(" | "));
+		check("posiciones: el planeta de Oto sigue simulandose", alive(oto));
+
+		// 3) un planeta cuyo paso falla (aqui, un suelto roto puesto a mano) no para los demas, y queda apuntado una vez
+		var other = os.instance;
+		function broken( bad : PlanetInstance, c : TestClient ) : Bool {
+			bad.items.drops.set(-7, null);
+			var ok = alive(c);
+			bad.items.drops.remove(-7);
+			return ok;
+		}
+		check("posiciones: falla el paso del planeta de Mal: el de Oto sigue", broken(inst, oto));
+		check("posiciones: falla el paso del planeta de Oto: el de Mal sigue", broken(other, vic));
+		var failed = logLines("tick failed");
+		check("posiciones: el fallo de cada planeta queda apuntado, una vez y no veinte por segundo", failed.length == 2
+			&& Lambda.exists(failed, l -> l.indexOf(key) >= 0) && Lambda.exists(failed, l -> l.indexOf(other.key) >= 0), failed.length + " lineas");
+		check("posiciones: quitado el fallo, los dos planetas siguen", alive(vic) && alive(oto) && connected());
+
+		// 4) el planeta se descarga y se vuelve a cargar con filas guardadas fuera (un servidor de antes las guardaba tal cual) o
+		// con numeros imposibles: quedan dentro, tambien en la base, y quien llega las recibe sin perder la conexion
+		mal.client.send(CWhere(WNone));
+		mal.client.send(CTakeoff);
+		vic.client.send(CTakeoff);
+		until(() -> ms.instance == null && vs.instance == null);
+		var worlds = @:privateAccess server.worlds;
+		@:privateAccess worlds.unload(@:privateAccess worlds.instances.get(key));
+		check("posiciones: el planeta de Mal se descarga", !@:privateAccess worlds.instances.exists(key));
+		server.db.begin();
+		server.db.saveLoot(key, 901, haxe.Json.stringify({ id : 901, key : "p", x : far, y : -far, z : sp.z, t : [{ k : rock.index, n : 3 }], charges : [] }));
+		server.db.saveLoot(key, 902, '{"id":902,"key":"p","x":1e300,"y":-1e300,"z":-1e300,"t":[{"k":' + rock.index + ',"n":2}],"charges":[]}');
+		server.db.saveLoot(key, 903, '{"id":903,"key":"p","x":12.5,"y":-0.5,"z":1e300,"t":[{"k":' + rock.index + ',"n":1}],"charges":[]}');
+		server.db.commit();
+		var mfrom = mal.msgs.length, vfrom = vic.msgs.length;
+		mal.client.send(CLand("", pid));
+		vic.client.send(CLand(mpub, pid));
+		check("posiciones: el planeta se vuelve a cargar de lo guardado", until(() -> ms.instance != null && ms.instance != inst && ms.instance.ready()
+			&& vs.instance == ms.instance && landed(mal, mfrom) && landed(vic, vfrom), 60));
+		inst = ms.instance;
+		if( inst == null ) {
+			// un contenedor fuera de lo que acepta el protocolo cierra la conexion de quien llega
+			check("posiciones: quien llega sigue conectado", connected(), mal.lastEvent() + " " + vic.lastEvent());
+			server.stop();
+			clients = [];
+			return;
+		}
+		var conts = Lambda.count(inst.items.drops, d -> d.loot != null);
+		check("posiciones: los contenedores guardados fuera quedan dentro al cargarlos", conts == 4 && strayDrops(inst).length == 0, conts + " " + strayDrops(inst).join(" "));
+		until(() -> false, 1.5);
+		server.worlds.commit();
+		check("posiciones: y la base queda arreglada", saved().length == 4 && savedOut().length == 0, saved().length + " " + savedOut().join(" "));
+		check("posiciones: quien llega los recibe dentro del planeta y sigue conectado", connected()
+			&& Lambda.count(mal.msgs.slice(mfrom), m -> switch( m ) { case SAddLoot(l): l.container; default: false; }) == 4
+			&& Lambda.count(vic.msgs.slice(vfrom), m -> switch( m ) { case SAddLoot(l): l.container; default: false; }) == 4
+			&& strayLoots(mal, size, mfrom).length == 0 && strayLoots(vic, size, vfrom).length == 0,
+			strayLoots(mal, size, mfrom).concat(strayLoots(vic, size, vfrom)).join(" ") + " " + mal.lastEvent() + " " + vic.lastEvent());
+
+		// 5) en el borde de lo que acepta el protocolo (100000): lo tirado nacia un bloque mas alla y ningun cliente del planeta
+		// podia leer el mensaje (todos fuera)
+		arrive(mal, ms);
+		arrive(vic, vs);
+		give(mal, ms);
+		mal.client.send(CWhere(WHangar));
+		mal.client.send(CState(st(100000, 100000, sp.z)));
+		throwOne(mal);
+		mal.client.send(CState(st(-100000, -100000, sp.z, Math.PI)));
+		throwOne(mal);
+		until(() -> false, 1);
+		check("posiciones: en el borde del protocolo, lo tirado queda dentro y nadie pierde la conexion", connected() && count(lastInv(mal), rock.index) == 8
+			&& strayDrops(inst).length == 0 && strayLoots(vic, size, vfrom).length == 0 && strayLoots(mal, size, mfrom).length == 0,
+			strayDrops(inst).join(" ") + " " + mal.lastEvent() + " " + vic.lastEvent());
+		check("posiciones: al final, los planetas siguen simulandose y el registro sin mas fallos", alive(vic) && alive(oto)
+			&& logLines("server error").length == 0 && logLines("tick failed").length == 2, logLines("server error").join(" | "));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Lo de positionsTest contra un servidor de pruebas ya en marcha, solo de este PC (nunca el de Eternaltwin): el de Node, donde
+	 * leer fuera de las celdas lanza un RangeError (en HashLink da 0 y el suelto solo cae). Se arranca con GALAXY55_PORT=PUERTO,
+	 * GALAXY55_REQUIRE_ETWIN=0 y una base vacia (los jugadores son siempre los mismos). Mal aterriza el primero e invita a Vic; Oto va
+	 * a su planeta, que el servidor simula despues del de Mal (antes, el fallo de uno paraba los dos). Lo que queda en la base se
+	 * mira fuera (planet_loot)
+	 */
+	static function positionsRemoteTest( host : String, port : Int ) {
+		if( host != "127.0.0.1" && host != "localhost" && host != "::1" ) {
+			check("posiciones remoto: solo un servidor de pruebas de este PC", false, host);
+			return;
+		}
+		server = null;
+		clients = [];
+		function join( name : String, n : Int ) {
+			var c = add(new TestClient(name, secret(n)));
+			c.client.connectTcp(host, port);
+			return c;
+		}
+		var mal = join("Mal", 211), vic = join("Vic", 212), oto = join("Oto", 213);
+		var all = [mal, vic, oto];
+		check("posiciones remoto: entran", until(() -> Lambda.foreach(all, c -> c.welcome != null), 15), [for( c in all ) c.lastEvent()].join(" "));
+		for( c in all ) c.client.send(CNewGame(false));
+		until(() -> Lambda.foreach(all, c -> c.has(m -> m.match(SRecord(_)))), 15);
+		// en el servidor de Eternaltwin nadie tiene creativo: lo que se tira se compra al robot
+		var ware : Market.Ware = null;
+		for( x in Market.wares ) if( ware == null && x.onSale && x.charge == null && x.base > 0 ) ware = x;
+		var gi = ware.block.index;
+		for( c in all ) c.client.send(CEcon(1, EBuy, ware.key, 10));
+		check("posiciones remoto: compran 10 " + ware.key, until(() -> Lambda.foreach(all, c -> count(lastInv(c), gi) == 10), 10));
+		// el terreno, como el cliente, de los datos del planeta (SPlanetData) que le llegan a c desde su mensaje from
+		function terrain( c : TestClient, from : Int ) : WorldData {
+			var w : WorldData = null;
+			until(() -> {
+				for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+				case SPlanetData(_, seed, biome, size, gv, ev, _, _, _, _): w = new WorldData(seed, biome, size, null, null, gv, CalendarEvents.decode(ev));
+				default:
+				}
+				w != null;
+			}, 60);
+			if( w != null ) while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
+			return w;
+		}
+		var pid = TutoSetup.PLANET;
+		mal.client.send(CLand("", pid));
+		var wm = terrain(mal, 0);
+		mal.client.send(CInvite(pid, vic.id));
+		var mpub : String = null;
+		until(() -> {
+			for( m in vic.msgs ) switch( m ) {
+			case SForeign(l): for( f in l ) if( f.owner == "Mal" && Lambda.exists(f.planets, p -> p.pid == pid) ) mpub = f.pub;
+			default:
+			}
+			mpub != null;
+		}, 10);
+		var vland = vic.msgs.length;
+		vic.client.send(CLand(mpub == null ? "" : mpub, pid));
+		oto.client.send(CLand("", pid));
+		var wv = terrain(vic, vland), wo = terrain(oto, 0);
+		check("posiciones remoto: Mal y Vic en el planeta de Mal, Oto en el suyo", wm != null && wv != null && wo != null && mpub != null);
+		if( wm == null || wo == null ) return;
+		var size = wm.size, sm = dryPoint(wm), so = dryPoint(wo);
+		function st( x : Float, y : Float, z : Float, yaw = 0. ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : yaw, pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// llega en su nave y baja por el teletransportador, como en el juego (el anti-triche del servidor)
+		function arrive( c : TestClient, p : { x : Float, y : Float, z : Float } ) {
+			c.client.send(CState(st(p.x, p.y, WorldData.SHIP_Z + 2)));
+			c.client.send(CState(st(p.x, p.y, p.z)));
+		}
+		arrive(mal, sm);
+		arrive(vic, sm);
+		arrive(oto, so);
+		until(() -> false, 0.5);
+		var seq = 100;
+		function throwOne( c : TestClient ) {
+			var q = ++seq;
+			c.client.send(CThrow(q, 1, 1));
+			until(() -> c.has(m -> switch( m ) { case SInventory(a, _): a == q; default: false; }));
+		}
+		// tira uno en su planeta y lo ve posarse (SLootRest): los sueltos solo se mueven en el paso de su planeta
+		function alive( c : TestClient ) : Bool {
+			var from = c.msgs.length;
+			throwOne(c);
+			return until(() -> {
+				var id = -1, rest = false;
+				for( i in from...c.msgs.length ) switch( c.msgs[i] ) {
+					case SAddLoot(l): if( id < 0 && l.gi == gi && !l.container ) id = l.id;
+					case SLootRest(r, _, _, _): if( r == id ) rest = true;
+					default:
+				}
+				rest;
+			}, 10);
+		}
+		// lo primero que cumple f entre lo que le ha llegado a c desde su mensaje from
+		function firstLoot( c : TestClient, from : Int, f : NetLoot -> Bool ) : NetLoot {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SAddLoot(l): if( f(l) ) return l; default: }
+			return null;
+		}
+		function where( l : NetLoot ) return l == null ? "nada" : l.x + "," + l.y + "," + l.z;
+		function connected() return Lambda.foreach(all, c -> !c.closed && c.kicked == null);
+		check("posiciones remoto: los dos planetas se simulan", alive(vic) && alive(oto));
+
+		// 1) Mal dice estar en el hangar (el anti-triche ya no le mira), manda un estado a 99000 bloques y tira uno
+		var far = 99000.5, vfrom = vic.msgs.length;
+		mal.client.send(CWhere(WHangar));
+		mal.client.send(CState(st(far, -far, sm.z)));
+		throwOne(mal);
+		var seen : NetState = null;
+		until(() -> {
+			for( i in vfrom...vic.msgs.length ) switch( vic.msgs[i] ) { case SStates(l): for( s in l ) if( s.id == mal.id ) seen = s; default: }
+			seen != null && seen.x != sm.x;
+		}, 3);
+		check("posiciones remoto: Vic ve a Mal dentro del planeta", seen != null && inPlanet(size, seen.x, seen.y, seen.z),
+			seen == null ? "ningun estado nuevo (el planeta ya no se simula)" : seen.x + "," + seen.y);
+		var thrown = null;
+		until(() -> (thrown = firstLoot(vic, vfrom, l -> l.gi == gi && !l.container)) != null, 3);
+		check("posiciones remoto: lo que tira alli le llega a Vic dentro del planeta", thrown != null && inPlanet(size, thrown.x, thrown.y, thrown.z), where(thrown));
+		until(() -> false, 1);
+		check("posiciones remoto: el planeta de Mal se sigue simulando", alive(vic));
+		check("posiciones remoto: el de Oto tambien", alive(oto));
+
+		// 2) y muere alli: el contenedor de su equipo (se guarda: planet_loot)
+		vfrom = vic.msgs.length;
+		mal.client.send(CDeath(false));
+		var box = null;
+		until(() -> (box = firstLoot(vic, vfrom, l -> l.container)) != null, 5);
+		check("posiciones remoto: el contenedor de Mal le llega a Vic dentro del planeta", box != null && inPlanet(size, box.x, box.y, box.z), where(box));
+		until(() -> false, 2.5);
+
+		// 3) en el borde de lo que acepta el protocolo (100000) Vic tira dos: lo tirado nacia un bloque mas alla y ningun cliente del
+		// planeta podia leer el mensaje (Mal y Vic fuera)
+		vfrom = vic.msgs.length;
+		vic.client.send(CWhere(WHangar));
+		vic.client.send(CState(st(100000, 100000, sm.z)));
+		throwOne(vic);
+		vic.client.send(CState(st(-100000, -100000, sm.z, Math.PI)));
+		throwOne(vic);
+		until(() -> false, 1);
+		var edge = [for( i in vfrom...vic.msgs.length ) switch( vic.msgs[i] ) { case SAddLoot(l) if( l.gi == gi && !l.container ): l; default: null; }];
+		edge = edge.filter(l -> l != null);
+		check("posiciones remoto: en el borde del protocolo, lo tirado queda dentro y nadie pierde la conexion", connected() && edge.length == 2
+			&& !Lambda.exists(edge, l -> !inPlanet(size, l.x, l.y, l.z)), [for( l in edge ) where(l)].join(" ") + " " + mal.lastEvent() + " " + vic.lastEvent());
+		vic.client.send(CWhere(WNone));
+		arrive(vic, sm);
+		until(() -> false, 0.5);
+		check("posiciones remoto: al final, los dos planetas se siguen simulando", alive(vic) && alive(oto));
+		for( c in all ) c.client.close();
+		until(() -> false, 0.3);
+		clients = [];
 	}
 
 	static function kubeSlotsTest() {

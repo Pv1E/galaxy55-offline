@@ -34,6 +34,8 @@ class ServerWorlds {
 	public static var prof = Sys.args().indexOf("--mpprof") >= 0;
 	/** planetas cuya generacion ha fallado, ya apuntados en el registro */
 	var reported = new Map<String, Bool>();
+	/** planetas cuyo paso esta fallando (tick): los pasos fallados seguidos; el primero ya esta en el registro */
+	var tickFailing = new Map<String, Int>();
 	static inline var TICK = 0.05;
 	static inline var COMMIT = 1.;
 	/** un planeta vacio se descarga al cabo de (s) */
@@ -1305,6 +1307,14 @@ class ServerWorlds {
 			if( s.record != null ) joinByName(s, name);
 		case CState(p):
 			p.id = s.id;
+			// en un planeta, x e y en 0..size (anadido del port): el protocolo deja hasta 100000 y el anti-triche no mira al que
+			// dice estar en el hangar; lo que tiraba o dejaba al morir nacia alli. El mismo sitio: quien pilota la manda sin dar la
+			// vuelta y los demas la ven cerca de ellos (RemotePlayers.near)
+			if( s.instance != null ) {
+				var w = s.instance.world;
+				p.x = w.wrapCoord(p.x);
+				p.y = w.wrapCoord(p.y);
+			}
 			// anti-triche: el estado que vale (el de donde se le devuelve si era imposible), o ninguno
 			var q = server.cheat.onState(s, p);
 			if( q != null ) {
@@ -1415,28 +1425,50 @@ class ServerWorlds {
 			}
 			// aun generandose (en otro hilo): ni sueltos ni cambios (los sueltos guardados miraban un mundo sin celdas)
 			if( !inst.ready() ) continue;
-			// Administracion: sus anomalias, la primera vez que se genera
-			if( !isComet(inst) && !server.stats.planetCounted(inst.key) ) server.stats.planetReady(inst.key, inst.world.anomalies().length);
-			var dropped = inst.tick(TICK);
-			items.tick(inst, TICK);
-			var ch = inst.takeChanges();
-			if( ch != null ) {
-				var i = 0;
-				while( i < ch.length ) {
-					var part = ch.slice(i, i + Msg.CHANGES_MAX);
-					for( p in inst.players ) p.send(SChanges(part));
-					i += Msg.CHANGES_MAX;
+			// anadido del port: un planeta cuyo paso falla no para el de los que van detras en la lista (antes el error salia de
+			// tick, GameServer.pump lo apuntaba y esos planetas dejaban de simularse con el)
+			try {
+				tickPlanet(inst);
+				var n = tickFailing.get(inst.key);
+				if( n != null ) {
+					tickFailing.remove(inst.key);
+					server.files.log("planet " + inst.key + " ticks again (" + n + " failed steps)");
 				}
+			} catch( e : Dynamic ) {
+				db.rollback();
+				var n = tickFailing.get(inst.key);
+				tickFailing.set(inst.key, n == null ? 1 : n + 1);
+				// una vez, no veinte por segundo
+				if( n == null )
+					server.files.log("planet " + inst.key + ": tick failed (" + e + "), the other planets go on"
+						+ haxe.CallStack.toString(haxe.CallStack.exceptionStack().slice(0, 6)));
 			}
-			if( dropped ) for( p in inst.players ) p.send(SReduceWater);
-			// los de los demas, sin los invisibles (GameServer.setHidden): ni su cono, ni su nombre, ni su laser, ni su jetpack
-			var seen = [for( p in inst.players ) if( p.pos != null && !p.hidden ) p.pos];
-			if( seen.length > 0 )
-				for( p in inst.players ) {
-					var l = [for( st in seen ) if( st.id != p.id ) st];
-					if( l.length > 0 ) p.send(SStates(l));
-				}
 		}
+	}
+
+	/** un paso de un planeta con jugadores y listo: su mundo, sus sueltos, y a sus jugadores lo cambiado y los demas */
+	function tickPlanet( inst : PlanetInstance ) {
+		// Administracion: sus anomalias, la primera vez que se genera
+		if( !isComet(inst) && !server.stats.planetCounted(inst.key) ) server.stats.planetReady(inst.key, inst.world.anomalies().length);
+		var dropped = inst.tick(TICK);
+		items.tick(inst, TICK);
+		var ch = inst.takeChanges();
+		if( ch != null ) {
+			var i = 0;
+			while( i < ch.length ) {
+				var part = ch.slice(i, i + Msg.CHANGES_MAX);
+				for( p in inst.players ) p.send(SChanges(part));
+				i += Msg.CHANGES_MAX;
+			}
+		}
+		if( dropped ) for( p in inst.players ) p.send(SReduceWater);
+		// los de los demas, sin los invisibles (GameServer.setHidden): ni su cono, ni su nombre, ni su laser, ni su jetpack
+		var seen = [for( p in inst.players ) if( p.pos != null && !p.hidden ) p.pos];
+		if( seen.length > 0 )
+			for( p in inst.players ) {
+				var l = [for( st in seen ) if( st.id != p.id ) st];
+				if( l.length > 0 ) p.send(SStates(l));
+			}
 	}
 
 	/**
@@ -1464,6 +1496,7 @@ class ServerWorlds {
 		}
 		inst.cancel();
 		instances.remove(inst.key);
+		tickFailing.remove(inst.key);
 		server.files.log("planet " + inst.key + " unloaded");
 	}
 

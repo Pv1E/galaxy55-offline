@@ -213,14 +213,18 @@ class ServerItems {
 		return { id : d.id, x : d.x, y : d.y, z : d.z, vx : d.vx, vy : d.vy, vz : d.vz, gi : d.b.index, n : d.n, delay : delay, container : d.loot != null };
 	}
 
-	/** un suelto nuevo en el planeta (vx, vy null: la deriva al azar de lo que se suelta, Drop.new) */
+	/**
+	 * un suelto nuevo en el planeta (vx, vy null: la deriva al azar de lo que se suelta, Drop.new). Siempre dentro (anadido del
+	 * port): x e y en 0..size, z de la roca madre a la nave. Lejos, mirar sus celdas leia fuera del mundo (WorldData.wrapCoord) y
+	 * mas alla de 100000 ningun cliente del planeta podia leer el SAddLoot; un contenedor (loot) guarda ese sitio
+	 */
 	public function spawn( inst : PlanetInstance, x : Float, y : Float, z : Float, b : Block, n = 1, ?vx : Float, ?vy : Float, ?loot : DeathDrops.DeathDropInfo, delay = 0. ) : ServerDrop {
-		var it = inst.items;
+		var it = inst.items, w = inst.world;
 		var d = new ServerDrop();
 		d.id = it.nextId++;
-		d.x = x;
-		d.y = y;
-		d.z = z;
+		d.x = w.wrapCoord(x);
+		d.y = w.wrapCoord(y);
+		d.z = Math.isFinite(z) ? Math.max(0, Math.min(z, WorldData.SHIP_Z)) : WorldData.HEIGHT;
 		d.b = b;
 		d.n = n;
 		d.vx = vx != null ? vx : (GameRng.int(2) * 2 - 1) * GameRng.float() * 0.04;
@@ -232,6 +236,9 @@ class ServerItems {
 			d.time = Math.POSITIVE_INFINITY;
 			d.vx = d.vy = 0;
 			loot.id = d.id;
+			loot.x = d.x;
+			loot.y = d.y;
+			loot.z = d.z;
 			it.dirtyLoot.set(d.id, true);
 		}
 		it.drops.set(d.id, d);
@@ -728,6 +735,7 @@ class ServerItems {
 		var loots = DeathDrops.read([for( j in db.loadLoot(inst.key) ) try haxe.Json.parse(j) catch( e : Dynamic ) null]);
 		for( l in (loots == null ? [] : loots) ) {
 			var old = l.id;
+			// uno guardado fuera del planeta (por un servidor de antes) vuelve dentro, y asi se guarda (spawn lo marca)
 			var d = spawn(inst, l.x, l.y, l.z, DeathDrops.block(), 1, 0, 0, l);
 			// el id cambia al cargar: el viejo se borra de la base
 			if( old != d.id ) inst.items.dirtyLoot.set(old, true);
