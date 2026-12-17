@@ -95,6 +95,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo el sitio en el planeta de otro jugador, que no pasa a la partida: hl port/out/net_test.hl --ajeno
+		if( Sys.args().indexOf("--ajeno") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			foreignPlaceTest("port/out/net_test_ajeno");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo /join del chat de los administradores: hl port/out/net_test.hl --commandes
 		if( Sys.args().indexOf("--commandes") >= 0 ) {
 			PortRules.apply();
@@ -154,6 +161,7 @@ class NetTest {
 		placesTest(Sys.args().length > 0 ? Sys.args()[0] + "_lieux" : "port/out/net_test_lieux");
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
+		foreignPlaceTest(Sys.args().length > 0 ? Sys.args()[0] + "_ajeno" : "port/out/net_test_ajeno");
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
@@ -4735,6 +4743,73 @@ class NetTest {
 		until(() -> false, 0.3);
 		check("llegadas: invisible que se desconecta, sin linea", allPlanetLines(pl) == n, (allPlanetLines(pl) - n) + " lineas");
 		check("llegadas: Sam, en el espacio, nada en todo el rato", allPlanetLines(sa) == 0);
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * En el planeta de otro jugador la partida sigue en el espacio de su galaxia: el sitio de alli no pasa a ella. Antes pasaba, y
+	 * al volver el juego cargaba el planeta de la partida (otro, a veces mas pequeno) con ese sitio: en el navegador leia fuera de
+	 * las celdas y la carga se quedaba parada. En su propio planeta el sitio si se guarda
+	 */
+	static function foreignPlaceTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55124);
+		clients = [];
+		var pl = add(new TestClient("Pia", secret(150)));
+		var se = add(new TestClient("Sek", secret(151)));
+		for( c in [pl, se] ) {
+			c.tcp(55124);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		// la partida que manda c con el sitio (px, px, 40) y la vida life: true cuando el servidor la ha tomado (su vida)
+		function save( c : TestClient, px : Float, life : Float ) : Bool {
+			var s = sess(c);
+			var r : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+			r.px = px;
+			r.py = px;
+			r.pz = 40;
+			r.life = life;
+			c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
+			return until(() -> s.record.life == life, 6);
+		}
+		check("ajeno: Pia aterriza en su planeta", lands(pl) == true);
+		var pinst = sess(pl).instance;
+		check("ajeno: el planeta de Pia se genera", until(() -> pinst.ready(), 30));
+		var pid = pinst.row.pid, ppub = server.db.pubOf(sess(pl).uid);
+		pl.client.send(CInvite(pid, se.id));
+		until(() -> se.notice("mp.invited"));
+		var ss = sess(se), suid = sess(se).uid;
+		var bx = ss.record.px, by = ss.record.py, bz = ss.record.pz;
+		se.client.send(CLand(ppub, pid));
+		check("ajeno: Sek aterriza invitado en el de Pia", until(() -> ss.instance == pinst));
+		check("ajeno: la partida de Sek llega desde alli", save(se, 300.5, 7));
+		check("ajeno: el sitio de alli no pasa a su partida", ss.record.px == bx && ss.record.py == by && ss.record.pz == bz,
+			ss.record.px + "," + ss.record.py + "," + ss.record.pz + " en vez de " + bx + "," + by + "," + bz);
+		check("ajeno: su partida sigue en el espacio de su galaxia", ss.record.uni.space == true);
+		se.client.close();
+		until(() -> @:privateAccess server.sessionById(se.id) == null);
+		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(suid).record);
+		check("ajeno: guardada al salir, sin el sitio de alli", (saved.px : Float) == bx && saved.uni.space == true, saved.px + " " + saved.uni.space);
+		var back = add(new TestClient("Sek", secret(151)));
+		back.tcp(55124);
+		var rec : Dynamic = null;
+		until(() -> {
+			for( m in back.msgs ) switch( m ) {
+				case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 64 << 20));
+				default:
+			}
+			rec != null;
+		});
+		check("ajeno: al volver, en el espacio con el sitio de antes", rec != null && rec.planetData != true && rec.uni.space == true && (rec.px : Float) == bx,
+			rec == null ? "sin partida" : rec.px + " " + rec.uni.space);
+		check("ajeno: en su planeta, el sitio de Pia si se guarda", save(pl, 20.5, 6) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
 		server.stop();
 		clients = [];
 	}

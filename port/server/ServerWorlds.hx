@@ -242,12 +242,17 @@ class ServerWorlds {
 		if( info == null || r == null ) return;
 		// anti-triche: el sitio, el que ha visto el servidor (no uno inventado para aparecer alli al volver)
 		server.cheat.recordPlace(s, info, r);
-		r.px = info.px;
-		r.py = info.py;
-		r.pz = info.pz;
-		r.yaw = info.yaw;
-		r.pitch = info.pitch;
-		r.fly = info.fly;
+		// en un planeta de otro jugador su partida sigue en su galaxia (al volver, en el espacio): el sitio de alli no es el de su
+		// partida y se queda el de antes. Al volver, el juego carga el planeta de la partida con ese sitio, que podia caer fuera
+		var foreign = s.instance != null && s.instance.row.galaxy != s.uid;
+		if( !foreign ) {
+			r.px = info.px;
+			r.py = info.py;
+			r.pz = info.pz;
+			r.yaw = info.yaw;
+			r.pitch = info.pitch;
+			r.fly = info.fly;
+		}
 		r.life = info.life;
 		r.saved = info.saved;
 		r.savedWith = info.savedWith;
@@ -272,7 +277,7 @@ class ServerWorlds {
 			if( dt < 1e6 ) server.stats.add("ship", dt);
 			ru.traveled = u.traveled;
 			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
-			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
+			ru.space = foreign ? true : u.space;
 			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene. Los de una partida
 			// solo que aun no han pasado al servidor (planetRow) son del servidor, no del cliente: se quedan (antes se perdian aqui)
 			var kept = new Map<Int, Array<Int>>();
