@@ -102,6 +102,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la bajada del mar guardada por trozos en el servidor: hl port/out/net_test.hl --mar
+		if( Sys.args().indexOf("--mar") >= 0 ) {
+			seaDropSaveTest();
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo /join del chat de los administradores: hl port/out/net_test.hl --commandes
 		if( Sys.args().indexOf("--commandes") >= 0 ) {
 			PortRules.apply();
@@ -225,6 +231,7 @@ class NetTest {
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
 		foreignPlaceTest(Sys.args().length > 0 ? Sys.args()[0] + "_ajeno" : "port/out/net_test_ajeno");
+		seaDropSaveTest();
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
@@ -5008,6 +5015,72 @@ class NetTest {
 		check("llegadas: Sam, en el espacio, nada en todo el rato", allPlanetLines(sa) == 0);
 		server.stop();
 		clients = [];
+	}
+
+	/**
+	 * La bajada del mar (WorldData.reduceWater) en el servidor, que guarda por trozos (ServerWorld.takeDirty): las celdas del mar
+	 * cambiadas en la capa que se quita quedan en aire tambien en la base. Antes su trozo no se volvia a guardar y el agua volvia al
+	 * cargar el planeta (reinicio del servidor, planeta vacio descargado), una capa por encima del mar, y corria como el mar al
+	 * romper a su lado. Un planeta guardado asi por el servidor de antes la deja en aire al cargarlo
+	 */
+	static function seaDropSaveTest() {
+		function make( seed : Int, edits : Array<Int> ) {
+			var w = new PlanetInstance.ServerWorld(seed, "BIAutumn", 1, edits, null, gen.Generator.VERSION, []);
+			while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
+			// como PlanetInstance.finishGen
+			w.indexSaved();
+			w.changed = [];
+			w.dirty = new Map();
+			return w;
+		}
+		// una celda de tierra en el nivel del mar junto al mar, en la que el mar ha entrado (como al cavarla)
+		var seed = 4242, w = null, cx = -1, cy = -1, lvl = 0;
+		while( cx < 0 && seed < 4262 ) {
+			w = make(seed, null);
+			lvl = w.waterLevel();
+			for( y in 0...w.size ) for( x in 0...w.size ) {
+				if( cx >= 0 ) break;
+				var b = w.block(x, y, lvl);
+				if( b != null && b != w.seaBlock && w.solid(x, y, lvl) && w.block((x + 1) % w.size, y, lvl) == w.seaBlock ) {
+					cx = x;
+					cy = y;
+				}
+			}
+			if( cx < 0 ) seed++;
+		}
+		if( cx < 0 ) {
+			check("mar: un planeta con orilla", false);
+			return;
+		}
+		var key = ((cx + cy * w.size) << WorldData.ZBITS) | lvl;
+		w.setWater(cx, cy, lvl, w.seaBlock, 0);
+		// la base: trozo -> pares, como ServerWorlds.saveInstance (vacio = se borra)
+		var db = new Map<Int, Array<Int>>();
+		function save() for( c => pairs in w.takeDirty() ) if( pairs.length == 0 ) db.remove(c) else db.set(c, pairs);
+		save();
+		w.reduceWater();
+		// lo que hace PlanetInstance.tick al cambiar el nivel
+		w.seaDirty();
+		save();
+		var flat = [for( pairs in db ) for( v in pairs ) v];
+		var w2 = make(seed, flat);
+		var got = w2.block(cx, cy, lvl);
+		check("mar: tras la bajada, guardado por trozos, la celda del mar de la capa quitada sigue en aire al cargar",
+			w2.waterLevel() == lvl - 1 && got == null, w2.waterLevel() + " " + (got == null ? "-" : "" + got.k));
+		// la base que dejaba el servidor de antes: esa celda con el agua del mar
+		var old = flat.copy(), i = 0, found = false;
+		while( i + 1 < old.length ) {
+			if( old[i] == key ) {
+				old[i + 1] = w.seaBlock.index;
+				found = true;
+			}
+			i += 2;
+		}
+		if( !found ) old = old.concat([key, w.seaBlock.index]);
+		var w3 = make(seed, old);
+		var got3 = w3.block(cx, cy, lvl);
+		check("mar: el agua del mar guardada por encima de su nivel (servidor de antes) queda en aire al cargar", w3.waterLevel() == lvl - 1 && got3 == null,
+			w3.waterLevel() + " " + (got3 == null ? "-" : "" + got3.k));
 	}
 
 	/**
