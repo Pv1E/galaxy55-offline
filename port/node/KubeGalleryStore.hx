@@ -66,8 +66,8 @@ enum GallerySendResult {
 	Sent( mine : GalleryMine );
 	/** el mismo .kube y la misma descripcion que la ultima version: nada cambia */
 	Unchanged( mine : GalleryMine );
-	/** la cuenta ya tiene max kubes nuevos esperando la validacion */
-	PendingLimit( max : Int );
+	/** la cuenta ya ha mandado max kubes hoy */
+	DailyLimit( max : Int );
 }
 
 enum GalleryActionResult {
@@ -87,10 +87,11 @@ enum GalleryActionResult {
 class KubeGalleryStore {
 
 	/**
-	 * kubes nuevos esperando la validacion por cuenta: cuando el staff los valida, se pueden mandar otros. Una version nueva de un
-	 * kube que esta en la pagina no cuenta; el staff no tiene limite
+	 * kubes mandados al dia por cuenta, esten como esten despues (en espera, validados, retirados o rechazados): como nada se borra,
+	 * es lo que cada cuenta puede guardar al dia en la base. Un kube mandado otra vez el mismo dia no vuelve a contar (sus versiones
+	 * se sustituyen); el staff no tiene limite. La pagina /kubes lo dice (kubes.intro en site.js)
 	 */
-	public static inline var PENDING_MAX = 20;
+	public static inline var DAILY = 10;
 	/** tamano maximo del .kube y de su imagen */
 	public static inline var MAX_KUBE = 64 << 10;
 	public static inline var MAX_IMAGE = 384 << 10;
@@ -121,8 +122,11 @@ class KubeGalleryStore {
 	static inline var PUBLIC = "withdrawn IS NULL AND (cur_state = 'approved' OR old_state = 'approved')";
 	/** la version publica: la ultima si esta validada, si no la otra */
 	static inline var PUB_CUR = "cur_state = 'approved'";
-	/** un kube nuevo esperando la validacion: ni retirado, ni con una version en la pagina (PENDING_MAX) */
-	static inline var WAITING = "withdrawn IS NULL AND cur_state = 'pending' AND old_state IS DISTINCT FROM 'approved'";
+	/**
+	 * un kube mandado hoy (DAILY), en cualquier estado: cur_sent es su ultimo envio y solo avanza. El dia es el de Postgres
+	 * (CURRENT_DATE, en su zona horaria), como el antiguo limite diario de kube_gallery_sends
+	 */
+	static inline var TODAY = "cur_sent >= CURRENT_DATE";
 	/** largo maximo de lo que se busca */
 	public static inline var SEARCH_MAX = 40;
 	/** las letras con acento de la busqueda y lo que valen sin el (en minusculas y en mayusculas: lower() de Postgres no las baja siempre) */
@@ -215,11 +219,10 @@ class KubeGalleryStore {
 
 	// ---------------------------------------------------------------- el jugador
 
-	/** los kubes de la cuenta y cuantos son nuevos y esperan la validacion (PENDING_MAX) */
-	public function mine( etwinId : String ) : Promise<{ kubes : Array<GalleryMine>, waiting : Int }> {
-		return pool.query("SELECT " + MINE_COLS + " FROM kube_gallery WHERE etwin_id = $1 ORDER BY id", [etwinId]).then(function( r : PgResult ) {
-			var kubes = [for( o in r.rows ) mineOf(o)];
-			return { kubes : kubes, waiting : [for( m in kubes ) if( m.state == "pending" && !m.withdrawn && !m.online ) m].length };
+	/** los kubes de la cuenta y cuantos ha mandado hoy (DAILY) */
+	public function mine( etwinId : String ) : Promise<{ kubes : Array<GalleryMine>, today : Int }> {
+		return pool.query("SELECT " + MINE_COLS + ", " + TODAY + " AS today FROM kube_gallery WHERE etwin_id = $1 ORDER BY id", [etwinId]).then(function( r : PgResult ) {
+			return { kubes : [for( o in r.rows ) mineOf(o)], today : [for( o in r.rows ) if( o.today == true ) o].length };
 		});
 	}
 
@@ -232,24 +235,22 @@ class KubeGalleryStore {
 	/**
 	 * El jugador manda su kube (file: su archivo en el editor). La primera vez espera la validacion; despues es una version nueva:
 	 * si la ultima estaba validada, se queda en la pagina (old) mientras se valida esta; si no, esta la sustituye. Un kube retirado
-	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada. Un kube que pasa a esperar la validacion
-	 * sin estar en la pagina (nuevo, rechazado o retirado) cuenta en PENDING_MAX, salvo para el staff
+	 * vuelve. El mismo .kube con la misma descripcion que la ultima version no cambia nada. Un kube que no se ha mandado hoy cuenta
+	 * en DAILY (nuevo o no, en cualquier estado), salvo para el staff
 	 */
 	public function send( etwinId : String, author : String, file : String, name : String, desc : String, data : Buffer, image : Buffer, back : Null<Buffer>, staff : Bool ) : Promise<GallerySendResult> {
 		return transaction(function( c : PgClient ) {
 			var row : Dynamic = null;
 			return c.query("SELECT pg_advisory_xact_lock(55056, hashtext($1))", [etwinId]).then(function(_) {
-				return c.query("SELECT " + MINE_COLS + ", cur_version, cur_data FROM kube_gallery WHERE etwin_id = $1 AND file = $2", [etwinId, file]);
+				return c.query("SELECT " + MINE_COLS + ", cur_version, cur_data, " + TODAY + " AS today FROM kube_gallery WHERE etwin_id = $1 AND file = $2", [etwinId, file]);
 			}).then(function( r : PgResult ) {
 				row = r.rows.length == 0 ? null : r.rows[0];
-				// ya esperaba la validacion sin estar en la pagina, o va a estar en ella (validada, o la de antes mientras se valida): no suma
-				var waiting = row != null && row.withdrawn == null && row.cur_state == "pending" && row.old_state != "approved";
-				var online = row != null && (row.cur_state == "approved" || row.old_state == "approved");
-				return staff || waiting || online ? Promise.resolve(0)
-					: c.query("SELECT count(*)::int AS n FROM kube_gallery WHERE etwin_id = $1 AND " + WAITING, [etwinId]).then(r -> (r.rows[0].n : Int));
-			}).then(function( waiting : Int ) : Promise<GallerySendResult> {
+				// ya mandado hoy: ya cuenta
+				return staff || (row != null && row.today == true) ? Promise.resolve(0)
+					: c.query("SELECT count(*)::int AS n FROM kube_gallery WHERE etwin_id = $1 AND " + TODAY, [etwinId]).then(r -> (r.rows[0].n : Int));
+			}).then(function( today : Int ) : Promise<GallerySendResult> {
 				if( row != null && row.withdrawn == null && row.cur_desc == desc && (row.cur_data : Buffer).equals(data) ) return Promise.resolve(Unchanged(mineOf(row)));
-				if( waiting >= PENDING_MAX ) return Promise.resolve(PendingLimit(PENDING_MAX));
+				if( today >= DAILY ) return Promise.resolve(DailyLimit(DAILY));
 				var q = row == null
 					? c.query("INSERT INTO kube_gallery (etwin_id, file, author, cur_state, cur_name, cur_desc, cur_version, cur_sent, cur_data, cur_image)"
 						+ " VALUES ($1, $2, $3, 'pending', $4, $7, 1, now(), $5, $6) RETURNING " + MINE_COLS, [etwinId, file, author, name, data, image, desc])
