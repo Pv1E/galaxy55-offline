@@ -225,9 +225,10 @@ class NodeHttp {
 			case "/api/session":
 				if( !allow(res, method, ["GET"]) ) return null;
 				return sessionOf(req).then(function( s : WebSession ) {
-					var o : Dynamic = s == null ? { user : null, login : loginEnabled ? "/oauth/login" : null }
+					// portal: el Eternaltwin del servidor (ETERNALTWIN_URL), para los enlaces de la barra Eternaltwin (port/web/site/bar.js)
+					var o : Dynamic = s == null ? { user : null, login : loginEnabled ? "/oauth/login" : null, portal : etwinUrl }
 						: { user : { id : s.etwinId, name : accountName(s.name) }, expires : s.expires, played : config.played == null ? null : config.played(s.etwinId),
-							staff : isOperator(s.etwinId) };
+							staff : isOperator(s.etwinId), portal : etwinUrl };
 					sendJson(res, 200, o);
 					return null;
 				});

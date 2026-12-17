@@ -33,3 +33,12 @@ background, boxes, warning bar, timeline pieces, icons) come from that site, (c)
 port/web/site/img/shots are taken from this game. Font: Open Sans Condensed (Open Sans, (c) The Open Sans Project Authors),
 SIL Open Font License 1.1 (port/web/site/fonts/OFL.txt), woff2 files from the npm package @fontsource/open-sans-condensed 4.5.5.
 The page icon (port/web/favicon.ico, 16 x 16) is the one of galaxy55.com, (c) Motion Twin.
+
+Eternaltwin bar of the web site (port/web/site/bar.js, its markup in port/web/index.html and its rules in port/web/site/site.css):
+written for this site, after the layout and colours of the top bars of the Eternaltwin games LaBrute, DinoRPG and CroqueMotel
+(no code taken from them). Eternaltwin logo (port/web/site/img/etwin/eternaltwin.png): assets/icon-48.png of
+https://gitlab.com/eternaltwin/eternaltwin, AGPL-3.0, unmodified. Game icons (the other files of port/web/site/img/etwin): the
+favicon of each game's site, (c) their authors, shown as links to those games: the 16 x 16 ones doubled pixel by pixel to 32 x 32,
+the larger ones scaled down to 32 x 32. Account menu glyphs (person, menu, play_arrow, new_releases, gavel, logout): Material Design
+icons by Google, Apache License 2.0, https://github.com/google/material-design-icons, their SVG paths inline; the kube glyph and
+the flags are drawn for this site.
