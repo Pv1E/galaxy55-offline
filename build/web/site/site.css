@@ -47,16 +47,74 @@ a:hover { color: #ffd76a; }
 	html.on-kubes #siteHeader nav a.kubes { color: #fff; }
 /* index.html es las tres paginas: Presentation (/), Jouer (/play) y Kubes (/kubes), segun la ruta */
 html:not(.on-about) #page-about, html:not(.on-play) #page-play, html:not(.on-kubes) #page-kubes { display: none; }
-#siteHeader .tools { position: absolute; right: 8px; top: 8px; font-size: 12px; color: var(--cream); text-shadow: 0 1px 2px #000; }
-#siteHeader .tools a { color: var(--cream); text-decoration: none; padding: 0 3px; }
-#siteHeader .tools a.on { color: var(--gold); font-weight: bold; }
-#siteHeader .account { position: absolute; left: 8px; top: 8px; font-size: 12px; color: var(--cream); text-shadow: 0 1px 2px #000; }
-#siteHeader .account b { color: var(--gold); }
-#siteHeader .account button { background: none; border: 0; padding: 0 0 0 6px; color: var(--cream); font: inherit; cursor: pointer;
-	text-decoration: underline; }
+
+/* ---- barre Eternaltwin : la de los juegos de Eternaltwin (LaBrute, DinoRPG, CroqueMotel), sus medidas y colores: banda de 32 px
+   pegada arriba, el cajon de la cuenta de 310 px que sale por la derecha (bar.js). El plein ecran solo ensena el marco del juego:
+   la barra no se ve ahi. Con ella pegada, lo que el navegador desplaza para ensenar algo (foco del canvas) no queda debajo ---- */
+html { scroll-padding-top: 33px; }
+#etwBar { position: sticky; top: 0; z-index: 60; height: 33px; background: #111317; border-bottom: 1px solid #000; color: #b7b9c6;
+	font: 12px/1 Arial, sans-serif; }
+#etwBar [hidden], .etwDrawer [hidden] { display: none !important; }
+.etwIn { display: flex; align-items: center; height: 32px; }
+/* los juegos se desplazan si no caben, sin barra de desplazamiento */
+.etwGames { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; height: 100%; padding-left: 4px; overflow-x: auto;
+	overflow-y: hidden; scrollbar-width: none; }
+.etwGames::-webkit-scrollbar { display: none; }
+.etwGames a { flex: none; display: block; padding: 8px 5px; border-radius: 3px; line-height: 0; }
+.etwGames a:hover, .etwGames a:focus-visible { background: #1d2028; outline: none; }
+.etwGames img { display: block; width: 16px; height: 16px; }
+.etwSep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: #3b4151; }
+.etwRight { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 8px; border-left: 1px solid #3b4151; height: 20px; }
+.etwLogin { display: inline-block; padding: 5px 10px; border-radius: 4px; background: #2e7d32; color: #fff; font: bold 11px/1 Arial, sans-serif;
+	letter-spacing: .04em; text-transform: uppercase; text-decoration: none; }
+.etwLogin:hover, .etwLogin:focus-visible { background: #1b5e20; color: #fff; }
+.etwUser { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 24px; padding: 0 6px 0 9px;
+	border: 1px solid rgba(41, 182, 246, .5); border-radius: 4px; background: none; color: #29b6f6; font: bold 12px/1 Arial, sans-serif;
+	letter-spacing: .03em; text-transform: uppercase; cursor: pointer; }
+.etwUser:hover, .etwUser:focus-visible, .etwUser[aria-expanded="true"] { border-color: #29b6f6; background: rgba(41, 182, 246, .08); outline: none; }
+.etwUser .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etwUser svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
+.etwBadge { position: absolute; top: -4px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #2e7d32;
+	color: #fff; font: bold 10px/16px Arial, sans-serif; text-align: center; }
+.etwFlags { display: flex; align-items: center; gap: 7px; }
+.etwFlags a { display: block; border-radius: 1px; line-height: 0; }
+.etwFlags a:hover, .etwFlags a:focus-visible { outline: 1px solid #fe7d00; }
+.etwFlags a.on { box-shadow: 0 0 8px #bd3d00; outline: 1px solid #fe7d00; }
+.etwFlags svg { display: block; width: 18px; height: 12px; }
+
+/* el cajon: fondo oscurecido (un clic lo cierra), cabecera en dos tonos, los mosaicos (icono naranja encima, texto debajo) */
+.etwBackdrop { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .5); }
+.etwDrawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 80; width: 310px; max-width: 100%; overflow-y: auto; background: #111317;
+	color: #b7b9c6; font: 12px/1.4 Arial, sans-serif; transform: translateX(100%); visibility: hidden; transition: transform .2s, visibility 0s .2s; }
+.etwDrawer.open { transform: none; visibility: visible; transition: transform .2s; box-shadow: -4px 0 16px rgba(0, 0, 0, .6); }
+.etwHead { display: flex; height: 40px; background: #fe7d00; }
+.etwClose { flex: none; width: 40px; border: 0; background: #feb500; cursor: pointer; }
+.etwClose svg { display: block; width: 22px; height: 22px; margin: auto; fill: #fff; }
+.etwClose:hover, .etwClose:focus-visible { background: #ffc733; outline: none; }
+.etwHead h2 { flex: 1; min-width: 0; margin: 0; padding: 0 12px; overflow: hidden; color: #fff; font: bold 20px/40px Arial, sans-serif;
+	text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.etwBody { padding: 12px 10px 16px; background: #1d2028; }
+.etwTiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.etwTile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 68px;
+	height: 64px; padding: 4px 2px; border: 0; border-radius: 4px; background: none; color: #b7b9c6; font: 11px/1.15 Arial, sans-serif;
+	text-align: center; text-decoration: none; cursor: pointer; transition: background-color .15s, box-shadow .15s; }
+.etwTile svg { flex: none; width: 28px; height: 28px; fill: #fe7d00; }
+.etwTile svg.line { fill: none; stroke: #fe7d00; stroke-width: 2; stroke-linejoin: round; }
+.etwTile.out svg { fill: #f44336; }
+.etwTile:hover, .etwTile:focus-visible, .etwTile[aria-expanded="true"] { background: #fe7d00; color: #fff; box-shadow: 0 0 8px #bd3d00; outline: none; }
+.etwTile:hover svg, .etwTile:focus-visible svg, .etwTile[aria-expanded="true"] svg { fill: #fff; }
+.etwTile:hover svg.line, .etwTile:focus-visible svg.line { fill: none; stroke: #fff; }
+.etwTile .etwBadge { top: 3px; right: 9px; }
+.etwLangs { display: flex; justify-content: center; padding-top: 12px; }
+.etwNews { margin-top: 14px; padding-top: 10px; border-top: 1px solid #3b4151; }
+.etwNews h3 { margin: 0 0 4px; color: #fff; font: bold 14px Arial, sans-serif; }
+.etwNews h4 { margin: 10px 0 3px; color: #fe7d00; font: bold 12px Arial, sans-serif; }
+.etwNews h4 .date { color: #6c7188; font-weight: normal; }
+.etwNews ul { margin: 0; padding-left: 16px; }
+.etwNews li { margin: 2px 0; }
 
 /* ---- fond de roche rouge et contenu ---- */
-#siteBg { background: url("img/site_bg.png") repeat 50% 0; padding: 0 10px 30px; min-height: calc(100vh - 126px); }
+#siteBg { background: url("img/site_bg.png") repeat 50% 0; padding: 0 10px 30px; min-height: calc(100vh - 159px); }
 .page { max-width: 1000px; margin: 0 auto; }
 .cols { display: flex; gap: 20px; align-items: flex-start; }
 .cols > * { flex: 1 1 0; min-width: 0; }
@@ -129,11 +187,11 @@ html:not(.on-about) #page-about, html:not(.on-play) #page-play, html:not(.on-kub
 .gameClient { padding: 8px; }
 /* En una pantalla ancha el marco sale de la columna de 1000 px y ocupa la ventana. La interfaz esta dibujada para 1280 x 720 y la
    escena 2D se adapta (LetterBox, GalaxyApp): a 984 x 553 todo queda al 77 % y los numeros pequenos no se leen. Ancho = la ventana
-   menos 20 px de margen a cada lado, sin pasar de lo que deja el encabezado (126 px), el marco y la barra de debajo (44 px) enteros en
-   pantalla (16/9 de la altura que queda); nunca menos que la columna. Sin transform: haria del marco la referencia del plein ecran
-   de reserva (html.g55-full, position fixed) */
+   menos 20 px de margen a cada lado, sin pasar de lo que dejan la barra Eternaltwin (33 px), el encabezado (126 px), el marco y la barra
+   de debajo (44 px) enteros en pantalla (16/9 de la altura que queda); nunca menos que la columna. Sin transform: haria del marco la
+   referencia del plein ecran de reserva (html.g55-full, position fixed) */
 @media (min-width: 1040px) {
-	html.on-play { --gw: min(100vw - 40px, max(1000px, (100vh - 190px) * 16 / 9 + 16px)); }
+	html.on-play { --gw: min(100vw - 40px, max(1000px, (100vh - 223px) * 16 / 9 + 16px)); }
 	html.on-play .gameClient { width: var(--gw); margin-left: calc(50% - var(--gw) / 2); }
 }
 .gameFrame { position: relative; aspect-ratio: 16 / 9; background: #05070d; border-radius: 2px; overflow: hidden; box-shadow: inset 0 0 1px #000; }
@@ -268,7 +326,6 @@ html.kubeViewOpen { overflow: hidden; }
 	.media { grid-template-columns: 1fr; }
 	.media .thumbs { grid-template-columns: repeat(4, 1fr); }
 	#siteHeader nav a { font-size: 19px; padding: 0 6px; }
-	#siteHeader .tools, #siteHeader .account { top: 4px; }
 	.kubeSheet { flex-direction: column; }
 	.kubeSheet .left { flex: none; width: 100%; max-width: 380px; margin: 0 auto; }
 }

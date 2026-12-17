@@ -8,7 +8,15 @@
 			"nav.play": "Jouer",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"account.as": "Connecté : ",
+			"bar.games": "Jeux Eternaltwin",
+			"bar.login": "Connexion",
+			"bar.menu": "Menu du compte",
+			"bar.close": "Fermer",
+			"bar.account": "Mon compte",
+			"bar.news": "Nouveautés",
+			"bar.staff": "Modération",
+			"bar.version": "Version {v}",
+			"bar.unread": "Nouveautés non lues : {n}",
 			"account.logout": "Déconnexion",
 			"home.playnow": "Jouer maintenant !",
 			"home.follow": "Suivre :",
@@ -135,7 +143,15 @@
 			"nav.play": "Play",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"account.as": "Logged in: ",
+			"bar.games": "Eternaltwin games",
+			"bar.login": "Log in",
+			"bar.menu": "Account menu",
+			"bar.close": "Close",
+			"bar.account": "My account",
+			"bar.news": "What's new",
+			"bar.staff": "Moderation",
+			"bar.version": "Version {v}",
+			"bar.unread": "Unread news: {n}",
 			"account.logout": "Log out",
 			"home.playnow": "Play now!",
 			"home.follow": "Follow:",
@@ -262,7 +278,15 @@
 			"nav.play": "Jugar",
 			"nav.discord": "Discord",
 			"nav.kubes": "Kubes",
-			"account.as": "Conectado: ",
+			"bar.games": "Juegos de Eternaltwin",
+			"bar.login": "Conectarse",
+			"bar.menu": "Menú de la cuenta",
+			"bar.close": "Cerrar",
+			"bar.account": "Mi cuenta",
+			"bar.news": "Novedades",
+			"bar.staff": "Moderación",
+			"bar.version": "Versión {v}",
+			"bar.unread": "Novedades sin leer: {n}",
 			"account.logout": "Salir",
 			"home.playnow": "¡Jugar ahora!",
 			"home.follow": "Síguenos:",
@@ -401,6 +425,11 @@
 		document.documentElement.lang = lang;
 		var els = document.querySelectorAll("[data-t]");
 		for( var i = 0; i < els.length; i++ ) els[i].textContent = t(els[i].getAttribute("data-t"));
+		// los textos que no se ven: la burbuja (data-t-title) y el nombre para los lectores de pantalla (data-t-label)
+		var tips = document.querySelectorAll("[data-t-title]");
+		for( var k = 0; k < tips.length; k++ ) tips[k].title = t(tips[k].getAttribute("data-t-title"));
+		var labels = document.querySelectorAll("[data-t-label]");
+		for( var m = 0; m < labels.length; m++ ) labels[m].setAttribute("aria-label", t(labels[m].getAttribute("data-t-label")));
 		var langs = document.querySelectorAll("[data-lang]");
 		for( var j = 0; j < langs.length; j++ ) langs[j].classList.toggle("on", langs[j].getAttribute("data-lang") === lang);
 	}
@@ -413,21 +442,11 @@
 		if( window.G55.onLang ) window.G55.onLang(l);
 	}
 
-	// la session de Eternaltwin (GET /api/session): arriba, la cuenta con Deconnexion (sin cuenta, se entra desde /play)
-	var session = null;
+	// la session de Eternaltwin (GET /api/session): la cuenta y la Deconnexion estan en la barra Eternaltwin (bar.js)
 	var sessionReady = fetch("/api/session", { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
 		if( !r.ok ) return null;
 		return r.json();
-	}).catch(function() { return null; }).then(function( o ) {
-		session = o;
-		var user = o && o.user;
-		var acc = document.getElementById("account");
-		if( acc ) {
-			acc.style.display = user ? "" : "none";
-			if( user ) document.getElementById("account-name").textContent = user.name;
-		}
-		return o;
-	});
+	}).catch(function() { return null; });
 
 	// Deconnexion: d'abord ce que le jeu a encore a envoyer sur le compte (avec la session), au plus 8 s, puis la sortie
 	function logout() {
