@@ -127,6 +127,14 @@ Tables: `players`, `identities`, `planets`, `planet_edits`, `planet_chests`, `pl
 (not read: official blocks only); for the accounts, `web_sessions` (Eternaltwin sessions: the SHA-256 of the cookie, never the
 cookie itself; 30 days) and `web_files` (lonely worlds, settings and identity of each account, with the previous version of each
 file; 2 MiB per file, 50 MiB and three worlds per account). These two are not read into memory: each HTTP request queries them.
+The server opens at most 4 connections to PostgreSQL, and the web pages (accounts, files, kube gallery) use at most 2 of them at
+once: the others wait their turn (64 at most, 10 s each, then a 503), so the game always keeps its own.
+
+HTTP limits (429 with `Retry-After`): `/api` gives 300 requests at once to an IP, then 300 a minute (`/api/status` is not
+limited; an IPv6 address counts for its /64); an account with a session, 120 at once then 120 a minute; what writes to the
+account (files, kubes sent to the gallery), 20 at once then 10 a minute. Operators have no limit per account. `/oauth/login`
+gives 20 logins to an IP, then 4 a minute. A normal player stays far below: 76 requests in their busiest minute (the gallery and
+its images), the game saves every 2 minutes.
 
 At start the server reads the rest into memory and then never waits for the database: each step of the game is written after,
 in order, as one transaction. If PostgreSQL is unreachable, the transactions are kept in memory and written when it comes back
