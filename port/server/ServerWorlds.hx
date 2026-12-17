@@ -42,6 +42,12 @@ class ServerWorlds {
 	static inline var UNLOAD = 60.;
 	/** distancia maxima (bloques) entre un jugador y la celda que rompe o pone */
 	static inline var REACH = 10.;
+	/**
+	 * lo que se toma de la partida del juego sin que de nada (clientRecord), como mucho: la Base de datos ESCorp en JSON (una
+	 * partida muy larga, con muchos kubes del editor, se queda en unas decenas de KiB) y la version del juego que la guardo
+	 */
+	static inline var KUB_MAX = 256 << 10;
+	static inline var VERSION_MAX = 32;
 
 	public function new( server : GameServer, db : ServerDb ) {
 		this.server = server;
@@ -271,21 +277,26 @@ class ServerWorlds {
 		}
 		r.life = info.life;
 		r.saved = info.saved;
-		r.savedWith = info.savedWith;
-		r.kub = info.kub;
+		// lo que no da nada pero se guarda: con mas de lo que deja una partida, se queda lo de antes. Antes se tomaba tal cual, hasta
+		// 2 MiB (Msg.RECORD_MAX) en cada partida guardada
+		if( info.savedWith == null || info.savedWith.length <= VERSION_MAX ) r.savedWith = info.savedWith;
+		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = info.kub;
+		else server.files.log("ESCorp database sent by " + s.display + " not taken (too big)");
 		r.hangar = info.hangar;
 		r.mothership = info.mothership;
 		r.inMother = info.inMother;
 		// el tutorial: sus pasos los lleva el cliente (no dan nada); se acaba o se pasa solo con CEcon (el envio lo da el servidor),
-		// no se vuelve a el, y donde estan sus bloques (spots) los puso el servidor
+		// no se vuelve a el, y donde estan sus bloques (spots) los pone el servidor (seedTutorial). Antes, mientras no los tenia, se
+		// tomaban los del juego: cualquier lista de enteros, y el servidor ya no ponia los bloques
 		if( r.tuto != null && info.tuto != null ) {
-			if( r.tuto.spots != null ) info.tuto.spots = r.tuto.spots;
+			info.tuto.spots = r.tuto.spots;
 			r.tuto = info.tuto;
 		}
 		r.tutorial = info.tutorial;
 		var u = info.uni, ru = r.uni;
 		if( u != null && ru != null ) {
-			ru.pos = u.pos;
+			// [tipo, x, y] como mucho (UniInfo.pos)
+			if( u.pos != null && u.pos.length <= 3 ) ru.pos = u.pos;
 			ru.robot = u.robot;
 			ru.ship = u.ship;
 			// Administracion: lo recorrido en el espacio desde la ultima partida mandada
@@ -298,9 +309,24 @@ class ServerWorlds {
 			// solo que aun no han pasado al servidor (planetRow) son del servidor, no del cliente: se quedan (antes se perdian aqui)
 			var kept = new Map<Int, Array<Int>>();
 			for( p in ru.planets ) if( p.edits != null && p.edits.length > 0 ) kept.set(p.id, p.edits);
-			ru.planets = [for( p in u.planets ) if( Licenses.has(ru, p.id) ) { id : p.id, edits : kept.exists(p.id) ? kept.get(p.id) : [], shipAt : p.shipAt, genVersion : p.genVersion, events : p.events }];
+			// cada uno una vez, con los eventos del calendario que existen (CalendarEvents.ALL): antes cabian repetidos y con cualquier texto
+			var planets : Array<SaveData.UniPlanet> = [], taken = new Map<Int, Bool>();
+			for( p in u.planets ) {
+				if( !Licenses.has(ru, p.id) || taken.exists(p.id) ) continue;
+				taken.set(p.id, true);
+				planets.push({ id : p.id, edits : kept.exists(p.id) ? kept.get(p.id) : [], shipAt : p.shipAt, genVersion : p.genVersion, events : knownEvents(p.events) });
+			}
+			ru.planets = planets;
 		}
 		saveRecord(s);
+	}
+
+	/** los eventos del calendario de un planeta de la partida del juego que existen (CalendarEvents.ALL), una vez cada uno */
+	static function knownEvents( l : Array<String> ) : Array<String> {
+		if( l == null ) return null;
+		var out = [];
+		for( e in l ) if( out.indexOf(e) < 0 && Lambda.exists(CalendarEvents.ALL, c -> c.id == e) ) out.push(e);
+		return out;
 	}
 
 	// ---------------------------------------------------------------- planetas
