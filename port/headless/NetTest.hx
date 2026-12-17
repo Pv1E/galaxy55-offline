@@ -128,6 +128,14 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo las cesiones de planetas (una al dia por jugador que la recibe): hl port/out/net_test.hl --cesiones
+		if( Sys.args().indexOf("--cesiones") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			transferTest("port/out/net_test_cesiones");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la progresion (tienda del robot, tambien en la nave nodriza, y contratos): hl port/out/net_test.hl --eco
 		if( Sys.args().indexOf("--eco") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
@@ -185,6 +193,7 @@ class NetTest {
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		welcomeTest(Sys.args().length > 0 ? Sys.args()[0] + "_bienvenida" : "port/out/net_test_bienvenida");
+		transferTest(Sys.args().length > 0 ? Sys.args()[0] + "_cesiones" : "port/out/net_test_cesiones");
 		rareFindTest(Sys.args().length > 0 ? Sys.args()[0] + "_anomalies" : "port/out/net_test_anomalies");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
@@ -4897,6 +4906,81 @@ class NetTest {
 		check("bienvenida: y solo esa", allWelcomes(bo2) == 1 && meta(ki2) == "0");
 		server.stop();
 		clients = [];
+	}
+
+	/**
+	 * Cesiones (CTransfer): un jugador recibe como mucho un planeta cedido al dia (fecha del servidor, ServerStats.dayKey), se lo den
+	 * uno u otros; a otro jugador si se cede. El dia queda en la base (meta ServerDb.TRANSFER_KEY + uid): sigue tras volver a
+	 * arrancar el servidor, y al dia siguiente (aqui, el dia guardado envejecido) se puede otra vez
+	 */
+	static function transferTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var port = 55143;
+		function start() {
+			server = new GameServer(dir);
+			server.genBudgetMs = 50;
+			server.listen("127.0.0.1", port);
+			clients = [];
+		}
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function join( name : String, n : Int ) : TestClient {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(port);
+			until(() -> c.welcome != null);
+			return c;
+		}
+		function newGame( c : TestClient ) {
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+		}
+		// n planetas de la galaxia de c, sin pisar: planetRow les da su fila sin generarlos (ninguno es el principal)
+		function planets( c : TestClient, n : Int ) : Array<Int> {
+			var s = sess(c), out = [];
+			for( sy in ExpData.ExpOffline.make(s.record.uni.seed, s.record.uni.start).systems ) for( p in sy.planets )
+				if( out.length < n && !Licenses.isMain(s.record.uni, p.id) && @:privateAccess server.worlds.planetRow(s, p.id) != null ) out.push(p.id);
+			return out;
+		}
+		function owner( galaxy : TestClient, pid : Int ) return server.db.getPlanet(sess(galaxy).uid + ":" + pid).owner;
+		function day( c : TestClient ) return server.db.meta(ServerDb.TRANSFER_KEY + sess(c).uid);
+		start();
+		var ana = join("Ana", 160), ben = join("Ben", 161), xia = join("Xia", 162), yan = join("Yan", 163);
+		for( c in [ana, ben, xia, yan] ) newGame(c);
+		var pa = planets(ana, 2), pb = planets(ben, 3);
+		check("cesiones: planetas que ceder", pa.length == 2 && pb.length == 3, pa + " " + pb);
+		var today = ServerStats.dayKey(Sys.time());
+		ana.client.send(CTransfer(pa[0], xia.id));
+		check("cesiones: la primera del dia pasa", until(() -> xia.notice("mp.transfer.got")) && owner(ana, pa[0]) == sess(xia).uid
+			&& day(xia) == today, day(xia));
+		// otra a Xia el mismo dia: ni del mismo ni de otro. El que cede recibe el aviso y nada cambia
+		check("cesiones: otra del mismo jugador, el mismo dia: no", newNotice(ana, "mp.transfer.daily", () -> ana.client.send(CTransfer(pa[1], xia.id)))
+			&& owner(ana, pa[1]) == sess(ana).uid);
+		check("cesiones: de otro jugador, el mismo dia: no", newNotice(ben, "mp.transfer.daily", () -> ben.client.send(CTransfer(pb[0], xia.id)))
+			&& owner(ben, pb[0]) == sess(ben).uid && ben.has(m -> m.match(SNotice("mp.transfer.daily", ["Xia"])))
+			&& noticeCount(xia, "mp.transfer.got") == 1 && !ben.notice("mp.transfer.done"));
+		ben.client.send(CTransfer(pb[0], yan.id));
+		check("cesiones: a otro jugador, si", until(() -> yan.notice("mp.transfer.got")) && owner(ben, pb[0]) == sess(yan).uid && day(yan) == today);
+		// tras volver a arrancar el servidor sigue contado
+		server.worlds.commit();
+		server.stop();
+		start();
+		ana = join("Ana", 160);
+		ben = join("Ben", 161);
+		xia = join("Xia", 162);
+		yan = join("Yan", 163);
+		check("cesiones: tras volver a arrancar, el dia sigue en la base", day(xia) == today, day(xia));
+		check("cesiones: tras volver a arrancar, sigue sin poder", newNotice(ben, "mp.transfer.daily", () -> ben.client.send(CTransfer(pb[1], xia.id)))
+			&& owner(ben, pb[1]) == sess(ben).uid && !xia.notice("mp.transfer.got"));
+		// al dia siguiente (el dia guardado, envejecido): otra vez
+		server.db.begin();
+		server.db.setMeta(ServerDb.TRANSFER_KEY + sess(xia).uid, ServerStats.dayKey(Sys.time() - 86400));
+		server.db.commit();
+		ben.client.send(CTransfer(pb[1], xia.id));
+		check("cesiones: al dia siguiente, otra vez", until(() -> xia.notice("mp.transfer.got")) && owner(ben, pb[1]) == sess(xia).uid
+			&& day(xia) == today, day(xia));
+		server.stop();
+		clients = [];
+		deleteDir(dir);
 	}
 
 	/** anuncios de una anomalia muy rara (STalk del canal CServer, RareFind.talk) que le han llegado a c: del jugador from y de id */

@@ -711,6 +711,8 @@ class Lang {
 		"mp.transfer.got" => ["%n% te cede su planeta.", "%n% hands you their planet.", "%n% vous cède sa planète."],
 		"mp.transfer.done" => ["Planeta cedido a %n%.", "Planet handed over to %n%.", "Planète cédée à %n%."],
 		"mp.transfer.main" => ["No puedes ceder tu planeta principal.", "You cannot hand over your main planet.", "Vous ne pouvez pas céder votre planète principale."],
+		// un planeta cedido al dia como mucho a un mismo jugador (ServerWorlds, CTransfer)
+		"mp.transfer.daily" => ["%n% ya ha recibido un planeta hoy.", "%n% has already received a planet today.", "%n% a déjà reçu une planète aujourd'hui."],
 		"mp.system.of" => ["Sistema de %n%", "%n%'s system", "Système de %n%"],
 		"mp.chest.busy" => ["Cantina abierta por %n%", "Chest in use by %n%", "Coffre utilisé par %n%"],
 		"mp.ship.refused" => ["El servidor no ha aceptado la nave del hangar: se queda la de antes.", "The server did not accept the hangar ship: the previous one stays.", "Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."],
