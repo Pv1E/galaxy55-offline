@@ -133,9 +133,9 @@ class KubeGalleryStore {
 	static inline var ACCENTS = "àáâäãåçèéêëìíîïñòóôöõùúûüýÿÀÁÂÄÃÅÇÈÉÊËÌÍÎÏÑÒÓÔÖÕÙÚÛÜÝŸ";
 	static inline var PLAIN = "aaaaaaceeeeiiiinooooouuuuyyaaaaaaceeeeiiiinooooouuuuyy";
 
-	var pool : PgPool;
+	var pool : PgQueries;
 
-	public function new( pool : PgPool ) {
+	public function new( pool : PgQueries ) {
 		this.pool = pool;
 	}
 

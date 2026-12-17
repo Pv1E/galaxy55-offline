@@ -72,9 +72,9 @@ class WebStore {
 	static var SAVE = ~/^saves\/[A-Za-z0-9_\-]{1,64}\.g55$/;
 	static var PATHS = [~/^settings\.json$/, ~/^identite\.g55$/];
 
-	var pool : PgPool;
+	var pool : PgQueries;
 
-	public function new( pool : PgPool ) {
+	public function new( pool : PgQueries ) {
 		this.pool = pool;
 	}
 

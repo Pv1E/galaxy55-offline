@@ -52,8 +52,18 @@ class NodeServer {
 		return n;
 	}
 
+	/**
+	 * conexiones a PostgreSQL: DB_MAX en todo, de ellas WEB_DB como mucho para las paginas (PgGate: cuentas, archivos, galeria).
+	 * El juego no usa mas de 2 a la vez (sus transacciones una detras de otra y la relectura de server_files): siempre las tiene.
+	 * Las peticiones de las paginas esperan su turno, WEB_DB_QUEUE como mucho y WEB_DB_WAIT_MS cada una (si no, 503)
+	 */
+	static inline var DB_MAX = 4;
+	static inline var WEB_DB = 2;
+	static inline var WEB_DB_QUEUE = 64;
+	static inline var WEB_DB_WAIT_MS = 10000;
+
 	static function dbConfig() : Dynamic {
-		var config : Dynamic = { max : 4, idleTimeoutMillis : 60000 };
+		var config : Dynamic = { max : DB_MAX, idleTimeoutMillis : 60000 };
 		var url = env("GALAXY55_DATABASE_URL");
 		if( url == null ) url = env("DATABASE_URL");
 		if( url != null ) config.connectionString = url;
@@ -259,6 +269,7 @@ class NodeServer {
 		var fallback = host == null;
 		if( host == null ) host = "::";
 		var webDir = env("GALAXY55_WEB_DIR");
+		var webDb = new PgGate(store.pool, WEB_DB, WEB_DB_QUEUE, WEB_DB_WAIT_MS);
 		var config : NodeHttp.NodeHttpConfig = {
 			selfUrl : env("SELF_URL"),
 			etwinUrl : env("ETERNALTWIN_URL"),
@@ -273,11 +284,11 @@ class NodeServer {
 				return row != null && row.record != "";
 			},
 			isOperator : id -> server.operators.exists(id),
-			gallery : new KubeGalleryStore(store.pool),
+			gallery : new KubeGalleryStore(webDb),
 			serverKubes : () -> server.kubes.list,
 			log : s -> server.files.log(s),
 		};
-		var web = new WebStore(store.pool);
+		var web = new WebStore(webDb);
 		function listen( h : String ) {
 			http = NodeHttp.open(h, port, web, config, function() {
 				server.files.log("web: HTTP and WebSocket /ws on [" + h + "]:" + port + (webDir != null ? " (serving " + webDir + ")" : ""));
@@ -306,7 +317,7 @@ class NodeServer {
 		var origin : Null<String> = self == null ? null : try (js.Syntax.code("new URL({0}).origin", self) : String) catch( e : Dynamic ) null;
 		if( origin == null ) server.files.log("web: SELF_URL is not set, the WebSocket accepts any Origin (development only)");
 		ws = NodeWsListener.attach(http.server, origin, function( req ) {
-			return http.sessionOf(req).then(function( s ) return s == null ? null : { id : s.etwinId, name : s.name });
+			return http.socketSession(req).then(function( s ) return s == null ? null : { id : s.etwinId, name : s.name });
 		}, function( s ) server.files.log(s));
 		if( !wsSource ) {
 			wsSource = true;

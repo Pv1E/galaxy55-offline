@@ -38,6 +38,9 @@ typedef NodeHttpConfig = {
  *   If-Match (dos pestanas no se pisan), If-None-Match: * para crear; GET ...?previous: la version anterior.
  * - /api/kubes: la galeria de kubes (KubeGalleryHttp).
  * - Con GALAXY55_WEB_DIR, el resto se sirve de esa carpeta (desarrollo).
+ * - Limites de /api (429 con Retry-After): por IP (IP_BURST, IP_PER_MINUTE), por cuenta con sesion (ACCOUNT_BURST,
+ *   ACCOUNT_PER_MINUTE) y para lo que escribe en la cuenta (WRITE_BURST, WRITE_PER_MINUTE); la base, como mucho 2 de sus 4
+ *   conexiones para las paginas (PgGate: 503 si esta ocupada).
  * sessionOf: la sesion de una peticion por su cookie (la usara tambien el WebSocket del juego).
  */
 class NodeHttp {
@@ -56,6 +59,20 @@ class NodeHttp {
 	 */
 	static inline var AUTH_BURST = 20;
 	static inline var AUTH_PER_MINUTE = 4;
+	/**
+	 * Limites de /api, medidos con un jugador normal (entrar, la galeria en sus tres vistas con busqueda, vista 3D y tres "Voir
+	 * plus", el juego y su WebSocket): 76 peticiones en el peor minuto, 28 en el peor segundo (las imagenes de una pagina de la
+	 * galeria). Por IP, todo /api salvo /api/status (no toca la base) y el WebSocket /ws: 300 seguidas y 300 por minuto (unos 4
+	 * jugadores asi detras de la misma IP). Por cuenta, lo que pide sesion: 120 seguidas y 120 por minuto. Lo que escribe en la
+	 * cuenta (archivos de hasta 2 MiB, kubes mandados a la galeria): 20 seguidas y 10 por minuto (el juego guarda cada 2 minutos;
+	 * la galeria acepta 10 kubes al dia). El staff (GALAXY55_OPERATORS) no tiene limite por cuenta
+	 */
+	static inline var IP_BURST = 300;
+	static inline var IP_PER_MINUTE = 300;
+	static inline var ACCOUNT_BURST = 120;
+	static inline var ACCOUNT_PER_MINUTE = 120;
+	static inline var WRITE_BURST = 20;
+	static inline var WRITE_PER_MINUTE = 10;
 	static inline var FETCH_MS = 15000;
 	/** purga de las sesiones caducadas: cada hora */
 	static inline var PURGE_MS = 3600 * 1000;
@@ -79,6 +96,12 @@ class NodeHttp {
 	/** los state dados por /oauth/login que esperan su /oauth/callback -> cuando caducan (ms); en orden de llegada */
 	var states = new js.lib.Map<String, Float>();
 	var authLimit = new RateLimit(AUTH_BURST, AUTH_PER_MINUTE);
+	var ipLimit = new RateLimit(IP_BURST, IP_PER_MINUTE);
+	var accountLimit = new RateLimit(ACCOUNT_BURST, ACCOUNT_PER_MINUTE);
+	var writeLimit = new RateLimit(WRITE_BURST, WRITE_PER_MINUTE);
+	/** peticiones rechazadas porque la base estaba ocupada (503), para el registro: una linea por minuto como mucho */
+	var busyCount = 0;
+	var busyLogged = -1e9;
 
 	function new( store : WebStore, config : NodeHttpConfig ) {
 		this.store = store;
@@ -181,6 +204,19 @@ class NodeHttp {
 		return t == null ? Promise.resolve(null) : store.findSession(t);
 	}
 
+	/**
+	 * la sesion de una conexion al WebSocket del juego (/ws), con el limite por IP de /api: null sin sesion, por encima del limite
+	 * o con la base ocupada (401)
+	 */
+	public function socketSession( req : IncomingMessage ) : Promise<Null<WebSession>> {
+		if( ipLimit.take(RateLimit.ipKey(clientIp(req))) > 0 ) return Promise.resolve(null);
+		return sessionOf(req).catchError(function( e : Dynamic ) : Null<WebSession> {
+			if( !PgGate.isBusy(e) ) throw e;
+			noteBusy();
+			return null;
+		});
+	}
+
 	function cookie( name : String, value : String, path : String, maxAge : Int ) : String {
 		return name + "=" + value + "; Path=" + path + "; Max-Age=" + maxAge + "; HttpOnly; SameSite=Lax" + (secure ? "; Secure" : "");
 	}
@@ -210,13 +246,33 @@ class NodeHttp {
 			sendError(res, 403, "origin", "cross-origin request refused");
 			return;
 		}
+		// por IP, antes de leer la sesion; /api/status no toca la base
+		if( StringTools.startsWith(path, "/api/") && path != "/api/status" && !within(res, ipLimit, RateLimit.ipKey(clientIp(req))) ) return;
 		var p : Promise<Dynamic> = try route(req, res, method, path, query) catch( e : Dynamic ) Promise.reject(e);
 		if( p != null ) p.then(null, function( e : Dynamic ) {
+			if( PgGate.isBusy(e) ) {
+				noteBusy();
+				if( res.headersSent ) res.destroy();
+				else {
+					res.setHeader("Retry-After", "5");
+					sendError(res, 503, "busy", "the server is busy: try again in a few seconds");
+				}
+				return null;
+			}
 			log("web: error on " + method + " " + rawPath + ": " + errorText(e));
 			if( !res.headersSent ) sendError(res, 500, "internal", "internal error");
 			else res.destroy();
 			return null;
 		});
+	}
+
+	function noteBusy() {
+		busyCount++;
+		var now = haxe.Timer.stamp();
+		if( now - busyLogged < 60 ) return;
+		log("web: database busy, " + busyCount + " web request(s) refused (the game keeps its own connections)");
+		busyCount = 0;
+		busyLogged = now;
 	}
 
 	function sameOrigin( req : IncomingMessage ) : Bool {
@@ -318,12 +374,15 @@ class NodeHttp {
 		return out;
 	}
 
-	function withSession( req : IncomingMessage, res : ServerResponse, f : WebSession -> Promise<Dynamic> ) : Promise<Dynamic> {
+	/** f con la sesion de la peticion (401 sin ella), dentro de los limites de la cuenta; write: escribe en la cuenta */
+	function withSession( req : IncomingMessage, res : ServerResponse, f : WebSession -> Promise<Dynamic>, write = false ) : Promise<Dynamic> {
 		return sessionOf(req).then(function( s : WebSession ) : Promise<Dynamic> {
 			if( s == null ) {
 				sendError(res, 401, "no_session", "not logged in");
 				return Promise.resolve(null);
 			}
+			if( !isOperator(s.etwinId) && (!within(res, accountLimit, s.etwinId) || (write && !within(res, writeLimit, s.etwinId))) )
+				return Promise.resolve(null);
 			return f(s);
 		});
 	}
@@ -618,7 +677,7 @@ class NodeHttp {
 						}
 						return null;
 					});
-				}));
+				}), true);
 			case "DELETE":
 				var cond = condition(req);
 				return withSession(req, res, s -> store.deleteFile(s.etwinId, path, cond).then(function( r : WebDeleteResult ) {
@@ -637,7 +696,7 @@ class NodeHttp {
 							sendError(res, 428, "version_required", "send If-Match with the version to delete (or *)", { version : current });
 					}
 					return null;
-				}));
+				}), true);
 			default:
 				return null;
 		}
