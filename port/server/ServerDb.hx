@@ -89,6 +89,9 @@ class ServerDb {
 	/** meta de la bienvenida de un jugador nuevo: WELCOME_KEY + su uid, "1" la espera (en el tutorial) y "0" ya dada (ServerWorlds.welcomeNew) */
 	public static inline var WELCOME_KEY = "welcome:";
 
+	/** meta del ultimo dia en que un jugador recibio un planeta cedido (CTransfer): TRANSFER_KEY + su uid, ServerStats.dayKey (ServerWorlds) */
+	public static inline var TRANSFER_KEY = "transfer:";
+
 	public function meta( k : String ) : Null<String> return store.meta(k);
 
 	public function setMeta( k : String, v : String ) store.setMeta(k, v);

@@ -1119,6 +1119,14 @@ class ServerWorlds {
 				s.send(SNotice("mp.transfer.full", [t.display]));
 				return;
 			}
+			// uno cedido al dia como mucho por jugador que lo recibe, se lo den uno u otros (fecha del servidor, ServerStats.dayKey):
+			// quien lo recibe no tiene que aceptarlo, y uno que no pudiera abandonar le quitaria una licencia. El dia queda en la base
+			// (meta ServerDb.TRANSFER_KEY + uid): volver a arrancar el servidor no lo borra
+			var today = ServerStats.dayKey(Sys.time());
+			if( db.meta(ServerDb.TRANSFER_KEY + t.uid) == today ) {
+				s.send(SNotice("mp.transfer.daily", [t.display]));
+				return;
+			}
 			var a = readAccess(row.access);
 			a.guests = a.guests.filter(g -> g != t.uid && g != s.uid);
 			// el que lo cede se queda invitado
@@ -1127,6 +1135,9 @@ class ServerWorlds {
 			row.owner = t.uid;
 			if( s.record.uni != null && row.galaxy == s.uid ) s.record.uni.licenses = s.record.uni.licenses.filter(l -> l != pid);
 			saveRecord(s);
+			// el dia, en la misma transaccion que el dueno nuevo (saveAccess la cierra)
+			db.begin();
+			db.setMeta(ServerDb.TRANSFER_KEY + t.uid, today);
 			saveAccess(row, a, before);
 			server.files.log(s.display + " gives " + row.gkey + " to " + t.display);
 			t.send(SNotice("mp.transfer.got", [s.display]));
