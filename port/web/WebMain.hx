@@ -49,7 +49,10 @@ class WebMain {
 				return s.id == "" ? Promise.resolve(null) : WebAccountStore.open();
 			}).then(function( acc : WebAccountStore ) {
 				account = acc;
-				if( acc != null ) acc.onBusy = function( b ) setText("saving", b ? t("play.saving") : "");
+				if( acc != null ) {
+					acc.onBusy = function( b ) setText("saving", b ? t("play.saving") : "");
+					acc.onConflict = conflict;
+				}
 				return true;
 			});
 		}).then(function( ok : Bool ) {
@@ -165,6 +168,29 @@ class WebMain {
 		}
 		var why = new js.html.URLSearchParams(js.Browser.location.search).get("login");
 		if( why == "denied" || why == "expired" || why == "error" || why == "disabled" ) setKey("login-message", "login." + why);
+	}
+
+	/**
+	 * una partida (o los ajustes) de esta pestana se ha guardado en otro sitio mientras se jugaba aqui: esta pestana ya no la manda
+	 * (WebAccountStore.conflict). El marco del juego lo dice, con un boton que recarga la pagina con lo de la cuenta
+	 */
+	static function conflict( rel : String ) {
+		var d = js.Browser.document;
+		var box = d.getElementById("conflict");
+		if( box == null ) return;
+		// si llegan las dos, la partida antes que los ajustes
+		var settings = rel == "settings.json";
+		if( !settings || box.style.display != "block" ) setKey("conflict-title", settings ? "play.conflict.settings" : "play.conflict");
+		box.style.display = "block";
+		// el puntero, libre para el boton
+		if( d.pointerLockElement != null ) d.exitPointerLock();
+		var b = d.getElementById("conflict-reload");
+		b.onclick = function() {
+			// sin el aviso del navegador al salir de una partida (index.html): lo de aqui ya no se iba a guardar
+			if( site != null ) site.leaving = true;
+			js.Browser.location.reload();
+		};
+		b.focus();
 	}
 
 	static function loadResources() : Promise<Dynamic> {
