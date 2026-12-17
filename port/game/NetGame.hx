@@ -269,7 +269,8 @@ class NetGame {
 			g.world.reduceWater();
 			applying = false;
 		case SInventory(ack, inv):
-			applyInv(ack, inv);
+			// con cambios de la cantina abierta aun sin contestar es el de antes de ellos: el de la ultima respuesta llega despues
+			if( !chests.moving() ) applyInv(ack, inv);
 		case SAddLoot(l):
 			addLoot(l);
 		case SDeleteLoot(id):
