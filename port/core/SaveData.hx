@@ -40,6 +40,9 @@ typedef UniInfo = {
 	@:optional var robot : { x : Float, y : Float };
 	/** la partida esta en el espacio (despegaste y no has aterrizado): al cargarla se abre el mapa */
 	@:optional var space : Bool;
+	/** multijugador (anadido del port, solo en el servidor): el planeta de otro jugador en el que esta (su clave, galaxia:planeta);
+	    al volver se entra en el como en uno suyo. null en los suyos y en el espacio */
+	@:optional var visit : String;
 	/** en el espacio: donde esta la nave en el sector o, con sys, dentro de ese sistema (anadido del port; antes no se guardaba y al
 	    cargar la partida la nave salia en la entrada del sistema) */
 	@:optional var ship : MapShip;
@@ -342,6 +345,7 @@ class SaveData {
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
 			space : o.space == true ? true : null,
+			visit : Std.isOfType(o.visit, String) ? o.visit : null,
 			ship : readMapShip(o.ship),
 			traveled : o.traveled != null ? num(o.traveled) : 0,
 			licenses : ints(o.licenses),

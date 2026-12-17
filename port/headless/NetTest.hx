@@ -4748,9 +4748,10 @@ class NetTest {
 	}
 
 	/**
-	 * En el planeta de otro jugador la partida sigue en el espacio de su galaxia: el sitio de alli no pasa a ella. Antes pasaba, y
-	 * al volver el juego cargaba el planeta de la partida (otro, a veces mas pequeno) con ese sitio: en el navegador leia fuera de
-	 * las celdas y la carga se quedaba parada. En su propio planeta el sitio si se guarda
+	 * El planeta de otro jugador al que se ha ido (CLand con su galaxia) es como uno suyo: la partida lo apunta (uni.visit) con el
+	 * sitio de alli, y al volver se entra en el, en el mismo sitio. Al despegar, o si ya no se puede entrar, en el espacio de su
+	 * galaxia y en su nave (antes el sitio de alli quedaba en su partida en el espacio: al volver, el juego cargaba el planeta de la
+	 * partida, a veces mas pequeno, con ese sitio, y en el navegador la carga se quedaba parada). En su propio planeta, como siempre
 	 */
 	static function foreignPlaceTest( dir : String ) {
 		deleteDir(dir);
@@ -4779,37 +4780,67 @@ class NetTest {
 			c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
 			return until(() -> s.record.life == life, 6);
 		}
+		// Sek se va (leave) y vuelve a entrar (join: la partida que le llega, en JSON)
+		var sek = se;
+		function leave() {
+			sek.client.close();
+			var old = sek.id;
+			until(() -> @:privateAccess server.sessionById(old) == null);
+		}
+		function join() : Dynamic {
+			sek = add(new TestClient("Sek", secret(151)));
+			sek.tcp(55124);
+			var rec : Dynamic = null;
+			until(() -> {
+				for( m in sek.msgs ) switch( m ) {
+					case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 64 << 20));
+					default:
+				}
+				rec != null;
+			});
+			return rec;
+		}
+		function reconnect() : Dynamic {
+			leave();
+			return join();
+		}
 		check("ajeno: Pia aterriza en su planeta", lands(pl) == true);
 		var pinst = sess(pl).instance;
 		check("ajeno: el planeta de Pia se genera", until(() -> pinst.ready(), 30));
-		var pid = pinst.row.pid, ppub = server.db.pubOf(sess(pl).uid);
+		var pid = pinst.row.pid, ppub = server.db.pubOf(sess(pl).uid), gkey = pinst.row.gkey;
 		pl.client.send(CInvite(pid, se.id));
 		until(() -> se.notice("mp.invited"));
-		var ss = sess(se), suid = sess(se).uid;
-		var bx = ss.record.px, by = ss.record.py, bz = ss.record.pz;
+		var suid = sess(se).uid;
 		se.client.send(CLand(ppub, pid));
-		check("ajeno: Sek aterriza invitado en el de Pia", until(() -> ss.instance == pinst));
+		check("ajeno: Sek aterriza invitado en el de Pia", until(() -> sess(se).instance == pinst));
+		check("ajeno: su partida apunta el planeta de Pia", sess(se).record.uni.visit == gkey && sess(se).record.uni.space != true);
 		check("ajeno: la partida de Sek llega desde alli", save(se, 300.5, 7));
-		check("ajeno: el sitio de alli no pasa a su partida", ss.record.px == bx && ss.record.py == by && ss.record.pz == bz,
-			ss.record.px + "," + ss.record.py + "," + ss.record.pz + " en vez de " + bx + "," + by + "," + bz);
-		check("ajeno: su partida sigue en el espacio de su galaxia", ss.record.uni.space == true);
-		se.client.close();
-		until(() -> @:privateAccess server.sessionById(se.id) == null);
+		check("ajeno: el sitio de alli se guarda, como en los suyos", sess(se).record.px == 300.5 && sess(se).record.pz == 40, "" + sess(se).record.px);
+		var rec = reconnect();
 		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(suid).record);
-		check("ajeno: guardada al salir, sin el sitio de alli", (saved.px : Float) == bx && saved.uni.space == true, saved.px + " " + saved.uni.space);
-		var back = add(new TestClient("Sek", secret(151)));
-		back.tcp(55124);
-		var rec : Dynamic = null;
-		until(() -> {
-			for( m in back.msgs ) switch( m ) {
-				case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 64 << 20));
-				default:
-			}
-			rec != null;
-		});
-		check("ajeno: al volver, en el espacio con el sitio de antes", rec != null && rec.planetData != true && rec.uni.space == true && (rec.px : Float) == bx,
-			rec == null ? "sin partida" : rec.px + " " + rec.uni.space);
-		check("ajeno: en su planeta, el sitio de Pia si se guarda", save(pl, 20.5, 6) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
+		check("ajeno: guardada al salir con el planeta de Pia y su sitio", Std.string(saved.uni.visit) == gkey && saved.uni.space != true && (saved.px : Float) == 300.5,
+			saved.uni.visit + " " + saved.uni.space + " " + saved.px);
+		check("ajeno: al volver, en el planeta de Pia (su terreno detras)", rec.planetData == true && rec.foreignAt != null && Std.string(rec.foreignAt.pub) == ppub
+			&& rec.foreignAt.pid == pid && until(() -> sek.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _)))), Std.string(rec.foreignAt));
+		check("ajeno: dentro del mismo planeta que Pia, en el mismo sitio", sess(sek).instance == pinst && (rec.px : Float) == 300.5 && sess(sek).record.px == 300.5,
+			rec.px + "");
+		// despega: al volver, en el espacio de su galaxia
+		sek.client.send(CTakeoff);
+		until(() -> sess(sek).instance == null);
+		check("ajeno: al despegar, ya no apunta el planeta de Pia", sess(sek).record.uni.visit == null && sess(sek).record.uni.space == true);
+		rec = reconnect();
+		check("ajeno: despegado, al volver en el espacio", rec.planetData != true && rec.uni.space == true && sess(sek).instance == null);
+		// vuelve a aterrizar alli, se va, y Pia le quita el acceso: al volver, en el espacio y en su nave (el sitio de alli no vale)
+		sek.client.send(CLand(ppub, pid));
+		until(() -> sess(sek).instance == pinst);
+		save(sek, 200.5, 6);
+		leave();
+		pl.client.send(CRemoveGuest(pid, server.db.pubOf(suid)));
+		until(() -> false, 0.3);
+		rec = join();
+		check("ajeno: sin acceso, al volver en el espacio y en su nave", rec.planetData != true && rec.uni.space == true && (rec.px : Float) == -1
+			&& sess(sek).instance == null && sess(sek).record.uni.visit == null, rec.px + " " + rec.uni.space);
+		check("ajeno: en su planeta, el sitio de Pia se guarda", save(pl, 20.5, 6) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
 		server.stop();
 		clients = [];
 	}

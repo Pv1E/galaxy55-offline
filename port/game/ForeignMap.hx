@@ -48,6 +48,17 @@ class ForeignMap {
 		return t == null ? "?" : new StarNames(t.sector).planet(Std.int(t.pid / 10), t.pid % 10);
 	}
 
+	/**
+	 * el id en el mapa del planeta pid de la galaxia pub con la lista list (targets queda con ella, como al hacer el mapa), o -1. Al
+	 * volver a una partida que estaba en el planeta de otro jugador (ServerWorlds.sendRecord: foreignAt) el mapa aun no se ha hecho
+	 */
+	public static function mapIdOf( list : Array<NetForeign>, pub : String, pid : Int ) : Int {
+		var d : ExpInfos = { sector : null, systems : [], shipPos : null, energy : 0, freeLicense : false };
+		inject(d, list);
+		for( id => t in targets ) if( t.pub == pub && t.pid == pid ) return id;
+		return -1;
+	}
+
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
 		targets = new Map();
 		if( list == null ) return;
