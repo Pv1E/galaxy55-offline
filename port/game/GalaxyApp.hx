@@ -5766,6 +5766,10 @@ class GalaxyApp extends hxd.App {
 			if( game.net != null ) game.net.sentThrow(slot + 1, n) else game.throwStack(b, n);
 		};
 		if( game.net != null ) invScreen.onLayout = game.net.sentLayout;
+		// en la nodriza multijugador (sin NetGame) tambien se le manda: el servidor seguia con el orden de antes y lo devolvia con el
+		// siguiente inventario (una compra en la tienda) y al salir
+		else if( mp != null && mp.isPlaying() && game.hangar == null )
+			invScreen.onLayout = function() if( mp != null && mp.isPlaying() && game != null ) mp.client.send(CInvLayout(0, ServerItems.netInv(game.inv.inv)));
 		if( game.canSwitchMode() ) invScreen.addCornerButton(ModeSwitch.button(null, game.creative, switchMode));
 		paletteOpen = true;
 		captureMouse(false);
