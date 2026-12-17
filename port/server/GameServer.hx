@@ -27,7 +27,10 @@ class Session {
 	public var created = haxe.Timer.stamp();
 	/** el jugador del anfitrion (en memoria): sin limites de ritmo ni de tiempo; echarle pararia su servidor para todos */
 	public var local(default, null) : Bool;
-	/** IP de la conexion TCP ("" en memoria), para los limites por direccion */
+	/**
+	 * de donde viene ("" en memoria), para los limites por direccion (GameServer.addressKey): la IP, una IPv6 por su /64; del
+	 * WebSocket detras del proxy sin X-Real-IP, la cuenta de Eternaltwin (NodeWsListener.realIp)
+	 */
 	public var ip(default, null) : String;
 	public var chatRate = new TokenBucket(2, 5);
 	public var msgRate = new TokenBucket(60, 120);
@@ -86,7 +89,7 @@ class Session {
 		channel = new Channel(t);
 		local = Std.isOfType(t, LocalTransport);
 		var p = t.peerName(), i = p.lastIndexOf(":");
-		ip = local ? "" : i > 0 ? p.substr(0, i) : p;
+		ip = local ? "" : GameServer.addressKey(i > 0 ? p.substr(0, i) : p);
 	}
 
 	/** nunca lanza (cambio del port): lo que no se puede mandar queda en failed y GameServer corta la conexion */
@@ -534,7 +537,70 @@ class GameServer {
 		}
 	}
 
-	static inline function loopback( ip : String ) return StringTools.startsWith(ip, "127.");
+	/**
+	 * esta maquina, sin limites por direccion: 127.x.x.x, ::1 y una IPv4 en IPv6 (::ffff:127.x.x.x). Cambio del port: antes solo
+	 * "127.", y el "::1" del nginx de Katal (NodeWsListener) era una IP de fuera
+	 */
+	public static function loopback( ip : String ) : Bool {
+		var a = ip.toLowerCase();
+		if( StringTools.startsWith(a, "::ffff:") && a.indexOf(".") > 0 ) a = a.substr(7);
+		if( StringTools.startsWith(a, "127.") ) return true;
+		var g = ipv6(a);
+		if( g == null ) return false;
+		for( i in 0...7 ) if( g[i] != 0 ) return false;
+		return g[7] == 1;
+	}
+
+	/**
+	 * la direccion de ip para los limites por IP (anadido del port): una IPv6 cuenta por su /64, lo que tiene cada abonado (con
+	 * una direccion por conexion, el limite no servia de nada); una IPv4, esta maquina y lo demas (la cuenta de NodeWsListener)
+	 * tal cual
+	 */
+	public static function addressKey( ip : String ) : String {
+		if( loopback(ip) ) return ip;
+		var g = ipv6(ip);
+		if( g == null ) return ip;
+		return [for( i in 0...4 ) StringTools.hex(g[i]).toLowerCase()].join(":") + "::/64";
+	}
+
+	/** los 8 grupos de 16 bits de una IPv6 ("2001:db8::1", con una IPv4 al final o "%zona"); null si no lo es */
+	static function ipv6( ip : String ) : Null<Array<Int>> {
+		var a = ip.toLowerCase();
+		var pct = a.indexOf("%");
+		if( pct >= 0 ) a = a.substr(0, pct);
+		var halves = a.split("::");
+		if( a.indexOf(":") < 0 || halves.length > 2 ) return null;
+		var parts = [for( h in halves ) h == "" ? [] : h.split(":")];
+		var groups = [for( _ in 0...2 ) new Array<Int>()];
+		for( k in 0...parts.length ) for( j in 0...parts[k].length ) {
+			var p = parts[k][j];
+			if( p.indexOf(".") >= 0 ) {
+				// una IPv4 al final: los dos ultimos grupos
+				var q = p.split(".");
+				if( k != parts.length - 1 || j != parts[k].length - 1 || q.length != 4 ) return null;
+				var v = 0;
+				for( x in q ) {
+					var n = Std.parseInt(x);
+					if( n == null || n < 0 || n > 255 || Std.string(n) != x ) return null;
+					v = (v << 8) | n;
+				}
+				groups[k].push(v >>> 16);
+				groups[k].push(v & 0xFFFF);
+				continue;
+			}
+			if( p.length == 0 || p.length > 4 ) return null;
+			var n = 0;
+			for( c in 0...p.length ) {
+				var d = "0123456789abcdef".indexOf(p.charAt(c));
+				if( d < 0 ) return null;
+				n = (n << 4) | d;
+			}
+			groups[k].push(n);
+		}
+		var missing = 8 - groups[0].length - groups[1].length;
+		if( halves.length == 1 ? missing != 0 : missing < 1 ) return null;
+		return groups[0].concat([for( _ in 0...(halves.length == 1 ? 0 : missing) ) 0]).concat(groups[1]);
+	}
 
 	/** los mensajes llegados de s, lo que espera (su partida, held) y lo que no cuadra (sin noticias, no lee lo que se le manda) */
 	function pumpSession( s : Session, now : Float ) {

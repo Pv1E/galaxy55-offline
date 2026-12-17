@@ -41,6 +41,10 @@ The repository is laid out for Katal's automatic deployment of Node applications
   the channel `environment`).
 - nginx sends `/api` and `/oauth` to `main_port`, and `/ws` (with `Upgrade`) to `wss_port`: both are the same port, the HTTP
   port of the server. It listens on `::` (nginx uses `[::1]`).
+- The limits by address of the game (connections not logged in yet, handshakes) need the player's address in `X-Real-IP`
+  (`proxy_set_header X-Real-IP $remote_addr;` on `/ws`, which also replaces one sent by the browser). The server only reads it
+  on connections from the machine itself. Without it, the log says so once and those limits count each Eternaltwin account
+  apart.
 - Account files go up to 2 MiB (`PUT /api/files/...`): nginx refuses bodies over `client_max_body_size` (1 MiB by default)
   with a 413, so the generated configuration needs `client_max_body_size 3m;` at least for `/api`. To check on the first
   deployment.
