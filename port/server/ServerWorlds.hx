@@ -1276,10 +1276,21 @@ class ServerWorlds {
 	function blockChange( s : Session, m : ClientMsg ) {
 		var inst = s.instance;
 		if( inst == null ) return;
+		// lo que no se hace: la celda vuelve a ser la del servidor y el inventario tambien (el bloque puesto o la carga del laser que
+		// el juego ya ha quitado de su copia). Con ack, lo que el juego adelanto hasta esta orden ya no cuenta (NetGame.applyInv):
+		// antes, tras una pose rechazada, su inventario se quedaba con un kube de menos hasta la siguiente orden aceptada, y sin
+		// derecho a construir la celda volvia vacia
+		function refuse( seq : Int, x : Int, y : Int, z : Int ) {
+			var w = inst.ready() ? inst.world : null;
+			var inside = w != null && x < w.size && y < w.size && z < WorldData.HEIGHT;
+			s.send(SSetResult(seq, false, inside ? w.valueAt(((x + y * w.size) << WorldData.ZBITS) | z) : 0));
+			if( seq > s.ack ) s.ack = seq;
+			items.sendInv(s);
+		}
 		// en una cometa, acabado su tiempo no se toca nada (el cliente ya ha vuelto a la nave)
 		if( s.rights & RBuild == 0 || cometOver(s) ) {
 			switch( m ) {
-			case CBreak(seq, _, _, _, _), CPlace(seq, _, _, _, _, _, _): s.send(SSetResult(seq, false, 0));
+			case CBreak(seq, x, y, z, _), CPlace(seq, x, y, z, _, _, _): refuse(seq, x, y, z);
 			default:
 			}
 			return;
@@ -1297,12 +1308,13 @@ class ServerWorlds {
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
-			// anti-triche: no mas rapido que el laser (antes de gastar la carga)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur, x, y, z)
+			// anti-triche: no mas rapido que el laser (antes de gastar la carga). Solo lo que el laser apunta (PCanPick: ni el agua, ni la
+			// lava, ni la decoracion), o la hierba alta que el juego rompe antes de poner encima (PortRules.placeOver): antes se rompia
+			// cualquier bloque, tambien el mar
+			if( cur == null || cur.index != gi || z < 1 || !(cur.hasProp(PCanPick) || PortRules.placeOver(cur)) || !near(s, inst, x, y, z)
+				|| !server.cheat.mine(s, cur, x, y, z)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
-				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
-				// la carga que el juego ya ha quitado de su copia vuelve a verse
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
 			w.setBlock(x, y, z, null);
@@ -1310,7 +1322,7 @@ class ServerWorlds {
 			inst.process.onSet(x, y, z, cur, null);
 			s.send(SSetResult(seq, true, 0));
 			server.stats.add("break", 1);
-		case CPlace(seq, x, y, z, gi, level, slot):
+		case CPlace(seq, x, y, z, gi, _, slot):
 			if( z >= WorldData.SHIP_Z ) { s.send(SSetResult(seq, true, gi)); return; }
 			var w = inst.world;
 			var b = gi < Block.all.length ? Block.all[gi] : null;
@@ -1318,23 +1330,23 @@ class ServerWorlds {
 			var inside = x < w.size && y < w.size && z >= 1 && z < WorldData.HEIGHT - 1;
 			var cur = inside ? w.blockAtKey(key) : null;
 			if( b == null || !inside || (cur != null && !cur.canOverride() && cur.type != BTWater) || !near(s, inst, x, y, z) ) {
-				s.send(SSetResult(seq, false, inside ? w.valueAt(key) : 0));
+				refuse(seq, x, y, z);
 				return;
 			}
 			// el agua no se pone en la esfera de una braise solidificada (el cliente ya no la manda): no se gasta, y el inventario
 			// del jugador vuelve a ser el del servidor
 			if( WorldProcess.repelled(b) && inst.process.heated(x, y, z) ) {
-				s.send(SSetResult(seq, false, w.valueAt(key)));
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
 			// el bloque sale de su inventario (lo lleva el servidor): si no lo tiene, no se pone
 			if( !items.consumeForPlace(s, slot, gi) ) {
-				s.send(SSetResult(seq, false, w.valueAt(key)));
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
-			if( b.type == BTWater ) w.setWater(x, y, z, b, level) else w.setBlock(x, y, z, b);
+			// el agua puesta por un jugador se extiende como la cascada (WorldProcess.PLACED), como en el juego: el nivel lo pone el
+			// servidor. Antes se tomaba el del mensaje, y con 0 era agua del mar, que inunda sin fin
+			if( b.type == BTWater ) w.setWater(x, y, z, b, WorldProcess.PLACED) else w.setBlock(x, y, z, b);
 			inst.process.onSet(x, y, z, cur, b);
 			s.send(SSetResult(seq, true, gi));
 			s.ack = seq;

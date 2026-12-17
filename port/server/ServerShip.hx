@@ -169,9 +169,12 @@ class ServerShip {
 		var lx = (p.x - s.shipDX) % size, ly = (p.y - s.shipDY) % size;
 		if( lx < 0 ) lx += size;
 		if( ly < 0 ) ly += size;
+		// dentro del volumen de la nave: con un estado mas alto (Msg.readState deja hasta 10000) el suelto salia mas alla de lo que
+		// lee el juego (Msg.readLoot) y el que lo tiraba perdia la conexion
+		var z = Math.min(p.z, WorldData.SHIP_Z + WorldData.HEIGHT) + 1.2;
 		var id = nextId++;
 		loot.set(id, { b : b, n : n });
-		s.send(SAddLoot({ id : id, x : lx + Math.cos(p.yaw), y : ly + Math.sin(p.yaw), z : p.z + 1.2, vx : Math.cos(p.yaw) * 0.3, vy : Math.sin(p.yaw) * 0.3,
+		s.send(SAddLoot({ id : id, x : lx + Math.cos(p.yaw), y : ly + Math.sin(p.yaw), z : z, vx : Math.cos(p.yaw) * 0.3, vy : Math.sin(p.yaw) * 0.3,
 			vz : 0., gi : b.index, n : n, delay : 0., container : false }));
 	}
 
