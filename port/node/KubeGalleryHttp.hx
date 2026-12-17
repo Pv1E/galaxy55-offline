@@ -14,7 +14,7 @@ import WebStore;
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
  *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
  *   de abajo, para el staff); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina. Un jugador no puede mandar un bloque del juego
- *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de PENDING_MAX kubes nuevos que esperan; el staff si.
+ *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de DAILY kubes al dia; el staff si.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
  *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn&q=texto; GET
  *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
@@ -138,7 +138,7 @@ class KubeGalleryHttp {
 		if( parts.length == 1 ) {
 			if( !http.allow(res, method, ["GET"]) ) return null;
 			return http.withSession(req, res, s -> store.mine(s.etwinId).then(function( r ) {
-				sendJson(res, 200, { kubes : r.kubes, waiting : r.waiting, limit : KubeGalleryStore.PENDING_MAX });
+				sendJson(res, 200, { kubes : r.kubes, today : r.today, limit : KubeGalleryStore.DAILY });
 				return null;
 			}));
 		}
@@ -215,8 +215,8 @@ class KubeGalleryHttp {
 						sendJson(res, 200, { kube : m, changed : true });
 					case Unchanged(m):
 						sendJson(res, 200, { kube : m, changed : false });
-					case PendingLimit(max):
-						sendError(res, 429, "pending_limit", "at most " + max + " new kubes waiting for approval", { limit : max });
+					case DailyLimit(max):
+						sendError(res, 429, "daily_limit", "at most " + max + " kubes a day", { limit : max });
 				}
 				return null;
 			});
