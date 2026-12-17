@@ -7,6 +7,9 @@ import NetClient.NetEvent;
  * Node con PORT y SELF_URL, la base del .env. Crea en web_sessions una sesion para cada bot (como la que deja la conexion con
  * Eternaltwin, sin pasar por ella) y los bots entran por /ws con su cookie:
  * - sin sesion: 401; con otro Origin: 403;
+ * - contra un servidor de esta maquina (sin proxy, como detras de un nginx que no manda X-Real-IP): conexiones que no dicen nada
+ *   de una misma cuenta no cierran la puerta a los demas (solo las de mas de esa cuenta, RFull), una X-Real-IP de esta maquina no
+ *   quita los limites y una X-Real-IP de verdad cuenta como la IP del jugador;
  * - cada bot entra con su nombre de Eternaltwin, ve a los demas y los oye;
  * - el servidor no manda ningun kube del editor (solo los oficiales);
  * - el primero empieza una partida, aterriza (un SPlanetData grande por el WebSocket), rompe y pone un bloque; despues
@@ -25,6 +28,8 @@ class WsBots {
 	static var store : WebStore;
 	static var pool : Dynamic;
 	static var WS : Dynamic;
+	/** conexiones que entran por /ws y no dicen nada (sin saludo): cada una ocupa una plaza de las que aun no han entrado */
+	static var mutes = new Array<Dynamic>();
 
 	static function check( name : String, ok : Bool, ?info : String ) {
 		if( ok ) Sys.println("ok   " + name) else {
@@ -82,6 +87,28 @@ class WsBots {
 		ws.on("error", function( _ ) end(0));
 	}
 
+	/** n conexiones mudas con esas cabeceras; next con cuantas ha cerrado el servidor enseguida (RFull, o rechazada) */
+	static function openMutes( n : Int, headers : Dynamic, next : Int -> Void ) {
+		var socks = [];
+		for( _ in 0...n ) {
+			var ws : Dynamic = js.Syntax.construct(WS, wsUrl, { headers : headers, perMessageDeflate : false });
+			var s = { ws : ws, gone : false };
+			ws.on("message", function( _ ) s.gone = true);
+			ws.on("close", function( _ ) s.gone = true);
+			ws.on("error", function( _ ) s.gone = true);
+			socks.push(s);
+			mutes.push(ws);
+		}
+		until(() -> false, 1.5, function( _ ) next(Lambda.count(socks, s -> s.gone)));
+	}
+
+	static function closeMutes( next : Void -> Void ) {
+		for( ws in mutes ) try ws.terminate() catch( e : Dynamic ) {}
+		mutes = [];
+		// el servidor las ve cerradas en su siguiente vuelta
+		until(() -> false, 0.5, function( _ ) next());
+	}
+
 	static function lastInv( c : WsBot ) : NetInv {
 		var r : NetInv = null;
 		for( m in c.msgs ) switch( m ) { case SInventory(_, i): r = i; default: }
@@ -119,6 +146,11 @@ class WsBots {
 		var names = ["Alice", "Charlie", "Dan", "Eve", "Frank", "Grace", "Heidi", "Ivan"].slice(0, nbots);
 		var tokens = [];
 		var bots = new Array<WsBot>();
+		// las conexiones mudas: solo contra un servidor de esta maquina (detras de un proxy de verdad, todas tendrian la IP de aqui)
+		var host : String = js.Syntax.code("new URL({0}).hostname", selfUrl);
+		var local = host == "localhost" || host == "127.0.0.1" || host == "[::1]";
+		var muteNames = local ? ["Mallory", "Trudy"] : [];
+		var muteTokens = [];
 
 		step("sesiones de los bots", function( next ) {
 			var all = [for( i in 0...names.length ) {
@@ -126,7 +158,11 @@ class WsBots {
 				tokens.push(token);
 				// identificadores fijos: en otra pasada son los mismos jugadores (otra cuenta con el mismo nombre seria Alice#2)
 				store.createSession(token, "00000000-0000-4000-8000-0000000000" + StringTools.hex(0x10 + i, 2).toLowerCase(), names[i]);
-			}];
+			}].concat([for( i in 0...muteNames.length ) {
+				var token = js.node.Crypto.randomBytes(32).toString("base64url");
+				muteTokens.push(token);
+				store.createSession(token, "00000000-0000-4000-8000-0000000000" + StringTools.hex(0x1E + i, 2).toLowerCase(), muteNames[i]);
+			}]);
 			js.lib.Promise.all(all).then(function(_) {
 				check(names.length + " sesiones creadas", true);
 				next();
@@ -147,6 +183,13 @@ class WsBots {
 			check("otro Origin: 403", code == 403, "" + code);
 			next();
 		}));
+		if( !local ) Sys.println("     (servidor que no es de esta maquina: sin las pruebas de conexiones mudas)");
+		// 9 conexiones mudas de una cuenta, sin X-Real-IP (como detras de un nginx que no la manda): antes, todas con la IP del proxy,
+		// las 8 primeras cerraban la puerta a todos los jugadores; siguen abiertas mientras entran los bots
+		if( local ) step("a medias sin X-Real-IP", function( next ) openMutes(9, { Origin : origin, Cookie : "g55_session=" + muteTokens[0] }, function( gone ) {
+			check("9 conexiones mudas de una cuenta: las de mas cerradas (" + gone + "), las demas esperan", gone >= 1 && gone < 9);
+			next();
+		}));
 		for( i in 0...names.length ) step("entra " + names[i], function( next ) {
 			var ws : Dynamic = js.Syntax.construct(WS, wsUrl, { headers : { Origin : origin, Cookie : "g55_session=" + tokens[i] }, perMessageDeflate : false });
 			ws.binaryType = "nodebuffer";
@@ -163,6 +206,16 @@ class WsBots {
 				next();
 			});
 		});
+		// X-Real-IP de esta maquina (un proxy que deja pasar la del navegador): antes quitaba los limites por IP
+		if( local ) step("a medias con X-Real-IP de esta maquina", function( next ) closeMutes(() -> openMutes(9, { Origin : origin, Cookie : "g55_session=" + muteTokens[1], "X-Real-IP" : "127.0.0.1" }, function( gone ) {
+			check("X-Real-IP: 127.0.0.1 no quita los limites (" + gone + " de 9 cerradas)", gone >= 1 && gone < 9);
+			next();
+		})));
+		// con la IP del jugador (el proxy la manda): las de mas de esa IP se cierran, los bots (sin ella) siguen dentro
+		if( local ) step("a medias con X-Real-IP", function( next ) closeMutes(() -> openMutes(9, { Origin : origin, Cookie : "g55_session=" + muteTokens[1], "X-Real-IP" : "203.0.113.9" }, function( gone ) {
+			check("X-Real-IP de un jugador: las de mas de esa IP cerradas (" + gone + " de 9)", gone >= 1 && gone < 9);
+			closeMutes(next);
+		})));
 		step("se ven", function( next ) {
 			function sees( c : WsBot, n : String ) return c.has(m -> switch( m ) {
 				case SPlayers(l): Lambda.exists(l, p -> p.name == n);
@@ -287,7 +340,7 @@ class WsBots {
 		});
 		step("salir", function( next ) {
 			// las sesiones de prueba se borran (los jugadores se quedan en la base, como cualquier otro)
-			js.lib.Promise.all([for( t in tokens ) store.deleteSession(t)]).then(function(_) next(), function(_) next());
+			js.lib.Promise.all([for( t in tokens.concat(muteTokens) ) store.deleteSession(t)]).then(function(_) next(), function(_) next());
 		});
 		runSteps();
 	}
