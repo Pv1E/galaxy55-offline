@@ -119,6 +119,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la lectura de los .kube (KubeCore.fromKubeFile), para probar deprisa: hl port/out/net_test.hl --kubes
+		if( Sys.args().indexOf("--kubes") >= 0 ) {
+			kubeFormatTest();
+			kubeBombTest();
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
@@ -146,6 +153,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		kubeFormatTest();
+		kubeBombTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
 		chatSafetyTest(Sys.args().length > 0 ? Sys.args()[0] + "_securite" : "port/out/net_test_securite");
@@ -6159,6 +6167,48 @@ class NetTest {
 		for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(sys.io.File.getBytes("port/kubes/acier.kube"))) )
 			if( e.fileName == "kube.json" ) j = haxe.Json.parse(haxe.zip.Reader.unzip(e).toString());
 		check("kubes: los .kube del repositorio van en la version " + KubeCore.FORMAT, repo != null && j != null && j.format == KubeCore.FORMAT);
+	}
+
+	/**
+	 * .kube piegados (bombas de descompresion): una entrada con data descriptor, otra que dice 1000 bytes y da 64 Mo, y una cara de
+	 * 32x32 cuyo IDAT da 64 Mo de ceros. KubeCore.fromKubeFile los rechaza sin descomprimirlos enteros; los del repositorio pasan.
+	 */
+	static function kubeBombTest() {
+		var json = Bytes.ofString(haxe.Json.stringify({ format : KubeCore.FORMAT, name : "t", shape : "cube", faces : ["side"] }));
+		var zlib = haxe.zip.Compress.run(Bytes.alloc(64 << 20), 9);
+		// deflate sin la cabecera zlib (2 bytes) ni el adler32 del final (4), como en un zip
+		var raw = zlib.sub(2, zlib.length - 6);
+		function zip( side : Bytes, compressed : Bool, size : Int ) : Bytes {
+			var entries = new List<haxe.zip.Entry>();
+			entries.add({ fileName : "kube.json", fileSize : json.length, fileTime : Date.now(), compressed : false, dataSize : json.length, data : json,
+				crc32 : haxe.crypto.Crc32.make(json) });
+			entries.add({ fileName : "side.png", fileSize : size, fileTime : Date.now(), compressed : compressed, dataSize : side.length, data : side, crc32 : 0 });
+			var out = new haxe.io.BytesOutput();
+			new haxe.zip.Writer(out).write(entries);
+			return out.getBytes();
+		}
+		function timed( b : Bytes ) : { k : KubeCore.NetKube, ms : Int } {
+			var t = haxe.Timer.stamp();
+			var k = KubeCore.fromKubeFile(b, "bomba");
+			return { k : k, ms : Std.int((haxe.Timer.stamp() - t) * 1000) };
+		}
+		var dd = zip(raw, true, 64 << 20);
+		// bit 3 de los flags de la segunda cabecera local (despues de la de kube.json: 30 bytes, el nombre y los datos)
+		var flags = 30 + "kube.json".length + json.length + 6;
+		dd.set(flags, dd.get(flags) | 8);
+		var r = timed(dd);
+		check("kubes: una entrada con data descriptor se rechaza", r.k == null && r.ms < 500, r.ms + " ms");
+		r = timed(zip(raw, true, 1000));
+		check("kubes: una entrada que da mas de lo que dice se rechaza", r.k == null && r.ms < 500, r.ms + " ms");
+		var png = new haxe.io.BytesOutput();
+		new format.png.Writer(png).write(Lambda.list([format.png.Data.Chunk.CHeader({ width : KubeCore.SIZE, height : KubeCore.SIZE, colbits : 8,
+			color : format.png.Data.Color.ColTrue(true), interlaced : false }), format.png.Data.Chunk.CData(zlib), format.png.Data.Chunk.CEnd]));
+		r = timed(zip(png.getBytes(), false, png.getBytes().length));
+		check("kubes: una cara con un IDAT mas grande que su cabecera se rechaza", r.k == null && r.ms < 500, r.ms + " ms");
+		var bad = [];
+		for( f in sys.FileSystem.readDirectory("port/kubes") )
+			if( StringTools.endsWith(f, ".kube") && KubeCore.fromKubeFile(sys.io.File.getBytes("port/kubes/" + f), f.substr(0, f.length - 5)) == null ) bad.push(f);
+		check("kubes: los .kube del repositorio se siguen leyendo", bad.length == 0, bad.join(", "));
 	}
 
 	static function kubeTest( dir : String ) {
