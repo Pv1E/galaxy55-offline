@@ -29,7 +29,7 @@ class WebMain {
 	public static var onHide : Void -> Void;
 
 	static var site : Dynamic;
-	/** sin sesion: el marco del juego ensena la conexion y ya no el avance de la carga */
+	/** sin sesion (o sin servidor): el marco del juego ensena la conexion (o el aviso) y ya no el avance de la carga */
 	static var loginShown = false;
 
 	static function main() {
@@ -121,15 +121,16 @@ class WebMain {
 	static function t( key : String ) : String return site != null ? site.t(key) : key;
 
 	/**
-	 * la cuenta de Eternaltwin de esta pagina; null si no ha entrado (se ensena el boton de entrar). Sin servidor (404 o sin
-	 * respuesta): error, salvo en localhost con ?--nologin (pruebas), una cuenta local (id "")
+	 * la cuenta de Eternaltwin de esta pagina; null si no ha entrado (se ensena el boton de entrar). Sin servidor (un error o sin
+	 * respuesta: parado, reiniciandose, nginx sin el): se dice, con un boton para reintentar (no es que falte entrar), salvo en
+	 * localhost con ?--nologin (pruebas), una cuenta local (id "")
 	 */
 	static function session() : Promise<Null<{ id : String, name : String }>> {
 		var p : Promise<Dynamic> = site != null ? site.session() : js.Browser.window.fetch("/api/session", { credentials : SAME_ORIGIN, cache : NO_STORE }).then(function( r ) return r.ok ? r.json() : null);
 		return p.then(function( o : Dynamic ) {
 			if( o == null ) {
 				if( localhost() && Sys.args().indexOf("--nologin") >= 0 ) return { id : "", name : "local" };
-				showLogin(null, false);
+				showUnreachable();
 				return null;
 			}
 			if( o.user == null ) {
@@ -169,6 +170,16 @@ class WebMain {
 		}
 		var why = new js.html.URLSearchParams(js.Browser.location.search).get("login");
 		if( why == "denied" || why == "expired" || why == "error" || why == "disabled" ) setKey("login-message", "login." + why);
+	}
+
+	/** el servidor no contesta (GET /api/session): el aviso del marco del juego, y el boton recarga la pagina */
+	static function showUnreachable() {
+		status("");
+		loginShown = true;
+		showNotice("play.unreachable", "play.retry", function() {
+			if( site != null ) site.leaving = true;
+			js.Browser.location.reload();
+		});
 	}
 
 	/**
