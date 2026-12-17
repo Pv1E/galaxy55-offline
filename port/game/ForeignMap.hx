@@ -5,11 +5,18 @@ import ExpData;
  * Multijugador (anadido del port): los sistemas de las galaxias de otros jugadores donde este tiene planetas abiertos (SForeign)
  * se anaden a su mapa como sistemas mas, "Sistema de XXXX", arriba a la izquierda del sector. En ellos solo se aterriza en lo
  * abierto para el (PInvited: explorador, PVisit: visita); el resto sale cerrado (PForbidden) y las cometas no salen nunca.
- * Sus ids van desde BASE para no chocar con los del jugador; targets da, para cada planeta, la galaxia y el id de verdad.
+ * Sus ids van desde FIRST, por encima de los del jugador, y salen de su galaxia y su sistema alli (slotOf): los mismos con
+ * cualquier lista. Antes eran BASE + el orden de la lista, que el servidor cambia (al reiniciar, con cada planeta guardado, con
+ * una galaxia mas): la nave guardada junto a uno (uni.pos) aparecia junto al sistema de otro jugador. targets da, para cada
+ * planeta, la galaxia y el id de verdad.
  */
 class ForeignMap {
 
 	public static inline var BASE = ExpOffline.FOREIGN;
+	/** el primer id: los de antes (BASE + el orden de la lista), que guardan aun unas partidas, no caen en ningun sistema */
+	static inline var FIRST = BASE + 1000;
+	/** huecos para los sistemas (un primo) */
+	static inline var SLOTS = 99991;
 	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool, sector : Int }>();
 	static var STATUSES = Type.getEnumConstructs(ExpPlanetStatus).length;
 
@@ -59,11 +66,22 @@ class ForeignMap {
 		return -1;
 	}
 
+	/** el hueco del sistema sys de la galaxia pub, el mismo con cualquier lista (si choca con otro, inject toma el siguiente) */
+	static function slotOf( pub : String, sys : Int ) : Int {
+		var h = 7;
+		for( i in 0...pub.length ) h = (h * 31 + StringTools.fastCodeAt(pub, i)) % SLOTS;
+		return (h * 31 + sys) % SLOTS;
+	}
+
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
 		targets = new Map();
 		if( list == null ) return;
+		// por su galaxia: el mismo orden, y el mismo sitio en el sector, con la lista en cualquier orden
+		var sorted = list.copy();
+		sorted.sort((a, b) -> a.pub < b.pub ? -1 : (a.pub > b.pub ? 1 : 0));
+		var used = new Map<Int, Bool>();
 		var k = 0;
-		for( f in list ) {
+		for( f in sorted ) {
 			var start = f.startSize == 0 ? null : { seed : f.startSeed, biome : f.startBiome, size : f.startSize };
 			var fd = ExpOffline.make(f.seed, start, null, null, null, f.gone);
 			var systems = new Map<Int, Bool>();
@@ -73,7 +91,10 @@ class ForeignMap {
 			}
 			for( fs in fd.systems ) {
 				if( !systems.exists(fs.id) ) continue;
-				var sid = BASE + k;
+				var slot = slotOf(f.pub, fs.id);
+				while( used.exists(slot) ) slot = (slot + 1) % SLOTS;
+				used.set(slot, true);
+				var sid = FIRST + slot;
 				var copy : ExpSystem = {
 					id : sid, seed : fs.seed, name : Lang.t("mp.system.of").split("%n%").join(f.owner),
 					x : 4 + (k % 6) * 4, y : 4 + Std.int(k / 6) * 5, status : SOpen, planets : [],
