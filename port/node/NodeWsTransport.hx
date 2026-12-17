@@ -14,6 +14,8 @@ class NodeWsTransport implements Transport {
 	var ws : Dynamic;
 	var acc : Transport.TransportAccount;
 	var inbox = new Array<Buffer>();
+	/** lo aun sin leer de inbox va de inboxHead al final (se lee avanzando: un shift por trozo movia toda la cola, cuadratico) */
+	var inboxHead = 0;
 	var inboxBytes = 0;
 	var out = new Array<Buffer>();
 	var outBytes = 0;
@@ -25,7 +27,23 @@ class NodeWsTransport implements Transport {
 	static inline var INBOX_MAX = 8 << 20;
 	/** si aun asi llega mas (lo que ws ya tenia leido), la conexion se corta */
 	static inline var INBOX_HARD = 16 << 20;
+	/**
+	 * mensajes sin leer como mucho; con mas, la conexion se corta. Los bytes no bastan: 300 000 mensajes de 1 byte pesan poco y
+	 * paraban el servidor al leerlos. Cada mensaje del navegador lleva al menos uno del juego (WsTransport.flush, uno por vuelta) y
+	 * el servidor admite 60 por segundo (GameServer.msgRate) y lee cada 10 ms: lo normal es 1 o 2 esperando, y unos 1800 con el
+	 * servidor parado 30 s (GameServer.TIMEOUT)
+	 */
+	static inline var INBOX_MSGS = 4096;
 	var paused = false;
+	/**
+	 * ya cerrada, el otro lado aun puede mandar lo que tenia en camino (se tira). Con mas que esto el socket se corta ya, sin
+	 * esperar a los 5 s de close: ws seguia abriendo sus mensajes todo ese tiempo y un aluvion ocupaba el hilo del servidor
+	 */
+	static inline var LATE_MSGS = 256;
+	static inline var LATE_BYTES = 1 << 20;
+	var late = 0;
+	var lateBytes = 0;
+	var gone = false;
 	/**
 	 * ping del WebSocket cada PING_MS: el navegador contesta (pong) aunque su pestana este oculta, cuando el juego esta parado y
 	 * no manda nada. Sin el, GameServer cortaba a los 30 s a quien cambiaba de pestana ("erreur de communication")
@@ -39,16 +57,30 @@ class NodeWsTransport implements Transport {
 		this.acc = acc;
 		peer = ip + ":ws";
 		ws.on("message", function( data : Dynamic, isBinary : Bool ) {
-			if( reason != null ) return;
+			if( reason != null ) {
+				var n : Null<Int> = data.length;
+				if( n != null ) lateBytes += n;
+				if( ++late > LATE_MSGS || lateBytes > LATE_BYTES ) hangUp();
+				return;
+			}
 			if( isBinary != true ) {
-				close("text message");
+				cut("text message");
 				return;
 			}
 			var b : Buffer = Std.isOfType(data, Array) ? Buffer.concat(data) : data;
+			// el juego no manda ninguno vacio (WsTransport.flush); no sumaban bytes y se guardaban sin limite
+			if( b.length == 0 ) {
+				cut("empty message");
+				return;
+			}
 			inbox.push(b);
 			inboxBytes += b.length;
 			if( inboxBytes > INBOX_HARD ) {
-				close("too much data");
+				cut("too much data");
+				return;
+			}
+			if( inbox.length - inboxHead > INBOX_MSGS ) {
+				cut("too many messages waiting");
 				return;
 			}
 			// ws.pause y no ws._socket.pause: ws reanuda el socket el mismo (receiverOnDrain) si no sabe que esta en pausa
@@ -88,22 +120,30 @@ class NodeWsTransport implements Transport {
 
 	/** como mucho readMax bytes, de los primeros trozos (sin juntar todo lo que espera: antes de entrar, readMax es pequeno) */
 	public function read() : Null<Bytes> {
-		if( inbox.length == 0 ) return null;
+		if( inboxHead >= inbox.length ) return null;
 		var parts = [], n = 0;
-		while( inbox.length > 0 && n < readMax ) {
-			var c = inbox[0];
+		while( inboxHead < inbox.length && n < readMax ) {
+			var c = inbox[inboxHead];
 			if( n + c.length <= readMax ) {
 				parts.push(c);
 				n += c.length;
-				inbox.shift();
+				inbox[inboxHead++] = null;
 			} else {
 				var k = readMax - n;
 				parts.push(c.slice(0, k));
-				inbox[0] = c.slice(k);
+				inbox[inboxHead] = c.slice(k);
 				n += k;
 			}
 		}
 		inboxBytes -= n;
+		// lo ya leido del principio se suelta cuando la cola se vacia o cuando es mas de la mitad (cada trozo se mueve una vez)
+		if( inboxHead >= inbox.length ) {
+			inbox = [];
+			inboxHead = 0;
+		} else if( inboxHead >= 1024 && inboxHead * 2 >= inbox.length ) {
+			inbox = inbox.slice(inboxHead);
+			inboxHead = 0;
+		}
 		var got = parts.length == 1 ? parts[0] : Buffer.concat(parts, n);
 		if( paused && inboxBytes < (INBOX_MAX >> 1) && reason == null ) {
 			paused = false;
@@ -120,11 +160,25 @@ class NodeWsTransport implements Transport {
 		reason = r;
 		js.Node.clearInterval(pinger);
 		inbox = [];
+		inboxHead = 0;
 		inboxBytes = 0;
 		var w = ws;
 		try w.close(1000) catch( e : Dynamic ) {}
 		var t : Dynamic = js.Node.setTimeout(function() try w.terminate() catch( e : Dynamic ) {}, 5000);
 		t.unref();
+	}
+
+	/** cierra y corta el socket ya: para quien manda lo que el juego no manda nunca (lo que siga mandando no se lee) */
+	function cut( r : String ) {
+		if( reason != null ) return;
+		close(r);
+		hangUp();
+	}
+
+	function hangUp() {
+		if( gone ) return;
+		gone = true;
+		try ws.terminate() catch( e : Dynamic ) {}
 	}
 
 	public function setReadMax( n : Int ) readMax = n;

@@ -34,6 +34,8 @@ class ServerWorlds {
 	public static var prof = Sys.args().indexOf("--mpprof") >= 0;
 	/** planetas cuya generacion ha fallado, ya apuntados en el registro */
 	var reported = new Map<String, Bool>();
+	/** planetas cuyo paso esta fallando (tick): los pasos fallados seguidos; el primero ya esta en el registro */
+	var tickFailing = new Map<String, Int>();
 	static inline var TICK = 0.05;
 	static inline var COMMIT = 1.;
 	/** un planeta vacio se descarga al cabo de (s) */
@@ -139,8 +141,10 @@ class ServerWorlds {
 			saveRecord(s);
 		}
 		var inst : PlanetInstance = null;
+		var visit = info.uni != null ? info.uni.visit : null;
 		if( info.uni != null && info.uni.space != true && info.hangar != true && info.mothership != true ) {
-			inst = enter(s, ownKey(s, info.uni.planetId), info.uni.planetId);
+			// en el planeta de otro jugador (uni.visit): se vuelve a el como a uno suyo
+			inst = visit != null ? enterVisit(s, visit) : enter(s, ownKey(s, info.uni.planetId), info.uni.planetId);
 			if( inst != null ) s.send(SRights(s.rights));
 			else {
 				// ya no puede estar alli (sin derechos, sin licencia): en el espacio sobre su sistema (antes empezaba en un planeta que
@@ -148,6 +152,14 @@ class ServerWorlds {
 				info.uni.space = true;
 				saveRecord(s);
 			}
+		}
+		if( inst == null && visit != null ) {
+			// no vuelve al de otro jugador (ya no puede entrar o ya no existe): en el espacio de su galaxia, como antes de apuntarlo,
+			// y en su nave: el sitio de alli no es de ningun planeta suyo
+			info.uni.visit = null;
+			info.uni.space = true;
+			info.px = info.py = info.pz = -1;
+			saveRecord(s);
 		}
 		var out : SaveInfo = Reflect.copy(info);
 		out.edits = [];
@@ -157,6 +169,8 @@ class ServerWorlds {
 		}
 		if( inst != null ) {
 			Reflect.setField(out, "planetData", true);
+			// en el de otro jugador: su galaxia y su numero, para que el juego lo busque en su mapa (ForeignMap) como al aterrizar
+			if( inst.row.galaxy != s.uid ) Reflect.setField(out, "foreignAt", { pub : db.pubOf(inst.row.galaxy), pid : inst.row.pid });
 			// lo del planeta en el que esta, como en SPlanetData: su version del generador, sus eventos y el sitio de la nave
 			out.genVersion = inst.row.gen;
 			out.events = CalendarEvents.decode(inst.row.events);
@@ -242,12 +256,19 @@ class ServerWorlds {
 		if( info == null || r == null ) return;
 		// anti-triche: el sitio, el que ha visto el servidor (no uno inventado para aparecer alli al volver)
 		server.cheat.recordPlace(s, info, r);
-		r.px = info.px;
-		r.py = info.py;
-		r.pz = info.pz;
-		r.yaw = info.yaw;
-		r.pitch = info.pitch;
-		r.fly = info.fly;
+		// en el planeta de otro jugador al que ha ido (land: uni.visit) el sitio se guarda como en los suyos, y al volver entra en
+		// el. En uno de otra galaxia que no es ese (Rejoindre de los moderadores) su partida sigue en su galaxia (al volver, en el
+		// espacio): el sitio de alli no es el de su partida y se queda el de antes (antes se tomaba, y al volver el juego cargaba el
+		// planeta de la partida con ese sitio, que podia caer fuera de el)
+		var foreign = elsewhere(s);
+		if( !foreign ) {
+			r.px = info.px;
+			r.py = info.py;
+			r.pz = info.pz;
+			r.yaw = info.yaw;
+			r.pitch = info.pitch;
+			r.fly = info.fly;
+		}
 		r.life = info.life;
 		r.saved = info.saved;
 		r.savedWith = info.savedWith;
@@ -272,7 +293,7 @@ class ServerWorlds {
 			if( dt < 1e6 ) server.stats.add("ship", dt);
 			ru.traveled = u.traveled;
 			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
-			ru.space = s.instance != null && s.instance.row.galaxy != s.uid ? true : u.space;
+			ru.space = foreign ? true : u.space;
 			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene. Los de una partida
 			// solo que aun no han pasado al servidor (planetRow) son del servidor, no del cliente: se quedan (antes se perdian aqui)
 			var kept = new Map<Int, Array<Int>>();
@@ -414,6 +435,18 @@ class ServerWorlds {
 		return enterRow(s, row);
 	}
 
+	/** s entra en el planeta gkey de otro jugador (al conectarse, si estaba en el: uni.visit), si aun puede entrar como al aterrizar */
+	function enterVisit( s : Session, gkey : String ) : PlanetInstance {
+		var row = db.getPlanet(gkey);
+		if( row == null || row.galaxy == s.uid || rightsFor(s.uid, row) & REnter == 0 ) return null;
+		return enterRow(s, row);
+	}
+
+	/** s esta en un planeta de otra galaxia que no es el de su partida (Rejoindre de los moderadores; no uno al que ha ido: uni.visit) */
+	function elsewhere( s : Session ) : Bool {
+		return s.instance != null && s.instance.row.galaxy != s.uid && (s.record == null || s.record.uni == null || s.record.uni.visit != s.instance.row.gkey);
+	}
+
 	/** s deja su planeta; depart: la linea de salida en el chat de los que se quedan (planetTalk); al desconectarse, no (onLeave) */
 	function leaveInstance( s : Session, depart = true ) {
 		var inst = s.instance;
@@ -476,11 +509,17 @@ class ServerWorlds {
 			var uni = s.record.uni;
 			uni.planetId = pid;
 			uni.space = null;
+			uni.visit = null;
 			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede. Uno de
 			// su galaxia que cedio (CTransfer) es del otro: entra de explorador y no recupera la licencia (el SPatch quita la de su copia)
 			if( row.owner == s.uid ) Licenses.claim(s.record, pid);
 			saveRecord(s);
 			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main })));
+		} else if( s.record.uni != null ) {
+			// el de otro jugador: como uno suyo, se apunta en su partida (con su sitio, clientRecord) y al volver entra en el
+			s.record.uni.visit = row.gkey;
+			s.record.uni.space = null;
+			saveRecord(s);
 		}
 		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events != null ? row.events : "", row.shipAt,
 			NetZip.packInts(currentEdits(inst)), server.db.displayOf(row.owner), s.rights));
@@ -499,6 +538,7 @@ class ServerWorlds {
 		if( s.ship != null ) s.ship.clearLoot();
 		if( s.record != null && s.record.uni != null ) {
 			s.record.uni.space = true;
+			s.record.uni.visit = null;
 			saveRecord(s);
 		}
 	}
@@ -537,6 +577,7 @@ class ServerWorlds {
 				uni.planetId = row.pid;
 				uni.space = null;
 			} else uni.space = true;
+			uni.visit = null;
 			saveRecord(s);
 		}
 		// a pie junto a el: el sitio llega antes que el terreno (el juego empieza alli); el anti-triche lo espera alli (joinAt)
@@ -660,7 +701,9 @@ class ServerWorlds {
 
 	public function onLeave( s : Session ) {
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
-		if( s.instance != null && s.instance.row.galaxy != s.uid && s.record != null && s.record.uni != null ) {
+		// en uno de otra galaxia que no es el de su partida (Rejoindre): al volver, en el espacio. En el de otro jugador al que ha
+		// ido (uni.visit), no: vuelve a el
+		if( elsewhere(s) && s.record != null && s.record.uni != null ) {
 			s.record.uni.space = true;
 			saveRecord(s);
 		}
@@ -698,6 +741,7 @@ class ServerWorlds {
 		if( s.ship != null ) s.ship.clearLoot();
 		uni.planetId = p.id;
 		uni.space = null;
+		uni.visit = null;
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info))) };
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
@@ -971,6 +1015,7 @@ class ServerWorlds {
 		leaveInstance(p);
 		if( p.record != null && p.record.uni != null ) {
 			p.record.uni.space = true;
+			p.record.uni.visit = null;
 			saveRecord(p);
 		}
 		p.send(SPlanetLost(reason));
@@ -1119,6 +1164,14 @@ class ServerWorlds {
 				s.send(SNotice("mp.transfer.full", [t.display]));
 				return;
 			}
+			// uno cedido al dia como mucho por jugador que lo recibe, se lo den uno u otros (fecha del servidor, ServerStats.dayKey):
+			// quien lo recibe no tiene que aceptarlo, y uno que no pudiera abandonar le quitaria una licencia. El dia queda en la base
+			// (meta ServerDb.TRANSFER_KEY + uid): volver a arrancar el servidor no lo borra
+			var today = ServerStats.dayKey(Sys.time());
+			if( db.meta(ServerDb.TRANSFER_KEY + t.uid) == today ) {
+				s.send(SNotice("mp.transfer.daily", [t.display]));
+				return;
+			}
 			var a = readAccess(row.access);
 			a.guests = a.guests.filter(g -> g != t.uid && g != s.uid);
 			// el que lo cede se queda invitado
@@ -1127,6 +1180,9 @@ class ServerWorlds {
 			row.owner = t.uid;
 			if( s.record.uni != null && row.galaxy == s.uid ) s.record.uni.licenses = s.record.uni.licenses.filter(l -> l != pid);
 			saveRecord(s);
+			// el dia, en la misma transaccion que el dueno nuevo (saveAccess la cierra)
+			db.begin();
+			db.setMeta(ServerDb.TRANSFER_KEY + t.uid, today);
 			saveAccess(row, a, before);
 			server.files.log(s.display + " gives " + row.gkey + " to " + t.display);
 			t.send(SNotice("mp.transfer.got", [s.display]));
@@ -1305,6 +1361,14 @@ class ServerWorlds {
 			if( s.record != null ) joinByName(s, name);
 		case CState(p):
 			p.id = s.id;
+			// en un planeta, x e y en 0..size (anadido del port): el protocolo deja hasta 100000 y el anti-triche no mira al que
+			// dice estar en el hangar; lo que tiraba o dejaba al morir nacia alli. El mismo sitio: quien pilota la manda sin dar la
+			// vuelta y los demas la ven cerca de ellos (RemotePlayers.near)
+			if( s.instance != null ) {
+				var w = s.instance.world;
+				p.x = w.wrapCoord(p.x);
+				p.y = w.wrapCoord(p.y);
+			}
 			// anti-triche: el estado que vale (el de donde se le devuelve si era imposible), o ninguno
 			var q = server.cheat.onState(s, p);
 			if( q != null ) {
@@ -1415,28 +1479,50 @@ class ServerWorlds {
 			}
 			// aun generandose (en otro hilo): ni sueltos ni cambios (los sueltos guardados miraban un mundo sin celdas)
 			if( !inst.ready() ) continue;
-			// Administracion: sus anomalias, la primera vez que se genera
-			if( !isComet(inst) && !server.stats.planetCounted(inst.key) ) server.stats.planetReady(inst.key, inst.world.anomalies().length);
-			var dropped = inst.tick(TICK);
-			items.tick(inst, TICK);
-			var ch = inst.takeChanges();
-			if( ch != null ) {
-				var i = 0;
-				while( i < ch.length ) {
-					var part = ch.slice(i, i + Msg.CHANGES_MAX);
-					for( p in inst.players ) p.send(SChanges(part));
-					i += Msg.CHANGES_MAX;
+			// anadido del port: un planeta cuyo paso falla no para el de los que van detras en la lista (antes el error salia de
+			// tick, GameServer.pump lo apuntaba y esos planetas dejaban de simularse con el)
+			try {
+				tickPlanet(inst);
+				var n = tickFailing.get(inst.key);
+				if( n != null ) {
+					tickFailing.remove(inst.key);
+					server.files.log("planet " + inst.key + " ticks again (" + n + " failed steps)");
 				}
+			} catch( e : Dynamic ) {
+				db.rollback();
+				var n = tickFailing.get(inst.key);
+				tickFailing.set(inst.key, n == null ? 1 : n + 1);
+				// una vez, no veinte por segundo
+				if( n == null )
+					server.files.log("planet " + inst.key + ": tick failed (" + e + "), the other planets go on"
+						+ haxe.CallStack.toString(haxe.CallStack.exceptionStack().slice(0, 6)));
 			}
-			if( dropped ) for( p in inst.players ) p.send(SReduceWater);
-			// los de los demas, sin los invisibles (GameServer.setHidden): ni su cono, ni su nombre, ni su laser, ni su jetpack
-			var seen = [for( p in inst.players ) if( p.pos != null && !p.hidden ) p.pos];
-			if( seen.length > 0 )
-				for( p in inst.players ) {
-					var l = [for( st in seen ) if( st.id != p.id ) st];
-					if( l.length > 0 ) p.send(SStates(l));
-				}
 		}
+	}
+
+	/** un paso de un planeta con jugadores y listo: su mundo, sus sueltos, y a sus jugadores lo cambiado y los demas */
+	function tickPlanet( inst : PlanetInstance ) {
+		// Administracion: sus anomalias, la primera vez que se genera
+		if( !isComet(inst) && !server.stats.planetCounted(inst.key) ) server.stats.planetReady(inst.key, inst.world.anomalies().length);
+		var dropped = inst.tick(TICK);
+		items.tick(inst, TICK);
+		var ch = inst.takeChanges();
+		if( ch != null ) {
+			var i = 0;
+			while( i < ch.length ) {
+				var part = ch.slice(i, i + Msg.CHANGES_MAX);
+				for( p in inst.players ) p.send(SChanges(part));
+				i += Msg.CHANGES_MAX;
+			}
+		}
+		if( dropped ) for( p in inst.players ) p.send(SReduceWater);
+		// los de los demas, sin los invisibles (GameServer.setHidden): ni su cono, ni su nombre, ni su laser, ni su jetpack
+		var seen = [for( p in inst.players ) if( p.pos != null && !p.hidden ) p.pos];
+		if( seen.length > 0 )
+			for( p in inst.players ) {
+				var l = [for( st in seen ) if( st.id != p.id ) st];
+				if( l.length > 0 ) p.send(SStates(l));
+			}
 	}
 
 	/**
@@ -1464,6 +1550,7 @@ class ServerWorlds {
 		}
 		inst.cancel();
 		instances.remove(inst.key);
+		tickFailing.remove(inst.key);
 		server.files.log("planet " + inst.key + " unloaded");
 	}
 

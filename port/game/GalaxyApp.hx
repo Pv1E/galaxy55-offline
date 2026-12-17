@@ -258,6 +258,8 @@ class GalaxyApp extends hxd.App {
 	var joinSpot : { x : Float, y : Float, z : Float, yaw : Float };
 	/** multijugador: la clave en el servidor del planeta donde se juega (SPlanetData: galaxia:planeta), para /seed */
 	var mpPlanetKey = "";
+	/** multijugador: de vuelta en el planeta de otro jugador (SRecord: foreignAt), su galaxia y su numero hasta saber su id en el mapa */
+	var mpForeignAt : { info : SaveInfo, pub : String, pid : Int };
 	var pad : hxd.Pad;
 
 	var ui : h2d.Object;
@@ -6118,6 +6120,25 @@ class GalaxyApp extends hxd.App {
 		mp.onMessage = onMpMessage;
 	}
 
+	/**
+	 * de vuelta en el planeta de otro jugador (mpForeignAt): su id en el mapa con la lista de las galaxias de otros (SForeign), como
+	 * al aterrizar en el (landOnPlanet): la renuncia del Ordenador de a bordo (planetButton) y el pilotaje lo miran. Sin mapa hecho
+	 * (ForeignMap.mapIdOf rehace sus planetas), y solo si se sigue en esa partida
+	 */
+	function foreignAtResolve() {
+		var at = mpForeignAt;
+		if( at == null || mp == null || mp.foreign == null || mp.foreign.length == 0 || explorer != null ) return;
+		var live = game != null ? game.info == at.info : state == Loading && (pendingLand == at.info || loadInfo == at.info);
+		if( !live ) {
+			mpForeignAt = null;
+			return;
+		}
+		var id = ForeignMap.mapIdOf(mp.foreign, at.pub, at.pid);
+		if( id < 0 ) return;
+		at.info.uni.planetId = id;
+		mpForeignAt = null;
+	}
+
 	/** mensajes del servidor que tocan a la partida: la partida del jugador, el planeta pedido y lo del mundo */
 	function onMpMessage( m : ServerMsg ) {
 		switch( m ) {
@@ -6142,6 +6163,14 @@ class GalaxyApp extends hxd.App {
 			space = null;
 			if( game != null ) leaveGame();
 			saveOnMap = false;
+			// en el planeta de otro jugador (ServerWorlds.sendRecord: foreignAt): mientras no llega la lista de sus galaxias (SForeign),
+			// en ninguno de los suyos (JOINED, como Rejoindre); luego, su numero en el mapa, como al aterrizar en el (landOnPlanet)
+			mpForeignAt = null;
+			var fa : Dynamic = o.foreignAt;
+			if( o.planetData == true && fa != null && Std.isOfType(fa.pub, String) && Std.isOfType(fa.pid, Int) && info.uni != null ) {
+				info.uni.planetId = JOINED;
+				mpForeignAt = { info : info, pub : fa.pub, pid : fa.pid };
+			}
 			// en un planeta: su terreno llega justo detras, empaquetado como al aterrizar (ServerWorlds.sendRecord, SPlanetData); la
 			// partida empieza entonces
 			if( o.planetData == true ) {
@@ -6187,6 +6216,8 @@ class GalaxyApp extends hxd.App {
 				old.pitch = 0;
 			}
 			startGame(old);
+			// de vuelta en el de otro jugador: su id en el mapa si ya esta la lista de sus galaxias (si no, al llegar: SForeign)
+			foreignAtResolve();
 		case SPlanetLost(reason):
 			mpHeld = [];
 			joinSpot = null;
@@ -6209,6 +6240,7 @@ class GalaxyApp extends hxd.App {
 			// el mapa (abierto o preparandose) se rehace con los sistemas nuevos de otros jugadores, solo si han cambiado y cuando
 			// se pueda (refreshForeign); sin mapa, el proximo ya los tiene (buildExplorer)
 			if( explorer != null && game == null && spaceInfo != null && foreignKey() != mapForeign ) foreignStale = true;
+			foreignAtResolve();
 		case SJoinGo(target):
 			// /join: el jugador esta en otro planeta; alli con Rejoindre, como desde la Administracion
 			var p = mp == null ? null : mp.players.get(target);

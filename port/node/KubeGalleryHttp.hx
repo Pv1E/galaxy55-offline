@@ -14,7 +14,7 @@ import WebStore;
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
  *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
  *   de abajo, para el staff); DELETE /api/kubes/mine/<archivo>: lo retira de la pagina. Un jugador no puede mandar un bloque del juego
- *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de PENDING_MAX kubes nuevos que esperan; el staff si.
+ *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de DAILY kubes al dia; el staff si.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
  *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn&q=texto; GET
  *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
@@ -27,8 +27,6 @@ class KubeGalleryHttp {
 	static var ID = ~/^[1-9][0-9]{0,8}$/;
 	/** el cuerpo de un envio: el .kube y la imagen en base64 */
 	static inline var MAX_BODY = 1200 << 10;
-	/** el zip de un .kube: kube.json, apercu.png, datagen.txt y una imagen por cara (8) */
-	static inline var MAX_ENTRIES = 16;
 
 	var http : NodeHttp;
 	var store : KubeGalleryStore;
@@ -140,7 +138,7 @@ class KubeGalleryHttp {
 		if( parts.length == 1 ) {
 			if( !http.allow(res, method, ["GET"]) ) return null;
 			return http.withSession(req, res, s -> store.mine(s.etwinId).then(function( r ) {
-				sendJson(res, 200, { kubes : r.kubes, waiting : r.waiting, limit : KubeGalleryStore.PENDING_MAX });
+				sendJson(res, 200, { kubes : r.kubes, today : r.today, limit : KubeGalleryStore.DAILY });
 				return null;
 			}));
 		}
@@ -217,8 +215,8 @@ class KubeGalleryHttp {
 						sendJson(res, 200, { kube : m, changed : true });
 					case Unchanged(m):
 						sendJson(res, 200, { kube : m, changed : false });
-					case PendingLimit(max):
-						sendError(res, 429, "pending_limit", "at most " + max + " new kubes waiting for approval", { limit : max });
+					case DailyLimit(max):
+						sendError(res, 429, "daily_limit", "at most " + max + " kubes a day", { limit : max });
 				}
 				return null;
 			});
@@ -230,31 +228,20 @@ class KubeGalleryHttp {
 		sendError(res, 413, "too_large", "a kube is at most " + KubeGalleryStore.MAX_KUBE + " bytes", { maxKube : KubeGalleryStore.MAX_KUBE });
 	}
 
-	/** el .kube mandado, leido como los de la carpeta del servidor (KubeCore.fromKubeFile); null si no es un kube del editor */
+	/**
+	 * el .kube mandado, leido como los de la carpeta del servidor (KubeCore.fromKubeFile): pocos archivos, sin data descriptor, y nada
+	 * descomprimido mas alla de lo que dicen el zip y los png (se para ahi). null si no es un kube del editor
+	 */
 	static function readKube( data : Buffer, file : String ) : Null<KubeCore.NetKube> {
 		if( data.length == 0 ) return null;
-		var bytes = data.hxToBytes();
-		try {
-			// pocos archivos y pequenos: lo que se descomprime queda acotado
-			var entries = haxe.zip.Reader.readZip(new haxe.io.BytesInput(bytes));
-			if( entries.length > MAX_ENTRIES ) return null;
-			var total = 0;
-			for( e in entries ) total += e.fileSize;
-			if( total > 1 << 20 ) return null;
-		} catch( e : Dynamic ) {
-			return null;
-		}
-		return KubeCore.fromKubeFile(bytes, file);
+		return KubeCore.fromKubeFile(data.hxToBytes(), file);
 	}
 
-	/** la imagen del kube (la vista previa del editor): un PNG que se lee entero y no mas grande que IMAGE_SIDE */
+	/** la imagen del kube (la vista previa del editor): un PNG de 16 a IMAGE_SIDE px que se lee entero, con tope (KubeCore.readPng) */
 	static function validImage( data : Buffer ) : Bool {
 		if( data.length < 8 ) return false;
 		try {
-			var d = new format.png.Reader(new haxe.io.BytesInput(data.hxToBytes())).read();
-			var h = format.png.Tools.getHeader(d);
-			if( h.width < 16 || h.height < 16 || h.width > KubeGalleryStore.IMAGE_SIDE || h.height > KubeGalleryStore.IMAGE_SIDE ) return false;
-			format.png.Tools.extract32(d);
+			KubeCore.readPng(data.hxToBytes(), 16, KubeGalleryStore.IMAGE_SIDE);
 			return true;
 		} catch( e : Dynamic ) {
 			return false;

@@ -304,6 +304,19 @@ class WorldData {
 		#end
 	}
 
+	/**
+	 * x o y de cualquier punto llevada a 0..size (anadido del port: el servidor, con lo que manda un cliente o lo guardado). El
+	 * planeta da la vuelta, pero voxel solo una vez: mas lejos leia fuera de las celdas (en Node, un RangeError en cada paso).
+	 * Lo que no es un numero finito, a 0
+	 */
+	public function wrapCoord( v : Float ) : Float {
+		if( !Math.isFinite(v) ) return 0;
+		v %= size;
+		if( v < 0 ) v += size;
+		// -1e-20 + size redondea a size
+		return v < size ? v : 0;
+	}
+
 	public inline function voxel( x : Int, y : Int, z : Int ) : Int {
 		if( x < 0 ) x += size else if( x >= size ) x -= size;
 		if( y < 0 ) y += size else if( y >= size ) y -= size;

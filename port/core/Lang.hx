@@ -712,6 +712,8 @@ class Lang {
 		"mp.transfer.got" => ["%n% te cede su planeta.", "%n% hands you their planet.", "%n% vous cède sa planète."],
 		"mp.transfer.done" => ["Planeta cedido a %n%.", "Planet handed over to %n%.", "Planète cédée à %n%."],
 		"mp.transfer.main" => ["No puedes ceder tu planeta principal.", "You cannot hand over your main planet.", "Vous ne pouvez pas céder votre planète principale."],
+		// un planeta cedido al dia como mucho a un mismo jugador (ServerWorlds, CTransfer)
+		"mp.transfer.daily" => ["%n% ya ha recibido un planeta hoy.", "%n% has already received a planet today.", "%n% a déjà reçu une planète aujourd'hui."],
 		"mp.system.of" => ["Sistema de %n%", "%n%'s system", "Système de %n%"],
 		"mp.chest.busy" => ["Cantina abierta por %n%", "Chest in use by %n%", "Coffre utilisé par %n%"],
 		"mp.ship.refused" => ["El servidor no ha aceptado la nave del hangar: se queda la de antes.", "The server did not accept the hangar ship: the previous one stays.", "Le serveur n'a pas accepté le vaisseau du hangar : l'ancien reste."],
@@ -1186,7 +1188,7 @@ class Lang {
 		"kube.gallery.sending" => ["Enviando...", "Sending...", "Envoi..."],
 		"kube.gallery.sent" => ["Enviado: el equipo lo revisará pronto", "Sent: the team will review it soon", "Envoyé : l'équipe va le regarder"],
 		"kube.gallery.same" => ["Esta versión ya está enviada", "This version was already sent", "Cette version est déjà envoyée"],
-		"kube.gallery.limit" => ["Ya hay %n% kubes en espera: envía los demás cuando se validen", "%n% kubes already waiting: send the others once they are approved", "%n% kubes déjà en attente : envoyez les autres après leur validation"],
+		"kube.gallery.daily" => ["%n% kubes al día como máximo: vuelve mañana", "%n% kubes a day at most: come back tomorrow", "%n% kubes par jour au maximum : revenez demain"],
 		"kube.gallery.copy" => ["Este kube ya existe en el juego: tiene que ser original para enviarlo", "This kube already exists in the game: it must be original to be sent", "Ce kube existe déjà dans le jeu : il doit être original pour être envoyé"],
 		"kube.gallery.name" => ["Este nombre ya existe en el juego: elige otro", "This name already exists in the game: choose another one", "Ce nom existe déjà dans le jeu : choisissez-en un autre"],
 		"kube.gallery.toobig" => ["Este kube es demasiado pesado para la galería", "This kube is too heavy for the gallery", "Ce kube est trop lourd pour la galerie"],
