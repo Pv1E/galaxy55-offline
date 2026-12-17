@@ -34,28 +34,42 @@ class NodeWsListener {
 					socket.destroy();
 				} catch( e : Dynamic ) {}
 			}
-			var url : String = req.url;
-			var q = url.indexOf("?");
-			if( (q < 0 ? url : url.substr(0, q)) != "/ws" ) return refuse(404, "Not Found");
-			if( l.closed ) return refuse(503, "Service Unavailable");
-			var o : String = req.headers.get("origin");
-			if( origin != null && o != origin ) return refuse(403, "Forbidden");
-			socket.on("error", function( _ ) {});
-			var ip = clientIp(req);
-			account(req).then(function( acc ) {
-				if( acc == null ) return refuse(401, "Unauthorized");
-				if( l.closed || l.waiting.length >= WAITING_MAX ) return refuse(503, "Service Unavailable");
-				l.wss.handleUpgrade(req, socket, head, function( ws : Dynamic ) {
-					if( l.closed ) {
-						ws.terminate();
-						return;
-					}
-					l.waiting.push(new NodeWsTransport(ws, acc, ip));
-				});
-			}, function( e : Dynamic ) {
-				log("websocket: session lookup failed (" + Std.string(e) + ")");
+			// un error al tratar la peticion la rechaza con un 500: sin capturar, paraba el servidor (y dentro del then, la promesa
+			// rechazada sin nadie que la espere tambien)
+			function fail( e : Dynamic ) {
+				log("websocket: error on " + req.url + " (" + Std.string(e) + ")");
 				refuse(500, "Internal Server Error");
-			});
+			}
+			try {
+				var url : String = req.url;
+				var q = url.indexOf("?");
+				if( (q < 0 ? url : url.substr(0, q)) != "/ws" ) return refuse(404, "Not Found");
+				if( l.closed ) return refuse(503, "Service Unavailable");
+				var o : String = req.headers.get("origin");
+				if( origin != null && o != origin ) return refuse(403, "Forbidden");
+				socket.on("error", function( _ ) {});
+				var ip = clientIp(req);
+				account(req).then(function( acc ) {
+					try {
+						if( acc == null ) return refuse(401, "Unauthorized");
+						if( l.closed || l.waiting.length >= WAITING_MAX ) return refuse(503, "Service Unavailable");
+						l.wss.handleUpgrade(req, socket, head, function( ws : Dynamic ) {
+							if( l.closed ) {
+								ws.terminate();
+								return;
+							}
+							// ya abierto, no hay 500 que mandar: se corta
+							try l.waiting.push(new NodeWsTransport(ws, acc, ip)) catch( e : Dynamic ) {
+								log("websocket: error on " + req.url + " (" + Std.string(e) + ")");
+								try ws.terminate() catch( _ : Dynamic ) {}
+							}
+						});
+					} catch( e : Dynamic ) fail(e);
+				}, function( e : Dynamic ) {
+					log("websocket: session lookup failed (" + Std.string(e) + ")");
+					refuse(500, "Internal Server Error");
+				});
+			} catch( e : Dynamic ) fail(e);
 		});
 		return l;
 	}

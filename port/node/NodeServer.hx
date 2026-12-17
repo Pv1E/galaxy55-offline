@@ -21,7 +21,8 @@ import Msg;
  *   propietario y con el creativo y las licencias sin limite (GameServer.operators). El id esta en la direccion del perfil en
  *   eternaltwin.org y en /api/session de este servidor.
  * Ordenes por la entrada estandar si la hay (las de ServerMain: list, kick, ban, op, say, save, stop...). SIGTERM y SIGINT
- * paran el servidor: avisa a los jugadores, guarda y espera a que PostgreSQL lo tenga todo (20 s como mucho).
+ * paran el servidor: avisa a los jugadores, guarda y espera a que PostgreSQL lo tenga todo (20 s como mucho). Un error que nadie
+ * captura lo para igual, pero sale con 1 (catchErrors).
  */
 class NodeServer {
 
@@ -31,6 +32,9 @@ class NodeServer {
 	public static var http(default, null) : NodeHttp;
 	static var loop : js.node.Timers.Timeout;
 	static var stopping = false;
+	/** codigo de salida de shutdown: el mas alto pedido (un error sin capturar durante una parada normal sale tambien con 1) */
+	static var exitCode = 0;
+	static var dying = false;
 
 	static function env( name : String ) : Null<String> {
 		var v = Sys.getEnv(name);
@@ -71,6 +75,37 @@ class NodeServer {
 		return e != null && e.message != null ? e.message : Std.string(e);
 	}
 
+	/** el error con su pila, si la tiene */
+	static function stackText( e : Dynamic ) : String {
+		var s : Dynamic = e == null ? null : e.stack;
+		return Std.isOfType(s, String) ? s : errorText(e);
+	}
+
+	static function log( s : String ) {
+		if( server != null ) server.files.log(s) else Sys.println(s);
+	}
+
+	/**
+	 * Lo que nadie captura (en un callback de la red, de la base o de un temporizador: la vuelta del servidor ya tiene su try)
+	 * paraba Node en seco, sin avisar a los jugadores ni guardar lo ultimo. Un error sin capturar se apunta y para el servidor
+	 * como SIGTERM (shutdown: aviso, mundos guardados, espera a PostgreSQL), pero sale con 1. Una promesa rechazada que nadie
+	 * espera solo se apunta, y el servidor sigue (Node, desde la version 15, tambien se paraba por ella)
+	 */
+	static function catchErrors() {
+		js.Node.process.on("uncaughtException", function( e : Dynamic ) {
+			log("server error [uncaught, stopping]: " + stackText(e));
+			js.Node.process.exitCode = 1;
+			if( !dying ) {
+				dying = true;
+				// si la parada se queda colgada (el error salto dentro de ella), sale igual despues de los 20 s de PostgreSQL
+				var t = js.Node.setTimeout(function() js.Node.process.exit(1), 30000);
+				t.unref();
+			}
+			shutdown(1);
+		});
+		js.Node.process.on("unhandledRejection", function( e : Dynamic ) log("server error [unhandled rejection]: " + stackText(e)));
+	}
+
 	/**
 	 * Las variables del archivo .env de la carpeta de trabajo (KEY=valor por linea; # comentario), sin pisar las ya puestas: Katal
 	 * lo escribe en la raiz del repo (DATABASE_URL, PORT, SELF_URL...) y el servicio arranca ahi sin pasarlas
@@ -109,6 +144,7 @@ class NodeServer {
 	}
 
 	public static function start() {
+		catchErrors();
 		var port = gamePort();
 		var host = env("GALAXY55_HOST");
 		if( host == null ) host = "0.0.0.0";
@@ -283,6 +319,7 @@ class NodeServer {
 
 	/** para el servidor: los jugadores lo saben, se guarda todo y se espera a PostgreSQL */
 	static function shutdown( code : Int ) {
+		if( code > exitCode ) exitCode = code;
 		if( stopping ) return;
 		stopping = true;
 		if( loop != null ) js.Node.clearInterval(loop);
@@ -290,16 +327,16 @@ class NodeServer {
 		if( http != null ) try http.close() catch( e : Dynamic ) {}
 		if( server != null ) try server.stop() catch( e : Dynamic ) Sys.println("server error [stop]: " + e);
 		if( store == null ) {
-			js.Node.process.exit(code);
+			js.Node.process.exit(exitCode);
 			return;
 		}
 		store.drain(20000, function( ok : Bool ) {
 			if( !ok ) Sys.println("database: " + store.pendingWrites() + " transaction(s) not written (database unreachable)");
 			store.end().then(function(_) {
-				js.Node.process.exit(ok ? code : 1);
+				js.Node.process.exit(ok ? exitCode : 1);
 				return null;
 			}, function(_) {
-				js.Node.process.exit(ok ? code : 1);
+				js.Node.process.exit(ok ? exitCode : 1);
 				return null;
 			});
 		});
