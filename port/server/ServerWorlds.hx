@@ -700,6 +700,8 @@ class ServerWorlds {
 	}
 
 	public function onLeave( s : Session ) {
+		// lo que sigue suelto a bordo pasa a su inventario: si no, se perdia con la sesion (ServerShip.keepLoot)
+		if( s.ship != null && s.record != null ) s.ship.keepLoot();
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
 		// en uno de otra galaxia que no es el de su partida (Rejoindre): al volver, en el espacio. En el de otro jugador al que ha
 		// ido (uni.visit), no: vuelve a el
