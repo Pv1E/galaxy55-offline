@@ -672,6 +672,7 @@ class Lang {
 		"mp.create.upnp" => ["Abrir en Internet (UPnP)", "Open to the Internet (UPnP)", "Ouvrir sur Internet (UPnP)"],
 		"mp.create.go" => ["Crear", "Create", "Créer"],
 		"mp.create.fail" => ["No se pudo crear la partida: %e%", "Could not create the game: %e%", "Impossible de créer la partie : %e%"],
+		"mp.create.busy" => ["El puerto %n% no está disponible: elige otro.", "Port %n% is not available: choose another one.", "Le port %n% n'est pas disponible : choisissez-en un autre."],
 		// la partida tiene bloques que esta version no conoce (UnknownBlocks): el servidor no los puede llevar; %n% = cuantos
 		"mp.create.unknown" => ["Esta partida tiene %n% bloques que esta versión no conoce: no se puede hospedar", "This save has %n% blocks this version doesn't know: it cannot be hosted", "Cette partie contient %n% blocs que cette version ne connaît pas : impossible de l'héberger"],
 		"mp.port.changed" => ["La partida escucha ahora en el puerto %n%", "The game now listens on port %n%", "La partie écoute maintenant sur le port %n%"],
