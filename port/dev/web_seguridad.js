@@ -72,10 +72,11 @@ async function main() {
 	const ok = await get("/oauth/login?next=" + encodeURIComponent("/play.html?x=1"));
 	const okc = cookieValue(ok, "g55_oauth");
 	check("web: /oauth/login: una ruta de esta pagina se guarda", okc != null && Buffer.from(okc.value.split(".")[1], "base64url").toString() === "/play.html?x=1");
-	// la vuelta con una cookie hecha a mano que apunta fuera: Location siempre local
+	// la vuelta con una cookie hecha a mano que apunta fuera: Location siempre local (y un state que no ha dado /oauth/login
+	// caduca sin llamar a Eternaltwin)
 	const forged = "S1." + Buffer.from("//evil.example/x").toString("base64url");
 	const cb = await get("/oauth/callback?state=S1&error=access_denied", { Cookie: (okc ? okc.name : "g55_oauth") + "=" + forged });
-	check("web: /oauth/callback con una cookie que apunta fuera: vuelve a esta pagina", cb.status === 302 && /^\/\?login=denied$/.test(cb.headers.location || ""),
+	check("web: /oauth/callback con una cookie que apunta fuera: vuelve a esta pagina", cb.status === 302 && /^\/\?login=expired$/.test(cb.headers.location || ""),
 		cb.status + " " + cb.headers.location);
 
 	// rutas de /api/files: solo saves/<id>.g55, settings.json e identite.g55 (y nunca se tocan archivos: van a PostgreSQL)
