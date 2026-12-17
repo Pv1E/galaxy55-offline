@@ -77,6 +77,11 @@ class KubeCore {
 	public static inline var FACE_BYTES = SIZE * SIZE * 4;
 	/** nombre del png de cada cara dentro del .kube */
 	public static var FACES = ["side", "up", "down", "front", "back", "left", "right", "open"];
+	/** un .kube (fromKubeFile): entradas del zip como mucho (el editor pone 11), y lo descomprimido de kube.json y las caras */
+	public static inline var ZIP_ENTRIES = 16;
+	public static inline var ZIP_BYTES = 1 << 20;
+	/** lado de un png de cara como mucho (el editor los hace de SIZE; uno mas grande se lee por su esquina) */
+	public static inline var PNG_SIDE = 256;
 	/**
 	 * Version de los .kube (kube.json "format"). 2: cada cara como va en el atlas, que es como se ve en el bloque. En la 1, el
 	 * editor guardaba dadas la vuelta (izquierda y derecha) las caras de los lados de un cubo entero (cube, cube6): el bloque las
@@ -526,16 +531,12 @@ class KubeCore {
 
 	/**
 	 * Un .kube (zip con kube.json y un png de 32x32 por cara, KubeData.save) leido sin el juego: el servidor manda asi los kubes
-	 * de su carpeta. null si no se puede leer. Lo leido se acota (cada archivo del zip, 1 Mo como mucho).
+	 * de su carpeta, y asi se lee lo que se manda a la galeria (KubeGalleryHttp). null si no se puede leer. Lo leido se acota
+	 * (kubeFiles, readPng): nada se descomprime mas alla de lo que dicen el zip y las cabeceras de los png.
 	 */
 	public static function fromKubeFile( bytes : haxe.io.Bytes, id : String ) : NetKube {
 		try {
-			var files = new Map<String, haxe.io.Bytes>();
-			for( e in haxe.zip.Reader.readZip(new haxe.io.BytesInput(bytes)) ) {
-				if( e.fileSize > 1 << 20 ) continue;
-				var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
-				if( n != "" ) files.set(n, haxe.zip.Reader.unzip(e));
-			}
+			var files = kubeFiles(bytes);
 			var j : Dynamic = haxe.Json.parse(files.get("kube.json").toString());
 			var shape = shapeIndex(Std.string(j.shape));
 			var r : String = j.render;
@@ -554,14 +555,12 @@ class KubeCore {
 			for( f in 0...FACES.length ) {
 				var png = files.get(FACES[f] + ".png");
 				if( png == null ) continue;
-				var d = new format.png.Reader(new haxe.io.BytesInput(png)).read();
-				var h = format.png.Tools.getHeader(d);
-				var px = format.png.Tools.extract32(d);
+				var p = readPng(png, 1, PNG_SIDE);
 				var flip = oldMirrored(version, SHAPES[shape].id, f);
 				// un png que no es de 32x32 (retocado a mano) se lee por su esquina de arriba a la izquierda
-				for( y in 0...Std.int(Math.min(SIZE, h.height)) )
-					for( x in 0...Std.int(Math.min(SIZE, h.width)) )
-						faces.setInt32(f * FACE_BYTES + (y * SIZE + (flip ? SIZE - 1 - x : x)) * 4, px.getInt32((y * h.width + x) * 4));
+				for( y in 0...Std.int(Math.min(SIZE, p.height)) )
+					for( x in 0...Std.int(Math.min(SIZE, p.width)) )
+						faces.setInt32(f * FACE_BYTES + (y * SIZE + (flip ? SIZE - 1 - x : x)) * 4, p.pixels.getInt32((y * p.width + x) * 4));
 				got[f] = true;
 			}
 			// las caras que la forma usa y no estan toman la de los lados (KubeData.fillMissingFaces)
@@ -580,5 +579,105 @@ class KubeCore {
 		} catch( e : Dynamic ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Los archivos de un .kube que usa fromKubeFile (kube.json y el png de cada cara), descomprimidos con tope (inflate): ni mas de
+	 * lo que dice el zip de cada uno, ni mas de ZIP_BYTES entre todos. Los demas (apercu.png, datagen.txt) ni se descomprimen.
+	 * Lanza con mas de ZIP_ENTRIES entradas o con una entrada con "data descriptor" (bit 3: el tamano va detras de los datos, y
+	 * haxe.zip.Reader la descomprimia entera para saberlo: un .kube de 1 Mo daba 1 Go de ceros). El editor no escribe ninguna.
+	 */
+	static function kubeFiles( bytes : haxe.io.Bytes ) : Map<String, haxe.io.Bytes> {
+		var input = new haxe.io.BytesInput(bytes);
+		var reader = new haxe.zip.Reader(input);
+		var files = new Map<String, haxe.io.Bytes>();
+		var entries = 0, total = 0;
+		while( true ) {
+			var e = reader.readEntryHeader();
+			if( e == null ) break;
+			if( ++entries > ZIP_ENTRIES ) throw "too many files in the kube";
+			// readEntryHeader deja crc32 a null cuando hay data descriptor
+			if( e.crc32 == null ) throw "zip entry with a data descriptor";
+			if( e.dataSize < 0 || e.dataSize > bytes.length - input.position || e.fileSize < 0 ) throw "invalid zip entry";
+			// carpetas dentro del zip (si el .kube se volvio a comprimir a mano): cuenta el nombre del archivo
+			var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
+			if( n != "kube.json" && !(StringTools.endsWith(n, ".png") && FACES.indexOf(n.substr(0, n.length - 4)) >= 0) ) {
+				input.position += e.dataSize;
+				continue;
+			}
+			total += e.compressed ? e.fileSize : e.dataSize;
+			if( total > ZIP_BYTES ) throw "kube too large";
+			var data = input.read(e.dataSize);
+			if( e.compressed ) {
+				data = inflate(data, e.fileSize, true);
+				if( data.length != e.fileSize ) throw "invalid compressed data";
+			}
+			files.set(n, data);
+		}
+		return files;
+	}
+
+	/**
+	 * Un png leido con tope: su lado entre minSide y maxSide, y lo comprimido (IDAT) descomprimido sin pasar del tamano que da su
+	 * cabecera (una fila de pixeles y un byte de filtro por linea) antes de que format.png.Tools.extract32 lo descomprima del todo
+	 * (sin tope: un png de 16x16 con un IDAT de 400 Mo de ceros se descomprimia entero). Ni entrelazado (extract32 no lo lee: sus
+	 * filas no van en orden). Los pixeles en BGRA, como extract32. Lanza si no se puede leer.
+	 */
+	public static function readPng( bytes : haxe.io.Bytes, minSide : Int, maxSide : Int ) : { width : Int, height : Int, pixels : haxe.io.Bytes } {
+		var d = new format.png.Reader(new haxe.io.BytesInput(bytes)).read();
+		var h = format.png.Tools.getHeader(d);
+		if( h.width < minSide || h.height < minSide || h.width > maxSide || h.height > maxSide || h.interlaced ) throw "unsupported png";
+		var bits = h.colbits * switch( h.color ) {
+			case ColGrey(alpha): alpha ? 2 : 1;
+			case ColTrue(alpha): alpha ? 4 : 3;
+			case ColIndexed: 1;
+		}
+		var idat = new haxe.io.BytesBuffer();
+		for( c in d )
+			switch( c ) {
+				case CData(b): idat.add(b);
+				default:
+			}
+		inflate(idat.getBytes(), h.height * (((h.width * bits + 7) >> 3) + 1), false);
+		return { width : h.width, height : h.height, pixels : format.png.Tools.extract32(d) };
+	}
+
+	/**
+	 * Descomprime deflate (raw: sin cabecera zlib, como en un zip; si no, con ella, como en un png) y lanza en cuanto pasa de max,
+	 * sin descomprimir el resto (como NetZip.inflate): unos Ko que dan gigas de ceros no llenan la memoria ni paran el servidor.
+	 */
+	static function inflate( b : haxe.io.Bytes, max : Int, raw : Bool ) : haxe.io.Bytes {
+		#if nodejs
+		// en Node, zlib de Node: el haxe.zip.Uncompress de hxnodejs lo descomprime todo antes de mirar si cabe
+		var src = js.node.Buffer.hxFromBytes(b);
+		var out : js.node.Buffer = null;
+		try {
+			out = raw ? js.node.Zlib.inflateRawSync(src, cast { maxOutputLength : max + 1 }) : js.node.Zlib.inflateSync(src, cast { maxOutputLength : max + 1 });
+		} catch( e : Dynamic ) {
+			throw "invalid compressed data";
+		}
+		if( out.length > max ) throw "compressed data too large";
+		return js.node.Buffer.from(out).hxToBytes();
+		#else
+		var u = new haxe.zip.Uncompress(raw ? -15 : null);
+		var out = new haxe.io.BytesBuffer();
+		var buf = haxe.io.Bytes.alloc(1 << 16);
+		var pos = 0;
+		try {
+			while( true ) {
+				var r = u.execute(b, pos, buf, 0);
+				pos += r.read;
+				if( out.length + r.write > max ) throw "compressed data too large";
+				out.addBytes(buf, 0, r.write);
+				if( r.done ) break;
+				if( r.read == 0 && r.write == 0 ) throw "compressed data cut off";
+			}
+		} catch( e : Dynamic ) {
+			u.close();
+			throw e;
+		}
+		u.close();
+		return out.getBytes();
+		#end
 	}
 }
