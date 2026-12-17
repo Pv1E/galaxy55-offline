@@ -43,6 +43,8 @@ class WebAccountStore {
 	var unanswered = new Map<String, Bytes>();
 	/** un archivo de esta pestana se ha guardado en otro sitio (conflict): la pagina lo dice */
 	public var onConflict : String -> Void;
+	/** la cuenta no acepta un archivo (409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): la pagina lo dice */
+	public var onRefused : String -> Int -> Void;
 	/** subidas en curso o esperando (para el aviso "sauvegarde..." de la pagina) */
 	public var busy(get, never) : Bool;
 	public var onBusy : Bool -> Void;
@@ -257,8 +259,10 @@ class WebAccountStore {
 			}
 			if( r.status == 412 || r.status == 428 ) return lost != null ? afterLost(rel, lost) : conflict(rel);
 			if( r.status == 409 || r.status == 507 || r.status == 413 ) {
-				// mas partidas que las permitidas, cuenta llena o archivo demasiado grande: no se reintenta
+				// mas partidas que las permitidas, cuenta llena o archivo demasiado grande: no se reintenta, se avisa (el jugador
+				// creeria la partida guardada). Un 413 tambien puede ser de nginx (client_max_body_size, port/eternaltwin/README.md)
 				js.Browser.console.error("account: " + rel + " refused (" + r.status + ")");
+				if( onRefused != null ) onRefused(rel, r.status);
 				return null;
 			}
 			if( r.status == 401 ) unauthorized = true;

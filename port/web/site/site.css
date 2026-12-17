@@ -198,11 +198,11 @@ html { scroll-padding-top: 33px; }
 .gameFrame canvas { width: 100%; height: 100%; display: block; outline: none; }
 .gameFrame:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; border-radius: 0; }
 .gameFrame #status { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font: 300 26px var(--cond); color: var(--cream); }
-.gameFrame #login, .gameFrame #conflict { display: none; position: absolute; inset: 0; padding: 18% 20px 0; text-align: center; background: rgba(5,7,13,.9); }
-.gameFrame #login h3, .gameFrame #conflict h3 { margin: 0 0 18px; font: 300 34px var(--cond); color: #fff; }
-.gameFrame #login .bigButton.gold, .gameFrame #conflict .bigButton.gold { display: inline-block; width: auto; padding: 8px 26px; }
-/* una partida jugada en otro sitio (WebMain.conflict): encima de todo el marco, mandos tactiles incluidos */
-.gameFrame #conflict { z-index: 3; }
+.gameFrame #login, .gameFrame #notice { display: none; position: absolute; inset: 0; padding: 18% 20px 0; text-align: center; background: rgba(5,7,13,.9); }
+.gameFrame #login h3, .gameFrame #notice h3 { margin: 0 0 18px; font: 300 34px var(--cond); color: #fff; }
+.gameFrame #login .bigButton.gold, .gameFrame #notice .bigButton.gold { display: inline-block; width: auto; padding: 8px 26px; }
+/* el aviso del juego (WebMain.showNotice): encima de todo el marco, mandos tactiles incluidos */
+.gameFrame #notice { z-index: 3; }
 .gameFrame #login p { color: var(--cream); margin: 14px 0 0; }
 .gameFrame #login-message { color: #ff9a70; }
 /* plein ecran sin la API del navegador (iPhone) o si la niega: el marco ocupa toda la ventana (galaxy55Fullscreen, index.html) */

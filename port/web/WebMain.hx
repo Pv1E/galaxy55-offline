@@ -52,6 +52,7 @@ class WebMain {
 				if( acc != null ) {
 					acc.onBusy = function( b ) setText("saving", b ? t("play.saving") : "");
 					acc.onConflict = conflict;
+					acc.onRefused = refused;
 				}
 				return true;
 			});
@@ -175,21 +176,49 @@ class WebMain {
 	 * (WebAccountStore.conflict). El marco del juego lo dice, con un boton que recarga la pagina con lo de la cuenta
 	 */
 	static function conflict( rel : String ) {
-		var d = js.Browser.document;
-		var box = d.getElementById("conflict");
-		if( box == null ) return;
-		// si llegan las dos, la partida antes que los ajustes
 		var settings = rel == "settings.json";
-		if( !settings || box.style.display != "block" ) setKey("conflict-title", settings ? "play.conflict.settings" : "play.conflict");
-		box.style.display = "block";
-		// el puntero, libre para el boton
-		if( d.pointerLockElement != null ) d.exitPointerLock();
-		var b = d.getElementById("conflict-reload");
-		b.onclick = function() {
+		// si llegan las dos, la partida antes que los ajustes
+		if( settings && notice == "conflict" ) return;
+		notice = "conflict";
+		showNotice(settings ? "play.conflict.settings" : "play.conflict", "play.reload", function() {
 			// sin el aviso del navegador al salir de una partida (index.html): lo de aqui ya no se iba a guardar
 			if( site != null ) site.leaving = true;
 			js.Browser.location.reload();
-		};
+		});
+	}
+
+	/** el aviso del marco del juego que se ensena: "conflict" (solo se sale recargando), "refused" o null */
+	static var notice : Null<String>;
+	/** envios rechazados ya avisados en esta pagina (codigo y archivo): no se repiten en cada guardada */
+	static var refusedSeen = new Map<String, Bool>();
+
+	/**
+	 * la cuenta no ha aceptado un archivo (WebAccountStore: 409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): el
+	 * jugador lo creeria guardado. Una vez por archivo y motivo; nunca en lugar del aviso de recargar
+	 */
+	static function refused( rel : String, status : Int ) {
+		var key = status + " " + rel;
+		if( notice == "conflict" || refusedSeen.exists(key) ) return;
+		refusedSeen.set(key, true);
+		notice = "refused";
+		showNotice("play.refused." + status, "play.continue", function() {
+			notice = null;
+			js.Browser.document.getElementById("notice").style.display = "none";
+			js.Browser.document.getElementById("webgl").focus();
+		});
+	}
+
+	/** el aviso del marco del juego (#notice de index.html): un texto, un boton y lo que hace; el puntero queda libre para el */
+	static function showNotice( title : String, button : String, action : Void -> Void ) {
+		var d = js.Browser.document;
+		var box = d.getElementById("notice");
+		if( box == null ) return;
+		setKey("notice-title", title);
+		setKey("notice-button", button);
+		box.style.display = "block";
+		if( d.pointerLockElement != null ) d.exitPointerLock();
+		var b = d.getElementById("notice-button");
+		b.onclick = action;
 		b.focus();
 	}
 
