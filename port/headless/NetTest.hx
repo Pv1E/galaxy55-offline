@@ -180,6 +180,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los archivos del jugador escritos sin perderlos si se corta a mitad (AtomicFile): hl port/out/net_test.hl --archivos
+		if( Sys.args().indexOf("--archivos") >= 0 ) {
+			atomicFileTest("port/out/net_test_archivos");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la lectura de los .kube (KubeCore.fromKubeFile), para probar deprisa: hl port/out/net_test.hl --kubes
 		if( Sys.args().indexOf("--kubes") >= 0 ) {
 			kubeFormatTest();
@@ -215,6 +221,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		kubeFormatTest();
+		atomicFileTest(Sys.args().length > 0 ? Sys.args()[0] + "_archivos" : "port/out/net_test_archivos");
 		kubeBombTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
@@ -7298,6 +7305,47 @@ class NetTest {
 	 * cube6); al leerlas (KubeCore.fromKubeFile, como el servidor) se les vuelve a dar la vuelta. La 2, un .kube sin "format" (hecho
 	 * a mano), las caras de arriba y abajo y las de un cuadro quedan como estan. Cada cara lleva un pixel marcado en x = 0.
 	 */
+	/**
+	 * AtomicFile (settings.json, multijoueur.json, .kube): lo que queda tras un corte en cada paso de write se lee entero (found) y
+	 * una lista de la carpeta lo vuelve a poner en su sitio (restore); un .tmp cortado la primera vez no cuenta
+	 */
+	static function atomicFileTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var p = dir + "/settings.json";
+		inline function put( f : String, s : String ) sys.io.File.saveContent(f, s);
+		inline function get( f : String ) return f == null ? null : sys.io.File.getContent(f);
+		inline function has( f : String ) return sys.FileSystem.exists(f);
+		AtomicFile.writeText(p, "uno");
+		check("archivos: escrito, sin .tmp ni .bak", get(p) == "uno" && !has(p + ".tmp") && !has(p + ".bak"));
+		AtomicFile.writeText(p, "dos");
+		check("archivos: reescrito, sin .tmp ni .bak", get(p) == "dos" && !has(p + ".tmp") && !has(p + ".bak"));
+		// cortado mientras se escribia el .tmp: el de antes, en su sitio
+		put(p + ".tmp", "tr");
+		check("archivos: .tmp cortado: el de antes", get(AtomicFile.found(p)) == "dos");
+		AtomicFile.writeText(p, "tres");
+		check("archivos: el siguiente guardado pisa el .tmp cortado", get(p) == "tres" && !has(p + ".tmp") && !has(p + ".bak"));
+		// cortado entre los dos cambios de nombre: el nuevo, entero, en .tmp; el de antes en .bak
+		put(p + ".tmp", "cuatro");
+		sys.FileSystem.rename(p, p + ".bak");
+		check("archivos: cortado entre los cambios de nombre: el nuevo (.tmp)", get(AtomicFile.found(p)) == "cuatro");
+		AtomicFile.restore(p);
+		check("archivos: restore lo vuelve a poner en su sitio", get(p) == "cuatro" && !has(p + ".tmp"));
+		AtomicFile.writeText(p, "cinco");
+		check("archivos: guardar despues quita el .bak", get(p) == "cinco" && !has(p + ".bak"));
+		// solo el .bak (el .tmp ya no esta): el de antes
+		sys.FileSystem.rename(p, p + ".bak");
+		check("archivos: solo el .bak: el de antes", get(AtomicFile.found(p)) == "cinco");
+		sys.FileSystem.rename(p + ".bak", p);
+		// la primera vez, cortado mientras se escribia el .tmp: no hay ninguno
+		var q = dir + "/nuevo.kube";
+		put(q + ".tmp", "cort");
+		check("archivos: un .tmp cortado la primera vez no cuenta", AtomicFile.found(q) == null);
+		AtomicFile.restore(q);
+		check("archivos: ni se pone en su sitio", !has(q));
+		deleteDir(dir);
+	}
+
 	static function kubeFormatTest() {
 		function kube( shape : String, version : Null<Int>, faces : Array<String> ) : Bytes {
 			var o : Dynamic = { name : "t", shape : shape, faces : faces };
