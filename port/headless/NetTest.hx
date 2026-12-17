@@ -148,6 +148,7 @@ class NetTest {
 			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			transferTest("port/out/net_test_cesiones");
+			receivedAbandonTest("port/out/net_test_cesiones_abandono");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -233,6 +234,7 @@ class NetTest {
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		welcomeTest(Sys.args().length > 0 ? Sys.args()[0] + "_bienvenida" : "port/out/net_test_bienvenida");
 		transferTest(Sys.args().length > 0 ? Sys.args()[0] + "_cesiones" : "port/out/net_test_cesiones");
+		receivedAbandonTest(Sys.args().length > 0 ? Sys.args()[0] + "_cesiones_abandono" : "port/out/net_test_cesiones_abandono");
 		rareFindTest(Sys.args().length > 0 ? Sys.args()[0] + "_anomalies" : "port/out/net_test_anomalies");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
@@ -5248,6 +5250,67 @@ class NetTest {
 	 * uno u otros; a otro jugador si se cede. El dia queda en la base (meta ServerDb.TRANSFER_KEY + uid): sigue tras volver a
 	 * arrancar el servidor, y al dia siguiente (aqui, el dia guardado envejecido) se puede otra vez
 	 */
+	/**
+	 * Abandonar un planeta cedido, con su galaxia y su numero (CLeaveAccess de su propietario): aunque su galaxia tenga licencia
+	 * de uno con el mismo numero y otro cedido de otra galaxia lo lleve tambien (CAbandon, solo con el numero, no sabria cual)
+	 */
+	static function receivedAbandonTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var port = 55172;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", port);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function join( name : String, n : Int ) : TestClient {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(port);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+			return c;
+		}
+		// planetas de la galaxia de c que no son el principal, con su fila (planetRow, sin generarlos)
+		function planets( c : TestClient ) : Array<Int> {
+			var s = sess(c), out = [];
+			for( sy in ExpData.ExpOffline.make(s.record.uni.seed, s.record.uni.start).systems ) for( p in sy.planets )
+				if( !Licenses.isMain(s.record.uni, p.id) && @:privateAccess server.worlds.planetRow(s, p.id) != null ) out.push(p.id);
+			return out;
+		}
+		function ownerOf( galaxy : TestClient, pid : Int ) {
+			var r = server.db.getPlanet(sess(galaxy).uid + ":" + pid);
+			return r == null ? null : r.owner;
+		}
+		var ana = join("Ana", 220), ben = join("Ben", 221), cai = join("Cai", 222);
+		var pc = planets(cai), x = -1;
+		for( p in planets(ana) ) if( x < 0 && pc.indexOf(p) >= 0 ) x = p;
+		check("cesiones, abandono: un numero de planeta en las dos galaxias", x >= 0);
+		var bs = sess(ben);
+		// Ben tiene licencia del suyo con ese numero
+		if( !Licenses.has(bs.record.uni, x) ) bs.record.uni.licenses.push(x);
+		ana.client.send(CTransfer(x, ben.id));
+		until(() -> noticeCount(ben, "mp.transfer.got") == 1);
+		// el dia siguiente para Ben (una cesion al dia), y otro con el mismo numero, de Cai
+		server.db.begin();
+		server.db.setMeta(ServerDb.TRANSFER_KEY + bs.uid, ServerStats.dayKey(Sys.time() - 86400));
+		server.db.commit();
+		cai.client.send(CTransfer(x, ben.id));
+		until(() -> noticeCount(ben, "mp.transfer.got") == 2);
+		check("cesiones, abandono: Ben tiene los dos cedidos y la licencia del suyo", ownerOf(ana, x) == bs.uid && ownerOf(cai, x) == bs.uid
+			&& Licenses.has(bs.record.uni, x));
+		ben.client.send(CLeaveAccess(server.db.pubOf(sess(ana).uid), x));
+		check("cesiones, abandono: el de Ana, por su galaxia", until(() -> ben.notice("abandon.freed")) && ownerOf(ana, x) == null
+			&& Licenses.isAbandoned(sess(ana).record.uni, x), ownerOf(ana, x));
+		check("cesiones, abandono: el de Cai y la licencia de Ben siguen", ownerOf(cai, x) == bs.uid && Licenses.has(bs.record.uni, x));
+		ben.client.send(CLeaveAccess(server.db.pubOf(sess(cai).uid), x));
+		check("cesiones, abandono: y el de Cai", until(() -> ownerOf(cai, x) == null) && noticeCount(ben, "abandon.freed") == 2
+			&& Licenses.has(bs.record.uni, x));
+		server.stop();
+		clients = [];
+		deleteDir(dir);
+	}
+
 	static function transferTest( dir : String ) {
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);

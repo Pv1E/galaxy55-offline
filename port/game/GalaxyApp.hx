@@ -4191,12 +4191,19 @@ class GalaxyApp extends hxd.App {
 			showToast(Lang.t("license.keepmain"), 5);
 			return;
 		}
-		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el que lleva CAbandon y el sitio de los que esten en el
+		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el del sitio de los que esten en el
 		var real = ForeignMap.abandonable(p.id, universe());
 		var pid = real >= 0 ? real : p.id;
 		if( occupiedToast(pid) ) return;
 		explorer.paused = true;
-		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(pid), function() {
+		var t = real >= 0 ? ForeignMap.target(p.id) : null;
+		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() {
+			// el cedido, con su galaxia y su numero (CLeaveAccess de su propietario): CAbandon solo lleva el numero, que puede ser
+			// tambien el de una licencia suya o el de otro cedido (el servidor no sabria cual)
+			if( t != null ) {
+				if( mp != null && mp.isPlaying() ) mp.client.send(CLeaveAccess(t.pub, t.pid));
+			} else releaseLicense(pid);
+		}, function() {
 			if( explorer != null ) explorer.paused = false;
 		});
 	}
