@@ -252,7 +252,12 @@ class GameView {
 			// anadido del port: si el sitio guardado ha quedado dentro de algo solido (una partida migrada con la tabla que no era, un
 			// planeta que ahora se genera distinto), el jugador sube a la superficie
 			var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
-			if( world.solid(ix, iy, iz) || world.solid(ix, iy, iz + 1) ) pz = world.topCollide(ix, iy) + 0.01;
+			var stuck = world.solid(ix, iy, iz) || world.solid(ix, iy, iz + 1);
+			// anadido del port: guardada dentro de la nave (como lo deja el anti-triche, ServerAnticheat.recordPlace), que ya no esta
+			// alli: el propietario del planeta la ha movido pilotando, o se piloto sin guardar despues. Se vuelve a ella, encima del
+			// teletransportador, en su planeta o en el de otro; antes aparecia en el aire de su sitio viejo y caia al suelo
+			if( pz >= World.SHIP_Z - 1 && (stuck || !world.inShip(px, py, pz)) ) gotoShip(true);
+			else if( stuck ) pz = world.topCollide(ix, iy) + 0.01;
 		}
 		// el equipo dejado aqui al morir o con Mayus+K, en el planeta o la cometa y en la nave
 		DeathDropsPlay.spawnAll(this);

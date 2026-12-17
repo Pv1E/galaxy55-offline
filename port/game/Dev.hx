@@ -125,6 +125,8 @@ import EscorpUpgrades;
  *                           que nieva sobre una anomalia (GalaxyApp.snowArea)
  *   events E1,E2|off        el planeta actual pasa a tener esos eventos del calendario de su primera generacion (SaveInfo.events;
  *                           off = ninguno; se nota al volver a el, como genversion)
+ *   shipat DX DY            el punto de aterrizaje de la partida (SaveInfo.shipAt) DX DY mas alla de la nave, como si el
+ *                           propietario del planeta la hubiera movido pilotando sin el jugador; se nota al volver (savegame, reload)
  *   date AAAA-MM-DD|MM-DD|off otro dia para los eventos del calendario desde ahora (como --date; off = el del reloj): el mundo
  *                           cargado no cambia, ni los planetas ya visitados (SaveInfo.events); lo que mira la fecha cada vez
  *                           si (la nieve sobre el Sapin de Noel) y los planetas que se pisan por primera vez
@@ -1985,6 +1987,9 @@ class Dev {
 				case "autosave": @:privateAccess app.autosaveTimer = 120; // la guardada automatica, ya
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
 				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
+				case "shipat":
+					var gv = @:privateAccess app.game;
+					if( gv != null && gv.ship != null ) app.curInfo().shipAt = { x : Std.int(gv.ship.x) + Std.parseInt(a[1]), y : Std.int(gv.ship.y) + Std.parseInt(a[2]) };
 				case "date": CalendarEvents.forcedDay = a[1] == "off" ? null : CalendarEvents.parseDay(a[1]);
 				case "snowtime": @:privateAccess app.snow.devTime = a[1] == "off" ? null : f(a[1]);
 				case "deliver":
