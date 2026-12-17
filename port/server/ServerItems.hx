@@ -662,6 +662,24 @@ class ServerItems {
 	/** mensajes de objetos; true si era uno de ellos */
 	public function handle( s : Session, m : ClientMsg ) : Bool {
 		if( s.record == null ) return false;
+		// en el hangar o la nave nodriza (ServerWorlds.away) no juega en el planeta: ni recoge, ni tira, ni abre o toca sus cantinas,
+		// ni activa nada (el juego no lo manda desde alli); su inventario, el del servidor. Las cantinas de su nave (z de la nave) si:
+		// en la nodriza se abren las de la nave aparcada (ServerShip)
+		if( ServerWorlds.away(s) )
+			switch( m ) {
+			case CPick(seq, _), CThrow(seq, _, _):
+				s.ack = seq;
+				sendInv(s);
+				return true;
+			case CChestMove(_, _, z, _, _, _) if( z < WorldData.SHIP_Z ):
+				sendInv(s);
+				return true;
+			case CChestOpen(_, _, z) if( z < WorldData.SHIP_Z ):
+				return true;
+			case CActivate(_, _, _):
+				return true;
+			default:
+			}
 		switch( m ) {
 		case CCharge(_):
 			// la carga del laser la gasta el servidor al romper (CBreak, mineCharge): este aviso del juego, suelto, dejaba romper
