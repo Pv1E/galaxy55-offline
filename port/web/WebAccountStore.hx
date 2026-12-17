@@ -41,6 +41,8 @@ class WebAccountStore {
 	var held = new Map<String, Null<Bytes>>();
 	/** lo ultimo que se mando de un archivo sin respuesta (la red): quiza el servidor lo guardo igual */
 	var unanswered = new Map<String, Bytes>();
+	/** la cuenta tenia otra version (conflict, antes de pull): si ya no esta en ella, se borro en otro sitio */
+	var dropped = new Map<String, Bool>();
 	/** un archivo de esta pestana se ha guardado en otro sitio (conflict): la pagina lo dice */
 	public var onConflict : String -> Void;
 	/** la cuenta no acepta un archivo (409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): la pagina lo dice */
@@ -133,14 +135,17 @@ class WebAccountStore {
 					});
 				}));
 			}
-			// borrados en otro sitio: fuera de la copia del navegador (si no hay cambios suyos sin subir)
+			// borrados en otro sitio: fuera de la copia del navegador (si no hay cambios suyos sin subir), con las copias que deja
+			// SaveArchive.writeFile (.bak, .tmp): SaveData.list y read las leen, y la partida volvia a la lista y a la cuenta
 			for( p in WebFs.list(ROOT) ) {
 				var rel = accountPath(p);
-				if( rel != null && !seen.exists(rel) && !pending.exists(rel) && (versions.exists(rel) || blocked.exists(rel)) ) {
+				if( rel != null && !seen.exists(rel) && !pending.exists(rel) && (versions.exists(rel) || blocked.exists(rel) || dropped.exists(rel)) ) {
 					apply(() -> WebFs.deleteFile(p));
 					versions.remove(rel);
+					if( StringTools.endsWith(rel, ".g55") ) for( ext in [".bak", ".tmp"] ) if( WebFs.isFile(p + ext) ) apply(() -> WebFs.deleteFile(p + ext));
 				}
 			}
+			dropped = new Map();
 			for( rel in blocked.keys() ) if( !seen.exists(rel) ) held.set(rel, null);
 			return Promise.all(gets);
 		}).then(function( _ ) {
@@ -301,6 +306,7 @@ class WebAccountStore {
 	function conflict( rel : String ) : Promise<Dynamic> {
 		js.Browser.console.warn("account: " + rel + " changed elsewhere, keeping the account's version");
 		versions.remove(rel);
+		dropped.set(rel, true);
 		if( live && rel != "identite.g55" && !blocked.exists(rel) ) {
 			blocked.set(rel, true);
 			if( onConflict != null ) onConflict(rel);
