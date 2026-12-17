@@ -477,6 +477,23 @@ class WorldData {
 		return l;
 	}
 
+	/**
+	 * anadido del port: (x, y, z) esta dentro de la nave en su sitio de ahora, en su caja y con algo de ella debajo. Una partida
+	 * guardada dentro cuando la nave estaba en otro sitio (el propietario del planeta la ha movido pilotando) queda fuera
+	 */
+	public function inShip( x : Float, y : Float, z : Float ) : Bool {
+		var ship = shipWorld();
+		if( ship == null || z < SHIP_Z ) return false;
+		var lx = Std.int(shipLocal(x, shipDX)), ly = Std.int(shipLocal(y, shipDY));
+		if( lx >= ship.size || ly >= ship.size ) return false;
+		var lz = Std.int(z) - SHIP_Z;
+		while( lz >= 0 ) {
+			if( ship.block(lx, ly, lz) != null ) return true;
+			lz--;
+		}
+		return false;
+	}
+
 	function shipBlock( x : Int, y : Int, z : Int ) : Block {
 		var ship = shipWorld();
 		if( ship == null ) return null;

@@ -1,0 +1,29 @@
+# guardada dentro de la nave y el punto de aterrizaje movido despues (el propietario del planeta pilotando, sin el jugador:
+# shipat): al volver, el jugador esta dentro de la nave en su sitio nuevo, no en el aire del viejo (caia al suelo)
+wait 3
+planet
+wait 30
+ship
+wait 10
+print ship
+print pos
+shipat 40 0
+savegame
+wait 10
+reload
+wait 60
+print ship
+print pos
+wait 90
+print pos
+# sin mover la nave: el sitio guardado dentro se queda tal cual
+tp 66.5 83.5 133
+wait 30
+print pos
+savegame
+wait 10
+reload
+wait 60
+print pos
+wait 90
+print pos
