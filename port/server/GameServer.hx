@@ -27,7 +27,10 @@ class Session {
 	public var created = haxe.Timer.stamp();
 	/** el jugador del anfitrion (en memoria): sin limites de ritmo ni de tiempo; echarle pararia su servidor para todos */
 	public var local(default, null) : Bool;
-	/** IP de la conexion TCP ("" en memoria), para los limites por direccion */
+	/**
+	 * de donde viene ("" en memoria), para los limites por direccion (GameServer.addressKey): la IP, una IPv6 por su /64; del
+	 * WebSocket detras del proxy sin X-Real-IP, la cuenta de Eternaltwin (NodeWsListener.realIp)
+	 */
 	public var ip(default, null) : String;
 	public var chatRate = new TokenBucket(2, 5);
 	public var msgRate = new TokenBucket(60, 120);
@@ -46,6 +49,12 @@ class Session {
 	/** lo mandado de verdad la ultima vez que avanzo y desde cuando no avanza (GameServer.checkOutput) */
 	public var sentMark = 0;
 	public var stallSince = haxe.Timer.stamp();
+	/**
+	 * el ultimo terreno mandado (SPlanetData): donde acaba en lo mandado (Channel.bytesOut) y lo que ocupa. Mientras sale no cuenta
+	 * en el limite de lo que espera (GameServer.OUT_MAX): un planeta muy cambiado puede pasar de el (Msg.PLANET_FRAME)
+	 */
+	public var planetEnd = 0;
+	public var planetBytes = 0;
 	/** donde esta (clave de planeta, "" en el espacio) */
 	public var where = "";
 	/** lo que juega en su cliente (CWhere): el hangar o la nave nodriza, para la lista de jugadores */
@@ -86,7 +95,7 @@ class Session {
 		channel = new Channel(t);
 		local = Std.isOfType(t, LocalTransport);
 		var p = t.peerName(), i = p.lastIndexOf(":");
-		ip = local ? "" : i > 0 ? p.substr(0, i) : p;
+		ip = local ? "" : GameServer.addressKey(i > 0 ? p.substr(0, i) : p);
 	}
 
 	/** nunca lanza (cambio del port): lo que no se puede mandar queda en failed y GameServer corta la conexion */
@@ -97,8 +106,13 @@ class Session {
 			null;
 		}
 		// el terreno de un planeta muy cambiado puede pasar del limite de siempre (Msg.PLANET_FRAME, el mismo en el cliente)
-		if( b != null && !channel.send(b, Type.enumConstructor(m) == "SPlanetData" ? Msg.PLANET_FRAME : Channel.MAX_FRAME) )
+		var planet = Type.enumConstructor(m) == "SPlanetData", before = channel.bytesOut;
+		if( b != null && !channel.send(b, planet ? Msg.PLANET_FRAME : Channel.MAX_FRAME) )
 			failed = Type.enumConstructor(m) + " too large (" + b.length + " bytes)";
+		else if( b != null && planet ) {
+			planetEnd = channel.bytesOut;
+			planetBytes = channel.bytesOut - before;
+		}
 	}
 
 	public inline function isManager() return role == Manager || role == Owner;
@@ -192,9 +206,14 @@ class GameServer {
 	static inline var TIMEOUT = 30.;
 
 	// limites contra quien quiera parar el servidor (anadido del port): conexiones a medias, saludos, mensajes y lo que no se lee
-	/** conexiones que aun no han entrado (saludo, CLogin), en total y por IP (este PC sin limite): las de mas reciben RFull */
+	/**
+	 * conexiones que aun no han entrado (saludo, CLogin), en total, por IP (este PC sin limite) y por cuenta de Eternaltwin (las del
+	 * WebSocket llegan con ella, Transport.account: una cuenta llenaba las 64 desde varias IP): las de mas reciben RFull. Un jugador
+	 * tiene una a medias, dos si recarga la pagina mientras la anterior aun entra
+	 */
 	public var maxPending = 64;
 	public var maxPendingPerIp = 8;
+	public var maxPendingPerAccount = 2;
 	/** tiempo para entrar desde que se conecta (s) */
 	public var loginTimeout = 15.;
 	/**
@@ -212,10 +231,26 @@ class GameServer {
 	/** mensajes de mas tirados que se olvidan por segundo, y cuantos sin olvidar echan (RFlood): solo un exceso que dura */
 	static inline var FLOOD_DECAY = 20.;
 	static inline var FLOOD_KICK = 300.;
-	/** un cliente que no lee: con mas de STALL_BYTES por mandar y STALL_TIME s sin avanzar, o mas de MAX_OUT, fuera */
+	/**
+	 * un cliente que no lee (checkOutput): con mas de STALL_BYTES por mandar y stallTime s sin que salgan STALL_PROGRESS (unos
+	 * 4 KB/s: menos que eso no deja jugar), fuera; con mas de OUT_MAX esperando (sin contar el terreno que se le esta mandando), fuera
+	 * ya. Medido (anadido del port): lo mas que se manda de golpe sin terreno es la entrada con 128 kubes del editor (SKubeDef de
+	 * 33 KB cada uno: 4,2 MB); un terreno de verdad comprimido, 260 KB el mas cambiado de las partidas guardadas. Antes, 160 MiB por
+	 * conexion antes de cortar, y quien leia un byte de vez en cuando no se cortaba nunca
+	 */
 	static inline var STALL_BYTES = 4 << 20;
-	static inline var STALL_TIME = 15.;
-	static inline var MAX_OUT = 160 << 20;
+	static inline var STALL_PROGRESS = 64 << 10;
+	public var stallTime = 15.;
+	static inline var OUT_MAX = 16 << 20;
+	/**
+	 * lo que se descifra de un jugador por segundo (Channel.inRate), con una rafaga de la trama mas grande (CSaveRecord,
+	 * Msg.CLIENT_FRAME): lo demas espera sin descifrar. Medido (anadido del port): un jugador en un planeta manda 400 bytes por
+	 * segundo de media y 1 KB en el peor segundo (CState hasta 20 veces por segundo), y su partida comprimida (CSaveRecord) pesa
+	 * 2 KB como mucho en las partidas guardadas. Antes, sus tramas de 1 MiB se descifraban todas (200 por vuelta) antes de que
+	 * msgRate tirara las de mas
+	 */
+	static inline var IN_RATE = 64 << 10;
+	static inline var IN_BURST = Msg.CLIENT_FRAME + Nacl.TAG;
 	/** descubrimiento: respuestas a direcciones de fuera de la red local (udpAllowed) */
 	var udpRate = new TokenBucket(10, 20);
 	var udpLast = new Map<String, Float>();
@@ -390,6 +425,8 @@ class GameServer {
 		// un servidor sin loadKubes (pruebas): sin kubes del editor, antes de leer nada de la base
 		if( db.names == null ) syncNames();
 		var s = new Session(nextId++, t);
+		// el jugador del anfitrion (en memoria) sin limite, como en todo
+		if( !s.local ) s.channel.inRate = new TokenBucket(IN_RATE, IN_BURST);
 		sessions.push(s);
 		return s;
 	}
@@ -512,12 +549,15 @@ class GameServer {
 			// hasta entrar lee poco cada vez (sus tramas son de Channel.HELLO_FRAME como mucho)
 			t.setReadMax(16 << 10);
 			var s = addSession(t);
-			var pending = 0, fromIp = 0;
+			var acc = t.account();
+			var pending = 0, fromIp = 0, fromAccount = 0;
 			for( o in sessions ) if( o.state != SPlay && !o.local ) {
 				pending++;
 				if( o.ip == s.ip ) fromIp++;
+				var oa = acc == null ? null : o.channel.transport.account();
+				if( oa != null && oa.id == acc.id ) fromAccount++;
 			}
-			if( pending > maxPending || (fromIp > maxPendingPerIp && !loopback(s.ip)) ) {
+			if( pending > maxPending || (fromIp > maxPendingPerIp && !loopback(s.ip)) || fromAccount > maxPendingPerAccount ) {
 				s.send(SRefuse(RFull, ""));
 				close(s);
 				// en el registro una vez cada rato, no cada una
@@ -534,7 +574,70 @@ class GameServer {
 		}
 	}
 
-	static inline function loopback( ip : String ) return StringTools.startsWith(ip, "127.");
+	/**
+	 * esta maquina, sin limites por direccion: 127.x.x.x, ::1 y una IPv4 en IPv6 (::ffff:127.x.x.x). Cambio del port: antes solo
+	 * "127.", y el "::1" del nginx de Katal (NodeWsListener) era una IP de fuera
+	 */
+	public static function loopback( ip : String ) : Bool {
+		var a = ip.toLowerCase();
+		if( StringTools.startsWith(a, "::ffff:") && a.indexOf(".") > 0 ) a = a.substr(7);
+		if( StringTools.startsWith(a, "127.") ) return true;
+		var g = ipv6(a);
+		if( g == null ) return false;
+		for( i in 0...7 ) if( g[i] != 0 ) return false;
+		return g[7] == 1;
+	}
+
+	/**
+	 * la direccion de ip para los limites por IP (anadido del port): una IPv6 cuenta por su /64, lo que tiene cada abonado (con
+	 * una direccion por conexion, el limite no servia de nada); una IPv4, esta maquina y lo demas (la cuenta de NodeWsListener)
+	 * tal cual
+	 */
+	public static function addressKey( ip : String ) : String {
+		if( loopback(ip) ) return ip;
+		var g = ipv6(ip);
+		if( g == null ) return ip;
+		return [for( i in 0...4 ) StringTools.hex(g[i]).toLowerCase()].join(":") + "::/64";
+	}
+
+	/** los 8 grupos de 16 bits de una IPv6 ("2001:db8::1", con una IPv4 al final o "%zona"); null si no lo es */
+	static function ipv6( ip : String ) : Null<Array<Int>> {
+		var a = ip.toLowerCase();
+		var pct = a.indexOf("%");
+		if( pct >= 0 ) a = a.substr(0, pct);
+		var halves = a.split("::");
+		if( a.indexOf(":") < 0 || halves.length > 2 ) return null;
+		var parts = [for( h in halves ) h == "" ? [] : h.split(":")];
+		var groups = [for( _ in 0...2 ) new Array<Int>()];
+		for( k in 0...parts.length ) for( j in 0...parts[k].length ) {
+			var p = parts[k][j];
+			if( p.indexOf(".") >= 0 ) {
+				// una IPv4 al final: los dos ultimos grupos
+				var q = p.split(".");
+				if( k != parts.length - 1 || j != parts[k].length - 1 || q.length != 4 ) return null;
+				var v = 0;
+				for( x in q ) {
+					var n = Std.parseInt(x);
+					if( n == null || n < 0 || n > 255 || Std.string(n) != x ) return null;
+					v = (v << 8) | n;
+				}
+				groups[k].push(v >>> 16);
+				groups[k].push(v & 0xFFFF);
+				continue;
+			}
+			if( p.length == 0 || p.length > 4 ) return null;
+			var n = 0;
+			for( c in 0...p.length ) {
+				var d = "0123456789abcdef".indexOf(p.charAt(c));
+				if( d < 0 ) return null;
+				n = (n << 4) | d;
+			}
+			groups[k].push(n);
+		}
+		var missing = 8 - groups[0].length - groups[1].length;
+		if( halves.length == 1 ? missing != 0 : missing < 1 ) return null;
+		return groups[0].concat([for( _ in 0...(halves.length == 1 ? 0 : missing) ) 0]).concat(groups[1]);
+	}
 
 	/** los mensajes llegados de s, lo que espera (su partida, held) y lo que no cuadra (sin noticias, no lee lo que se le manda) */
 	function pumpSession( s : Session, now : Float ) {
@@ -663,16 +766,23 @@ class GameServer {
 		if( s.floodStrikes > FLOOD_KICK ) drop(s, RFlood, "too many messages");
 	}
 
-	/** lo que se manda a un cliente que no lee se acumula (TcpTransport) hasta llenar la memoria: parado mucho rato, fuera */
+	/**
+	 * lo que se manda a un cliente que no lee se acumula (TcpTransport) hasta llenar la memoria: con mucho esperando, si no salen
+	 * STALL_PROGRESS en stallTime s, fuera; y con mas de OUT_MAX esperando ademas del terreno que esta saliendo, fuera ya
+	 */
 	function checkOutput( s : Session, now : Float ) {
 		var p = s.channel.transport.pending();
 		var sent = s.channel.bytesOut - p;
-		if( p <= STALL_BYTES || sent != s.sentMark ) {
+		// cambio del port: antes valia cualquier avance (un byte leido de vez en cuando y la cola seguia ahi)
+		if( p <= STALL_BYTES || sent - s.sentMark >= STALL_PROGRESS ) {
 			s.sentMark = sent;
 			s.stallSince = now;
 		}
-		if( p > MAX_OUT ) drop(s, RProtocol, "too much data waiting (" + p + " bytes)");
-		else if( now - s.stallSince > STALL_TIME ) drop(s, RProtocol, "not reading (" + p + " bytes waiting)");
+		var terrain = s.planetEnd - sent;
+		if( terrain < 0 ) terrain = 0;
+		if( terrain > s.planetBytes ) terrain = s.planetBytes;
+		if( p - terrain > OUT_MAX ) drop(s, RProtocol, "too much data waiting (" + p + " bytes)");
+		else if( now - s.stallSince > stallTime ) drop(s, RProtocol, "not reading (" + p + " bytes waiting)");
 	}
 
 	/** un mensaje para s no ha salido (demasiado grande): fuera, salvo el jugador del anfitrion (se apunta y sigue) */

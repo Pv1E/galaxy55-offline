@@ -16,6 +16,12 @@ extern class PgClient {
 	function release( ?err : Dynamic ) : Void;
 }
 
+/** lo que las paginas usan del grupo (WebStore, KubeGalleryStore): el PgGate que les deja solo una parte de sus conexiones */
+typedef PgQueries = {
+	function connect() : Promise<PgClient>;
+	function query( text : String, ?values : Array<Dynamic> ) : Promise<PgResult>;
+}
+
 typedef PgResult = {
 	var rows : Array<Dynamic>;
 	var rowCount : Int;

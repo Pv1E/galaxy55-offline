@@ -154,7 +154,7 @@ class KubeGalleryHttp {
 					res.end();
 				}
 				return null;
-			}));
+			}), true);
 		var length = Std.parseInt(req.headers.get("content-length"));
 		if( length != null && length > MAX_BODY ) {
 			tooLarge(res);
@@ -220,7 +220,7 @@ class KubeGalleryHttp {
 				}
 				return null;
 			});
-		}));
+		}), true);
 	}
 
 	static function tooLarge( res : ServerResponse ) {

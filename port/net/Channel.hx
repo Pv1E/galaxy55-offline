@@ -18,6 +18,15 @@ class Channel {
 	 * que aun no ha dicho quien es no hace guardar 4 MiB al otro lado); la sube quien la usa (GameServer.login, NetClient)
 	 */
 	public var maxIn = HELLO_FRAME;
+	/**
+	 * bytes que se abren por segundo como mucho (anadido del port; null = sin limite): el servidor con cada jugador (GameServer).
+	 * Se mira con la trama entera, antes de descifrarla: la que no cabe espera en el tampon y no se lee mas del transporte hasta
+	 * tomarla (el otro lado espera). Su rafaga tiene que caber la trama mas grande (maxIn + Nacl.TAG). Sin el, un cliente hacia
+	 * descifrar todas las tramas de 1 MiB que mandaba antes de que nada lo limitara
+	 */
+	public var inRate : Handshake.TokenBucket;
+	/** una trama entera espera su turno (inRate) */
+	var held = false;
 	var inBuf = Bytes.alloc(1 << 12);
 	/** lo llegado y aun sin leer va de inPos a inLen (se lee avanzando inPos: mover el resto tras cada trama era cuadratico) */
 	var inPos = 0;
@@ -89,8 +98,10 @@ class Channel {
 
 	/** el siguiente mensaje completo llegado (null si no hay); cierra la conexion si algo no cuadra */
 	public function receive() : Null<Bytes> {
-		// cerrada, se siguen dando las tramas ya llegadas (el aviso de cierre del servidor llega justo antes del cierre)
-		var b = transport.closed ? null : transport.read();
+		// cerrada, se siguen dando las tramas ya llegadas (el aviso de cierre del servidor llega justo antes del cierre). Con una
+		// trama que espera su turno (inRate), o con una trama entera ya en el tampon, lo que sigue se queda en el transporte (cambio
+		// del port: antes se leia mas en cada llamada y el tampon guardaba todo lo que el otro lado mandaba de golpe)
+		var b = transport.closed || held || inLen - inPos >= maxIn + Nacl.TAG + 5 ? null : transport.read();
 		if( b != null ) {
 			bytesIn += b.length;
 			if( inLen + b.length > inBuf.length ) {
@@ -129,6 +140,11 @@ class Channel {
 			return null;
 		}
 		if( inLen - p < n ) return null;
+		if( inRate != null && !inRate.take(n) ) {
+			held = true;
+			return null;
+		}
+		held = false;
 		var payload = inBuf.sub(p, n);
 		inPos = p + n;
 		if( inPos >= inLen ) inPos = inLen = 0;

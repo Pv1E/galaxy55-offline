@@ -1286,6 +1286,26 @@ class ServerWorlds {
 
 	// ---------------------------------------------------------------- romper y poner
 
+	/**
+	 * dice estar en el hangar o en la nave nodriza (CWhere): alli se juega en el cliente, que no manda estados ni toca el planeta
+	 * (sin NetGame). Lo que llegue de el para el planeta no cuenta (CState) ni se hace (romper, poner, ServerItems.handle)
+	 */
+	public static inline function away( s : Session ) : Bool return s.clientPlace != WNone;
+
+	/** romper o poner desde fuera del planeta (away): no se hace; la celda y el inventario vuelven a ser los del servidor */
+	function refuseAway( s : Session, m : ClientMsg ) {
+		var w = s.instance != null && s.instance.ready() ? s.instance.world : null;
+		switch( m ) {
+		case CBreak(seq, x, y, z, _), CPlace(seq, x, y, z, _, _, _):
+			var inside = w != null && x >= 0 && y >= 0 && x < w.size && y < w.size && z >= 0 && z < WorldData.HEIGHT;
+			s.send(SSetResult(seq, false, inside ? w.valueAt(((x + y * w.size) << WorldData.ZBITS) | z) : 0));
+			// lo que el juego ya ha quitado de su copia (el bloque puesto, la carga del laser) vuelve a verse
+			s.ack = seq;
+			items.sendInv(s);
+		default:
+		}
+	}
+
 	function near( s : Session, inst : PlanetInstance, x : Int, y : Int, z : Int ) : Bool {
 		var p = s.pos;
 		// muerto por el anti-triche y aun no en su nave: no toca nada
@@ -1386,10 +1406,14 @@ class ServerWorlds {
 		case CJoinByName(name):
 			if( s.record != null ) joinByName(s, name);
 		case CState(p):
+			// del hangar o de la nave nodriza no llegan estados (away): uno que llegue no mueve al jugador en el planeta (los demas le
+			// siguen viendo donde estaba) ni para el anti-triche, que al volver sigue desde el ultimo sitio visto. Antes, quien decia
+			// estar alli iba adonde queria sin que se le mirase, y desde alli rompia, ponia, recogia y abria cantinas
+			if( away(s) ) return true;
 			p.id = s.id;
-			// en un planeta, x e y en 0..size (anadido del port): el protocolo deja hasta 100000 y el anti-triche no mira al que
-			// dice estar en el hangar; lo que tiraba o dejaba al morir nacia alli. El mismo sitio: quien pilota la manda sin dar la
-			// vuelta y los demas la ven cerca de ellos (RemotePlayers.near)
+			// en un planeta, x e y en 0..size (anadido del port): el protocolo deja hasta 100000 y sin el anti-triche (apagado en un
+			// servidor de PC) se toma tal cual; lo que tiraba o dejaba al morir nacia alli. El mismo sitio: quien pilota la manda sin
+			// dar la vuelta y los demas la ven cerca de ellos (RemotePlayers.near)
 			if( s.instance != null ) {
 				var w = s.instance.world;
 				p.x = w.wrapCoord(p.x);
@@ -1405,7 +1429,7 @@ class ServerWorlds {
 			// Rejoindre: ya juega en el planeta; el jugador puede haberse ido mientras cargaba
 			if( s.joinWatch != null && s.instance != null ) joinArrived(s);
 		case CBreak(_, _, _, _, _), CPlace(_, _, _, _, _, _, _):
-			blockChange(s, m);
+			if( away(s) ) refuseAway(s, m) else blockChange(s, m);
 		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
 			if( s.record != null ) accessMessage(s, m);
 		case CSaveRecord(data):

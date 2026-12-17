@@ -6,7 +6,8 @@ import js.node.buffer.Buffer;
  * WebSocket de mentira (un EventEmitter con lo que el transporte usa de ws) y NodeTransport sobre un socket de mentira. Un aluvion
  * de mensajes vacios o de 1 byte tiene que cerrar la conexion sin parar el hilo del servidor (todo va en uno), y lo que manda un
  * cliente normal tiene que llegar entero y en orden, tambien tras una parada larga del servidor. Al final, lo mismo por un socket
- * local con el paquete ws de verdad, si esta instalado (npm ci). Sale con 1 si algo falla.
+ * local con el paquete ws de verdad, si esta instalado (npm ci). Antes, la IP del jugador detras del proxy (X-Real-IP) y la
+ * direccion que cuenta para los limites (addresses). Sale con 1 si algo falla.
  * Uso, desde la raiz del repo: haxe port/headless/ws_flood_test_node.hxml y luego node port/out/node/ws_flood_test.js
  * Con --server, contra un servidor de Node local en marcha (serverFlood)
  */
@@ -468,12 +469,46 @@ class WsFloodTest {
 		});
 	}
 
+	/** una peticion de mentira: lo que NodeWsListener.realIp mira (la direccion del socket y X-Real-IP) */
+	static function fakeReq( from : String, ?realIp : String ) : js.node.http.IncomingMessage {
+		var h : Dynamic = {};
+		if( realIp != null ) Reflect.setField(h, "x-real-ip", realIp);
+		return cast { socket : { remoteAddress : from }, headers : h };
+	}
+
+	/**
+	 * La IP del jugador (NodeWsListener.realIp) y la direccion de los limites (GameServer.addressKey): X-Real-IP solo vale si la
+	 * conexion viene de esta maquina, en cualquiera de sus formas (el nginx de Katal llega por [::1]); sin ella, o con una de esta
+	 * maquina, no se sabe (null: el servidor limita por cuenta, no a todos los jugadores juntos)
+	 */
+	static function addresses() {
+		function real( from : String, ?h : String ) return NodeWsListener.realIp(fakeReq(from, h));
+		check("direccion: el proxy por ::1 con X-Real-IP: la del jugador", real("::1", "203.0.113.9") == "203.0.113.9");
+		check("direccion: el proxy por 127.0.0.1 o ::ffff:127.0.0.1: tambien", real("127.0.0.1", "203.0.113.9") == "203.0.113.9"
+			&& real("::ffff:127.0.0.1", " 2001:db8::7 ") == "2001:db8::7" && real("127.0.1.1", "::ffff:198.51.100.4") == "198.51.100.4");
+		check("direccion: de fuera, X-Real-IP no cuenta", real("198.51.100.4", "203.0.113.9") == "198.51.100.4"
+			&& real("::ffff:198.51.100.4") == "198.51.100.4" && real("2001:db8::5", "127.0.0.1") == "2001:db8::5");
+		check("direccion: el proxy sin X-Real-IP: no se sabe", real("::1") == null && real("127.0.0.1") == null && real("::ffff:127.0.0.1") == null);
+		check("direccion: X-Real-IP de esta maquina o que no es una IP: no se sabe", real("::1", "127.0.0.1") == null && real("::1", "::1") == null
+			&& real("::1", "::ffff:127.0.0.2") == null && real("::1", "unknown") == null && real("::1", "203.0.113.9, 198.51.100.4") == null && real("::1", "") == null);
+		check("direccion: el registro tiene siempre una", NodeWsListener.clientIp(fakeReq("::1")) == "::1" && NodeWsListener.clientIp(fakeReq("::1", "203.0.113.9")) == "203.0.113.9");
+		check("direccion: esta maquina en todas sus formas", GameServer.loopback("127.0.0.1") && GameServer.loopback("127.9.8.7") && GameServer.loopback("::1")
+			&& GameServer.loopback("::ffff:127.0.0.1") && GameServer.loopback("0:0:0:0:0:0:0:1") && !GameServer.loopback("128.0.0.1") && !GameServer.loopback("::2")
+			&& !GameServer.loopback("::") && !GameServer.loopback(NodeWsListener.ACCOUNT_PREFIX + "00000000-0000-4000-8000-000000000010"));
+		var k = GameServer.addressKey;
+		check("direccion: una IPv6 cuenta por su /64", k("2001:db8:1:2::1") == "2001:db8:1:2::/64" && k("2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd") == k("2001:db8:1:2:1:2:3:4")
+			&& k("2001:db8:1:3::1") != k("2001:db8:1:2::1") && k("::ffff:0:203.0.113.9") == "0:0:0:0::/64", k("2001:db8:1:2::1"));
+		check("direccion: IPv4, esta maquina y la cuenta, tal cual", k("203.0.113.9") == "203.0.113.9" && k("::1") == "::1"
+			&& k(NodeWsListener.ACCOUNT_PREFIX + "x") == NodeWsListener.ACCOUNT_PREFIX + "x" && k("1:2:3") == "1:2:3" && k("1::2::3") == "1::2::3");
+	}
+
 	static function main() {
 		var a = Sys.args();
 		if( a[0] == "--server" ) {
 			serverFlood(a.length > 1 ? Std.parseInt(a[1]) : 200000, a.length > 2 ? Std.parseInt(a[2]) : 0);
 			return;
 		}
+		addresses();
 		emptyFlood();
 		tinyFlood();
 		honest();
