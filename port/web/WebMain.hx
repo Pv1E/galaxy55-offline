@@ -43,6 +43,11 @@ class WebMain {
 			if( s == null ) return Promise.resolve(false);
 			return res.then(function( _ ) {
 				status(t("play.loadingdata"));
+				// una sola pestana juega con la cuenta (WebTabLock): antes de leer la copia del navegador
+				WebTabLock.notice = tabNotice;
+				WebTabLock.onTake = handOver;
+				return WebTabLock.acquire(s.id);
+			}).then(function( _ ) {
 				return WebIdbStore.open("galaxy55-" + s.id, "/data");
 			}).then(function( st ) {
 				store = st;
@@ -205,6 +210,33 @@ class WebMain {
 			notice = null;
 			js.Browser.document.getElementById("notice").style.display = "none";
 			js.Browser.document.getElementById("webgl").focus();
+		});
+	}
+
+	/** WebTabLock: el aviso de que juega otra pestana (title null: se quita, y se espera a que la otra suelte) */
+	static function tabNotice( title : Null<String>, button : String, action : Void -> Void ) {
+		if( title == null ) {
+			js.Browser.document.getElementById("notice").style.display = "none";
+			status(t("play.loadingdata"));
+			return;
+		}
+		status("");
+		showNotice(title, button, action);
+	}
+
+	/**
+	 * WebTabLock: otra pestana va a jugar con la cuenta. Como al desconectarse: la partida se guarda, lo pendiente sube a la cuenta
+	 * y se escribe en la copia del navegador (la otra pestana la lee en cuanto se suelta el lock); despues esta ya no escribe nada
+	 */
+	static function handOver() : Promise<Dynamic> {
+		if( onHide != null ) try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+		var up : Promise<Dynamic> = account != null ? account.flush(false) : Promise.resolve(null);
+		return up.then(function( _ ) {
+			if( account != null ) account.stop();
+			return store != null ? store.flush() : Promise.resolve(null);
+		}).then(function( _ ) {
+			if( store != null ) store.stop();
+			return null;
 		});
 	}
 
