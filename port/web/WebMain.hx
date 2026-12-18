@@ -60,9 +60,10 @@ class WebMain {
 			if( !ok ) return;
 			// lo pendiente sale al ocultar la pagina (cambio de pestana, cierre): despues puede que ya no haya ocasion
 			js.Browser.document.addEventListener("visibilitychange", function() {
-				if( js.Browser.document.visibilityState == HIDDEN ) hidden() else hiddenSaved = false;
+				if( js.Browser.document.visibilityState == HIDDEN ) hidden(false) else hiddenSaved = false;
 			});
-			js.Browser.window.addEventListener("pagehide", hidden);
+			// sin persisted, la pagina se cierra de verdad (no va a la cache de atras/adelante)
+			js.Browser.window.addEventListener("pagehide", function( e : js.html.PageTransitionEvent ) hidden(!e.persisted));
 			status("");
 			Sys.println("web: recursos y datos en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
 			@:privateAccess GalaxyApp.main();
@@ -234,13 +235,14 @@ class WebMain {
 		});
 	}
 
-	static function hidden() {
+	/** la pagina se oculta; closing: se cierra (pagehide), despues ya no se ejecuta nada (WebAccountStore.sendOnClose) */
+	static function hidden( closing : Bool ) {
 		if( onHide != null && !hiddenSaved ) {
 			hiddenSaved = true;
 			try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
 		}
 		if( store != null ) store.flush();
-		if( account != null ) account.flush();
+		if( account != null ) account.flush(true, closing);
 	}
 
 	/** Deconnexion (site.js): la partida se guarda y lo pendiente sube a la cuenta antes de cerrar la sesion */

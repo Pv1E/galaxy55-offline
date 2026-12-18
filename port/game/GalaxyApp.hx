@@ -448,7 +448,11 @@ class GalaxyApp extends hxd.App {
 		};
 		#if web
 		// navegador: onClose no llega nunca. Se guarda al ocultar la pagina (otra pestana, cierre), antes de que WebMain escriba
-		WebMain.onHide = saveOnExit;
+		WebMain.onHide = function() {
+			saveOnExit();
+			// multijugador: la partida (CSaveRecord) sale ya; si la pagina se cierra, no hay vuelta siguiente (pump) que la mande
+			if( mp != null ) mp.client.flush();
+		};
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
 		win.onMouseModeChange = function( from, to ) {
