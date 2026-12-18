@@ -229,6 +229,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// lo fabricado en multijugador se queda en la partida (ServerWorlds.withServerCrafts): hl port/out/net_test.hl --crafts
+		if( Sys.args().indexOf("--crafts") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			craftsKeptTest("port/out/net_test_crafts");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los campos de la partida que manda un servidor hostil (SPatch, SRecord): hl port/out/net_test.hl --parches
 		if( Sys.args().indexOf("--parches") >= 0 ) {
 			hostilePatchTest("port/out/net_test_parches");
@@ -4266,6 +4273,91 @@ class NetTest {
 		until(() -> j.s.state == SClosed);
 		j = join();
 		check("sitio: salida normal: vuelve donde estaba", placeIs(j.rec, 40.5, 45.5, 45, 0.75), place(j.rec));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Lo fabricado en multijugador se queda (ServerWorlds.withServerCrafts): fabrica el servidor (ServerShip.craft:
+	 * Kubindex.crafted) y el juego no lo apunta. Un cofre de kubes (receta al azar: crafts y stats.r), dos partidas del juego sin
+	 * ello (una sin la ficha del kube que ha salido, otra con ella y sus puestos), sale y vuelve: la partida en la base lo tiene.
+	 */
+	static function craftsKeptTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55210);
+		clients = [];
+		function join() : { c : TestClient, rec : Dynamic, s : GameServer.Session } {
+			var c = add(new TestClient("Ines", secret(410)));
+			c.tcp(55210);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) {
+				c.client.send(CSetMode(false));
+				c.client.send(CNewGame(false));
+			}
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null && lastInv(c) != null; }, 30);
+			return { c : c, rec : rec, s : @:privateAccess server.sessionById(c.id) };
+		}
+		var j = join();
+		var s = j.s, uid = s.uid;
+		var ship = server.worlds.shipOf(s);
+		var a = ship.crafts[0];
+		var chest = Block.get(BKubeChest);
+		server.worlds.items.devGive(s, chest, 1);
+		until(() -> count(lastInv(j.c), chest.index) == 1);
+		var slot = -1, li = lastInv(j.c);
+		for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == chest.index ) slot = i + 1;
+		var here = ship.world.block(a.x, a.y, a.z);
+		j.c.client.send(CShipSet(1, a.x, a.y, a.z, here == null ? 0 : here.index, chest.index, slot));
+		var rule : CraftRule = null;
+		until(() -> j.c.has(m -> m.match(SSetResult(1, true, _))) && (rule = a.engine.checkAll()) != null);
+		check("crafts: el cofre de kubes, receta al azar", rule != null && rule.random != null, rule == null ? "sin receta" : "receta " + rule.id);
+		if( rule == null ) {
+			server.stop();
+			clients = [];
+			return;
+		}
+		var n0 = Lambda.count(ship.loot);
+		j.c.client.send(CShipCraft(a.out.x, a.out.y, a.out.z));
+		check("crafts: fabricado por el servidor", until(() -> Lambda.count(ship.loot) > n0));
+		var out : Block = null;
+		for( l in ship.loot ) out = l.b;
+		var key = out == null ? "-" : Type.enumConstructor(KubData.get().entryOf(out).k);
+		// la receta una vez y el kube que ha salido una vez (r)
+		function kept( k : Dynamic ) : Bool {
+			if( k == null ) return false;
+			var made : Dynamic = Lambda.find((k.crafts : Array<Dynamic>), (c : Dynamic) -> c.id == rule.id);
+			var st : Dynamic = Lambda.find((k.stats : Array<Dynamic>), (st : Dynamic) -> st.k == key);
+			return made != null && made.n == 1 && st != null && st.r == 1;
+		}
+		function show( k : Dynamic ) return k == null ? "sin Base" : haxe.Json.stringify({ crafts : k.crafts, stats : k.stats });
+		check("crafts: el servidor lo apunta", kept(s.record.kub), show(s.record.kub));
+		// la partida del juego, como la tiene: sin lo fabricado; con sus propias estadisticas (puestos y rotos)
+		function send( stats : Array<Kubindex.KubStat> ) {
+			var game : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+			game.kub.crafts = [];
+			game.kub.stats = stats;
+			j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(game)))));
+			return recordTaken(j.c, s);
+		}
+		function stat( k : Dynamic, n : String ) : Dynamic return Lambda.find((k.stats : Array<Dynamic>), (st : Dynamic) -> st.k == n);
+		check("crafts: partida del juego sin la ficha del kube salido, tomada", send([{ k : "BRock", p : 4, b : 7 }]));
+		var rock = stat(s.record.kub, "BRock");
+		check("crafts: se queda lo fabricado, y los puestos y rotos del juego", kept(s.record.kub) && rock != null && rock.p == 4 && rock.b == 7 && rock.r == null,
+			show(s.record.kub));
+		check("crafts: partida del juego con la ficha del kube salido, tomada", send([{ k : "BRock", p : 5, b : 7 }, { k : key, p : 2, b : 0 }]));
+		var own = stat(s.record.kub, key);
+		check("crafts: su ficha, con lo puesto del juego y lo salido del servidor", kept(s.record.kub) && own.p == 2 && stat(s.record.kub, "BRock").p == 5,
+			show(s.record.kub));
+		// sale (sin otra partida del juego) y vuelve
+		j.c.client.close();
+		until(() -> s.state == SClosed);
+		var saved = SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		check("crafts: en la base, tras salir", saved != null && kept(saved.kub) && stat(saved.kub, key).p == 2, saved == null ? "sin partida" : show(saved.kub));
+		j = join();
+		check("crafts: al volver, el juego lo recibe", kept(j.rec.kub), show(j.rec.kub));
 		server.stop();
 		clients = [];
 	}
