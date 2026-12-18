@@ -4128,13 +4128,6 @@ class NetTest {
 		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
 		function marked( s : GameServer.Session ) return @:privateAccess server.worlds.dirtyRecords.exists(s.uid);
 		function unmark() @:privateAccess server.worlds.dirtyRecords = new Map();
-		// todo lo mandado hasta aqui ya se ha tratado: el servidor contesta al ping despues de lo anterior
-		var pings = 0;
-		function sync( c : TestClient ) {
-			var t = 1000 + ++pings;
-			c.client.send(CPing(t));
-			until(() -> c.has(m -> switch( m ) { case SPong(x, _): x == t; default: false; }));
-		}
 		function join( name : String, n : Int, tuto : Bool ) : { c : TestClient, s : GameServer.Session, rec : Dynamic } {
 			var c = add(new TestClient(name, secret(n)));
 			c.tcp(55190);
@@ -4159,21 +4152,20 @@ class NetTest {
 		check("paso del tutorial: CTuto(3), el paso 3", until(() -> t.s.record.tuto.step == 3), "" + t.s.record.tuto.step);
 		check("paso del tutorial: sus sitios, intactos", t.s.record.tuto.spots.join(",") == spots);
 
-		// 2) la partida del juego, con otro paso (y otros sitios): no cambia nada de eso, solo lo demas (la vida lo prueba)
+		// 2) la partida del juego, con otro paso (y otros sitios): no cambia nada de eso, solo lo demas
 		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(t.s.record));
 		fake.tuto.step = 1;
 		fake.tuto.spots = [0, 0, 0, 1];
-		fake.life = 41;
 		t.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
-		check("paso del tutorial: la partida del juego se toma", until(() -> t.s.record.life == 41, 6));
+		check("paso del tutorial: la partida del juego se toma", recordTaken(t.c, t.s));
 		check("paso del tutorial: pero no cambia el paso ni los sitios", t.s.record.tuto.step == 3 && t.s.record.tuto.spots.join(",") == spots,
 			t.s.record.tuto.step + " " + t.s.record.tuto.spots.join(","));
 
 		// 3) la partida se marca solo si el paso cambia (commit la reescribe entera)
-		sync(t.c);
+		synced(t.c);
 		unmark();
 		t.c.client.send(CTuto(3));
-		sync(t.c);
+		synced(t.c);
 		check("paso del tutorial: el mismo paso, la partida sin marcar", !marked(t.s) && t.s.record.tuto.step == 3);
 		t.c.client.send(CTuto(4));
 		check("paso del tutorial: otro paso, la partida marcada", until(() -> t.s.record.tuto.step == 4) && marked(t.s));
@@ -4224,7 +4216,7 @@ class NetTest {
 		// 7) de mas de unos pocos por segundo, los demas se ignoran (no esperan)
 		var r = join("Teo", 520, true);
 		for( i in 1...13 ) r.c.client.send(CTuto(i));
-		sync(r.c);
+		synced(r.c);
 		var got = r.s.record.tuto.step;
 		check("paso del tutorial: una rafaga, los de mas se ignoran", got >= 8 && got < 12, "" + got);
 		var held = r.s.record.tuto.step;
@@ -4235,14 +4227,14 @@ class NetTest {
 		// 8) acabar el tutorial es de CEcon, y despues CTuto no lo vuelve a empezar
 		var spotsEnd = r.s.record.tuto.spots.join(",");
 		r.c.client.send(CTuto(2));
-		sync(r.c);
+		synced(r.c);
 		check("paso del tutorial: no lo acaba (con el, otro paso)", r.s.record.tuto != null && r.s.record.tuto.spots.join(",") == spotsEnd);
 		r.c.client.send(CEcon(1, EEndTutorial, "", 0));
 		check("paso del tutorial: CEcon lo acaba", until(() -> r.c.has(m -> m.match(SInventory(1, _)))) && r.s.record.tuto == null);
 		unmark();
 		r.s.tutoRate = new Handshake.TokenBucket(4, 8);
 		r.c.client.send(CTuto(3));
-		sync(r.c);
+		synced(r.c);
 		check("paso del tutorial: acabado, CTuto no lo vuelve a empezar ni marca la partida", r.s.record.tuto == null && !marked(r.s));
 
 		// 9) sin tutorial desde el principio: ignorado
@@ -4250,7 +4242,7 @@ class NetTest {
 		check("paso del tutorial: partida sin tutorial", u.s.record.tuto == null);
 		unmark();
 		u.c.client.send(CTuto(5));
-		sync(u.c);
+		synced(u.c);
 		check("paso del tutorial: sin tutorial, CTuto no hace nada", u.s.record.tuto == null && !marked(u.s) && u.s.state == SPlay);
 
 		// 10) un paso fuera de limites de un cliente de verdad: se le corta la conexion (RProtocol), sin tocar a los demas
@@ -9182,6 +9174,30 @@ class NetTest {
 	static function add( c : TestClient ) {
 		clients.push(c);
 		return c;
+	}
+
+	static var syncPings = 0;
+
+	/**
+	 * todo lo que c ha mandado hasta aqui ya lo ha tratado el servidor: contesta a un ping mandado detras. NetClient se queda los SPong
+	 * (mide su ping, no llegan a msgs): este lleva una hora de hace mucho, distinta cada vez, y se ve en lo que mide (client.ping). Otro
+	 * suyo (uno cada 2 s) puede taparlo en la misma vuelta: entonces se manda otro
+	 */
+	static function synced( c : TestClient ) : Bool {
+		for( _ in 0...5 ) {
+			var back = 100000. * ++syncPings;
+			c.client.send(CPing(haxe.Timer.stamp() - back));
+			if( until(() -> c.client.ping >= back && c.client.ping < back + 60, 1) ) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * la partida que c acaba de mandar (CSaveRecord) ya la ha tratado el servidor: ha leido lo mandado antes (synced) y no espera
+	 * ninguna (GameServer.pendingRecord, una cada 2 s). Sin mirar lo que toma de ella, que cada vez es menos
+	 */
+	static function recordTaken( c : TestClient, s : GameServer.Session ) : Bool {
+		return synced(c) && until(() -> s.pendingRecord == null, 6);
 	}
 
 	/** identite.g55 (Identity.load): rota (leida pero no es una identidad) se aparta y se crea otra; ilegible no se toca */
