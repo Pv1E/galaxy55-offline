@@ -31,7 +31,7 @@ class PlanetItems {
 	public var chests = new Map<String, BlockInventory>();
 	public var chestVer = new Map<String, Int>();
 	public var leases = new Map<String, Session>();
-	/** cuando se abrio cada cantina abierta, o se movio algo en ella por ultima vez (haxe.Timer.stamp) */
+	/** cuando se abrio cada cantina abierta, o se movio algo en ella por ultima vez (MonoClock.now) */
 	public var leaseAt = new Map<String, Float>();
 	public var dirtyChests = new Map<String, Bool>();
 	public var dirtyLoot = new Map<Int, Bool>();
@@ -69,7 +69,7 @@ class ServerItems {
 	 * Variable para las pruebas
 	 */
 	public static var GAP_MINUTE = 60.;
-	/** cuando se conto la ultima muerte de cada jugador (uid: volver a entrar no lo cambia), haxe.Timer.stamp */
+	/** cuando se conto la ultima muerte de cada jugador (uid: volver a entrar no lo cambia), MonoClock.now */
 	var deathNoticed = new Map<String, Float>();
 
 	public function new( worlds : ServerWorlds, server : GameServer, db : ServerDb ) {
@@ -461,7 +461,7 @@ class ServerItems {
 	 */
 	function died( s : Session, cause : DeathCause ) {
 		if( s.creative || server.chatLog.rule(ChatRules.DEATHS) == 0 ) return;
-		var now = haxe.Timer.stamp(), last = deathNoticed.get(s.uid);
+		var now = MonoClock.now(), last = deathNoticed.get(s.uid);
 		if( last != null && now - last < server.chatLog.rule(ChatRules.DEATH_GAP) * GAP_MINUTE ) return;
 		if( !s.chatRate.take() ) return;
 		deathNoticed.set(s.uid, now);
@@ -557,7 +557,7 @@ class ServerItems {
 		}
 		release(s);
 		inst.items.leases.set(k, s);
-		inst.items.leaseAt.set(k, haxe.Timer.stamp());
+		inst.items.leaseAt.set(k, MonoClock.now());
 		s.chest = k;
 		var c = chestOf(inst, x, y, z, b);
 		var v = inst.items.chestVer.exists(k) ? inst.items.chestVer.get(k) : 0;
@@ -595,7 +595,7 @@ class ServerItems {
 			cur.charges.splice(0, cur.charges.length);
 			for( ch in charges ) cur.charges.push(ch);
 			inst.items.chestVer.set(k, v + 1);
-			inst.items.leaseAt.set(k, haxe.Timer.stamp());
+			inst.items.leaseAt.set(k, MonoClock.now());
 			inst.items.dirtyChests.set(k, true);
 			worlds.markRecord(s);
 		} else server.files.log("chest refused from " + s.display + " in " + k);
@@ -620,7 +620,7 @@ class ServerItems {
 	function holds( inst : PlanetInstance, l : Session, k : String, x : Int, y : Int, z : Int ) : Bool {
 		if( l.pos == null || l.clientPlace != WNone || dist2(inst, l.pos, x + 0.5, y + 0.5, z + 0.5) > LEASE_REACH * LEASE_REACH ) return false;
 		var at = inst.items.leaseAt.get(k);
-		return at == null || haxe.Timer.stamp() - at <= LEASE_IDLE;
+		return at == null || MonoClock.now() - at <= LEASE_IDLE;
 	}
 
 	// ---------------------------------------------------------------- bloques que se activan

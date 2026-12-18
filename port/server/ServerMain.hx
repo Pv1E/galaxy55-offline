@@ -101,10 +101,10 @@ class ServerMain {
 				if( c == "stop" || c == "quit" || c == "exit" ) break;
 			}
 		});
-		var last = haxe.Timer.stamp();
+		var last = MonoClock.now();
 		var running = true;
 		while( running ) {
-			var now = haxe.Timer.stamp();
+			var now = MonoClock.now();
 			var dt = now - last;
 			last = now;
 			if( dt > 0.25 ) dt = 0.25;

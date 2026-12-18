@@ -73,12 +73,12 @@ class TokenBucket {
 		this.rate = rate;
 		this.burst = burst;
 		tokens = burst;
-		last = haxe.Timer.stamp();
+		last = MonoClock.now();
 	}
 
 	/** gasta una ficha; false si no quedan (demasiado deprisa) */
 	public function take( n = 1. ) : Bool {
-		var now = haxe.Timer.stamp();
+		var now = MonoClock.now();
 		tokens = Math.min(burst, tokens + (now - last) * rate);
 		last = now;
 		if( tokens < n ) return false;

@@ -89,7 +89,7 @@ class NodeWsTransport implements Transport {
 				try ws.pause() catch( e : Dynamic ) {}
 			}
 		});
-		ws.on("pong", function( _ ) heard = haxe.Timer.stamp());
+		ws.on("pong", function( _ ) heard = MonoClock.now());
 		pinger = js.Node.setInterval(function() if( reason == null ) try ws.ping() catch( e : Dynamic ) {}, PING_MS);
 		pinger.unref();
 		ws.on("close", function( code : Int, why : Dynamic ) close("closed by the other side"));

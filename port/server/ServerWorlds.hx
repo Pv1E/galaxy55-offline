@@ -414,7 +414,7 @@ class ServerWorlds {
 		var inst = instance(row.gkey, row);
 		// el anfitrion genera el planeta en su juego: aqui se espera su terreno (como mucho 60 s, por si no llega)
 		if( !inst.ready() && Std.isOfType(s.channel.transport, LocalTransport) && WorldData.onGenerated != null )
-			inst.hostWaitUntil = haxe.Timer.stamp() + 60;
+			inst.hostWaitUntil = MonoClock.now() + 60;
 		planetTalk(s, inst, Msg.TALK_ARRIVE);
 		inst.players.push(s);
 		items.sendLoots(s, inst);
@@ -454,7 +454,7 @@ class ServerWorlds {
 		// el anfitrion se va antes de tener el terreno: se genera aqui
 		if( Std.isOfType(s.channel.transport, LocalTransport) ) inst.hostWaitUntil = 0;
 		inst.players.remove(s);
-		if( inst.players.length == 0 ) inst.emptySince = haxe.Timer.stamp();
+		if( inst.players.length == 0 ) inst.emptySince = MonoClock.now();
 		// invisible (GameServer.setHidden): los demas no lo tenian
 		if( !s.hidden ) for( o in inst.players ) o.send(SGone(s.id));
 		if( depart ) planetTalk(s, inst, Msg.TALK_DEPART);
@@ -1474,15 +1474,15 @@ class ServerWorlds {
 	public function adoptTerrain( src : WorldData ) {
 		for( inst in instances ) {
 			if( inst.ready() || inst.generating() ) continue;
-			var t0 = haxe.Timer.stamp();
-			if( inst.adopt(src) ) generated(inst, "taken from the host's game (" + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms)");
+			var t0 = MonoClock.now();
+			if( inst.adopt(src) ) generated(inst, "taken from the host's game (" + Std.int((MonoClock.now() - t0) * 1000) + " ms)");
 			else inst.hostWaitUntil = 0;
 		}
 	}
 
 	/** budgetMs: el tiempo de generador de cada planeta en cada vuelta en Node; en HashLink los planetas se generan en otro hilo (PlanetInstance.generateAsync) */
 	public function pump( dt : Float, budgetMs : Float ) {
-		var t0 = haxe.Timer.stamp();
+		var t0 = MonoClock.now();
 		for( inst in instances ) {
 			if( inst.ready() ) continue;
 			// el juego del anfitrion lo esta generando: se espera su terreno (adoptTerrain)
@@ -1496,27 +1496,27 @@ class ServerWorlds {
 			}
 			if( inst.generateAsync(budgetMs) ) generated(inst, "generated");
 		}
-		if( prof && haxe.Timer.stamp() - t0 > 0.03 ) Sys.println("mpprof generate " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
+		if( prof && MonoClock.now() - t0 > 0.03 ) Sys.println("mpprof generate " + Std.int((MonoClock.now() - t0) * 1000) + " ms");
 		tickAcc += dt;
 		var n = 0;
-		var tt = haxe.Timer.stamp();
+		var tt = MonoClock.now();
 		while( tickAcc >= TICK && n++ < 3 ) {
 			tickAcc -= TICK;
 			tick();
 		}
-		if( prof && haxe.Timer.stamp() - tt > 0.03 ) Sys.println("mpprof tick " + n + " steps " + Std.int((haxe.Timer.stamp() - tt) * 1000) + " ms");
+		if( prof && MonoClock.now() - tt > 0.03 ) Sys.println("mpprof tick " + n + " steps " + Std.int((MonoClock.now() - tt) * 1000) + " ms");
 		if( tickAcc > TICK * 3 ) tickAcc = 0;
 		commitAcc += dt;
 		if( commitAcc >= COMMIT ) {
 			commitAcc = 0;
-			var tc = haxe.Timer.stamp();
+			var tc = MonoClock.now();
 			commit();
-			if( prof && haxe.Timer.stamp() - tc > 0.03 ) Sys.println("mpprof commit " + Std.int((haxe.Timer.stamp() - tc) * 1000) + " ms");
+			if( prof && MonoClock.now() - tc > 0.03 ) Sys.println("mpprof commit " + Std.int((MonoClock.now() - tc) * 1000) + " ms");
 		}
 	}
 
 	function tick() {
-		var now = haxe.Timer.stamp();
+		var now = MonoClock.now();
 		server.cheat.tick();
 		// el tiempo de juego de cada uno (los precios del robot vuelven a lo normal con el: Market.advance); se guarda con lo demas
 		for( s in server.playing() ) if( s.record != null ) s.record.playSeconds += TICK;
@@ -1596,7 +1596,7 @@ class ServerWorlds {
 	function unload( inst : PlanetInstance ) {
 		// sin poder guardarlo (base de datos ocupada) se queda cargado y se vuelve a probar dentro de un rato
 		if( !persist([inst], new Map()) ) {
-			inst.emptySince = haxe.Timer.stamp();
+			inst.emptySince = MonoClock.now();
 			return;
 		}
 		inst.cancel();
