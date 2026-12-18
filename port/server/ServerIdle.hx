@@ -40,7 +40,7 @@ class ServerIdle {
 
 	var server : GameServer;
 	/** el reloj de la inactividad (s); NetTest pone uno falso para no esperar los minutos */
-	public var clock : Void -> Float = haxe.Timer.stamp;
+	public var clock : Void -> Float = MonoClock.now;
 	/** pruebas: GALAXY55_IDLE_SECONDS=N en vez de la opcion del servidor (un ensayo corto con dos juegos) */
 	public var testSeconds : Null<Float>;
 

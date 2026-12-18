@@ -161,8 +161,8 @@ class Upnp {
 			var b = haxe.io.Bytes.ofString(msg);
 			u.sendTo(b, 0, b.length, a);
 			var buf = haxe.io.Bytes.alloc(2048), from = new sys.net.Address();
-			var t0 = haxe.Timer.stamp();
-			while( haxe.Timer.stamp() - t0 < 3 ) {
+			var t0 = MonoClock.now();
+			while( MonoClock.now() - t0 < 3 ) {
 				var n = u.readFrom(buf, 0, buf.length, from);
 				if( n <= 0 ) break;
 				var s : String = try buf.getString(0, n) catch( e : Dynamic ) null;
@@ -277,12 +277,12 @@ class UpnpReply extends haxe.io.Output {
 
 	public var bytes = new haxe.io.BytesBuffer();
 	public var over = false;
-	var t0 = haxe.Timer.stamp();
+	var t0 = MonoClock.now();
 
 	public function new() {}
 
 	function check( n : Int ) {
-		if( bytes.length + n > Upnp.MAX_REPLY || haxe.Timer.stamp() - t0 > 10 ) {
+		if( bytes.length + n > Upnp.MAX_REPLY || MonoClock.now() - t0 > 10 ) {
 			over = true;
 			throw "UPnP reply too large or too slow";
 		}

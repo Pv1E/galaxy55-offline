@@ -22,9 +22,9 @@ class Session {
 	/** sus derechos (Grant), los de GameServer.grantsOf al entrar y al cambiar droits.txt o gestionnaires.txt */
 	public var grants = 0;
 	public var creative = false;
-	public var lastSeen = haxe.Timer.stamp();
+	public var lastSeen = MonoClock.now();
 	/** cuando se conecto: la que no entra a tiempo se cierra (GameServer.loginTimeout) */
-	public var created = haxe.Timer.stamp();
+	public var created = MonoClock.now();
 	/** el jugador del anfitrion (en memoria): sin limites de ritmo ni de tiempo; echarle pararia su servidor para todos */
 	public var local(default, null) : Bool;
 	/**
@@ -48,7 +48,7 @@ class Session {
 	public var failed : String;
 	/** lo mandado de verdad la ultima vez que avanzo y desde cuando no avanza (GameServer.checkOutput) */
 	public var sentMark = 0;
-	public var stallSince = haxe.Timer.stamp();
+	public var stallSince = MonoClock.now();
 	/**
 	 * el ultimo terreno mandado (SPlanetData): donde acaba en lo mandado (Channel.bytesOut) y lo que ocupa. Mientras sale no cuenta
 	 * en el limite de lo que espera (GameServer.OUT_MAX): un planeta muy cambiado puede pasar de el (Msg.PLANET_FRAME)
@@ -470,7 +470,8 @@ class GameServer {
 		hellos = 0;
 		try accept() catch( e : Dynamic ) error("accept", e);
 		try pumpUdp() catch( e : Dynamic ) error("LAN discovery", e);
-		var now = haxe.Timer.stamp();
+		// los tiempos del servidor (conexiones, ritmo, inactividad): un reloj que no salta con la hora del sistema (MonoClock)
+		var now = MonoClock.now();
 		for( s in sessions.copy() ) {
 			if( s.state == SClosed ) continue;
 			try pumpSession(s, now) catch( e : Dynamic ) fault(s, null, e);
@@ -564,7 +565,7 @@ class GameServer {
 				close(s);
 				// en el registro una vez cada rato, no cada una
 				refusedFull++;
-				var now = haxe.Timer.stamp();
+				var now = MonoClock.now();
 				if( now - refusedAt > 10 ) {
 					files.log(refusedFull + " connection(s) refused: too many connections not logged in (last from " + s.ip + ")");
 					refusedFull = 0;
@@ -827,7 +828,7 @@ class GameServer {
 
 	/** apunta un error con donde ha pasado; el mismo en cada vuelta llenaria el registro: uno cada 10 s como mucho */
 	function error( where : String, e : Dynamic ) {
-		var now = haxe.Timer.stamp();
+		var now = MonoClock.now();
 		if( now - errorAt < 10 ) {
 			errorsHidden++;
 			return;
@@ -852,14 +853,14 @@ class GameServer {
 		// sin esperar y, con un cliente lento, el aviso se perdia)
 		// (en Node lo manda el propio socket despues de cerrarlo: NodeTransport.close)
 		#if !(nodejs || web)
-		var t0 = haxe.Timer.stamp();
+		var t0 = MonoClock.now();
 		while( true ) {
 			var left = false;
 			for( s in closing ) {
 				s.channel.flush();
 				if( !s.channel.transport.closed && s.channel.transport.pending() > 0 ) left = true;
 			}
-			if( !left || haxe.Timer.stamp() - t0 > 1 ) break;
+			if( !left || MonoClock.now() - t0 > 1 ) break;
 			Sys.sleep(0.01);
 		}
 		#end
@@ -1672,7 +1673,7 @@ class GameServer {
 	/** responde a las sondas "G55?" de los clientes que buscan partidas en la red local */
 	function pumpUdp() {
 		#if !(nodejs || web)
-		var now = haxe.Timer.stamp();
+		var now = MonoClock.now();
 		for( u in udps ) for( _ in 0...16 ) {
 			var n = -1;
 			try n = u.readFrom(udpBuf, 0, udpBuf.length, udpFrom) catch( e : Dynamic ) n = -1;

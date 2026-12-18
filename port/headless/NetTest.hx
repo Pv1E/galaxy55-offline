@@ -1922,7 +1922,7 @@ class NetTest {
 		});
 		check("anticheat: hay sitio para volar, agua honda y roca", col != null && sea != null && rock != null);
 		if( col == null || sea == null || rock == null ) {
-			ServerAnticheat.clock = haxe.Timer.stamp;
+			ServerAnticheat.clock = MonoClock.now;
 			server.stop();
 			return;
 		}
@@ -2640,7 +2640,7 @@ class NetTest {
 		check("anticheat: el registro se guarda (al volver a abrir, lo mismo)", new ServerCheatLog(@:privateAccess server.db).size() == log.size());
 
 		// ---- por la red, con la hora de verdad (Tom)
-		ServerAnticheat.clock = haxe.Timer.stamp;
+		ServerAnticheat.clock = MonoClock.now;
 		@:privateAccess cheat.pointed = new Map();
 		var tw = ts.instance.world;
 		var tx = col.x + 0.5, ty = col.y + 0.5, tz = tw.topCollide(col.x, col.y) + 0.01;
@@ -4833,6 +4833,11 @@ class NetTest {
 	 * solo un administrador; 0 = nunca; se guarda en serveur.json. El jugador del anfitrion (en memoria) nunca sale
 	 */
 	static function idleTest( dir : String ) {
+		// el reloj de los tiempos del servidor (MonoClock: no salta con la hora del sistema) avanza como el tiempo de verdad
+		var m0 = MonoClock.now(), s0 = haxe.Timer.stamp();
+		Sys.sleep(0.25);
+		var dm = MonoClock.now() - m0, ds = haxe.Timer.stamp() - s0;
+		check("reloj: MonoClock avanza como el tiempo de verdad", dm >= 0.24 && Math.abs(dm - ds) < 0.02, dm + " / " + ds);
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);
 		server = new GameServer(dir);

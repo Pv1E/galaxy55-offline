@@ -358,8 +358,8 @@ class ServerAnticheat {
 	public static inline var WARN = 5.;
 	static inline var DECAY = 1.;
 
-	/** la hora (s); las pruebas la llevan ellas (NetTest.anticheatTest: minutos de juego en un momento) */
-	public static var clock : Void -> Float = haxe.Timer.stamp;
+	/** la hora (s, MonoClock: no salta con la del sistema); las pruebas la llevan ellas (NetTest.anticheatTest: minutos de juego en un momento) */
+	public static var clock : Void -> Float = MonoClock.now;
 
 	public var enabled = false;
 	var server : GameServer;
