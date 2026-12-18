@@ -10,7 +10,8 @@ class DeathDropsPlay {
 
 	/**
 	 * Donde esta el jugador para DeathDrops.fate: a bordo (a la altura de la nave), exento (creativo, hangar, nave nodriza, sin
-	 * nave, visitante en multijugador) y el planeta propio en el que esta (en multijugador, null en el de otro jugador)
+	 * nave, visitante en multijugador), el planeta propio en el que esta (en multijugador, null en el de otro jugador) y, en el de
+	 * otro jugador, si es su principal con su sauvegarde encendida (lo dice el servidor: SSharedKeep)
 	 */
 	public static function spot( g : GameView ) : DeathDrops.GearSpot {
 		var uni = g.info.uni;
@@ -18,6 +19,7 @@ class DeathDropsPlay {
 			aboard : g.pz >= World.SHIP_Z,
 			exempt : g.creative || g.hangar != null || g.info.mothership == true || g.ship == null || (g.net != null && g.netVisitor),
 			planet : uni == null || ForeignMap.target(uni.planetId) != null ? null : uni.planetId,
+			shared : g.net != null && g.netSharedKeep,
 		};
 	}
 

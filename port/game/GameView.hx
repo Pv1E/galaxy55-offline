@@ -805,7 +805,7 @@ class GameView {
 		} else if( fate == GDropped )
 			left = DeathDropsPlay.leave(this, manual);
 		if( left != null ) onEquipmentLeft();
-		else if( fate == GKeptComet || fate == GKeptMain || fate == GKeptBuoy ) onEquipmentKept(fate);
+		else if( fate == GKeptComet || fate == GKeptMain || fate == GKeptShared || fate == GKeptBuoy ) onEquipmentKept(fate);
 		fadeFX = { t : 0., col : manual ? 0xFFFFFF : 0xFF0000, speed : 2., alpha : null, lock : true, dz : manual ? -0.5 : 0.8, done : function() {
 			life = hero.lifeMax;
 			oxygen = hero.oxygenMax;
@@ -1415,6 +1415,8 @@ class GameView {
 	public var netOwner = true;
 	/** multijugador: visitante en este planeta (Rights.RVisitor): no pierde el equipo al morir aqui (DeathDropsPlay.spot) */
 	public var netVisitor = false;
+	/** multijugador: el planeta es el principal de su propietario, con su sauvegarde encendida (SSharedKeep): aqui tampoco se pierde */
+	public var netSharedKeep = false;
 
 	/** multijugador: el propietario ha llevado su nave a (x, y) (SShipMove): la nuestra va alli, y con ella quien vaya dentro */
 	/**

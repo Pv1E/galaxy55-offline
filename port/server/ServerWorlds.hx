@@ -183,13 +183,69 @@ class ServerWorlds {
 			out.shipAt = readShipAt(inst.row.shipAt);
 		}
 		s.send(SRecord(NetZip.packString(haxe.Json.stringify(out))));
-		if( inst != null ) s.send(planetData(s, inst));
+		if( inst != null ) {
+			s.send(planetData(s, inst));
+			sendSharedKeep(s, inst);
+		}
 	}
 
 	/** el terreno del planeta inst para s (SPlanetData): al entrar estando en el (sendRecord) */
 	function planetData( s : Session, inst : PlanetInstance ) : ServerMsg {
 		var row = inst.row;
 		return SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events == null ? "" : row.events, row.shipAt, NetZip.packInts(currentEdits(inst)), db.displayOf(row.owner), s.rights);
+	}
+
+	// ---------------------------------------------------------------- sauvegarde d'equipement compartida
+
+	/**
+	 * row es el planeta principal de su propietario y este tiene encendida su sauvegarde d'equipement (EscorpUpgrades.KEEP_MAIN):
+	 * nadie pierde alli el equipo al morir o con Mayus+K, tampoco los demas jugadores (DeathDrops.GearSpot.shared). El principal no
+	 * se cede (CTransfer): es de su galaxia y de su propietario. Las cometas, nunca
+	 */
+	public function sharedKeep( row : ServerDb.PlanetRow ) : Bool {
+		if( row.galaxy != row.owner || CometRules.isComet(row.biome) ) return false;
+		var main = keptMain(row.owner);
+		return main != null && main == row.pid;
+	}
+
+	/** detras de SPlanetData, que la quita en el juego: si en inst no se pierde el equipo (sharedKeep) */
+	function sendSharedKeep( s : Session, inst : PlanetInstance ) {
+		if( sharedKeep(inst.row) ) s.send(SSharedKeep(true));
+	}
+
+	/**
+	 * La sauvegarde de uid ha podido cambiar (comprada, encendida, apagada, o perdida al cambiar de principal: ServerEcon): a los
+	 * que estan en sus planetas, como queda (SSharedKeep)
+	 */
+	public function sharedKeepChanged( uid : String ) {
+		for( inst in instances ) if( inst.row.galaxy == uid ) {
+			var on = sharedKeep(inst.row);
+			for( p in inst.players ) p.send(SSharedKeep(on));
+		}
+	}
+
+	/** planeta principal con la sauvegarde encendida de los jugadores desconectados (-1: sin ella), hasta que su partida cambie (commit) */
+	var offlineKeeps = new Map<String, Int>();
+
+	/** el planeta principal de uid si tiene encendida su sauvegarde; si no, null. De su partida en memoria o, desconectado, de la base */
+	function keptMain( uid : String ) : Null<Int> {
+		var rec : SaveInfo = null;
+		for( p in server.playing() ) if( p.uid == uid && p.record != null ) rec = p.record;
+		// recien desconectado: su partida aun no esta en la base
+		var dirty = dirtyRecords.get(uid);
+		if( rec == null && dirty != null ) rec = dirty.record;
+		if( rec != null ) return keptMainOf(rec);
+		var c = offlineKeeps.get(uid);
+		if( c != null ) return c < 0 ? null : c;
+		var row = db.getPlayer(uid);
+		var o : Dynamic = row == null || row.record == "" ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
+		var main = o == null ? null : keptMainOf(SaveData.parse(o, uid));
+		offlineKeeps.set(uid, main == null ? -1 : main);
+		return main;
+	}
+
+	static function keptMainOf( info : SaveInfo ) : Null<Int> {
+		return info != null && EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_MAIN) ? info.uni.main : null;
 	}
 
 	/**
@@ -549,6 +605,7 @@ class ServerWorlds {
 		}
 		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events != null ? row.events : "", row.shipAt,
 			NetZip.packInts(currentEdits(inst)), server.db.displayOf(row.owner), s.rights));
+		sendSharedKeep(s, inst);
 		seedTutorial(inst);
 	}
 
@@ -615,6 +672,7 @@ class ServerWorlds {
 		}
 		s.joinWatch = { target : t.id, x : a == null ? -1. : a.x, y : a == null ? -1. : a.y, sent : spot != null };
 		s.send(planetData(s, inst));
+		sendSharedKeep(s, inst);
 		server.files.log(s.display + " joins " + t.display + " on " + row.gkey + (s.rights & RVisitor != 0 ? " (look only)" : "")
 			+ (spot != null ? " near them" : ""));
 	}
@@ -1675,7 +1733,10 @@ class ServerWorlds {
 		if( persistFailing ) server.files.log("the world is saved again");
 		persistFailing = false;
 		// sus galaxias, como quedan (sendForeign de los que estan desconectados)
-		for( uid in records.keys() ) offlineGalaxies.remove(uid);
+		for( uid in records.keys() ) {
+			offlineGalaxies.remove(uid);
+			offlineKeeps.remove(uid);
+		}
 		return true;
 	}
 

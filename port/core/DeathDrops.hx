@@ -28,6 +28,8 @@ enum abstract GearFate(Int) to Int {
 	var GKeptBuoy = 3;
 	/** todo cae en un contenedor */
 	var GDropped = 4;
+	/** se queda todo: el planeta principal de otro jugador, con su sauvegarde d'equipement encendida (GearSpot.shared) */
+	var GKeptShared = 5;
 }
 
 /**
@@ -35,8 +37,10 @@ enum abstract GearFate(Int) to Int {
  *   aboard: a bordo de la nave (a su altura, encima de cualquier planeta o cometa)
  *   exempt: aqui o asi no se pierde nada: creativo, hangar, nave nodriza, visitante en multijugador, opcion del servidor apagada
  *   planet: el planeta propio en el que se esta (id en la galaxia del jugador); null en el de otro jugador
+ *   shared: multijugador, el planeta de otro jugador que es su principal con su sauvegarde encendida (EscorpUpgrades.KEEP_MAIN):
+ *           tampoco pierden nada alli los demas (en el servidor, ServerWorlds.sharedKeep; en el juego, GameView.netSharedKeep)
  */
-typedef GearSpot = { aboard : Bool, exempt : Bool, planet : Null<Int> };
+typedef GearSpot = { aboard : Bool, exempt : Bool, planet : Null<Int>, shared : Bool };
 
 /**
  * Lo que se pierde al morir o al volver a la nave con Mayus+K (anadido del port; en el original lo decidia el servidor y el modo
@@ -68,7 +72,8 @@ class DeathDrops {
 	 *   1. a bordo de la nave: nada (ni contenedor, ni bouee, ni sauvegarde)
 	 *   2. exento (spot.exempt), sin la opcion de la partida, en el tutorial o sin nada encima (ni bloques ni cargas): nada
 	 *   3. en una cometa (SaveInfo.comet) con KEEP_COMET encendida: se queda todo
-	 *   4. en el planeta principal, el de KEEP_MAIN, con ella encendida (no en una cometa): se queda todo
+	 *   4. en el planeta principal, el de KEEP_MAIN, con ella encendida (no en una cometa): se queda todo; en el de otro jugador
+	 *      que la tiene encendida para el (spot.shared), tambien
 	 *   5. con una bouee: se queda todo y se gasta una (decide)
 	 *   6. el contenedor (DeathDropsPlay.leave, ServerItems.death)
 	 * inv: el inventario que se llevaria (el del juego es una copia del de la partida)
@@ -80,6 +85,8 @@ class DeathDrops {
 			if( EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_COMET) ) return GKeptComet;
 		} else if( spot.planet != null && info.uni != null && spot.planet == info.uni.main && EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_MAIN) )
 			return GKeptMain;
+		else if( spot.shared )
+			return GKeptShared;
 		if( EscorpUpgrades.buoys(info) > 0 ) return GKeptBuoy;
 		return GDropped;
 	}
