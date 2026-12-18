@@ -210,6 +210,18 @@ class CryptoTest {
 		SecureRandom.init(dir);
 		checkBool("azar: la semilla cambia en cada arranque", sys.io.File.getBytes(seed).compare(first) != 0);
 		#end
+		#if (hl && !(nodejs || web))
+		// Windows: el azar del sistema tambien con una semilla valida y sin PowerShell (mbedtls), como un proceso nuevo
+		if( Sys.systemName() == "Windows" ) {
+			@:privateAccess SecureRandom.osMixed = false;
+			var t0 = haxe.Timer.stamp();
+			SecureRandom.init(dir);
+			checkBool("azar: Windows, con semilla, azar del sistema de mbedtls (" + SecureRandom.source + ", " + SecureRandom.osSource + ", "
+				+ Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms)", SecureRandom.source == "system" && SecureRandom.osSource == "tls");
+			var a = @:privateAccess SecureRandom.tlsEntropy(), b = @:privateAccess SecureRandom.tlsEntropy();
+			checkBool("azar: Windows, dos lecturas de mbedtls distintas", a != null && b != null && a.length == 64 && a.compare(b) != 0);
+		}
+		#end
 		var k = SecureRandom.keyBytes(32);
 		checkBool("azar: clave de siempre con el azar del sistema", k.length == 32 && !SecureRandom.lastKeyWeak && !SecureRandom.takeWeakKey());
 		checkBool("azar: dos peticiones distintas", SecureRandom.bytes(32).compare(SecureRandom.bytes(32)) != 0);
