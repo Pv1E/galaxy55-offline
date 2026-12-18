@@ -207,6 +207,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los registros del anfitrion (conexiones contadas, serveur.log y chat.log con .1 y .2): hl port/out/net_test.hl --registros
+		if( Sys.args().indexOf("--registros") >= 0 ) {
+			logsTest("port/out/net_test_registros");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los archivos del jugador escritos sin perderlos si se corta a mitad (AtomicFile): hl port/out/net_test.hl --archivos
 		if( Sys.args().indexOf("--archivos") >= 0 ) {
 			atomicFileTest("port/out/net_test_archivos");
@@ -251,6 +257,7 @@ class NetTest {
 		kubeSlotsTest();
 		kubeFormatTest();
 		atomicFileTest(Sys.args().length > 0 ? Sys.args()[0] + "_archivos" : "port/out/net_test_archivos");
+		logsTest(Sys.args().length > 0 ? Sys.args()[0] + "_registros" : "port/out/net_test_registros");
 		kubeBombTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
@@ -7803,6 +7810,85 @@ class NetTest {
 		for( i in 0...KubeCore.MAX ) if( KubeCore.blocksFor(i)[0].index != first + i * KubeCore.PER ) contiguous = false;
 		check("kubes: un bloque de remplazo va detras de los " + KubeCore.MAX + " kubes, que siguen seguidos",
 			SaveNames.isUnknown(p) && contiguous && p.index > last[KubeCore.PER - 1].index, "remplazo #" + p.index + ", ultimo kube #" + last[KubeCore.PER - 1].index);
+	}
+
+	/**
+	 * los registros del anfitrion (serveur.log, chat.log): un bucle de conexiones TCP deja unas lineas y una que cuenta las demas
+	 * (ServerFiles.logConnection), y al pasar de ServerFiles.LOG_MAX cada registro pasa a .1 y .2 (el de antes, al .1)
+	 */
+	static function logsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55181);
+		clients = [];
+		function content( f : String ) return sys.FileSystem.exists(dir + "/" + f) ? sys.io.File.getContent(dir + "/" + f) : "";
+		function count( f : String, what : String ) return Lambda.count(content(f).split("\n"), l -> l.indexOf(what) >= 0);
+		// 150 conexiones TCP una tras otra, sin entrar
+		var n = 150, first = @:privateAccess server.nextId;
+		for( _ in 0...n ) {
+			var so = new sys.net.Socket();
+			so.connect(new sys.net.Host("127.0.0.1"), 55181);
+			var id = @:privateAccess server.nextId;
+			until(() -> @:privateAccess server.nextId > id, 1);
+			so.close();
+			until(() -> false, 0.005);
+		}
+		until(() -> false, 0.3);
+		check("registros: las " + n + " conexiones llegan", @:privateAccess server.nextId - first == n, "" + (@:privateAccess server.nextId - first));
+		var max = ServerFiles.CONN_LINES;
+		check("registros: " + n + " conexiones, " + max + " lineas", count("serveur.log", "from 127.0.0.1") == max, count("serveur.log", "from 127.0.0.1") + " lineas");
+		// la siguiente linea del registro escribe antes la cuenta de las demas
+		server.files.log("prueba: otra linea");
+		var log = content("serveur.log");
+		check("registros: y una que cuenta las demas, antes de la siguiente", log.indexOf((n - max) + " more connection line(s) not written") >= 0
+			&& log.indexOf("not written") < log.indexOf("prueba: otra linea"), log.substr(log.length - 300));
+		// sin nada despues: sale sola acabado el rato (ServerFiles.poll)
+		for( _ in 0...30 ) {
+			var so = new sys.net.Socket();
+			so.connect(new sys.net.Host("127.0.0.1"), 55181);
+			var id = @:privateAccess server.nextId;
+			until(() -> @:privateAccess server.nextId > id, 1);
+			so.close();
+		}
+		@:privateAccess server.files.connAt -= 11;
+		check("registros: sin nada mas, la cuenta sale sola pasado el rato", until(() -> count("serveur.log", "more connection line(s) not written") == 2, 4),
+			"" + count("serveur.log", "more connection line(s) not written"));
+		// otro rato: de nuevo unas lineas
+		var so = new sys.net.Socket();
+		@:privateAccess server.files.connAt -= 11;
+		var before = count("serveur.log", "from 127.0.0.1");
+		so.connect(new sys.net.Host("127.0.0.1"), 55181);
+		check("registros: pasado el rato, la conexion se apunta", until(() -> count("serveur.log", "from 127.0.0.1") == before + 1, 2));
+		so.close();
+		// la rotacion: con un maximo pequeno, serveur.log y chat.log pasan a .1 y .2 y nada mas
+		max = ServerFiles.LOG_MAX;
+		ServerFiles.LOG_MAX = 4096;
+		for( k in 0...300 ) {
+			server.files.log("prueba de rotacion " + k);
+			server.files.chat("[world Olga] mensaje de prueba " + k);
+		}
+		ServerFiles.LOG_MAX = max;
+		function size( f : String ) return sys.FileSystem.exists(dir + "/" + f) ? sys.FileSystem.stat(dir + "/" + f).size : -1;
+		for( f in ["serveur.log", "chat.log"] )
+			check("registros: " + f + " pasa a .1 y .2, cada uno de 4 KiB como mucho", size(f) > 0 && size(f) <= 4096 && size(f + ".1") > 0 && size(f + ".1") <= 4096
+				&& size(f + ".2") > 0 && size(f + ".2") <= 4096 && !sys.FileSystem.exists(dir + "/" + f + ".3"), size(f) + " " + size(f + ".1") + " " + size(f + ".2"));
+		var last = content("serveur.log"), prev = content("serveur.log.1");
+		check("registros: lo ultimo en serveur.log, lo de justo antes en .1", last.indexOf("prueba de rotacion 299") >= 0
+			&& prev.indexOf("prueba de rotacion " + (299 - last.split("\n").length + 1)) >= 0);
+		server.stop();
+		// un registro grande de antes (sin rotacion): al abrir el servidor y escribir, pasa entero a .1
+		var big = new StringBuf();
+		for( k in 0...3000 ) big.add("linea vieja " + k + "\n");
+		sys.io.File.saveContent(dir + "/serveur.log", big.toString());
+		ServerFiles.LOG_MAX = 4096;
+		server = new GameServer(dir);
+		server.files.log("prueba: despues");
+		ServerFiles.LOG_MAX = max;
+		check("registros: uno grande de antes pasa a .1 al escribir", size("serveur.log") < 4096 && content("serveur.log.1").indexOf("linea vieja 2999") >= 0,
+			size("serveur.log") + " " + size("serveur.log.1"));
+		server.stop();
+		clients = [];
 	}
 
 	/**

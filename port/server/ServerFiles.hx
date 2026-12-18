@@ -31,7 +31,8 @@ typedef ServerOptions = {
  * - bannis.txt: una linea "<uid> # pseudo" por jugador prohibido;
  * - droits.txt: "<uid> creative licenses # pseudo", los derechos (Msg.Grant) dados en el juego, uno o los dos por linea; se
  *   edita a mano como gestionnaires.txt (el propietario los tiene todos sin estar en el);
- * - chat.log: todos los mensajes del chat, privados incluidos; serveur.log: conexiones, rechazos, ordenes.
+ * - chat.log: todos los mensajes del chat, privados incluidos; serveur.log: conexiones, rechazos, ordenes. Al pasar de LOG_MAX,
+ *   cada uno pasa a .1 (y el .1 a .2): el disco del anfitrion no se llena.
  * En el servidor de Eternaltwin (Node) no hay carpeta: los mismos archivos son filas de la tabla server_files de PostgreSQL
  * (PgStore, por su nombre: "serveur.json", "gestionnaires.txt"...; se editan con UPDATE y se vuelven a leer igual), y los
  * registros salen por la salida estandar (el chat con "[chat] " delante).
@@ -53,6 +54,20 @@ class ServerFiles {
 	var checkTime = 0.;
 	/** pseudos para los comentarios de los archivos */
 	public var names : String -> String;
+	/** un registro (serveur.log, chat.log) que pasaria de esto (bytes) pasa a .1 antes de escribir (rotate) */
+	public static var LOG_MAX = 10 << 20;
+	/** bytes de cada registro (el tamano del archivo la primera vez) */
+	var logSizes = new Map<String, Float>();
+	/**
+	 * las lineas de una conexion antes de entrar (logConnection): como mucho CONN_LINES cada CONN_WINDOW s; las de mas se cuentan
+	 * (connHidden, la direccion de la ultima en connLast) y salen en una sola linea antes de la siguiente que se escriba
+	 */
+	public static inline var CONN_LINES = 20;
+	public static inline var CONN_WINDOW = 10.;
+	var connAt = -1.;
+	var connLines = 0;
+	var connHidden = 0;
+	var connLast = "";
 
 	public function new( dir : String ) {
 		this.dir = dir;
@@ -169,10 +184,17 @@ class ServerFiles {
 
 	// ---------------------------------------------------------------- gestionnaires y prohibidos
 
-	/** vuelve a leer los archivos si han cambiado (cada 2 s desde GameServer.pump); true si algo cambio */
+	/**
+	 * vuelve a leer los archivos si han cambiado (cada 2 s desde GameServer.pump); true si algo cambio. Acabado el rato, las lineas
+	 * de conexion contadas salen aunque no llegue nada mas (logConnection)
+	 */
 	public function poll( dt : Float ) : Bool {
 		checkTime -= dt;
 		if( checkTime > 0 ) return false;
+		if( connHidden > 0 ) {
+			var t = haxe.Timer.stamp();
+			if( t < connAt || t - connAt >= CONN_WINDOW ) connSummary();
+		}
 		var changed = reloadLists(false);
 		// un cambio visto y aun sin tomar (fresh) se vuelve a mirar enseguida
 		checkTime = seen.keys().hasNext() ? 0.5 : 2;
@@ -387,10 +409,44 @@ class ServerFiles {
 	static function now() : String return DateTools.format(Date.now(), "%Y-%m-%d %H:%M:%S");
 
 	public function log( s : String ) {
+		connSummary();
+		writeLog(s);
+	}
+
+	function writeLog( s : String ) {
 		append("serveur.log", now() + " " + s);
 		#if !nodejs
 		if( echo ) Sys.println(s);
 		#end
+	}
+
+	/**
+	 * una linea de una conexion que aun no ha entrado (llegada, rechazo; from: su direccion). Cambio del port: antes una por
+	 * conexion TCP aceptada, sin limite, y un bucle de conexiones llenaba el disco del anfitrion; ahora CONN_LINES cada
+	 * CONN_WINDOW s y las demas contadas (como GameServer.refusedFull). Un salto de la hora empieza otro rato
+	 */
+	public function logConnection( s : String, from : String ) {
+		var t = haxe.Timer.stamp();
+		if( connAt < 0 || t < connAt || t - connAt >= CONN_WINDOW ) {
+			connSummary();
+			connAt = t;
+			connLines = 0;
+		}
+		if( connLines < CONN_LINES ) {
+			connLines++;
+			writeLog(s);
+			return;
+		}
+		connHidden++;
+		connLast = from;
+	}
+
+	/** las lineas de conexion contadas y no escritas, en una */
+	function connSummary() {
+		if( connHidden == 0 ) return;
+		var n = connHidden;
+		connHidden = 0;
+		writeLog(n + " more connection line(s) not written: too many connections (last from " + connLast + ")");
 	}
 
 	/** escribir tambien el registro en la consola (servidor dedicado) */
@@ -400,15 +456,50 @@ class ServerFiles {
 
 	function append( file : String, line : String ) {
 		#if nodejs
+		// la salida estandar: la guarda y la rota el sistema (journald)
 		Sys.println((file == "chat.log" ? "[chat] " : "") + line);
 		#else
 		try {
-			var o = sys.io.File.append(dir + "/" + file, false);
-			o.writeString(line + "\n");
+			var path = dir + "/" + file, data = line + "\n";
+			var size = logSizes.get(file);
+			if( size == null ) size = fileSize(path);
+			// en modo texto, Windows escribe \r\n
+			var n = haxe.io.Bytes.ofString(data).length + (WINDOWS ? 1 : 0);
+			if( size > 0 && size + n > LOG_MAX ) {
+				if( rotate(path) ) size = 0;
+				// no se puede apartar (abierto en otro programa): mejor perder lineas que llenar el disco
+				else if( size + n > LOG_MAX * 2. ) return;
+			}
+			var o = sys.io.File.append(path, false);
+			o.writeString(data);
 			o.close();
+			logSizes.set(file, size + n);
 		} catch( e : Dynamic ) {}
 		#end
 	}
+
+	#if !nodejs
+	static var WINDOWS = Sys.systemName() == "Windows";
+
+	/** bytes del archivo (0 si no esta); uno de mas de 2 GB (de antes de la rotacion) como lleno */
+	static function fileSize( path : String ) : Float {
+		if( !sys.FileSystem.exists(path) ) return 0;
+		var n : Float = sys.FileSystem.stat(path).size;
+		return n < 0 ? LOG_MAX * 4. : n;
+	}
+
+	/** path pasa a path.1 y el .1 a .2 (el .2 de antes se borra); false si no se pudo (path sigue igual) */
+	static function rotate( path : String ) : Bool {
+		try {
+			if( sys.FileSystem.exists(path + ".2") ) sys.FileSystem.deleteFile(path + ".2");
+			if( sys.FileSystem.exists(path + ".1") ) sys.FileSystem.rename(path + ".1", path + ".2");
+			sys.FileSystem.rename(path, path + ".1");
+			return true;
+		} catch( e : Dynamic ) {
+			return false;
+		}
+	}
+	#end
 
 	/** por que fallo el ultimo writeAtomic */
 	public static var lastWriteError(default, null) : String;
