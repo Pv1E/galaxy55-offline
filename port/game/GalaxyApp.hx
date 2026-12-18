@@ -6410,8 +6410,9 @@ class GalaxyApp extends hxd.App {
 			if( m == null && v != null ) return;
 			if( game != null && game.info == info ) game.market.load(m) else info.market = m;
 		case "contracts":
-			// con la forma de los de una partida (SaveData.parseContracts: listas de numeros, bloques que existen); si no, se dejan
-			var c = SaveData.parseContracts(v);
+			// con la forma de los de una partida (SaveData.parseContracts: listas de numeros, bloques que existen) y no mas en curso
+			// que lineas tiene un tablero (NetSanitize.contracts); si no, se dejan
+			var c = NetSanitize.contracts(v);
 			if( c != null || v == null ) info.contracts = c;
 		case "special":
 			var s = NetSanitize.special(v);

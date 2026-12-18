@@ -1016,6 +1016,16 @@ class SaveTest {
 		for( j in ['{"slot":"x","done":[]}', '{"slot":1,"done":5}', '{"slot":1,"done":["a"]}', '{"slot":1,"done":[],"active":[{"block":"BRock"}]}', '7', '"texto"'] )
 			if( SaveData.parseContracts(haxe.Json.parse(j)) != null ) broken = false;
 		check("servidor: contratos mal formados: no", broken);
+		// como mucho tantos en curso como lineas tiene un tablero (NetSanitize.contracts): el panel hacia una linea por cada uno
+		var max = Contracts.config.count;
+		function contractsJson( n : Int ) return '{"slot":3,"done":[1],"abandoned":[],"active":['
+			+ [for( i in 0...n ) '{"block":"BRock","n":5,"reward":20,"given":1,"slot":3,"index":' + (i % max) + '}'].join(",") + ']}';
+		var few = NetSanitize.contracts(haxe.Json.parse(contractsJson(max))), lots = NetSanitize.contracts(haxe.Json.parse(contractsJson(12000)));
+		check("servidor: contratos en curso, los de un tablero: igual; miles: los de un tablero", few != null && few.active.length == max
+			&& haxe.Json.stringify(few) == haxe.Json.stringify(SaveData.parseContracts(haxe.Json.parse(contractsJson(max))))
+			&& lots != null && lots.active.length == max && lots.slot == 3 && lots.done.join(",") == "1");
+		check("servidor: contratos que no tienen esa forma: no", NetSanitize.contracts(haxe.Json.parse('5')) == null
+			&& NetSanitize.contracts(haxe.Json.parse('{"slot":"x","done":[]}')) == null);
 
 		// los otros campos que manda el servidor (SPatch, NetSanitize): con su forma, tal cual; si no, null (antes HashLink lanzaba al
 		// tomar un campo de un numero o un texto en vez de una lista, y el juego se cerraba)
@@ -1082,6 +1092,7 @@ class SaveTest {
 		fine.kub = Kubindex.empty();
 		fine.kub.got = ["BRock"];
 		fine.market = { time : 0, items : [] };
+		fine.contracts = { slot : 3, done : [], abandoned : [], active : [for( i in 0...max ) { block : "BRock", n : 5, reward : 20, given : 1, slot : 3, index : i }] };
 		fine.px = 10.5;
 		fine.py = 20.5;
 		fine.pz = 135.5;
@@ -1102,10 +1113,12 @@ class SaveTest {
 		huge.kub.got = [for( i in 0...100000 ) "x" + i];
 		huge.px = 10.5;
 		huge.pz = 1e9;
+		huge.contracts = { slot : 3, done : [], abandoned : [], active : [for( i in 0...5000 ) { block : "BRock", n : 5, reward : 20, given : 1, slot : 3, index : i % 3 }] };
 		check("servidor: partida con lo que no cabe en sus mensajes: sin ello", NetSanitize.sanitizeRecord(huge) && huge.inv.t.length == NetSanitize.SLOTS_MAX
 			&& huge.inv.charges.length == NetSanitize.CHARGES_MAX && huge.storage.t.length == NetSanitize.SLOTS_MAX && huge.chests[0].t.length == NetSanitize.SLOTS_MAX
 			&& !huge.upgradeLevels.exists("storage_slots") && huge.upgradeLevels.get("buoy") == 7 && huge.uni.gone.length == 0 && huge.uni.licenses.join(",") == "0,3"
-			&& huge.uni.abandoned.join(",") == "4" && huge.uni.main == null && huge.kub.got.length == 0 && huge.px == -1 && huge.py == -1 && huge.pz == -1);
+			&& huge.uni.abandoned.join(",") == "4" && huge.uni.main == null && huge.kub.got.length == 0 && huge.px == -1 && huge.py == -1 && huge.pz == -1
+			&& huge.contracts.active.length == max);
 		// Licenses.migrate: una partida sin licencias con cientos de miles de planetas (antes, con indexOf, minutos)
 		var planets = [for( i in 0...200000 ) '{"id":' + (i + 1) + ',"edits":[]}'].join(",");
 		var t0 = haxe.Timer.stamp();

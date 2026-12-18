@@ -202,6 +202,20 @@ class NetSanitize {
 		return out;
 	}
 
+	/**
+	 * Contratos de la ESCorp (SPatch "contracts", y los de SRecord con activeContracts) leidos como los de una partida
+	 * (SaveData.parseContracts), con como mucho tantos en curso como lineas tiene un tablero (Contracts.config.count): no se puede
+	 * tomar ninguno mas (Contracts.offered solo ofrece las lineas que dejan libres). Antes se tomaban todos: el panel de los
+	 * contratos hace una linea por cada uno y se rehace con cada SPatch, y con miles se quedaba parado
+	 */
+	public static function contracts( v : Dynamic ) : Null<Contracts.ContractsInfo> return activeContracts(SaveData.parseContracts(v));
+
+	static function activeContracts( c : Contracts.ContractsInfo ) : Contracts.ContractsInfo {
+		var max = Contracts.config.count;
+		if( c != null && c.active != null && c.active.length > max ) c.active.splice(max, c.active.length - max);
+		return c;
+	}
+
 	/** SPatch "storage": el stockage { t, charges } (sin bloques ni cargas que no existen aqui) */
 	public static function storage( v : Dynamic ) : Null<{ t : Protocol.BlockInventory, charges : Protocol.UserCharges }> {
 		return read(v, function( o ) {
@@ -307,6 +321,7 @@ class NetSanitize {
 		}
 		if( info.chests != null ) for( c in info.chests ) cut(c.t);
 		info.upgradeLevels = levels(info.upgradeLevels);
+		info.contracts = activeContracts(info.contracts);
 		var u = info.uni;
 		if( u != null ) {
 			if( u.gone != null && u.gone.length > GONE_MAX ) u.gone = [];
