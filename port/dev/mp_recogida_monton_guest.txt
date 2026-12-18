@@ -1,0 +1,22 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_recogida_monton_host.txt. En supervivencia, en el suelo, le caen
+# 600 sueltos de hexalita a los pies: los recoge (recogidas = hexalita recibida, ninguna perdida) y sigue conectada. Con un juego
+# de antes el servidor la echaba enseguida (serveur.log: leaves (closed (flood) too many messages))
+waitfor planet
+wait 300
+mp join 55341
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+mp mode 0
+waitfor mpremotes1 6000
+# a pie en el suelo, quieta
+tp 64.5 64.5 top 0 -1.5
+wait 400
+print remotes
+print charges
+wait 400
+print remotes
+print charges
+waitfor mpend 6000

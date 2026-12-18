@@ -26,6 +26,12 @@ class NetGame {
 	var refused = 0;
 	/** pruebas (print remotes): recogidas pedidas (un suelto rechazado no se vuelve a pedir sin parar, Drops.update) */
 	var picks = 0;
+	/**
+	 * recogidas por segundo como mucho (Drops.update): el servidor acepta 60 mensajes por segundo (GameServer msgRate) y la posicion
+	 * ya manda 20 (STATE_RATE). Con 30, queda sitio para romper, poner y la nave; los sueltos de mas esperan a sus pies
+	 */
+	static inline var PICK_RATE = 30.;
+	var pickRate = new Handshake.TokenBucket(PICK_RATE, PICK_RATE);
 	/** lo que el jugador ha quitado de sus casillas sin respuesta aun (poner, tirar): se rehace sobre cada SInventory */
 	var predicted = new Array<{ seq : Int, slot : Int, n : Int }>();
 	/** sueltos del servidor en este mundo */
@@ -185,6 +191,9 @@ class NetGame {
 	}
 
 	public function sentCharge( c : ChargeKind ) mp.client.send(CCharge(Type.enumIndex(c)));
+
+	/** se puede pedir otra recogida ahora (gasta una de PICK_RATE) */
+	public function canPick() : Bool return pickRate.take();
 
 	public function sentPick( id : Int ) {
 		picks++;

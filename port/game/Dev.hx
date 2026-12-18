@@ -194,6 +194,7 @@ import EscorpUpgrades;
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
  *   mp fakeplayers N        multijugador: N jugadores inventados en la lista del cliente (Tab) para probar listas largas
  *   mp fakecontracts ID N   multijugador, solo el anfitrion: su servidor le pone al jugador ID N contratos en curso y se los manda
+ *   mp loose ID Bloque N    multijugador, solo el anfitrion: su servidor suelta N sueltos de uno a los pies del jugador ID
  *                           (SPatch "contracts"), como un servidor roto u hostil; el juego toma como mucho los de un tablero
  *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
  *   print join              multijugador, Rejoindre: derechos en el planeta, donde sale la nave al despegar y planeta de la partida
@@ -2211,6 +2212,12 @@ class Dev {
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
 			if( s == null ) Sys.println("mp give: no hospeda o no hay jugador " + a[2]);
 			else app.mp.server.worlds.items.devGive(s, bk(a[3]), a.length > 4 ? Std.parseInt(a[4]) : 50);
+		case "loose":
+			// mp loose ID Bloque N: solo el anfitrion, su servidor suelta N sueltos de uno a los pies del jugador ID, como al romper
+			// grandes cristales de hexalita (25 cada uno). Un monton igual sea cual sea el terreno (port/dev/mp_recogida_monton_*)
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null || s.instance == null || s.pos == null ) Sys.println("mp loose: no hospeda o el jugador " + a[2] + " no esta en un planeta");
+			else for( i in 0...Std.parseInt(a[4]) ) app.mp.server.worlds.items.spawn(s.instance, s.pos.x, s.pos.y, s.pos.z + 0.5, bk(a[3]));
 		case "landforeign":
 			app.devLandForeign();
 		case "adminopen":
