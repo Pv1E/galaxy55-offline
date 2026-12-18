@@ -33923,6 +33923,8 @@ DeathDrops.fate = function(info,inv,spot) {
 		}
 	} else if(spot.planet != null && info.uni != null && spot.planet == info.uni.main && EscorpUpgrades.isOn(info,"keep_main")) {
 		return 2;
+	} else if(spot.shared) {
+		return 5;
 	}
 	if(EscorpUpgrades.level(info,"buoy") > 0) {
 		return 3;
@@ -34130,7 +34132,7 @@ $hxClasses["DeathDropsPlay"] = DeathDropsPlay;
 DeathDropsPlay.__name__ = "DeathDropsPlay";
 DeathDropsPlay.spot = function(g) {
 	var uni = g.info.uni;
-	return { aboard : g.pz >= 130, exempt : g.creative || g.hangar != null || g.info.mothership == true || g.ship == null || g.net != null && g.netVisitor, planet : uni == null || ForeignMap.target(uni.planetId) != null ? null : uni.planetId};
+	return { aboard : g.pz >= 130, exempt : g.creative || g.hangar != null || g.info.mothership == true || g.ship == null || g.net != null && g.netVisitor, planet : uni == null || ForeignMap.target(uni.planetId) != null ? null : uni.planetId, shared : g.net != null && g.netSharedKeep};
 };
 DeathDropsPlay.leave = function(g,manual) {
 	var info = g.info;
@@ -36001,7 +36003,9 @@ Dev.prototype = {
 				case "contracts":
 					var _g15 = a[1];
 					if(_g15 == null) {
+						var t0 = HxOverrides.now() / 1000;
 						app.openContracts();
+						Sys.println("contratos: panel abierto en " + ((HxOverrides.now() / 1000 - t0) * 1000 | 0) + " ms, " + Contracts.active(g.info).length + " en curso");
 					} else {
 						switch(_g15) {
 						case "abandon":
@@ -37653,6 +37657,24 @@ Dev.prototype = {
 			break;
 		case "creative":
 			app.mp.client.send(ClientMsg.CCreative(0,Std.parseInt(a[2]),Dev.bk(a[3]).index,Std.parseInt(a[4])));
+			break;
+		case "fakecontracts":
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if(s == null) {
+				Sys.println("mp fakecontracts: no hospeda o no hay jugador " + a[2]);
+			} else {
+				var slot = Contracts.slot();
+				var _g = [];
+				var _g1 = 0;
+				var _g2 = Std.parseInt(a[3]);
+				while(_g1 < _g2) _g.push({ block : "BRock", n : 50, reward : 20, given : 1, slot : slot, index : _g1++ % 3});
+				s.record.contracts = { slot : slot, done : [], abandoned : [], active : _g};
+				var json = JSON.stringify(s.record.contracts);
+				if(json.length <= 1048576) {
+					s.send(ServerMsg.SPatch("contracts",json));
+				}
+				Sys.println("mp fakecontracts: " + s.record.contracts.active.length + " en curso" + (json.length <= 1048576 ? ", mandados" : ", solo en la partida"));
+			}
 			break;
 		case "fakeplayers":
 			var _g = 0;
@@ -46222,6 +46244,16 @@ ForeignMap.slotOf = function(pub,sys) {
 	while(_g < _g1) h = (h * 31 + pub.charCodeAt(_g++)) % 99991;
 	return (h * 31 + sys) % 99991;
 };
+ForeignMap.freeSlot = function(next,slot) {
+	var free = slot;
+	while(next.h.hasOwnProperty(free)) free = next.h[free];
+	while(slot != free) {
+		var n = next.h[slot];
+		next.h[slot] = free;
+		slot = n;
+	}
+	return free;
+};
 ForeignMap.inject = function(d,list) {
 	ForeignMap.targets = new haxe_ds_IntMap();
 	if(list == null) {
@@ -46237,7 +46269,7 @@ ForeignMap.inject = function(d,list) {
 			return 0;
 		}
 	});
-	var used_h = { };
+	var next = new haxe_ds_IntMap();
 	var k = 0;
 	var _g = 0;
 	while(_g < sorted.length) {
@@ -46261,9 +46293,11 @@ ForeignMap.inject = function(d,list) {
 			if(!systems_h.hasOwnProperty(fs.id)) {
 				continue;
 			}
-			var slot = ForeignMap.slotOf(f.pub,fs.id);
-			while(used_h.hasOwnProperty(slot)) slot = (slot + 1) % 99991;
-			used_h[slot] = true;
+			if(k >= 99991) {
+				return;
+			}
+			var slot = ForeignMap.freeSlot(next,ForeignMap.slotOf(f.pub,fs.id));
+			next.h[slot] = (slot + 1) % 99991;
 			var sid = 2000 + slot;
 			var copy = { id : sid, seed : fs.seed, name : Lang.t("mp.system.of").split("%n%").join(f.owner), x : 4 + k % 6 * 4, y : 4 + (k / 6 | 0) * 5, status : ExpSystemStatus.SOpen, planets : []};
 			++k;
@@ -48709,6 +48743,7 @@ var GalaxyApp = function() {
 	this.accessShown = "";
 	this.accessName = "";
 	this.accessPid = -1;
+	this.mpSharedKeep = false;
 	this.mpRights = 0;
 	this.mpOptionKeys = [];
 	this.admCheatSeq = 0;
@@ -48736,6 +48771,7 @@ var GalaxyApp = function() {
 	this.tabHeld = 0.;
 	this.chatShown = 0;
 	this.tutoAsked = false;
+	this.multiBuilt = 0.;
 	this.probeAcc = 0.;
 	this.saveOnMap = false;
 	this.tutorial = new Tutorial();
@@ -49144,7 +49180,12 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			_gthis.closeMulti();
 			return true;
 		};
-		WebMain.onHide = $bind(this,this.saveOnExit);
+		WebMain.onHide = function() {
+			_gthis.saveOnExit();
+			if(_gthis.mp != null) {
+				_gthis.mp.client.flush();
+			}
+		};
 		$global.galaxy55Playing = function() {
 			if(!(_gthis.state == State.Playing || _gthis.state == State.Paused)) {
 				return _gthis.state == State.Exploring;
@@ -49562,6 +49603,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	}
 	,buildMulti: function() {
 		var _gthis = this;
+		this.multiBuilt = HxOverrides.now() / 1000;
 		var s = new ServerListScreen(this.ui);
 		var bg = new h2d_Graphics(s);
 		Theme.fullRect(bg,0,0.4);
@@ -49708,14 +49750,16 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				++_g;
 				r.row.setStatus(_gthis.probe.results.h[r.key],HxOverrides.now() / 1000 - opened > 2);
 			}
-			var k_keys = Object.keys(_gthis.probe.lan.h);
-			var k_length = k_keys.length;
-			var k_current = 0;
-			while(k_current < k_length) {
-				var k = k_keys[k_current++];
-				if(!Object.prototype.hasOwnProperty.call(savedKeys_h,k) && lanKeys.indexOf(k) < 0 && _gthis.probe.fresh(k) != null && _gthis.current == s && s.active) {
-					_gthis.reopenMulti();
-					return;
+			if(HxOverrides.now() / 1000 - _gthis.multiBuilt >= 1) {
+				var k_keys = Object.keys(_gthis.probe.lan.h);
+				var k_length = k_keys.length;
+				var k_current = 0;
+				while(k_current < k_length) {
+					var k = k_keys[k_current++];
+					if(!Object.prototype.hasOwnProperty.call(savedKeys_h,k) && lanKeys.indexOf(k) < 0 && _gthis.probe.fresh(k) != null && _gthis.current == s && s.active) {
+						_gthis.reopenMulti();
+						return;
+					}
 				}
 			}
 			_gthis.probeAcc += dt;
@@ -51713,6 +51757,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 	,mpCleanup: function() {
 		this.mpHeld = [];
 		this.mpRights = 0;
+		this.mpSharedKeep = false;
 		this.foreignStale = false;
 		EditorKubes.useLocal();
 		this.closeWaiting();
@@ -53868,15 +53913,25 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			haxe_NativeStackTrace.lastError = _g;
 			return;
 		}
-		if(v == null || v.abandoned == null || info.uni == null) {
+		var l = NetSanitize.licenses(v);
+		var uni = info.uni;
+		if(l == null || l.abandoned == null || uni == null) {
 			return;
 		}
-		var before = info.uni.abandoned == null ? [] : info.uni.abandoned.slice();
+		var before_h = { };
+		if(uni.abandoned != null) {
+			var _g = 0;
+			var _g1 = uni.abandoned;
+			while(_g < _g1.length) before_h[_g1[_g++]] = true;
+		}
+		var d = ExpOffline.make(uni.seed,uni.start,null,null,null,uni.gone);
 		var _g = 0;
-		var _g1 = v.abandoned;
+		var _g1 = l.abandoned;
 		while(_g < _g1.length) {
-			var id = _g1[_g++] | 0;
-			if(before.indexOf(id) < 0) {
+			var id = _g1[_g];
+			++_g;
+			if(!before_h.hasOwnProperty(id) && ExpOffline.planet(d,id) != null) {
+				before_h[id] = true;
 				this.applyRelease(info,id);
 			}
 		}
@@ -54321,6 +54376,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			this.mpHeld = [];
 			this.mpRights = 0;
+			this.mpSharedKeep = false;
 			this.tutorial.takeoff();
 			this.takeoffSave = 1.0;
 		}
@@ -54555,6 +54611,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		this.takeoffSave = 0;
 		this.mpRights = 0;
+		this.mpSharedKeep = false;
 		this.dim.set_visible(true);
 		this.hud.set_visible(false);
 		this.msgText.set_visible(false);
@@ -55037,6 +55094,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			this.game.netSetMode(this.mp.creative);
 			this.game.netOwner = (this.mpRights & 32) != 0;
 			this.game.netVisitor = (this.mpRights & 64) != 0;
+			this.game.netSharedKeep = this.mpSharedKeep;
 			net.onToast = function(s) {
 				_gthis.showToast(s);
 			};
@@ -55170,7 +55228,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			case 1:
 				msg = Lang.t("deathdrop.kept.comet");
 				break;
-			case 2:
+			case 2:case 5:
 				msg = Lang.t("deathdrop.kept.main");
 				break;
 			default:
@@ -56073,6 +56131,7 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			var _g2 = m.shipAt;
 			var _g3 = m.edits;
 			this.mpRights = m.rights;
+			this.mpSharedKeep = false;
 			var old = this.pendingLand;
 			if(old == null) {
 				return;
@@ -56304,6 +56363,13 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 				this.staffJoin(_g,p.place);
 			}
 			break;
+		case 48:
+			var _g = m.on;
+			this.mpSharedKeep = _g;
+			if(this.game != null && this.game.net != null) {
+				this.game.netSharedKeep = _g;
+			}
+			break;
 		default:
 			if(this.game != null && this.game.net != null) {
 				this.game.net.onMessage(m);
@@ -56325,33 +56391,14 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 		}
 		switch(key) {
 		case "chests":
-			if(!((v) instanceof Array)) {
+			var l = NetSanitize.chests(v);
+			if(l == null) {
 				return;
-			}
-			var l = [];
-			var _g = 0;
-			var _g1 = v;
-			while(_g < _g1.length) {
-				var c = _g1[_g];
-				++_g;
-				if(c == null || typeof(c.key) != "string" || !StringTools.startsWith(c.key,"s:") || !((c.t) instanceof Array)) {
-					continue;
-				}
-				var t = c.t;
-				var c1 = c.key;
-				var _g2 = [];
-				var _g3 = 0;
-				while(_g3 < t.length) {
-					var x = t[_g3];
-					++_g3;
-					_g2.push(x == null ? null : NetSanitize.netSlot({ k : x.k | 0, n : x.n | 0}));
-				}
-				l.push({ key : c1, t : _g2});
 			}
 			info.chests = ShipChests.replace(info.chests,l);
 			break;
 		case "contracts":
-			var c = SaveData.parseContracts(v);
+			var c = NetSanitize.contracts(v);
 			if(c != null || v == null) {
 				info.contracts = c;
 			}
@@ -56370,7 +56417,11 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			break;
 		case "escorp":
-			EscorpUpgrades.applyState(info,v);
+			var e = NetSanitize.escorp(v);
+			if(e == null) {
+				return;
+			}
+			EscorpUpgrades.applyState(info,e);
 			if(this.game != null && this.game.info == info) {
 				this.onUpgradeChanged();
 			}
@@ -56381,31 +56432,37 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			break;
 		case "licenses":
-			if(info.uni != null && v != null) {
-				if(v.licenses != null) {
-					info.uni.licenses = v.licenses;
+			var l = NetSanitize.licenses(v);
+			if(info.uni != null && l != null) {
+				if(l.licenses != null) {
+					info.uni.licenses = l.licenses;
 				}
-				info.uni.main = v.main;
-				if(v.abandoned != null) {
-					info.uni.abandoned = v.abandoned;
+				info.uni.main = l.main;
+				if(l.abandoned != null) {
+					info.uni.abandoned = l.abandoned;
 				}
-				if(v.gone != null) {
-					info.uni.gone = v.gone;
+				if(l.gone != null) {
+					info.uni.gone = l.gone;
 				}
 			}
 			break;
 		case "main":
-			if(info.uni != null && v != null) {
-				info.uni.main = v.main;
-				info.uni.mainTime = v.mainTime;
-				info.uni.mainChanges = v.mainChanges;
+			var m = NetSanitize.mainPlanet(v);
+			if(info.uni != null && m != null) {
+				info.uni.main = m.main;
+				info.uni.mainTime = m.mainTime;
+				info.uni.mainChanges = m.mainChanges;
 			}
 			break;
 		case "market":
+			var m = NetSanitize.market(v);
+			if(m == null && v != null) {
+				return;
+			}
 			if(this.game != null && this.game.info == info) {
-				this.game.get_market().load(v);
+				this.game.get_market().load(m);
 			} else {
-				info.market = v;
+				info.market = m;
 			}
 			break;
 		case "ship":
@@ -56420,34 +56477,33 @@ GalaxyApp.prototype = $extend(hxd_App.prototype,{
 			}
 			break;
 		case "special":
-			info.special = v;
+			var s = NetSanitize.special(v);
+			if(s == null && v != null) {
+				return;
+			}
+			info.special = s;
 			break;
 		case "storage":
 			var st = StorageData.ensure(info);
-			if(v != null && v.t != null && v.charges != null) {
-				var t = v.t;
-				var ch = v.charges;
+			var s = NetSanitize.storage(v);
+			if(s != null) {
 				var _g = 0;
 				var _g1 = st.t.length;
 				while(_g < _g1) {
 					var i = _g++;
-					st.t[i] = i < t.length && t[i] != null ? NetSanitize.netSlot({ k : t[i].k | 0, n : t[i].n | 0}) : null;
+					st.t[i] = i < s.t.length ? s.t[i] : null;
 				}
 				st.charges.splice(0,st.charges.length);
 				var _g = 0;
-				while(_g < ch.length) {
-					var c = ch[_g];
-					++_g;
-					var c1 = c.c | 0;
-					if(c1 >= 0 && c1 < 4) {
-						st.charges.push({ c : c.c | 0, n : c.n | 0});
-					}
-				}
+				var _g1 = s.charges;
+				while(_g < _g1.length) st.charges.push(_g1[_g++]);
 			}
 			break;
 		case "tuto":
-			if(info.tuto != null && v != null && v.spots != null) {
-				info.tuto.spots = v.spots;
+			var spots = Reflect.isObject(v) ? Reflect.field(v,"spots") : null;
+			if(info.tuto != null && spots != null) {
+				var tmp = NetSanitize.worldCells(info.sizeChunks,info.biome);
+				info.tuto.spots = NetSanitize.tutoSpots(spots,tmp);
 			}
 			break;
 		default:
@@ -59739,7 +59795,7 @@ GameServer.prototype = {
 			}
 			return;
 		}
-		this.files.log("connection " + s.id + " from " + t.peerName());
+		this.files.logConnection("connection " + s.id + " from " + t.peerName(),s.ip);
 	}
 	,pumpSession: function(s,now) {
 		var n = 0;
@@ -60108,9 +60164,9 @@ GameServer.prototype = {
 				var _g1 = m.version;
 				var _g2 = m.content;
 				var _g3 = m.eph;
-				if(_g != 28 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
+				if(_g != 29 || _g1 != "1.1" || _g2 != GameVersion.contentHash()) {
 					s.send(ServerMsg.SRefuse(0,"1.1"));
-					this.files.log("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")");
+					this.files.logConnection("connection " + s.id + " refused: version " + SafeText.clean(_g1,32) + " (protocol " + _g + ", content " + SafeText.clean(_g2,64) + ")",s.ip);
 					this.close(s);
 					return;
 				}
@@ -60607,6 +60663,9 @@ GameServer.prototype = {
 		case 4:
 			if(this.fixedOptions) {
 				return;
+			} else if(s.role != 2) {
+				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
+				return;
 			} else {
 				this.files.setPassword(arg);
 				this.files.log(s.display + (arg == "" ? " removes the password" : " changes the password"));
@@ -60614,6 +60673,9 @@ GameServer.prototype = {
 			break;
 		case 5:
 			if(this.fixedOptions) {
+				return;
+			} else if(s.role != 2) {
+				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
 				return;
 			} else {
 				this.files.options.name = ServerFiles.cleanName(arg);
@@ -60624,6 +60686,9 @@ GameServer.prototype = {
 		case 6:
 			if(this.fixedOptions) {
 				return;
+			} else if(s.role != 2) {
+				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
+				return;
 			} else {
 				this.files.options.lanVisible = arg == "1";
 				this.files.saveOptions();
@@ -60633,6 +60698,9 @@ GameServer.prototype = {
 			break;
 		case 7:
 			if(this.fixedOptions) {
+				return;
+			} else if(s.role != 2) {
+				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
 				return;
 			} else {
 				this.files.options.deathDrop = arg == "1";
@@ -60663,6 +60731,9 @@ GameServer.prototype = {
 			return;
 		case 13:
 			if(this.fixedOptions && s.role != 2) {
+				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
+				return;
+			} else if(s.role != 2) {
 				s.send(ServerMsg.SNotice("mp.admin.adminonly",[]));
 				return;
 			} else {
@@ -61039,7 +61110,7 @@ GameServer.prototype = {
 	}
 	,refuse: function(s,r,detail) {
 		s.send(ServerMsg.SRefuse(r,detail));
-		this.files.log("connection " + s.id + " refused (" + GameServer.reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
+		this.files.logConnection("connection " + s.id + " refused (" + GameServer.reasonName(r) + ")" + (detail == "" ? "" : " " + detail),s.ip);
 		this.close(s);
 	}
 	,drop: function(s,r,detail) {
@@ -61303,6 +61374,7 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 	this.messageRed = false;
 	this.pilotBeam = 1.;
 	this.pilotRoll = 0.;
+	this.netSharedKeep = false;
 	this.netVisitor = false;
 	this.netOwner = true;
 	this.pilotVY = 0.;
@@ -61423,6 +61495,9 @@ var GameView = function(s3d,world,info,atlas,shipWorld) {
 		this.yaw = Math.PI / 2;
 		this.pitch = 0;
 		var at = info.inMother;
+		if(at != null && !(at.x >= 0 && at.x < world.size && at.y >= 0 && at.y < world.size && at.z >= 0 && at.z < 128)) {
+			at = info.inMother = null;
+		}
 		if(at != null) {
 			this.px = at.x;
 			this.py = at.y;
@@ -62311,7 +62386,7 @@ GameView.prototype = {
 		}
 		if(left != null) {
 			this.onEquipmentLeft();
-		} else if(fate == 1 || fate == 2 || fate == 3) {
+		} else if(fate == 1 || fate == 2 || fate == 5 || fate == 3) {
 			this.onEquipmentKept(fate);
 		}
 		this.fadeFX = { t : 0., col : manual ? 16777215 : 16711680, speed : 2., alpha : null, lock : true, dz : manual ? -0.5 : 0.8, done : function() {
@@ -73540,7 +73615,7 @@ KubeCore.fromKubeFile = function(bytes,id) {
 		return null;
 	}
 };
-KubeCore.kubeFiles = function(bytes) {
+KubeCore.kubeFiles = function(bytes,also) {
 	var input = new haxe_io_BytesInput(bytes);
 	var reader = new haxe_zip_Reader(input);
 	var files = new haxe_ds_StringMap();
@@ -73561,7 +73636,7 @@ KubeCore.kubeFiles = function(bytes) {
 			throw haxe_Exception.thrown("invalid zip entry");
 		}
 		var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
-		if(n != "kube.json" && !(StringTools.endsWith(n,".png") && KubeCore.FACES.indexOf(HxOverrides.substr(n,0,n.length - 4)) >= 0)) {
+		if(n != "kube.json" && !(StringTools.endsWith(n,".png") && KubeCore.FACES.indexOf(HxOverrides.substr(n,0,n.length - 4)) >= 0) && (also == null || also.indexOf(n) < 0)) {
 			input.set_position(input.pos + e.dataSize);
 			continue;
 		}
@@ -73866,21 +73941,11 @@ KubeData.facePixels = function(v,flip) {
 	return p;
 };
 KubeData.readZip = function(path) {
-	var m = new haxe_ds_StringMap();
-	var _g_head = haxe_zip_Reader.readZip(new haxe_io_BytesInput(sys_io_File.getBytes(path))).h;
-	while(_g_head != null) {
-		var val = _g_head.item;
-		_g_head = _g_head.next;
-		var n = val.fileName.split("/").pop().split("\\").pop().toLowerCase();
-		if(n != "") {
-			var value = haxe_zip_Reader.unzip(val);
-			m.h[n] = value;
-		}
-	}
-	return m;
+	return KubeCore.kubeFiles(sys_io_File.getBytes(path),["apercu.png"]);
 };
 KubeData.decodePng = function(bytes) {
-	return hxd_res_Any.fromBytes("kube.png",bytes).toImage().getPixels();
+	var p = KubeCore.readPng(bytes,1,256);
+	return new hxd_Pixels(p.width,p.height,p.pixels,hxd_PixelFormat.BGRA);
 };
 KubeData.load = function(path) {
 	try {
@@ -73953,7 +74018,18 @@ KubeData.peek = function(path) {
 		if(png == null) {
 			png = files.h["side.png"];
 		}
-		return { name : j.name != null ? "" + Std.string(j.name) : new haxe_io_Path(path).file, names : KubeCore.namesFromJson(j.names,32), recipe : j.craftable == true ? KubeCore.recipeFromJson(j.recipe) : null, thumb : png == null ? null : KubeData.decodePng(png)};
+		var thumb;
+		if(png == null) {
+			thumb = null;
+		} else {
+			try {
+				thumb = KubeData.decodePng(png);
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				thumb = null;
+			}
+		}
+		return { name : j.name != null ? "" + Std.string(j.name) : new haxe_io_Path(path).file, names : KubeCore.namesFromJson(j.names,32), recipe : j.craftable == true ? KubeCore.recipeFromJson(j.recipe) : null, thumb : thumb};
 	} catch( _g ) {
 		haxe_NativeStackTrace.lastError = _g;
 		return null;
@@ -79041,12 +79117,15 @@ Licenses.now = function() {
 Licenses.migrate = function(uni,tuto) {
 	if(uni.licenses == null) {
 		uni.licenses = [uni.planetId];
+		var has_h = { };
+		has_h[uni.planetId] = true;
 		var _g = 0;
 		var _g1 = uni.planets;
 		while(_g < _g1.length) {
 			var p = _g1[_g];
 			++_g;
-			if(uni.licenses.indexOf(p.id) < 0) {
+			if(!has_h.hasOwnProperty(p.id)) {
+				has_h[p.id] = true;
 				uni.licenses.push(p.id);
 			}
 		}
@@ -79885,6 +79964,12 @@ Models.build = function(m) {
 		break;
 	}
 	return { v : v, multi : multi, box : size};
+};
+var MonoClock = function() { };
+$hxClasses["MonoClock"] = MonoClock;
+MonoClock.__name__ = "MonoClock";
+MonoClock.now = function() {
+	return HxOverrides.now() / 1000;
 };
 var Mothership = function() { };
 $hxClasses["Mothership"] = Mothership;
@@ -80743,8 +80828,9 @@ var ServerMsg = $hxEnums["ServerMsg"] = { __ename__:"ServerMsg",__constructs__:n
 	,SAdminCheats: ($_=function(total,list) { return {_hx_index:45,total:total,list:list,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SAdminCheats",$_.__params__ = ["total","list"],$_)
 	,SJoinSpot: ($_=function(x,y,z,yaw) { return {_hx_index:46,x:x,y:y,z:z,yaw:yaw,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SJoinSpot",$_.__params__ = ["x","y","z","yaw"],$_)
 	,SJoinGo: ($_=function(target) { return {_hx_index:47,target:target,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SJoinGo",$_.__params__ = ["target"],$_)
+	,SSharedKeep: ($_=function(on) { return {_hx_index:48,on:on,__enum__:"ServerMsg",toString:$estr}; },$_._hx_name="SSharedKeep",$_.__params__ = ["on"],$_)
 };
-ServerMsg.__constructs__ = [ServerMsg.SServerHello,ServerMsg.SWelcome,ServerMsg.SRefuse,ServerMsg.SPong,ServerMsg.SPlayers,ServerMsg.SUserJoin,ServerMsg.SUserLeave,ServerMsg.STalk,ServerMsg.SNotice,ServerMsg.SMode,ServerMsg.SKicked,ServerMsg.SRecord,ServerMsg.SPlanetData,ServerMsg.SChanges,ServerMsg.SSetResult,ServerMsg.SStates,ServerMsg.SGone,ServerMsg.SReduceWater,ServerMsg.SAccess,ServerMsg.SForeign,ServerMsg.SPlanetLost,ServerMsg.SRights,ServerMsg.SInventory,ServerMsg.SAddLoot,ServerMsg.SDeleteLoot,ServerMsg.SLootCount,ServerMsg.SLootRest,ServerMsg.SChest,ServerMsg.SHit,ServerMsg.SBomb,ServerMsg.SPatch,ServerMsg.SShipCells,ServerMsg.SServerInfo,ServerMsg.SShipMove,ServerMsg.SKubeDef,ServerMsg.SKubesEnd,ServerMsg.SAdminPlayers,ServerMsg.SAdminStats,ServerMsg.SAdminHistory,ServerMsg.SHidden,ServerMsg.SAdminChat,ServerMsg.SChatRules,ServerMsg.SChatReplay,ServerMsg.SGifts,ServerMsg.SCorrect,ServerMsg.SAdminCheats,ServerMsg.SJoinSpot,ServerMsg.SJoinGo];
+ServerMsg.__constructs__ = [ServerMsg.SServerHello,ServerMsg.SWelcome,ServerMsg.SRefuse,ServerMsg.SPong,ServerMsg.SPlayers,ServerMsg.SUserJoin,ServerMsg.SUserLeave,ServerMsg.STalk,ServerMsg.SNotice,ServerMsg.SMode,ServerMsg.SKicked,ServerMsg.SRecord,ServerMsg.SPlanetData,ServerMsg.SChanges,ServerMsg.SSetResult,ServerMsg.SStates,ServerMsg.SGone,ServerMsg.SReduceWater,ServerMsg.SAccess,ServerMsg.SForeign,ServerMsg.SPlanetLost,ServerMsg.SRights,ServerMsg.SInventory,ServerMsg.SAddLoot,ServerMsg.SDeleteLoot,ServerMsg.SLootCount,ServerMsg.SLootRest,ServerMsg.SChest,ServerMsg.SHit,ServerMsg.SBomb,ServerMsg.SPatch,ServerMsg.SShipCells,ServerMsg.SServerInfo,ServerMsg.SShipMove,ServerMsg.SKubeDef,ServerMsg.SKubesEnd,ServerMsg.SAdminPlayers,ServerMsg.SAdminStats,ServerMsg.SAdminHistory,ServerMsg.SHidden,ServerMsg.SAdminChat,ServerMsg.SChatRules,ServerMsg.SChatReplay,ServerMsg.SGifts,ServerMsg.SCorrect,ServerMsg.SAdminCheats,ServerMsg.SJoinSpot,ServerMsg.SJoinGo,ServerMsg.SSharedKeep];
 ServerMsg.__empty_constructs__ = [ServerMsg.SReduceWater];
 var NetWriter = function(size) {
 	if(size == null) {
@@ -82075,6 +82161,9 @@ Msg.encodeServer = function(m) {
 	case 47:
 		w.uint(m.target);
 		break;
+	case 48:
+		w.byte(m.on ? 1 : 0);
+		break;
 	}
 	return w.getBytes();
 };
@@ -82416,6 +82505,9 @@ Msg.decodeServer = function(b) {
 		break;
 	case 47:
 		m = ServerMsg.SJoinGo(r.uint());
+		break;
+	case 48:
+		m = ServerMsg.SSharedKeep(r.bool());
 		break;
 	default:
 		throw haxe_Exception.thrown(new NetError("unknown server message " + _g));
@@ -83101,7 +83193,7 @@ MultiSession.prototype = {
 				this.creative = _g.creative;
 				break;
 			case 19:
-				this.foreign = _g.list;
+				this.foreign = NetSanitize.foreign(_g.list);
 				break;
 			case 32:
 				this.serverInfo = { name : _g.name, lan : _g.lan, deathDrop : _g.deathDrop, password : _g.password, idle : _g.idle, banned : _g.banned};
@@ -87269,6 +87361,8 @@ var _$NetClient_ClientState = $hxEnums["_NetClient.ClientState"] = { __ename__:"
 _$NetClient_ClientState.__constructs__ = [_$NetClient_ClientState.CConnecting,_$NetClient_ClientState.CHelloSent,_$NetClient_ClientState.CLoginSent,_$NetClient_ClientState.CPlaying,_$NetClient_ClientState.CDone];
 _$NetClient_ClientState.__empty_constructs__ = [_$NetClient_ClientState.CConnecting,_$NetClient_ClientState.CHelloSent,_$NetClient_ClientState.CLoginSent,_$NetClient_ClientState.CPlaying,_$NetClient_ClientState.CDone];
 var NetClient = function(identity,pseudo,password,tuto,expectedFp) {
+	this.lastPump = 0.;
+	this.waitingSince = 0.;
 	this.pingTime = 0.;
 	this.ping = 0.;
 	this.clockOffset = 0.;
@@ -87297,7 +87391,7 @@ NetClient.prototype = {
 	,start: function(t) {
 		this.channel = new Channel(t);
 		this.eph = Handshake.ephemeral();
-		this.channel.send(Msg.encodeClient(ClientMsg.CHello(28,"1.1",GameVersion.contentHash(),this.eph.pk)));
+		this.channel.send(Msg.encodeClient(ClientMsg.CHello(29,"1.1",GameVersion.contentHash(),this.eph.pk)));
 		this.channel.flush();
 		this.state = _$NetClient_ClientState.CHelloSent;
 	}
@@ -87342,12 +87436,18 @@ NetClient.prototype = {
 			this.connectingWs = null;
 			this.start(t);
 		}
+		var now = HxOverrides.now() / 1000;
+		if(now - this.lastPump > 5.) {
+			this.waitingSince = 0;
+		}
+		this.lastPump = now;
 		var n = 0;
 		while(this.state != _$NetClient_ClientState.CDone && n++ < 500) {
 			var b = this.channel.receive();
 			if(b == null) {
 				break;
 			}
+			this.waitingSince = 0;
 			var m;
 			try {
 				m = Msg.decodeServer(b);
@@ -87361,8 +87461,15 @@ NetClient.prototype = {
 		if(this.state != _$NetClient_ClientState.CDone && this.channel.transport.get_closed()) {
 			this.finish(this.channel.transport.get_closeReason());
 		}
-		if(this.state == _$NetClient_ClientState.CPlaying && HxOverrides.now() / 1000 - this.pingTime > 2) {
-			this.pingTime = HxOverrides.now() / 1000;
+		if(this.state == _$NetClient_ClientState.CPlaying && this.waitingSince > 0 && now - this.waitingSince > 45. && !((this.channel.transport) instanceof LocalTransport)) {
+			this.finish("no answer from the server");
+			return;
+		}
+		if(this.state == _$NetClient_ClientState.CPlaying && now - this.pingTime > 2) {
+			this.pingTime = now;
+			if(this.waitingSince == 0) {
+				this.waitingSince = now;
+			}
 			this.send(ClientMsg.CPing(this.pingTime));
 		}
 		if(this.channel != null) {
@@ -88256,6 +88363,283 @@ NetSanitize.netShipData = function(data) {
 		return data;
 	}
 };
+NetSanitize.tutoSpots = function(v,side) {
+	if(v == null || !((v) instanceof Array)) {
+		return null;
+	}
+	var a = v;
+	if(a.length % 4 != 0) {
+		return null;
+	}
+	var out = [];
+	var _g = 0;
+	var _g1 = a.length;
+	while(_g < _g1) {
+		var i = _g++;
+		var n = a[i];
+		if(!(typeof(n) == "number" && ((n | 0) === n))) {
+			return null;
+		}
+		var x = n;
+		var ok;
+		switch(i & 3) {
+		case 0:case 1:
+			ok = x >= 0 && x < side;
+			break;
+		case 2:
+			ok = x >= 0 && x < 128;
+			break;
+		default:
+			ok = NetSanitize.knownBlock(x);
+		}
+		if(!ok) {
+			return null;
+		}
+		out.push(x);
+	}
+	return out;
+};
+NetSanitize.isObject = function(v) {
+	if(v != null && Reflect.isObject(v) && typeof(v) != "string") {
+		return !((v) instanceof Array);
+	} else {
+		return false;
+	}
+};
+NetSanitize.read = function(o,f) {
+	if(!NetSanitize.isObject(o)) {
+		return null;
+	}
+	try {
+		return f(o);
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		return null;
+	}
+};
+NetSanitize.slots = function(o) {
+	var t = SaveData.readSlots(o);
+	if(t.length > 256) {
+		throw haxe_Exception.thrown("demasiadas casillas");
+	}
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < t.length) _g.push(NetSanitize.netSlot(t[_g1++]));
+	return _g;
+};
+NetSanitize.planetId = function(v) {
+	if(v == null) {
+		return null;
+	}
+	if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var id = v | 0;
+	if(id < 0) {
+		throw haxe_Exception.thrown("planeta " + id);
+	}
+	return id;
+};
+NetSanitize.planetIds = function(v) {
+	var l = SaveData.ints(v);
+	if(l != null) {
+		var _g = 0;
+		while(_g < l.length) {
+			var id = l[_g];
+			++_g;
+			if(id < 0) {
+				throw haxe_Exception.thrown("planeta " + id);
+			}
+		}
+	}
+	return l;
+};
+NetSanitize.goneIds = function(v) {
+	var l = SaveData.ints(v);
+	if(l != null && l.length > 1024) {
+		throw haxe_Exception.thrown("demasiados sistemas");
+	}
+	return l;
+};
+NetSanitize.levels = function(l) {
+	if(l == null) {
+		return null;
+	}
+	var _g = 0;
+	var _g1 = EscorpUpgrades.ALL;
+	while(_g < _g1.length) {
+		var u = _g1[_g];
+		++_g;
+		if(u.max != null && Object.prototype.hasOwnProperty.call(l,u.id)) {
+			var n = l[u.id];
+			if(n < 0 || n > u.max) {
+				Reflect.deleteField(l,u.id);
+			}
+		}
+	}
+	return l;
+};
+NetSanitize.chests = function(v) {
+	if(!((v) instanceof Array)) {
+		return null;
+	}
+	var out = [];
+	var _g = 0;
+	var _g1 = v;
+	while(_g < _g1.length) {
+		var c = _g1[_g];
+		++_g;
+		var t = NetSanitize.read(c,function(o) {
+			if(typeof(o.key) == "string" && StringTools.startsWith(o.key,"s:")) {
+				return NetSanitize.slots(o.t);
+			} else {
+				return null;
+			}
+		});
+		if(t != null) {
+			out.push({ key : c.key, t : t});
+		}
+	}
+	return out;
+};
+NetSanitize.contracts = function(v) {
+	return NetSanitize.activeContracts(SaveData.parseContracts(v));
+};
+NetSanitize.activeContracts = function(c) {
+	var max = Contracts.get_config().count;
+	if(c != null && c.active != null && c.active.length > max) {
+		c.active.splice(max,c.active.length - max);
+	}
+	return c;
+};
+NetSanitize.storage = function(v) {
+	return NetSanitize.read(v,function(o) {
+		if(o.t == null || o.charges == null) {
+			return null;
+		}
+		var ch = SaveData.readCharges(o.charges);
+		if(ch.length > 16) {
+			throw haxe_Exception.thrown("demasiadas cargas");
+		}
+		var tmp = NetSanitize.slots(o.t);
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < ch.length) {
+			var c = ch[_g1];
+			++_g1;
+			var c1 = c.c;
+			if(c1 >= 0 && c1 < 4) {
+				_g.push(c);
+			}
+		}
+		return { t : tmp, charges : _g};
+	});
+};
+NetSanitize.market = function(v) {
+	return NetSanitize.read(v,SaveData.readMarket);
+};
+NetSanitize.special = function(v) {
+	return NetSanitize.read(v,SaveData.readSpecial);
+};
+NetSanitize.escorp = function(v) {
+	return NetSanitize.read(v,function(o) {
+		var tmp = SaveData.strs(o.upgrades);
+		var tmp1 = NetSanitize.levels(SaveData.readLevels(o.levels));
+		var tmp2 = SaveData.strs(o.off);
+		var tmp3;
+		if(o.keepMain == null) {
+			tmp3 = null;
+		} else {
+			var v = o.keepMain;
+			if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+				throw haxe_Exception.thrown("numero esperado");
+			}
+			tmp3 = v | 0;
+		}
+		return { upgrades : tmp, levels : tmp1, off : tmp2, keepMain : tmp3};
+	});
+};
+NetSanitize.mainPlanet = function(v) {
+	return NetSanitize.read(v,function(o) {
+		var tmp = NetSanitize.planetId(o.main);
+		var tmp1;
+		if(o.mainTime == null) {
+			tmp1 = null;
+		} else {
+			var v = o.mainTime;
+			if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+				throw haxe_Exception.thrown("numero esperado");
+			}
+			tmp1 = v;
+		}
+		var tmp2;
+		if(o.mainChanges == null) {
+			tmp2 = null;
+		} else {
+			var v = o.mainChanges;
+			if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+				throw haxe_Exception.thrown("numero esperado");
+			}
+			tmp2 = v | 0;
+		}
+		return { main : tmp, mainTime : tmp1, mainChanges : tmp2};
+	});
+};
+NetSanitize.licenses = function(v) {
+	return NetSanitize.read(v,function(o) {
+		return { licenses : NetSanitize.planetIds(o.licenses), main : NetSanitize.planetId(o.main), abandoned : NetSanitize.planetIds(o.abandoned), gone : NetSanitize.goneIds(o.gone)};
+	});
+};
+NetSanitize.foreign = function(list) {
+	if(list == null) {
+		return [];
+	}
+	var seen_h = Object.create(null);
+	var once = [];
+	var _g = 0;
+	while(_g < list.length) {
+		var f = list[_g];
+		++_g;
+		if(f == null || f.pub == null || f.gone == null || f.planets == null || f.gone.length > 1024 || Object.prototype.hasOwnProperty.call(seen_h,f.pub)) {
+			continue;
+		}
+		seen_h[f.pub] = true;
+		once.push(f);
+	}
+	var sorted = once.slice();
+	sorted.sort(function(a,b) {
+		if(a.pub < b.pub) {
+			return -1;
+		} else if(a.pub > b.pub) {
+			return 1;
+		} else {
+			return 0;
+		}
+	});
+	var fits_h = Object.create(null);
+	var systems = 0;
+	var _g = 0;
+	while(_g < sorted.length) {
+		var f = sorted[_g];
+		++_g;
+		var n = 10 + f.gone.length;
+		if(systems + n > 40960) {
+			continue;
+		}
+		systems += n;
+		fits_h[f.pub] = true;
+	}
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < once.length) {
+		var f = once[_g1];
+		++_g1;
+		if(Object.prototype.hasOwnProperty.call(fits_h,f.pub)) {
+			_g.push(f.planets.length <= 40 ? f : { pub : f.pub, owner : f.owner, seed : f.seed, startSeed : f.startSeed, startBiome : f.startBiome, startSize : f.startSize, gone : f.gone, planets : f.planets.slice(0,40)});
+		}
+	}
+	return _g;
+};
 NetSanitize.sanitizeRecord = function(info) {
 	if(!NetSanitize.knownBiome(info.biome) || info.sizeChunks < 1 || info.sizeChunks > 8) {
 		return false;
@@ -88264,6 +88648,11 @@ NetSanitize.sanitizeRecord = function(info) {
 		info.shipData = NetSanitize.netShipData(info.shipData);
 	}
 	info.edits = NetSanitize.netEdits(info.edits,NetSanitize.worldCells(info.sizeChunks,info.biome));
+	if(info.tuto != null && info.tuto.spots != null) {
+		var info1 = info.tuto.spots;
+		var tmp = NetSanitize.worldCells(info.sizeChunks,info.biome);
+		info.tuto.spots = NetSanitize.tutoSpots(info1,tmp);
+	}
 	info.shipEdits = NetSanitize.netEdits(info.shipEdits,128);
 	if(info.uni != null && info.uni.planets != null) {
 		var _g = 0;
@@ -88282,6 +88671,11 @@ NetSanitize.sanitizeRecord = function(info) {
 		}
 	});
 	info.market = market;
+	var cut = function(t) {
+		if(t != null && t.length > 256) {
+			t.splice(256,t.length - 256);
+		}
+	};
 	var charges = function(l) {
 		if(l == null) {
 			return;
@@ -88298,13 +88692,70 @@ NetSanitize.sanitizeRecord = function(info) {
 		}
 		l.splice(0,l.length);
 		var _g1 = 0;
-		while(_g1 < _g.length) l.push(_g[_g1++]);
+		while(_g1 < _g.length) {
+			var c = _g[_g1++];
+			if(l.length < 16) {
+				l.push(c);
+			}
+		}
 	};
 	if(info.inv != null) {
+		cut(info.inv.t);
 		charges(info.inv.charges);
 	}
 	if(info.storage != null) {
+		cut(info.storage.t);
 		charges(info.storage.charges);
+	}
+	if(info.chests != null) {
+		var _g = 0;
+		var _g1 = info.chests;
+		while(_g < _g1.length) cut(_g1[_g++].t);
+	}
+	info.upgradeLevels = NetSanitize.levels(info.upgradeLevels);
+	info.contracts = NetSanitize.activeContracts(info.contracts);
+	var u = info.uni;
+	if(u != null) {
+		if(u.gone != null && u.gone.length > 1024) {
+			u.gone = [];
+		}
+		if(u.licenses != null) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = u.licenses;
+			while(_g1 < _g2.length) {
+				var id = _g2[_g1];
+				++_g1;
+				if(id >= 0) {
+					_g.push(id);
+				}
+			}
+			u.licenses = _g;
+		}
+		if(u.abandoned != null) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = u.abandoned;
+			while(_g1 < _g2.length) {
+				var id = _g2[_g1];
+				++_g1;
+				if(id >= 0) {
+					_g.push(id);
+				}
+			}
+			u.abandoned = _g;
+		}
+		if(u.main != null && u.main < 0) {
+			u.main = null;
+		}
+	}
+	if(info.kub != null && JSON.stringify(info.kub).length > 262144) {
+		info.kub = Kubindex.empty();
+	}
+	if(!(info.pz >= -1e3 && info.pz <= 1e4)) {
+		info.px = -1;
+		info.py = -1;
+		info.pz = -1;
 	}
 	return true;
 };
@@ -90921,6 +91372,7 @@ WorldData.prototype = {
 		if(this.savedEdits == null) {
 			return;
 		}
+		this.savedEdits = NetSanitize.netEdits(this.savedEdits,this.size);
 		var i = 0;
 		while(i + 1 < this.savedEdits.length) {
 			var key = this.savedEdits[i];
@@ -93029,6 +93481,13 @@ _$SaveArchive_NameTable.prototype = {
 var SaveArchive = function() { };
 $hxClasses["SaveArchive"] = SaveArchive;
 SaveArchive.__name__ = "SaveArchive";
+SaveArchive.sizeMax = function(name) {
+	if(name == "meta.json" || name == "thumb.png") {
+		return 1048576;
+	} else {
+		return 67108864;
+	}
+};
 SaveArchive.items = function(b) {
 	if(b == null || b.length < 22) {
 		throw haxe_Exception.thrown(new SaveError("archivo vacio o cortado"));
@@ -93046,6 +93505,7 @@ SaveArchive.items = function(b) {
 		throw haxe_Exception.thrown(new SaveError("directorio del zip fuera del archivo"));
 	}
 	var out = [];
+	var total = 0;
 	var _g = 0;
 	while(_g < n) {
 		++_g;
@@ -93069,6 +93529,11 @@ SaveArchive.items = function(b) {
 		if(csize < 0 || offset + csize > b.length) {
 			throw haxe_Exception.thrown(new SaveError(name + ": datos cortados"));
 		}
+		SaveArchive.checkSize(name,usize);
+		total += usize;
+		if(total > 268435456) {
+			throw haxe_Exception.thrown(new SaveError("zip demasiado grande una vez descomprimido"));
+		}
 		out.push({ name : name, method : method, crc : crc, csize : csize, usize : usize, offset : offset});
 	}
 	return out;
@@ -93084,7 +93549,16 @@ SaveArchive.find = function(items,name) {
 	}
 	return null;
 };
+SaveArchive.checkSize = function(name,usize) {
+	if(usize < 0 || usize > (name == "meta.json" || name == "thumb.png" ? 1048576 : 67108864)) {
+		throw haxe_Exception.thrown(new SaveError(name + ": tamano fuera de lo normal (" + usize + ")"));
+	}
+};
 SaveArchive.data = function(b,it) {
+	SaveArchive.checkSize(it.name,it.usize);
+	if(it.csize < 0 || it.offset < 0 || it.offset + it.csize > b.length) {
+		throw haxe_Exception.thrown(new SaveError(it.name + ": datos cortados"));
+	}
 	var raw = b.sub(it.offset,it.csize);
 	var out;
 	switch(it.method) {
@@ -93534,6 +94008,9 @@ SaveArchive.readParts = function(path,names) {
 		}
 		t.getInt32(e + 12);
 		var cdAt = t.getInt32(e + 16);
+		if(cdAt < 0 || cdAt > size - 22) {
+			throw haxe_Exception.thrown(new SaveError("directorio del zip fuera del archivo"));
+		}
 		var base = size - tail;
 		var cd;
 		if(cdAt >= base) {
@@ -93545,6 +94022,7 @@ SaveArchive.readParts = function(path,names) {
 		var n = t.getUInt16(e + 10);
 		var out = new haxe_ds_StringMap();
 		var at = 0;
+		var total = 0;
 		var _g = 0;
 		while(_g < n) {
 			++_g;
@@ -93561,8 +94039,19 @@ SaveArchive.readParts = function(path,names) {
 			var local = cd.getInt32(at + 42);
 			var name = cd.getString(at + 46,nl);
 			at += 46 + nl + xl + cl;
+			if(csize < 0 || csize > size) {
+				throw haxe_Exception.thrown(new SaveError(name + ": datos cortados"));
+			}
+			SaveArchive.checkSize(name,usize);
+			total += usize;
+			if(total > 268435456) {
+				throw haxe_Exception.thrown(new SaveError("zip demasiado grande una vez descomprimido"));
+			}
 			if(names.indexOf(name) < 0) {
 				continue;
+			}
+			if(local < 0 || local + 30 > size) {
+				throw haxe_Exception.thrown(new SaveError(name + ": cabecera perdida"));
 			}
 			f.seek(local,sys_io_FileSeek.SeekBegin);
 			var h = f.read(30);
@@ -94049,6 +94538,16 @@ SaveData.num = function(v) {
 	}
 	return v;
 };
+SaveData.chunks = function(v) {
+	if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
+		throw haxe_Exception.thrown("numero esperado");
+	}
+	var n = v | 0;
+	if(n < 1 || n > 8) {
+		throw haxe_Exception.thrown("tamano " + n + " fuera de 1 a " + 8);
+	}
+	return n;
+};
 SaveData.arr = function(v) {
 	if(!((v) instanceof Array)) {
 		throw haxe_Exception.thrown("lista esperada");
@@ -94098,12 +94597,7 @@ SaveData.readUni = function(o) {
 	if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 		throw haxe_Exception.thrown("numero esperado");
 	}
-	var tmp3 = SaveNames.biome(Std.string(o.start.biome));
-	var v1 = o.start.size;
-	if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
-		throw haxe_Exception.thrown("numero esperado");
-	}
-	var tmp4 = { seed : v | 0, biome : tmp3, size : v1 | 0};
+	var tmp3 = { seed : v | 0, biome : SaveNames.biome(Std.string(o.start.biome)), size : SaveData.chunks(o.start.size)};
 	var _g = [];
 	var _g1 = 0;
 	var v = o.planets;
@@ -94118,7 +94612,7 @@ SaveData.readUni = function(o) {
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		var tmp3 = SaveData.ints(p.edits);
+		var tmp4 = SaveData.ints(p.edits);
 		var tmp5 = SaveData.readSpot(p.shipAt);
 		var tmp6 = SaveData.genVersion(p.genVersion);
 		var tmp7 = SaveData.strs(p.events);
@@ -94132,20 +94626,9 @@ SaveData.readUni = function(o) {
 		} else {
 			tmp8 = null;
 		}
-		var tmp9 = p.biome != null ? SaveNames.biome(Std.string(p.biome)) : null;
-		var tmp10;
-		if(p.size != null) {
-			var v2 = p.size;
-			if(!(typeof(v2) == "number" && ((v2 | 0) === v2)) && typeof(v2) != "number") {
-				throw haxe_Exception.thrown("numero esperado");
-			}
-			tmp10 = v2 | 0;
-		} else {
-			tmp10 = null;
-		}
-		_g.push({ id : v | 0, edits : tmp3, shipAt : tmp5, genVersion : tmp6, events : tmp7, seed : tmp8, biome : tmp9, size : tmp10});
+		_g.push({ id : v | 0, edits : tmp4, shipAt : tmp5, genVersion : tmp6, events : tmp7, seed : tmp8, biome : p.biome != null ? SaveNames.biome(Std.string(p.biome)) : null, size : p.size != null ? SaveData.chunks(p.size) : null});
 	}
-	var tmp3;
+	var tmp4;
 	if(o.robot != null) {
 		var v = o.robot.x;
 		if(!(typeof(v) == "number" && ((v | 0) === v)) && typeof(v) != "number") {
@@ -94155,9 +94638,9 @@ SaveData.readUni = function(o) {
 		if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
 			throw haxe_Exception.thrown("numero esperado");
 		}
-		tmp3 = { x : v, y : v1};
+		tmp4 = { x : v, y : v1};
 	} else {
-		tmp3 = null;
+		tmp4 = null;
 	}
 	var tmp5 = o.space == true ? true : null;
 	var tmp6 = typeof(o.visit) == "string" ? o.visit : null;
@@ -94223,7 +94706,7 @@ SaveData.readUni = function(o) {
 	} else {
 		tmp13 = null;
 	}
-	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp4, planets : _g, robot : tmp3, space : tmp5, visit : tmp6, ship : tmp7, traveled : tmp8, licenses : tmp9, main : tmp10, mainTime : tmp11, mainChanges : tmp12, licenseBonus : tmp13, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
+	return { seed : tmp, planetId : tmp1, pos : tmp2, start : tmp3, planets : _g, robot : tmp4, space : tmp5, visit : tmp6, ship : tmp7, traveled : tmp8, licenses : tmp9, main : tmp10, mainTime : tmp11, mainChanges : tmp12, licenseBonus : tmp13, abandoned : SaveData.ints(o.abandoned), gone : SaveData.ints(o.gone), comets : SaveData.ints(o.comets)};
 };
 SaveData.readMapShip = function(o) {
 	if(o == null) {
@@ -94810,16 +95293,7 @@ SaveData.fromObject = function(o,id) {
 			throw haxe_Exception.thrown("numero esperado");
 		}
 		var tmp1 = SaveNames.biome(Std.string(o.biome));
-		var tmp2;
-		if(o.sizeChunks != null) {
-			var v2 = o.sizeChunks;
-			if(!(typeof(v2) == "number" && ((v2 | 0) === v2)) && typeof(v2) != "number") {
-				throw haxe_Exception.thrown("numero esperado");
-			}
-			tmp2 = v2 | 0;
-		} else {
-			tmp2 = 1;
-		}
+		var tmp2 = o.sizeChunks != null ? SaveData.chunks(o.sizeChunks) : 1;
 		var tmp3;
 		if(o.created != null) {
 			var v2 = o.created;
@@ -95018,25 +95492,22 @@ SaveData.fromMeta = function(m,id) {
 		throw haxe_Exception.thrown("numero esperado");
 	}
 	var tmp1 = SaveNames.biome(Std.string(m.biome));
-	var v1 = m.sizeChunks;
+	var tmp2 = SaveData.chunks(m.sizeChunks);
+	var v1 = m.created;
 	if(!(typeof(v1) == "number" && ((v1 | 0) === v1)) && typeof(v1) != "number") {
 		throw haxe_Exception.thrown("numero esperado");
 	}
-	var v2 = m.created;
+	var v2 = m.saved;
 	if(!(typeof(v2) == "number" && ((v2 | 0) === v2)) && typeof(v2) != "number") {
-		throw haxe_Exception.thrown("numero esperado");
-	}
-	var v3 = m.saved;
-	if(!(typeof(v3) == "number" && ((v3 | 0) === v3)) && typeof(v3) != "number") {
 		throw haxe_Exception.thrown("numero esperado");
 	}
 	var m1 = m.createdWith;
 	var m2 = m.savedWith;
-	var v4 = m.playSeconds;
-	if(!(typeof(v4) == "number" && ((v4 | 0) === v4)) && typeof(v4) != "number") {
+	var v3 = m.playSeconds;
+	if(!(typeof(v3) == "number" && ((v3 | 0) === v3)) && typeof(v3) != "number") {
 		throw haxe_Exception.thrown("numero esperado");
 	}
-	return { version : 1, id : id, name : tmp, seed : v | 0, biome : tmp1, sizeChunks : v1 | 0, created : v2, saved : v3, createdWith : m1, savedWith : m2, playSeconds : v4, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, creative : m.creative == true, survival : m.survival == true ? true : null, dropOnDeath : m.dropOnDeath != false, inSpace : m.space == true, oldGeneration : m.oldGeneration == true, listOnly : true};
+	return { version : 1, id : id, name : tmp, seed : v | 0, biome : tmp1, sizeChunks : tmp2, created : v1, saved : v2, createdWith : m1, savedWith : m2, playSeconds : v3, px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false, creative : m.creative == true, survival : m.survival == true ? true : null, dropOnDeath : m.dropOnDeath != false, inSpace : m.space == true, oldGeneration : m.oldGeneration == true, listOnly : true};
 };
 SaveData.unreadable = function(id,path,why) {
 	var t;
@@ -95829,6 +96300,46 @@ SaveNames.mapShipData = function(data,f) {
 		return data;
 	}
 };
+var SaveWorker = function() { };
+$hxClasses["SaveWorker"] = SaveWorker;
+SaveWorker.__name__ = "SaveWorker";
+SaveWorker.register = function() {
+	var sw = $global.navigator.serviceWorker;
+	if(sw == null || SaveWorker.reg != null) {
+		return;
+	}
+	try {
+		sw.register("/site/save-worker.js",{ scope : "/site/save-worker/"}).then(function(r) {
+			SaveWorker.reg = r;
+			return null;
+		}).catch(function(e) {
+			$global.console.warn("save worker: " + Std.string(e));
+		});
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		var _g1 = haxe_Exception.caught(_g).unwrap();
+		$global.console.warn("save worker: " + Std.string(_g1));
+	}
+};
+SaveWorker.put = function(url,headers,b) {
+	if(SaveWorker.reg == null) {
+		return false;
+	}
+	var w = SaveWorker.reg.active != null ? SaveWorker.reg.active : SaveWorker.reg.waiting != null ? SaveWorker.reg.waiting : SaveWorker.reg.installing;
+	if(w == null) {
+		return false;
+	}
+	var body = b.b.bufferValue.slice(0,b.length);
+	try {
+		w.postMessage({ type : "put", url : url, headers : headers, body : body},[body]);
+		return true;
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		var _g1 = haxe_Exception.caught(_g).unwrap();
+		$global.console.warn("save worker: " + Std.string(_g1));
+		return false;
+	}
+};
 var ScrollBar = function(parent,length,inside) {
 	if(inside == null) {
 		inside = false;
@@ -96488,37 +96999,6 @@ CheatLimits.prototype = {
 		return this.falls[i < this.falls.length ? i : this.falls.length - 1] * 0.6;
 	}
 	,__class__: CheatLimits
-};
-var haxe_Timer = function(time_ms) {
-	var me = this;
-	this.id = setInterval(function() {
-		me.run();
-	},time_ms);
-};
-$hxClasses["haxe.Timer"] = haxe_Timer;
-haxe_Timer.__name__ = "haxe.Timer";
-haxe_Timer.delay = function(f,time_ms) {
-	var t = new haxe_Timer(time_ms);
-	t.run = function() {
-		t.stop();
-		f();
-	};
-	return t;
-};
-haxe_Timer.stamp = function() {
-	return HxOverrides.now() / 1000;
-};
-haxe_Timer.prototype = {
-	stop: function() {
-		if(this.id == null) {
-			return;
-		}
-		clearInterval(this.id);
-		this.id = null;
-	}
-	,run: function() {
-	}
-	,__class__: haxe_Timer
 };
 var ServerAnticheat = function(server) {
 	this.counts = new haxe_ds_StringMap();
@@ -97608,7 +98088,7 @@ ServerAnticheat.prototype = {
 		}
 		var least = 1 / HeroStats.of(s.record).minePower(now - tr.turboAt <= 5. ? 3. : 1,mult,req) / 32;
 		var cost = least * 0.7;
-		tr.mine = Math.min(tr.mine + (now - tr.mineAt),Math.max(2.5,cost));
+		tr.mine = Math.min(tr.mine + (now - tr.mineAt),Math.max(4.,cost));
 		tr.mineAt = now;
 		if(tr.mine >= cost) {
 			tr.mine -= cost;
@@ -98815,6 +99295,9 @@ ServerEcon.prototype = {
 		if(ok) {
 			this.worlds.saveRecord(s);
 			this.server.files.log(s.display + " " + ServerEcon.opName(op) + " " + a + " " + n);
+			if(op == 6 || op == 7) {
+				this.worlds.sharedKeepChanged(s.uid);
+			}
 		}
 		s.ack = seq;
 		this.sendFields(s,op);
@@ -98900,6 +99383,11 @@ ServerEcon.prototype = {
 };
 var ServerFiles = function(dir) {
 	this.echo = false;
+	this.connLast = "";
+	this.connHidden = 0;
+	this.connLines = 0;
+	this.connAt = -1.;
+	this.logSizes = new haxe_ds_StringMap();
 	this.checkTime = 0.;
 	this.warned = new haxe_ds_StringMap();
 	this.seen = new haxe_ds_StringMap();
@@ -98998,6 +99486,32 @@ ServerFiles.isUid = function(s) {
 };
 ServerFiles.now = function() {
 	return DateTools.format(new Date(),"%Y-%m-%d %H:%M:%S");
+};
+ServerFiles.fileSize = function(path) {
+	if(!sys_FileSystem.exists(path)) {
+		return 0;
+	}
+	var n = sys_FileSystem.stat(path).size;
+	if(n < 0) {
+		return ServerFiles.LOG_MAX * 4.;
+	} else {
+		return n;
+	}
+};
+ServerFiles.rotate = function(path) {
+	try {
+		if(sys_FileSystem.exists(path + ".2")) {
+			sys_FileSystem.deleteFile(path + ".2");
+		}
+		if(sys_FileSystem.exists(path + ".1")) {
+			sys_FileSystem.rename(path + ".1",path + ".2");
+		}
+		sys_FileSystem.rename(path,path + ".1");
+		return true;
+	} catch( _g ) {
+		haxe_NativeStackTrace.lastError = _g;
+		return false;
+	}
 };
 ServerFiles.writeAtomic = function(path,content) {
 	var tmp = path + ".tmp";
@@ -99162,6 +99676,12 @@ ServerFiles.prototype = {
 		this.checkTime -= dt;
 		if(this.checkTime > 0) {
 			return false;
+		}
+		if(this.connHidden > 0) {
+			var t = HxOverrides.now() / 1000;
+			if(t < this.connAt || t - this.connAt >= 10.) {
+				this.connSummary();
+			}
 		}
 		var changed = this.reloadLists(false);
 		this.checkTime = 0 < Object.keys(this.seen.h).length ? 0.5 : 2;
@@ -99402,19 +99922,62 @@ ServerFiles.prototype = {
 		}
 	}
 	,log: function(s) {
+		this.connSummary();
+		this.writeLog(s);
+	}
+	,writeLog: function(s) {
 		this.append("serveur.log",ServerFiles.now() + " " + s);
 		if(this.echo) {
 			Sys.println(s);
 		}
+	}
+	,logConnection: function(s,from) {
+		var t = HxOverrides.now() / 1000;
+		if(this.connAt < 0 || t < this.connAt || t - this.connAt >= 10.) {
+			this.connSummary();
+			this.connAt = t;
+			this.connLines = 0;
+		}
+		if(this.connLines < 20) {
+			this.connLines++;
+			this.writeLog(s);
+			return;
+		}
+		this.connHidden++;
+		this.connLast = from;
+	}
+	,connSummary: function() {
+		if(this.connHidden == 0) {
+			return;
+		}
+		var n = this.connHidden;
+		this.connHidden = 0;
+		this.writeLog(n + " more connection line(s) not written: too many connections (last from " + this.connLast + ")");
 	}
 	,chat: function(s) {
 		this.append("chat.log",ServerFiles.now() + " " + s);
 	}
 	,append: function(file,line) {
 		try {
-			var o = sys_io_File.append(this.dir + "/" + file,false);
-			o.writeString(line + "\n");
+			var path = this.dir + "/" + file;
+			var data = line + "\n";
+			var size = this.logSizes.h[file];
+			if(size == null) {
+				size = ServerFiles.fileSize(path);
+			}
+			var n = ServerFiles.WINDOWS ? 1 : 0;
+			var n1 = haxe_io_Bytes.ofString(data).length + n;
+			if(size > 0 && size + n1 > ServerFiles.LOG_MAX) {
+				if(ServerFiles.rotate(path)) {
+					size = 0;
+				} else if(size + n1 > ServerFiles.LOG_MAX * 2.) {
+					return;
+				}
+			}
+			var o = sys_io_File.append(path,false);
+			o.writeString(data);
 			o.close();
+			this.logSizes.h[file] = size + n1;
 		} catch( _g ) {
 			haxe_NativeStackTrace.lastError = _g;
 		}
@@ -99799,7 +100362,7 @@ ServerGifts.prototype = {
 	,__class__: ServerGifts
 };
 var ServerIdle = function(server) {
-	this.clock = haxe_Timer.stamp;
+	this.clock = MonoClock.now;
 	this.server = server;
 	var e = Sys.getEnv("GALAXY55_IDLE_SECONDS");
 	var v = e == null ? NaN : parseFloat(e);
@@ -100549,11 +101112,15 @@ ServerItems.prototype = {
 		if(inst == null || p == null || info == null || info.inv == null) {
 			return;
 		}
-		var fate = DeathDrops.decide(info,info.inv,{ aboard : p.z >= 130, exempt : s.creative || !this.server.files.options.deathDrop || (s.rights & 64) != 0, planet : inst.row.galaxy == s.uid ? inst.row.pid : null});
+		var spot = p.z >= 130;
+		var spot1 = s.creative || !this.server.files.options.deathDrop || (s.rights & 64) != 0;
+		var spot2 = inst.row.galaxy == s.uid ? inst.row.pid : null;
+		var spot3 = inst.row.galaxy != s.uid && this.worlds.sharedKeep(inst.row);
+		var fate = DeathDrops.decide(info,info.inv,{ aboard : spot, exempt : spot1, planet : spot2, shared : spot3});
 		if(fate != 0) {
 			if(fate != 4) {
 				this.worlds.saveRecord(s);
-				this.server.files.log(s.display + (manual ? " goes back to the ship" : " dies") + " and keeps their gear (" + (fate == 1 ? "comet backup" : fate == 2 ? "main planet backup" : "life buoy, " + EscorpUpgrades.level(info,"buoy") + " left") + ")");
+				this.server.files.log(s.display + (manual ? " goes back to the ship" : " dies") + " and keeps their gear (" + (fate == 1 ? "comet backup" : fate == 2 ? "main planet backup" : fate == 5 ? "main planet backup of " + this.db.displayOf(inst.row.owner) : "life buoy, " + EscorpUpgrades.level(info,"buoy") + " left") + ")");
 			} else {
 				this.dropAll(s,inst,p,manual);
 			}
@@ -102461,6 +103028,7 @@ var ServerWorlds = function(server,db) {
 	this.galaxyMapCount = 0;
 	this.galaxyMaps = new haxe_ds_StringMap();
 	this.offlineGalaxies = new haxe_ds_StringMap();
+	this.offlineKeeps = new haxe_ds_StringMap();
 	this.tickFailing = new haxe_ds_StringMap();
 	this.reported = new haxe_ds_StringMap();
 	this.commitAcc = 0.;
@@ -102474,6 +103042,32 @@ var ServerWorlds = function(server,db) {
 };
 $hxClasses["ServerWorlds"] = ServerWorlds;
 ServerWorlds.__name__ = "ServerWorlds";
+ServerWorlds.keptMainOf = function(info) {
+	if(info != null && EscorpUpgrades.isOn(info,"keep_main")) {
+		return info.uni.main;
+	} else {
+		return null;
+	}
+};
+ServerWorlds.knownEvents = function(l) {
+	if(l == null) {
+		return null;
+	}
+	var out = [];
+	var _g = 0;
+	while(_g < l.length) {
+		var e = [l[_g]];
+		++_g;
+		if(out.indexOf(e[0]) < 0 && Lambda.exists(CalendarEvents.ALL,(function(e) {
+			return function(c) {
+				return c.id == e[0];
+			};
+		})(e))) {
+			out.push(e[0]);
+		}
+	}
+	return out;
+};
 ServerWorlds.readShipAt = function(j) {
 	if(j == null || j == "") {
 		return null;
@@ -102684,11 +103278,85 @@ ServerWorlds.prototype = {
 		s.send(ServerMsg.SRecord(NetZip.packString(JSON.stringify(out))));
 		if(inst != null) {
 			s.send(this.planetData(s,inst));
+			this.sendSharedKeep(s,inst);
 		}
 	}
 	,planetData: function(s,inst) {
 		var row = inst.row;
 		return ServerMsg.SPlanetData(inst.key,row.seed,row.biome,row.size,row.gen,row.events == null ? "" : row.events,row.shipAt,NetZip.packInts(this.currentEdits(inst)),this.db.displayOf(row.owner),s.rights);
+	}
+	,sharedKeep: function(row) {
+		if(row.galaxy != row.owner || CometRules.isComet(row.biome)) {
+			return false;
+		}
+		var main = this.keptMain(row.owner);
+		if(main != null) {
+			return main == row.pid;
+		} else {
+			return false;
+		}
+	}
+	,sendSharedKeep: function(s,inst) {
+		if(this.sharedKeep(inst.row)) {
+			s.send(ServerMsg.SSharedKeep(true));
+		}
+	}
+	,sharedKeepChanged: function(uid) {
+		var h = this.instances.h;
+		var inst_keys = Object.keys(h);
+		var inst_length = inst_keys.length;
+		var inst_current = 0;
+		while(inst_current < inst_length) {
+			var inst = h[inst_keys[inst_current++]];
+			if(inst.row.galaxy == uid) {
+				var on = this.sharedKeep(inst.row);
+				var _g = 0;
+				var _g1 = inst.players;
+				while(_g < _g1.length) _g1[_g++].send(ServerMsg.SSharedKeep(on));
+			}
+		}
+	}
+	,keptMain: function(uid) {
+		var rec = null;
+		var _g = 0;
+		var _g1 = this.server.playing();
+		while(_g < _g1.length) {
+			var p = _g1[_g];
+			++_g;
+			if(p.uid == uid && p.record != null) {
+				rec = p.record;
+			}
+		}
+		var dirty = this.dirtyRecords.h[uid];
+		if(rec == null && dirty != null) {
+			rec = dirty.record;
+		}
+		if(rec != null) {
+			return ServerWorlds.keptMainOf(rec);
+		}
+		var c = this.offlineKeeps.h[uid];
+		if(c != null) {
+			if(c < 0) {
+				return null;
+			} else {
+				return c;
+			}
+		}
+		var row = this.db.getPlayer(uid);
+		var o;
+		if(row == null || row.record == "") {
+			o = null;
+		} else {
+			try {
+				o = JSON.parse(row.record);
+			} catch( _g ) {
+				haxe_NativeStackTrace.lastError = _g;
+				o = null;
+			}
+		}
+		var main = o == null ? null : ServerWorlds.keptMainOf(SaveData.parse(o,uid));
+		this.offlineKeeps.h[uid] = main == null ? -1 : main;
+		return main;
 	}
 	,settleEdits: function(s,info) {
 		if(info == null) {
@@ -102783,22 +103451,28 @@ ServerWorlds.prototype = {
 		}
 		r.life = info.life;
 		r.saved = info.saved;
-		r.savedWith = info.savedWith;
-		r.kub = info.kub;
+		if(info.savedWith == null || info.savedWith.length <= 32) {
+			r.savedWith = info.savedWith;
+		}
+		if(info.kub == null || JSON.stringify(info.kub).length <= 262144) {
+			r.kub = info.kub;
+		} else {
+			this.server.files.log("ESCorp database sent by " + s.display + " not taken (too big)");
+		}
 		r.hangar = info.hangar;
 		r.mothership = info.mothership;
 		r.inMother = info.inMother;
 		if(r.tuto != null && info.tuto != null) {
-			if(r.tuto.spots != null) {
-				info.tuto.spots = r.tuto.spots;
-			}
+			info.tuto.spots = r.tuto.spots;
 			r.tuto = info.tuto;
 		}
 		r.tutorial = info.tutorial;
 		var u = info.uni;
 		var ru = r.uni;
 		if(u != null && ru != null) {
-			ru.pos = u.pos;
+			if(u.pos != null && u.pos.length <= 3) {
+				ru.pos = u.pos;
+			}
 			ru.robot = u.robot;
 			ru.ship = u.ship;
 			var dt = (u.traveled == null ? 0. : u.traveled) - (ru.traveled == null ? 0. : ru.traveled);
@@ -102817,17 +103491,20 @@ ServerWorlds.prototype = {
 					kept_h[p.id] = p.edits;
 				}
 			}
-			var _g = [];
-			var _g1 = 0;
-			var _g2 = u.planets;
-			while(_g1 < _g2.length) {
-				var p = _g2[_g1];
-				++_g1;
-				if(Licenses.has(ru,p.id)) {
-					_g.push({ id : p.id, edits : kept_h.hasOwnProperty(p.id) ? kept_h[p.id] : [], shipAt : p.shipAt, genVersion : p.genVersion, events : p.events});
+			var planets = [];
+			var taken_h = { };
+			var _g = 0;
+			var _g1 = u.planets;
+			while(_g < _g1.length) {
+				var p = _g1[_g];
+				++_g;
+				if(!Licenses.has(ru,p.id) || taken_h.hasOwnProperty(p.id)) {
+					continue;
 				}
+				taken_h[p.id] = true;
+				planets.push({ id : p.id, edits : kept_h.hasOwnProperty(p.id) ? kept_h[p.id] : [], shipAt : p.shipAt, genVersion : p.genVersion, events : ServerWorlds.knownEvents(p.events)});
 			}
-			ru.planets = _g;
+			ru.planets = planets;
 		}
 		this.saveRecord(s);
 	}
@@ -103101,6 +103778,7 @@ ServerWorlds.prototype = {
 			this.saveRecord(s);
 		}
 		s.send(ServerMsg.SPlanetData(inst.key,row.seed,row.biome,row.size,row.gen,row.events != null ? row.events : "",row.shipAt,NetZip.packInts(this.currentEdits(inst)),this.server.db.displayOf(row.owner),s.rights));
+		this.sendSharedKeep(s,inst);
 		this.seedTutorial(inst);
 	}
 	,shipOf: function(s) {
@@ -103170,6 +103848,7 @@ ServerWorlds.prototype = {
 		}
 		s.joinWatch = { target : t.id, x : a == null ? -1. : a.x, y : a == null ? -1. : a.y, sent : spot != null};
 		s.send(this.planetData(s,inst));
+		this.sendSharedKeep(s,inst);
 		this.server.files.log(s.display + " joins " + t.display + " on " + row.gkey + ((s.rights & 64) != 0 ? " (look only)" : "") + (spot != null ? " near them" : ""));
 	}
 	,joinAnchor: function(t) {
@@ -104636,6 +105315,10 @@ ServerWorlds.prototype = {
 			if(Object.prototype.hasOwnProperty.call(_this.h,uid)) {
 				delete(_this.h[uid]);
 			}
+			var _this1 = this.offlineKeeps;
+			if(Object.prototype.hasOwnProperty.call(_this1.h,uid)) {
+				delete(_this1.h[uid]);
+			}
 		}
 		return true;
 	}
@@ -104685,14 +105368,17 @@ Settings.load = function() {
 		if(o.lang != null) {
 			Settings.lang = o.lang;
 		}
-		if(o.mouseSens != null) {
-			Settings.mouseSens = o.mouseSens;
+		var sens = Settings.number(o.mouseSens,0.2,3.0);
+		var f = Settings.number(o.fov,30,120);
+		var vol = Settings.number(o.volume,0,100);
+		if(sens != null) {
+			Settings.mouseSens = sens;
 		}
-		if(o.fov != null) {
-			Settings.fov = o.fov;
+		if(f != null) {
+			Settings.fov = f | 0;
 		}
-		if(o.volume != null) {
-			Settings.volume = o.volume;
+		if(vol != null) {
+			Settings.volume = vol | 0;
 		}
 		if(o.fullscreen != null) {
 			Settings.fullscreen = o.fullscreen;
@@ -104737,7 +105423,8 @@ Settings.load = function() {
 			Settings.vsync = o.vsync;
 		}
 		if(o.maxFps != null) {
-			Settings.maxFps = o.maxFps | 0;
+			var v = o.maxFps;
+			Settings.maxFps = typeof(v) == "number" && ((v | 0) === v) && Settings.FPS_STEPS.indexOf(o.maxFps) >= 0 ? o.maxFps : 0;
 		}
 		if(typeof(o.pseudo) == "string" && o.pseudo != "") {
 			Settings.pseudo = o.pseudo;
@@ -104777,6 +105464,22 @@ Settings.load = function() {
 		haxe_NativeStackTrace.lastError = _g;
 	}
 	Lang.setCode(Settings.lang);
+};
+Settings.number = function(v,min,max) {
+	if(typeof(v) != "number" && !(typeof(v) == "number" && ((v | 0) === v))) {
+		return null;
+	}
+	var f = v;
+	if(!isFinite(f)) {
+		return null;
+	}
+	if(f < min) {
+		return min;
+	} else if(f > max) {
+		return max;
+	} else {
+		return f;
+	}
 };
 Settings.myPseudo = function() {
 	if(Settings.pseudo == null || Settings.pseudo == "") {
@@ -110541,6 +111244,7 @@ Stair.turnFromYaw = function(yaw) {
 var StarNames = function(sectorSeed) {
 	this.hashes = [];
 	this.myths = [];
+	this.taken = new haxe_ds_IntMap();
 	this.stars = [];
 	this.home = 0;
 	this.seed = 0;
@@ -110625,8 +111329,13 @@ StarNames.prototype = {
 		return this.myths[slot];
 	}
 	,starCode: function(id) {
+		var codes = StarNames.STARS.length + StarNames.CONSTELLATIONS.length * StarNames.GREEK.length;
 		while(this.stars.length <= id) {
 			var k = this.stars.length;
+			if(k >= codes) {
+				this.stars.push(this.stars[k - codes]);
+				continue;
+			}
 			var bayer = (StarNames.fmix(StarNames.fmix(StarNames.fmix(this.seed ^ 625341585) ^ 2097152 + k) ^ 0) & 2147483647) % 100 < 50;
 			var code = bayer ? this.letter(k,this.home) : this.properStar(k);
 			if(code < 0) {
@@ -110635,6 +111344,7 @@ StarNames.prototype = {
 			var c = 0;
 			while(code < 0) code = this.letter(k,(this.home + ++c) % StarNames.CONSTELLATIONS.length);
 			this.stars.push(code);
+			this.taken.h[code] = true;
 		}
 		return this.stars[id];
 	}
@@ -110648,7 +111358,7 @@ StarNames.prototype = {
 			var l = _g++;
 			var code = StarNames.STARS.length + c * StarNames.GREEK.length + l;
 			var r = StarNames.fmix(base ^ l) & 2147483647;
-			if(r > top && this.stars.indexOf(code) < 0) {
+			if(r > top && !this.taken.h.hasOwnProperty(code)) {
 				top = r;
 				out = code;
 			}
@@ -110661,7 +111371,7 @@ StarNames.prototype = {
 		var _g = [];
 		var _g1 = 0;
 		var _g2 = StarNames.STARS.length;
-		while(_g1 < _g2) _g.push(this.stars.indexOf(_g1++) >= 0);
+		while(_g1 < _g2) _g.push(this.taken.h.hasOwnProperty(_g1++));
 		return this.best(tmp,tmp1,_g);
 	}
 	,best: function(salt,names,used) {
@@ -112166,10 +112876,14 @@ TutoTargets.spots = function(g,k) {
 	if(a == null) {
 		return out;
 	}
+	var size = g.world.size;
 	var i = 0;
 	while(i + 3 < a.length) {
-		if(a[i + 3] == k._hx_index) {
-			out.push({ x : a[i], y : a[i + 1], z : a[i + 2]});
+		var x = a[i];
+		var y = a[i + 1];
+		var z = a[i + 2];
+		if(a[i + 3] == k._hx_index && x >= 0 && y >= 0 && x < size && y < size && z >= 0 && z < 128) {
+			out.push({ x : x, y : y, z : z});
 		}
 		i += 4;
 	}
@@ -113540,6 +114254,17 @@ TextField.prototype = $extend(Widget.prototype,{
 		this.title = t;
 		this.label.set_text(t);
 	}
+	,set_enabled: function(v) {
+		Widget.prototype.set_enabled.call(this,v);
+		if(this.input != null) {
+			if(!v) {
+				this.stopTyping();
+			}
+			this.input.canEdit = v;
+			this.input.set_textColor(v ? 5032432 : 4871280);
+		}
+		return v;
+	}
 	,stopTyping: function() {
 		if(this.typing) {
 			this.input.blur();
@@ -114096,12 +114821,15 @@ UnknownBlocks.where = function(r) {
 	return parts.join(", ");
 };
 var WebAccountStore = function() {
+	this.stopped = false;
 	this.unanswered = new haxe_ds_StringMap();
+	this.dropped = new haxe_ds_StringMap();
 	this.held = new haxe_ds_StringMap();
 	this.blocked = new haxe_ds_StringMap();
 	this.live = false;
 	this.unauthorized = false;
 	this.applying = false;
+	this.closed = false;
 	this.current = Promise.resolve(null);
 	this.uploading = false;
 	this.pending = new haxe_ds_StringMap();
@@ -114121,6 +114849,7 @@ WebAccountStore.accountPath = function(p) {
 	}
 };
 WebAccountStore.open = function() {
+	SaveWorker.register();
 	var st = new WebAccountStore();
 	st.readMeta();
 	return st.pushPending().then(function(_) {
@@ -114141,7 +114870,7 @@ WebAccountStore.url = function(rel) {
 	}
 	return "/api/files/" + _g.join("/");
 };
-WebAccountStore.req = function(method,rel,headers,body,keepalive) {
+WebAccountStore.req = function(method,rel,headers,body,keepalive,abort) {
 	if(keepalive == null) {
 		keepalive = false;
 	}
@@ -114155,7 +114884,18 @@ WebAccountStore.req = function(method,rel,headers,body,keepalive) {
 	if(keepalive) {
 		init.keepalive = true;
 	}
+	if(abort != null) {
+		init.signal = abort.signal;
+	}
 	return window.fetch(rel == null ? "/api/files" : WebAccountStore.url(rel),init);
+};
+WebAccountStore.putHeaders = function(known) {
+	var headers = known == null ? { "If-None-Match" : "*"} : { "If-Match" : "\"" + known + "\""};
+	headers["Content-Type"] = "application/octet-stream";
+	return headers;
+};
+WebAccountStore.body = function(b) {
+	return new Uint8Array(b.b.bufferValue,0,b.length);
 };
 WebAccountStore.unquote = function(s) {
 	if(s == null) {
@@ -114274,7 +115014,7 @@ WebAccountStore.prototype = {
 				var p = [_g1[_g]];
 				++_g;
 				var rel1 = WebAccountStore.accountPath(p[0]);
-				if(rel1 != null && !Object.prototype.hasOwnProperty.call(seen_h,rel1) && !Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel1) && (Object.prototype.hasOwnProperty.call(_gthis.versions.h,rel1) || Object.prototype.hasOwnProperty.call(_gthis.blocked.h,rel1))) {
+				if(rel1 != null && !Object.prototype.hasOwnProperty.call(seen_h,rel1) && !Object.prototype.hasOwnProperty.call(_gthis.pending.h,rel1) && (Object.prototype.hasOwnProperty.call(_gthis.versions.h,rel1) || Object.prototype.hasOwnProperty.call(_gthis.blocked.h,rel1) || Object.prototype.hasOwnProperty.call(_gthis.dropped.h,rel1))) {
 					_gthis.apply((function(p) {
 						return function() {
 							WebFs.deleteFile(p[0]);
@@ -114284,8 +115024,27 @@ WebAccountStore.prototype = {
 					if(Object.prototype.hasOwnProperty.call(_this.h,rel1)) {
 						delete(_this.h[rel1]);
 					}
+					if(StringTools.endsWith(rel1,".g55")) {
+						var ext = [".bak"];
+						if(WebFs.isFile(p[0] + ext[0])) {
+							_gthis.apply((function(ext,p) {
+								return function() {
+									WebFs.deleteFile(p[0] + ext[0]);
+								};
+							})(ext,p));
+						}
+						var ext1 = [".tmp"];
+						if(WebFs.isFile(p[0] + ext1[0])) {
+							_gthis.apply((function(ext,p) {
+								return function() {
+									WebFs.deleteFile(p[0] + ext[0]);
+								};
+							})(ext1,p));
+						}
+					}
 				}
 			}
+			_gthis.dropped = new haxe_ds_StringMap();
 			var rel_keys = Object.keys(_gthis.blocked.h);
 			var rel_length = rel_keys.length;
 			var rel_current = 0;
@@ -114314,7 +115073,7 @@ WebAccountStore.prototype = {
 		this.applying = false;
 	}
 	,changed: function(c) {
-		if(this.applying) {
+		if(this.applying || this.stopped) {
 			return;
 		}
 		var p;
@@ -114351,9 +115110,16 @@ WebAccountStore.prototype = {
 			});
 		}
 	}
+	,stop: function() {
+		this.stopped = true;
+		if(this.timer != null) {
+			this.timer.stop();
+			this.timer = null;
+		}
+	}
 	,schedule: function(ms) {
 		var _gthis = this;
-		if(this.unauthorized) {
+		if(this.unauthorized || this.stopped) {
 			return;
 		}
 		if(this.onBusy != null) {
@@ -114367,7 +115133,10 @@ WebAccountStore.prototype = {
 			_gthis.pushPending();
 		},ms);
 	}
-	,flush: function(keepalive) {
+	,flush: function(keepalive,closing) {
+		if(closing == null) {
+			closing = false;
+		}
 		if(keepalive == null) {
 			keepalive = true;
 		}
@@ -114376,6 +115145,10 @@ WebAccountStore.prototype = {
 			this.timer.stop();
 			this.timer = null;
 		}
+		if(closing) {
+			this.sendOnClose();
+			return Promise.resolve(null);
+		}
 		if(this.uploading) {
 			return this.current.then(function(_) {
 				return _gthis.flush(keepalive);
@@ -114383,12 +115156,73 @@ WebAccountStore.prototype = {
 		}
 		return this.pushPending(keepalive);
 	}
+	,sendOnClose: function() {
+		if(this.unauthorized || this.closed) {
+			return;
+		}
+		this.closed = true;
+		var _g = [];
+		var k_keys = Object.keys(this.pending.h);
+		var k_length = k_keys.length;
+		var k_current = 0;
+		while(k_current < k_length) _g.push(k_keys[k_current++]);
+		var room = 60000;
+		if(this.inflight != null) {
+			if(this.inflight.abort == null) {
+				room = 60000 - this.inflight.size;
+			} else {
+				if(_g.indexOf(this.inflight.rel) < 0) {
+					_g.push(this.inflight.rel);
+				}
+				try {
+					this.inflight.abort.abort();
+				} catch( _g1 ) {
+					haxe_NativeStackTrace.lastError = _g1;
+				}
+			}
+			this.inflight = null;
+		}
+		var _g1 = 0;
+		while(_g1 < _g.length) {
+			var rel = [_g[_g1]];
+			++_g1;
+			if(Object.prototype.hasOwnProperty.call(this.blocked.h,rel[0])) {
+				continue;
+			}
+			var p = "/data/Galaxy55" + "/" + rel[0];
+			var known = this.versions.h[rel[0]];
+			if(!WebFs.isFile(p)) {
+				if(known != null) {
+					WebAccountStore.req("DELETE",rel[0],{ "If-Match" : "\"" + known + "\""},null,true).catch((function() {
+						return function(_) {
+						};
+					})());
+				}
+				continue;
+			}
+			var b = [WebFs.read(p)];
+			var headers = [WebAccountStore.putHeaders(known)];
+			if(b[0].length <= room) {
+				room -= b[0].length;
+				WebAccountStore.req("PUT",rel[0],headers[0],new Uint8Array(b[0].b.bufferValue,0,b[0].length),true).catch((function(headers,b,rel) {
+					return function(_) {
+						SaveWorker.put(WebAccountStore.url(rel[0]),headers[0],b[0]);
+					};
+				})(headers,b,rel));
+			} else if(!SaveWorker.put(WebAccountStore.url(rel[0]),headers[0],b[0])) {
+				WebAccountStore.req("PUT",rel[0],headers[0],new Uint8Array(b[0].b.bufferValue,0,b[0].length)).catch((function() {
+					return function(_) {
+					};
+				})());
+			}
+		}
+	}
 	,pushPending: function(keepalive) {
 		if(keepalive == null) {
 			keepalive = false;
 		}
 		var _gthis = this;
-		if(this.uploading) {
+		if(this.uploading || this.closed) {
 			return Promise.resolve(null);
 		}
 		var _g = [];
@@ -114430,6 +115264,9 @@ WebAccountStore.prototype = {
 	}
 	,pushOne: function(rel,keepalive) {
 		var _gthis = this;
+		if(this.closed) {
+			return Promise.resolve(null);
+		}
 		var p = "/data/Galaxy55" + "/" + rel;
 		var known = this.versions.h[rel];
 		var _this = this.pending;
@@ -114460,9 +115297,14 @@ WebAccountStore.prototype = {
 		}
 		var b = WebFs.read(p);
 		var lost = this.unanswered.h[rel];
-		var headers = known == null ? { "If-None-Match" : "*"} : { "If-Match" : "\"" + known + "\""};
-		headers["Content-Type"] = "application/octet-stream";
-		return WebAccountStore.req("PUT",rel,headers,new Uint8Array(b.b.bufferValue,0,b.length),keepalive && b.length < 60000).then(function(r) {
+		var ka = keepalive && b.length < 60000;
+		var abort = ka ? null : new AbortController();
+		var mine = { rel : rel, size : b.length, abort : abort};
+		this.inflight = mine;
+		return WebAccountStore.req("PUT",rel,WebAccountStore.putHeaders(known),new Uint8Array(b.b.bufferValue,0,b.length),ka,abort).then(function(r) {
+			if(_gthis.inflight == mine) {
+				_gthis.inflight = null;
+			}
 			var _this = _gthis.unanswered;
 			if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
 				delete(_this.h[rel]);
@@ -114494,6 +115336,9 @@ WebAccountStore.prototype = {
 			_gthis.pending.h[rel] = true;
 			throw haxe_Exception.thrown("PUT " + r.status);
 		},function(e) {
+			if(_gthis.inflight == mine) {
+				_gthis.inflight = null;
+			}
 			_gthis.unanswered.h[rel] = b;
 			throw haxe_Exception.thrown(e);
 		});
@@ -114521,6 +115366,7 @@ WebAccountStore.prototype = {
 		if(Object.prototype.hasOwnProperty.call(_this.h,rel)) {
 			delete(_this.h[rel]);
 		}
+		this.dropped.h[rel] = true;
 		if(this.live && rel != "identite.g55" && !Object.prototype.hasOwnProperty.call(this.blocked.h,rel)) {
 			this.blocked.h[rel] = true;
 			if(this.onConflict != null) {
@@ -114794,6 +115640,8 @@ WebFs.changed = function(c) {
 	while(_g < _g1.length) _g1[_g++](c);
 };
 var WebIdbStore = function(root,accept) {
+	this.stopped = false;
+	this.writing = Promise.resolve(null);
 	this.busy = false;
 	this.pending = new haxe_ds_StringMap();
 	this.root = WebFs.norm(root);
@@ -114825,6 +115673,30 @@ WebIdbStore.open = function(dbName,root,accept) {
 		};
 	});
 };
+WebIdbStore.isKube = function(p) {
+	return StringTools.endsWith(p.toLowerCase(),".kube");
+};
+WebIdbStore.askPersist = function() {
+	if(WebIdbStore.persistAsked) {
+		return;
+	}
+	WebIdbStore.persistAsked = true;
+	var sm = $global.navigator.storage;
+	if(sm == null || sm.persist == null) {
+		return;
+	}
+	sm.persisted().then(function(done) {
+		if(done) {
+			return Promise.resolve(true);
+		} else {
+			return sm.persist();
+		}
+	}).then(function(ok) {
+		Sys.println("IndexedDB: " + (ok ? "persistent" : "persistence refused"));
+		return null;
+	}).catch(function(_) {
+	});
+};
 WebIdbStore.prototype = {
 	mine: function(p) {
 		if(StringTools.startsWith(p,this.root + "/")) {
@@ -114846,6 +115718,9 @@ WebIdbStore.prototype = {
 			var k = c.key;
 			if(_gthis.mine(k) && c.value != null && c.value.data != null) {
 				WebFs.load(k,haxe_io_Bytes.ofData(c.value.data),c.value.mtime);
+				if(WebIdbStore.isKube(k)) {
+					WebIdbStore.askPersist();
+				}
 			}
 			c.continue();
 		};
@@ -114863,12 +115738,23 @@ WebIdbStore.prototype = {
 			p = c.path;
 			break;
 		}
-		if(!this.mine(p)) {
+		if(this.stopped || !this.mine(p)) {
 			return;
+		}
+		if(WebIdbStore.isKube(p) && c._hx_index == 0) {
+			WebIdbStore.askPersist();
 		}
 		this.pending.h[p] = true;
 		if(this.timer == null) {
 			this.timer = haxe_Timer.delay($bind(this,this.flush),300);
+		}
+	}
+	,stop: function() {
+		this.stopped = true;
+		this.pending = new haxe_ds_StringMap();
+		if(this.timer != null) {
+			this.timer.stop();
+			this.timer = null;
 		}
 	}
 	,flush: function() {
@@ -114883,10 +115769,14 @@ WebIdbStore.prototype = {
 		var p_current = 0;
 		while(p_current < p_length) _g.push(p_keys[p_current++]);
 		var paths = _g;
-		if(paths.length == 0) {
-			return;
+		if(this.stopped || paths.length == 0) {
+			return this.writing;
 		}
 		var failed = false;
+		var done = null;
+		this.writing = new Promise(function(resolve,_) {
+			done = resolve;
+		});
 		var fail = function(e) {
 			if(failed) {
 				return;
@@ -114896,9 +115786,10 @@ WebIdbStore.prototype = {
 			var _g = 0;
 			while(_g < paths.length) _gthis.pending.h[paths[_g++]] = true;
 			$global.console.error("IndexedDB: " + Std.string(e));
-			if(_gthis.timer == null) {
+			if(_gthis.timer == null && !_gthis.stopped) {
 				_gthis.timer = haxe_Timer.delay($bind(_gthis,_gthis.flush),2000);
 			}
+			done(null);
 		};
 		this.pending = new haxe_ds_StringMap();
 		this.busy = true;
@@ -114909,10 +115800,11 @@ WebIdbStore.prototype = {
 			haxe_NativeStackTrace.lastError = _g;
 			var _g1 = haxe_Exception.caught(_g).unwrap();
 			fail(_g1);
-			return;
+			return this.writing;
 		}
 		tx.oncomplete = function(_) {
 			_gthis.busy = false;
+			done(null);
 		};
 		tx.onerror = function(_) {
 			fail(tx.error);
@@ -114943,6 +115835,7 @@ WebIdbStore.prototype = {
 			}
 			fail(e);
 		}
+		return this.writing;
 	}
 	,__class__: WebIdbStore
 };
@@ -114967,6 +115860,10 @@ WebMain.main = function() {
 		}
 		return res.then(function(_) {
 			WebMain.status(WebMain.t("play.loadingdata"));
+			WebTabLock.notice = WebMain.tabNotice;
+			WebTabLock.onTake = WebMain.handOver;
+			return WebTabLock.acquire(s.id);
+		}).then(function(_) {
 			return WebIdbStore.open("galaxy55-" + s.id,"/data");
 		}).then(function(st) {
 			WebMain.store = st;
@@ -114992,12 +115889,14 @@ WebMain.main = function() {
 		}
 		window.document.addEventListener("visibilitychange",function() {
 			if(window.document.visibilityState == "hidden") {
-				WebMain.hidden();
+				WebMain.hidden(false);
 			} else {
 				WebMain.hiddenSaved = false;
 			}
 		});
-		window.addEventListener("pagehide",WebMain.hidden);
+		window.addEventListener("pagehide",function(e) {
+			WebMain.hidden(!e.persisted);
+		});
 		WebMain.status("");
 		Sys.println("web: recursos y datos en " + ((HxOverrides.now() / 1000 - t0) * 1000 | 0) + " ms");
 		GalaxyApp.main();
@@ -115071,7 +115970,7 @@ WebMain.session = function() {
 			if(WebMain.localhost() && Sys.args().indexOf("--nologin") >= 0) {
 				return { id : "", name : "local"};
 			}
-			WebMain.showLogin(null,false);
+			WebMain.showUnreachable();
 			return null;
 		}
 		if(o.user == null) {
@@ -115116,6 +116015,16 @@ WebMain.showLogin = function(login,answered) {
 		WebMain.setKey("login-message","login." + why);
 	}
 };
+WebMain.showUnreachable = function() {
+	WebMain.status("");
+	WebMain.loginShown = true;
+	WebMain.showNotice("play.unreachable","play.retry",function() {
+		if(WebMain.site != null) {
+			WebMain.site.leaving = true;
+		}
+		$global.location.reload();
+	});
+};
 WebMain.conflict = function(rel) {
 	var settings = rel == "settings.json";
 	if(settings && WebMain.notice == "conflict") {
@@ -115140,6 +116049,42 @@ WebMain.refused = function(rel,status) {
 		WebMain.notice = null;
 		window.document.getElementById("notice").style.display = "none";
 		window.document.getElementById("webgl").focus();
+	});
+};
+WebMain.tabNotice = function(title,button,action) {
+	if(title == null) {
+		window.document.getElementById("notice").style.display = "none";
+		WebMain.status(WebMain.t("play.loadingdata"));
+		return;
+	}
+	WebMain.status("");
+	WebMain.showNotice(title,button,action);
+};
+WebMain.handOver = function() {
+	if(WebMain.onHide != null) {
+		try {
+			WebMain.onHide();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			$global.console.error(_g1);
+		}
+	}
+	var up = WebMain.account != null ? WebMain.account.flush(false) : Promise.resolve(null);
+	return up.then(function(_) {
+		if(WebMain.account != null) {
+			WebMain.account.stop();
+		}
+		if(WebMain.store != null) {
+			return WebMain.store.flush();
+		} else {
+			return Promise.resolve(null);
+		}
+	}).then(function(_) {
+		if(WebMain.store != null) {
+			WebMain.store.stop();
+		}
+		return null;
 	});
 };
 WebMain.showNotice = function(title,button,action) {
@@ -115179,7 +116124,7 @@ WebMain.loadResources = function() {
 		return Promise.all(_g);
 	});
 };
-WebMain.hidden = function() {
+WebMain.hidden = function(closing) {
 	if(WebMain.onHide != null && !WebMain.hiddenSaved) {
 		WebMain.hiddenSaved = true;
 		try {
@@ -115194,7 +116139,7 @@ WebMain.hidden = function() {
 		WebMain.store.flush();
 	}
 	if(WebMain.account != null) {
-		WebMain.account.flush();
+		WebMain.account.flush(true,closing);
 	}
 };
 WebMain.beforeLogout = function() {
@@ -115435,6 +116380,104 @@ WebPage.isFullscreen = function() {
 	} else {
 		return window.document.fullscreenElement != null;
 	}
+};
+var WebTabLock = function() { };
+$hxClasses["WebTabLock"] = WebTabLock;
+WebTabLock.__name__ = "WebTabLock";
+WebTabLock.acquire = function(account) {
+	var locks = $global.navigator.locks;
+	if(locks == null) {
+		return Promise.resolve(true);
+	}
+	WebTabLock.$name = "galaxy55-" + account;
+	return new Promise(function(resolve,_) {
+		var attempt = null;
+		attempt = function(n) {
+			WebTabLock.request(locks,true).then(function(got) {
+				if(got) {
+					resolve(true);
+				} else if(n > 0) {
+					haxe_Timer.delay(function() {
+						attempt(n - 1);
+					},300);
+				} else {
+					WebTabLock.notice("play.othertab","play.here",function() {
+						WebTabLock.notice(null,null,null);
+						new BroadcastChannel(WebTabLock.$name).postMessage("take");
+						WebTabLock.request(locks,false).then(function(_) {
+							resolve(true);
+						});
+					});
+				}
+			});
+		};
+		attempt(5);
+	});
+};
+WebTabLock.request = function(locks,ifAvailable) {
+	return new Promise(function(resolve,_) {
+		locks.request(WebTabLock.$name,ifAvailable ? { ifAvailable : true} : { },function(lock) {
+			if(lock == null) {
+				resolve(false);
+				return null;
+			}
+			WebTabLock.listen();
+			resolve(true);
+			return new Promise(function(done,_) {
+				WebTabLock.release = function() {
+					done(null);
+				};
+			});
+		}).catch(function(e) {
+			$global.console.error("tab lock: " + Std.string(e));
+			resolve(true);
+		});
+	});
+};
+WebTabLock.listen = function() {
+	if(WebTabLock.channel != null) {
+		return;
+	}
+	WebTabLock.channel = new BroadcastChannel(WebTabLock.$name);
+	WebTabLock.channel.onmessage = function(e) {
+		if(e.data == "take") {
+			WebTabLock.handOver();
+		}
+	};
+};
+WebTabLock.handOver = function() {
+	if(WebTabLock.handing) {
+		return;
+	}
+	WebTabLock.handing = true;
+	var saved;
+	if(WebTabLock.onTake != null) {
+		try {
+			saved = WebTabLock.onTake();
+		} catch( _g ) {
+			haxe_NativeStackTrace.lastError = _g;
+			saved = Promise.resolve(null);
+		}
+	} else {
+		saved = Promise.resolve(null);
+	}
+	var wait = new Promise(function(done,_) {
+		haxe_Timer.delay(function() {
+			done(null);
+		},8000);
+	});
+	Promise.race([saved.then(null,function(_) {
+		return null;
+	}),wait]).then(function(_) {
+		if(WebTabLock.release != null) {
+			WebTabLock.release();
+		}
+		var site = $global.G55;
+		if(site != null) {
+			site.leaving = true;
+		}
+		$global.location.reload();
+	});
 };
 var WebTextInput = function() { };
 $hxClasses["WebTextInput"] = WebTextInput;
@@ -129109,6 +130152,9 @@ var WsTransport = function(url) {
 		var b = haxe_io_Bytes.ofData(e.data);
 		_gthis.inbox.push(b);
 		_gthis.inboxBytes += b.length;
+		if(_gthis.inboxBytes > 134225920 || _gthis.inbox.length > 262144) {
+			_gthis.close("too much data waiting");
+		}
 	};
 	this.ws.onerror = function(_) {
 		if(_gthis.reason == null) {
@@ -196672,6 +197718,34 @@ haxe_Resource.getBytes = function(name) {
 	}
 	return null;
 };
+var haxe_Timer = function(time_ms) {
+	var me = this;
+	this.id = setInterval(function() {
+		me.run();
+	},time_ms);
+};
+$hxClasses["haxe.Timer"] = haxe_Timer;
+haxe_Timer.__name__ = "haxe.Timer";
+haxe_Timer.delay = function(f,time_ms) {
+	var t = new haxe_Timer(time_ms);
+	t.run = function() {
+		t.stop();
+		f();
+	};
+	return t;
+};
+haxe_Timer.prototype = {
+	stop: function() {
+		if(this.id == null) {
+			return;
+		}
+		clearInterval(this.id);
+		this.id = null;
+	}
+	,run: function() {
+	}
+	,__class__: haxe_Timer
+};
 var haxe_ValueException = function(value,previous,native) {
 	haxe_Exception.call(this,String(value),previous,native);
 	this.value = value;
@@ -196686,42 +197760,6 @@ haxe_ValueException.prototype = $extend(haxe_Exception.prototype,{
 	}
 	,__class__: haxe_ValueException
 });
-var haxe_crypto_Adler32 = function() {
-	this.a1 = 1;
-	this.a2 = 0;
-};
-$hxClasses["haxe.crypto.Adler32"] = haxe_crypto_Adler32;
-haxe_crypto_Adler32.__name__ = "haxe.crypto.Adler32";
-haxe_crypto_Adler32.read = function(i) {
-	var a = new haxe_crypto_Adler32();
-	var a2a = i.readByte();
-	var a2b = i.readByte();
-	a.a1 = i.readByte() << 8 | i.readByte();
-	a.a2 = a2a << 8 | a2b;
-	return a;
-};
-haxe_crypto_Adler32.prototype = {
-	update: function(b,pos,len) {
-		var a1 = this.a1;
-		var a2 = this.a2;
-		var _g = pos;
-		var _g1 = pos + len;
-		while(_g < _g1) {
-			a1 = (a1 + b.b[_g++]) % 65521;
-			a2 = (a2 + a1) % 65521;
-		}
-		this.a1 = a1;
-		this.a2 = a2;
-	}
-	,equals: function(a) {
-		if(a.a1 == this.a1) {
-			return a.a2 == this.a2;
-		} else {
-			return false;
-		}
-	}
-	,__class__: haxe_crypto_Adler32
-};
 var haxe_crypto_Base64 = function() { };
 $hxClasses["haxe.crypto.Base64"] = haxe_crypto_Base64;
 haxe_crypto_Base64.__name__ = "haxe.crypto.Base64";
@@ -199292,508 +200330,11 @@ var haxe_zip_FlushMode = $hxEnums["haxe.zip.FlushMode"] = { __ename__:"haxe.zip.
 };
 haxe_zip_FlushMode.__constructs__ = [haxe_zip_FlushMode.NO,haxe_zip_FlushMode.SYNC,haxe_zip_FlushMode.FULL,haxe_zip_FlushMode.FINISH,haxe_zip_FlushMode.BLOCK];
 haxe_zip_FlushMode.__empty_constructs__ = [haxe_zip_FlushMode.NO,haxe_zip_FlushMode.SYNC,haxe_zip_FlushMode.FULL,haxe_zip_FlushMode.FINISH,haxe_zip_FlushMode.BLOCK];
-var haxe_zip_Huffman = $hxEnums["haxe.zip.Huffman"] = { __ename__:"haxe.zip.Huffman",__constructs__:null
-	,Found: ($_=function(i) { return {_hx_index:0,i:i,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="Found",$_.__params__ = ["i"],$_)
-	,NeedBit: ($_=function(left,right) { return {_hx_index:1,left:left,right:right,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="NeedBit",$_.__params__ = ["left","right"],$_)
-	,NeedBits: ($_=function(n,table) { return {_hx_index:2,n:n,table:table,__enum__:"haxe.zip.Huffman",toString:$estr}; },$_._hx_name="NeedBits",$_.__params__ = ["n","table"],$_)
-};
-haxe_zip_Huffman.__constructs__ = [haxe_zip_Huffman.Found,haxe_zip_Huffman.NeedBit,haxe_zip_Huffman.NeedBits];
-haxe_zip_Huffman.__empty_constructs__ = [];
-var haxe_zip_HuffTools = function() {
-};
-$hxClasses["haxe.zip.HuffTools"] = haxe_zip_HuffTools;
-haxe_zip_HuffTools.__name__ = "haxe.zip.HuffTools";
-haxe_zip_HuffTools.prototype = {
-	treeDepth: function(t) {
-		switch(t._hx_index) {
-		case 0:
-			return 0;
-		case 1:
-			var da = this.treeDepth(t.left);
-			var db = this.treeDepth(t.right);
-			return 1 + (da < db ? da : db);
-		case 2:
-			throw haxe_Exception.thrown("assert");
-		}
-	}
-	,treeCompress: function(t) {
-		var d = this.treeDepth(t);
-		if(d == 0) {
-			return t;
-		}
-		if(d == 1) {
-			if(t._hx_index == 1) {
-				return haxe_zip_Huffman.NeedBit(this.treeCompress(t.left),this.treeCompress(t.right));
-			} else {
-				throw haxe_Exception.thrown("assert");
-			}
-		}
-		var size = 1 << d;
-		var table = [];
-		var _g = 0;
-		while(_g < size) {
-			++_g;
-			table.push(haxe_zip_Huffman.Found(-1));
-		}
-		this.treeWalk(table,0,0,d,t);
-		return haxe_zip_Huffman.NeedBits(d,table);
-	}
-	,treeWalk: function(table,p,cd,d,t) {
-		if(t._hx_index == 1) {
-			if(d > 0) {
-				this.treeWalk(table,p,cd + 1,d - 1,t.left);
-				this.treeWalk(table,p | 1 << cd,cd + 1,d - 1,t.right);
-			} else {
-				table[p] = this.treeCompress(t);
-			}
-		} else {
-			table[p] = this.treeCompress(t);
-		}
-	}
-	,treeMake: function(bits,maxbits,v,len) {
-		if(len > maxbits) {
-			throw haxe_Exception.thrown("Invalid huffman");
-		}
-		var idx = v << 5 | len;
-		if(bits.h.hasOwnProperty(idx)) {
-			return haxe_zip_Huffman.Found(bits.h[idx]);
-		}
-		v <<= 1;
-		++len;
-		return haxe_zip_Huffman.NeedBit(this.treeMake(bits,maxbits,v,len),this.treeMake(bits,maxbits,v | 1,len));
-	}
-	,make: function(lengths,pos,nlengths,maxbits) {
-		if(nlengths == 1) {
-			return haxe_zip_Huffman.NeedBit(haxe_zip_Huffman.Found(0),haxe_zip_Huffman.Found(0));
-		}
-		var counts = [];
-		var tmp = [];
-		if(maxbits > 32) {
-			throw haxe_Exception.thrown("Invalid huffman");
-		}
-		var _g = 0;
-		while(_g < maxbits) {
-			++_g;
-			counts.push(0);
-			tmp.push(0);
-		}
-		var _g = 0;
-		while(_g < nlengths) {
-			var p = lengths[_g++ + pos];
-			if(p >= maxbits) {
-				throw haxe_Exception.thrown("Invalid huffman");
-			}
-			counts[p]++;
-		}
-		var code = 0;
-		var _g = 1;
-		var _g1 = maxbits - 1;
-		while(_g < _g1) {
-			var i = _g++;
-			code = code + counts[i] << 1;
-			tmp[i] = code;
-		}
-		var bits = new haxe_ds_IntMap();
-		var _g = 0;
-		while(_g < nlengths) {
-			var i = _g++;
-			var l = lengths[i + pos];
-			if(l != 0) {
-				var n = tmp[l - 1];
-				tmp[l - 1] = n + 1;
-				bits.h[n << 5 | l] = i;
-			}
-		}
-		return this.treeCompress(haxe_zip_Huffman.NeedBit(this.treeMake(bits,maxbits,0,1),this.treeMake(bits,maxbits,1,1)));
-	}
-	,__class__: haxe_zip_HuffTools
-};
-var haxe_zip__$InflateImpl_Window = function(hasCrc) {
-	this.buffer = new haxe_io_Bytes(new ArrayBuffer(65536));
-	this.pos = 0;
-	if(hasCrc) {
-		this.crc = new haxe_crypto_Adler32();
-	}
-};
-$hxClasses["haxe.zip._InflateImpl.Window"] = haxe_zip__$InflateImpl_Window;
-haxe_zip__$InflateImpl_Window.__name__ = "haxe.zip._InflateImpl.Window";
-haxe_zip__$InflateImpl_Window.prototype = {
-	slide: function() {
-		if(this.crc != null) {
-			this.crc.update(this.buffer,0,32768);
-		}
-		var b = new haxe_io_Bytes(new ArrayBuffer(65536));
-		this.pos -= 32768;
-		b.blit(0,this.buffer,32768,this.pos);
-		this.buffer = b;
-	}
-	,addBytes: function(b,p,len) {
-		if(this.pos + len > 65536) {
-			this.slide();
-		}
-		this.buffer.blit(this.pos,b,p,len);
-		this.pos += len;
-	}
-	,addByte: function(c) {
-		if(this.pos == 65536) {
-			this.slide();
-		}
-		this.buffer.b[this.pos] = c;
-		this.pos++;
-	}
-	,getLastChar: function() {
-		return this.buffer.b[this.pos - 1];
-	}
-	,available: function() {
-		return this.pos;
-	}
-	,checksum: function() {
-		if(this.crc != null) {
-			this.crc.update(this.buffer,0,this.pos);
-		}
-		return this.crc;
-	}
-	,__class__: haxe_zip__$InflateImpl_Window
-};
-var haxe_zip__$InflateImpl_State = $hxEnums["haxe.zip._InflateImpl.State"] = { __ename__:"haxe.zip._InflateImpl.State",__constructs__:null
-	,Head: {_hx_name:"Head",_hx_index:0,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Block: {_hx_name:"Block",_hx_index:1,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,CData: {_hx_name:"CData",_hx_index:2,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Flat: {_hx_name:"Flat",_hx_index:3,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Crc: {_hx_name:"Crc",_hx_index:4,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Dist: {_hx_name:"Dist",_hx_index:5,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,DistOne: {_hx_name:"DistOne",_hx_index:6,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-	,Done: {_hx_name:"Done",_hx_index:7,__enum__:"haxe.zip._InflateImpl.State",toString:$estr}
-};
-haxe_zip__$InflateImpl_State.__constructs__ = [haxe_zip__$InflateImpl_State.Head,haxe_zip__$InflateImpl_State.Block,haxe_zip__$InflateImpl_State.CData,haxe_zip__$InflateImpl_State.Flat,haxe_zip__$InflateImpl_State.Crc,haxe_zip__$InflateImpl_State.Dist,haxe_zip__$InflateImpl_State.DistOne,haxe_zip__$InflateImpl_State.Done];
-haxe_zip__$InflateImpl_State.__empty_constructs__ = [haxe_zip__$InflateImpl_State.Head,haxe_zip__$InflateImpl_State.Block,haxe_zip__$InflateImpl_State.CData,haxe_zip__$InflateImpl_State.Flat,haxe_zip__$InflateImpl_State.Crc,haxe_zip__$InflateImpl_State.Dist,haxe_zip__$InflateImpl_State.DistOne,haxe_zip__$InflateImpl_State.Done];
-var haxe_zip_InflateImpl = function(i,header,crc) {
-	if(crc == null) {
-		crc = true;
-	}
-	if(header == null) {
-		header = true;
-	}
-	this.isFinal = false;
-	this.htools = new haxe_zip_HuffTools();
-	this.huffman = this.buildFixedHuffman();
-	this.huffdist = null;
-	this.len = 0;
-	this.dist = 0;
-	this.state = header ? haxe_zip__$InflateImpl_State.Head : haxe_zip__$InflateImpl_State.Block;
-	this.input = i;
-	this.bits = 0;
-	this.nbits = 0;
-	this.needed = 0;
-	this.output = null;
-	this.outpos = 0;
-	this.lengths = [];
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.lengths.push(-1);
-	this.window = new haxe_zip__$InflateImpl_Window(crc);
-};
-$hxClasses["haxe.zip.InflateImpl"] = haxe_zip_InflateImpl;
-haxe_zip_InflateImpl.__name__ = "haxe.zip.InflateImpl";
-haxe_zip_InflateImpl.prototype = {
-	buildFixedHuffman: function() {
-		if(haxe_zip_InflateImpl.FIXED_HUFFMAN != null) {
-			return haxe_zip_InflateImpl.FIXED_HUFFMAN;
-		}
-		var a = [];
-		var _g = 0;
-		while(_g < 288) {
-			var n = _g++;
-			a.push(n <= 143 ? 8 : n <= 255 ? 9 : n <= 279 ? 7 : 8);
-		}
-		haxe_zip_InflateImpl.FIXED_HUFFMAN = this.htools.make(a,0,288,10);
-		return haxe_zip_InflateImpl.FIXED_HUFFMAN;
-	}
-	,readBytes: function(b,pos,len) {
-		this.needed = len;
-		this.outpos = pos;
-		this.output = b;
-		if(len > 0) {
-			while(this.inflateLoop()) {
-			}
-		}
-		return len - this.needed;
-	}
-	,getBits: function(n) {
-		while(this.nbits < n) {
-			this.bits |= this.input.readByte() << this.nbits;
-			this.nbits += 8;
-		}
-		var b = this.bits & (1 << n) - 1;
-		this.nbits -= n;
-		this.bits >>= n;
-		return b;
-	}
-	,getBit: function() {
-		if(this.nbits == 0) {
-			this.nbits = 8;
-			this.bits = this.input.readByte();
-		}
-		var b = (this.bits & 1) == 1;
-		this.nbits--;
-		this.bits >>= 1;
-		return b;
-	}
-	,getRevBits: function(n) {
-		if(n == 0) {
-			return 0;
-		} else if(this.getBit()) {
-			return 1 << n - 1 | this.getRevBits(n - 1);
-		} else {
-			return this.getRevBits(n - 1);
-		}
-	}
-	,resetBits: function() {
-		this.bits = 0;
-		this.nbits = 0;
-	}
-	,addBytes: function(b,p,len) {
-		this.window.addBytes(b,p,len);
-		this.output.blit(this.outpos,b,p,len);
-		this.needed -= len;
-		this.outpos += len;
-	}
-	,addByte: function(b) {
-		this.window.addByte(b);
-		this.output.b[this.outpos] = b;
-		this.needed--;
-		this.outpos++;
-	}
-	,addDistOne: function(n) {
-		var c = this.window.getLastChar();
-		var _g = 0;
-		while(_g < n) {
-			++_g;
-			this.addByte(c);
-		}
-	}
-	,addDist: function(d,len) {
-		this.addBytes(this.window.buffer,this.window.pos - d,len);
-	}
-	,applyHuffman: function(h) {
-		switch(h._hx_index) {
-		case 0:
-			return h.i;
-		case 1:
-			return this.applyHuffman(this.getBit() ? h.right : h.left);
-		case 2:
-			return this.applyHuffman(h.table[this.getBits(h.n)]);
-		}
-	}
-	,inflateLengths: function(a,max) {
-		var i = 0;
-		var prev = 0;
-		while(i < max) {
-			var n = this.applyHuffman(this.huffman);
-			switch(n) {
-			case 0:case 1:case 2:case 3:case 4:case 5:case 6:case 7:case 8:case 9:case 10:case 11:case 12:case 13:case 14:case 15:
-				prev = n;
-				a[i] = n;
-				++i;
-				break;
-			case 16:
-				var end = i + 3 + this.getBits(2);
-				if(end > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				while(i < end) {
-					a[i] = prev;
-					++i;
-				}
-				break;
-			case 17:
-				i += 3 + this.getBits(3);
-				if(i > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				break;
-			case 18:
-				i += 11 + this.getBits(7);
-				if(i > max) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				break;
-			default:
-				throw haxe_Exception.thrown("Invalid data");
-			}
-		}
-	}
-	,inflateLoop: function() {
-		switch(this.state._hx_index) {
-		case 0:
-			var cmf = this.input.readByte();
-			if((cmf & 15) != 8) {
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			var flg = this.input.readByte();
-			if(((cmf << 8) + flg) % 31 != 0) {
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			if((flg & 32) != 0) {
-				throw haxe_Exception.thrown("Unsupported dictionary");
-			}
-			this.state = haxe_zip__$InflateImpl_State.Block;
-			return true;
-		case 1:
-			this.isFinal = this.getBit();
-			switch(this.getBits(2)) {
-			case 0:
-				this.len = this.input.readUInt16();
-				if(this.input.readUInt16() != 65535 - this.len) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.state = haxe_zip__$InflateImpl_State.Flat;
-				var r = this.inflateLoop();
-				this.resetBits();
-				return r;
-			case 1:
-				this.huffman = this.buildFixedHuffman();
-				this.huffdist = null;
-				this.state = haxe_zip__$InflateImpl_State.CData;
-				return true;
-			case 2:
-				var hlit = this.getBits(5) + 257;
-				var hdist = this.getBits(5) + 1;
-				var hclen = this.getBits(4) + 4;
-				var _g = 0;
-				while(_g < hclen) this.lengths[haxe_zip_InflateImpl.CODE_LENGTHS_POS[_g++]] = this.getBits(3);
-				var _g = hclen;
-				while(_g < 19) this.lengths[haxe_zip_InflateImpl.CODE_LENGTHS_POS[_g++]] = 0;
-				this.huffman = this.htools.make(this.lengths,0,19,8);
-				var lengths = [];
-				var _g = 0;
-				var _g1 = hlit + hdist;
-				while(_g < _g1) {
-					++_g;
-					lengths.push(0);
-				}
-				this.inflateLengths(lengths,hlit + hdist);
-				this.huffdist = this.htools.make(lengths,hlit,hdist,16);
-				this.huffman = this.htools.make(lengths,0,hlit,16);
-				this.state = haxe_zip__$InflateImpl_State.CData;
-				return true;
-			default:
-				throw haxe_Exception.thrown("Invalid data");
-			}
-			break;
-		case 2:
-			var n = this.applyHuffman(this.huffman);
-			if(n < 256) {
-				this.addByte(n);
-				return this.needed > 0;
-			} else if(n == 256) {
-				this.state = this.isFinal ? haxe_zip__$InflateImpl_State.Crc : haxe_zip__$InflateImpl_State.Block;
-				return true;
-			} else {
-				n -= 257;
-				var extra_bits = haxe_zip_InflateImpl.LEN_EXTRA_BITS_TBL[n];
-				if(extra_bits == -1) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.len = haxe_zip_InflateImpl.LEN_BASE_VAL_TBL[n] + this.getBits(extra_bits);
-				var dist_code = this.huffdist == null ? this.getRevBits(5) : this.applyHuffman(this.huffdist);
-				extra_bits = haxe_zip_InflateImpl.DIST_EXTRA_BITS_TBL[dist_code];
-				if(extra_bits == -1) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.dist = haxe_zip_InflateImpl.DIST_BASE_VAL_TBL[dist_code] + this.getBits(extra_bits);
-				if(this.dist > this.window.available()) {
-					throw haxe_Exception.thrown("Invalid data");
-				}
-				this.state = this.dist == 1 ? haxe_zip__$InflateImpl_State.DistOne : haxe_zip__$InflateImpl_State.Dist;
-				return true;
-			}
-			break;
-		case 3:
-			var rlen = this.len < this.needed ? this.len : this.needed;
-			var bytes = this.input.read(rlen);
-			this.len -= rlen;
-			this.addBytes(bytes,0,rlen);
-			if(this.len == 0) {
-				this.state = this.isFinal ? haxe_zip__$InflateImpl_State.Crc : haxe_zip__$InflateImpl_State.Block;
-			}
-			return this.needed > 0;
-		case 4:
-			var calc = this.window.checksum();
-			if(calc == null) {
-				this.state = haxe_zip__$InflateImpl_State.Done;
-				return true;
-			}
-			if(!calc.equals(haxe_crypto_Adler32.read(this.input))) {
-				throw haxe_Exception.thrown("Invalid CRC");
-			}
-			this.state = haxe_zip__$InflateImpl_State.Done;
-			return true;
-		case 5:
-			while(this.len > 0 && this.needed > 0) {
-				var rdist = this.len < this.dist ? this.len : this.dist;
-				var rlen = this.needed < rdist ? this.needed : rdist;
-				this.addDist(this.dist,rlen);
-				this.len -= rlen;
-			}
-			if(this.len == 0) {
-				this.state = haxe_zip__$InflateImpl_State.CData;
-			}
-			return this.needed > 0;
-		case 6:
-			var rlen = this.len < this.needed ? this.len : this.needed;
-			this.addDistOne(rlen);
-			this.len -= rlen;
-			if(this.len == 0) {
-				this.state = haxe_zip__$InflateImpl_State.CData;
-			}
-			return this.needed > 0;
-		case 7:
-			return false;
-		}
-	}
-	,__class__: haxe_zip_InflateImpl
-};
 var haxe_zip_Reader = function(i) {
 	this.i = i;
 };
 $hxClasses["haxe.zip.Reader"] = haxe_zip_Reader;
 haxe_zip_Reader.__name__ = "haxe.zip.Reader";
-haxe_zip_Reader.readZip = function(i) {
-	return new haxe_zip_Reader(i).read();
-};
-haxe_zip_Reader.unzip = function(f) {
-	if(!f.compressed) {
-		return f.data;
-	}
-	var c = new haxe_zip_Uncompress(-15);
-	var s = new haxe_io_Bytes(new ArrayBuffer(f.fileSize));
-	var r = c.execute(f.data,0,s,0);
-	c.close();
-	if(!r.done || r.read != f.data.length || r.write != f.fileSize) {
-		throw haxe_Exception.thrown("Invalid compressed data for " + f.fileName);
-	}
-	f.compressed = false;
-	f.dataSize = f.fileSize;
-	f.data = s;
-	return f.data;
-};
 haxe_zip_Reader.prototype = {
 	readZipDate: function() {
 		var t = this.i.readUInt16();
@@ -199864,47 +200405,6 @@ haxe_zip_Reader.prototype = {
 		}
 		return { fileName : fname, fileSize : usize, fileTime : mtime, compressed : compressed, dataSize : csize, data : null, crc32 : crc32, extraFields : fields};
 	}
-	,read: function() {
-		var l = new haxe_ds_List();
-		var tmp = null;
-		while(true) {
-			var e = this.readEntryHeader();
-			if(e == null) {
-				break;
-			}
-			if(e.crc32 == null) {
-				if(e.compressed) {
-					if(tmp == null) {
-						tmp = new haxe_io_Bytes(new ArrayBuffer(65536));
-					}
-					var out = new haxe_io_BytesBuffer();
-					var z = new haxe_zip_InflateImpl(this.i,false,false);
-					while(true) {
-						var n = z.readBytes(tmp,0,65536);
-						out.addBytes(tmp,0,n);
-						if(n < 65536) {
-							break;
-						}
-					}
-					e.data = out.getBytes();
-				} else {
-					e.data = this.i.read(e.dataSize);
-				}
-				e.crc32 = this.i.readInt32();
-				if(e.crc32 == 134695760) {
-					e.crc32 = this.i.readInt32();
-				}
-				e.dataSize = this.i.readInt32();
-				e.fileSize = this.i.readInt32();
-				e.dataSize = e.fileSize;
-				e.compressed = false;
-			} else {
-				e.data = this.i.read(e.dataSize);
-			}
-			l.add(e);
-		}
-		return l;
-	}
 	,__class__: haxe_zip_Reader
 };
 var haxe_zip_Tools = function() { };
@@ -199920,7 +200420,9 @@ haxe_zip_Tools.compress = function(f,level) {
 	f.dataSize = f.data.length;
 };
 var haxe_zip_Uncompress = function(windowBits) {
-	this.outPos = 0;
+	this.ended = false;
+	this.partPos = 0;
+	this.parts = [];
 	this.raw = windowBits != null && windowBits < 0;
 };
 $hxClasses["haxe.zip.Uncompress"] = haxe_zip_Uncompress;
@@ -199930,23 +200432,50 @@ haxe_zip_Uncompress.run = function(src,bufsize) {
 };
 haxe_zip_Uncompress.prototype = {
 	execute: function(src,srcPos,dst,dstPos) {
+		var _gthis = this;
+		if(this.inf == null) {
+			this.inf = this.raw ? new fflate.Inflate() : new fflate.Unzlib();
+			this.inf.ondata = function(d,_) {
+				if(d.length > 0) {
+					_gthis.parts.push(d);
+				}
+			};
+		}
+		var out = new Uint8Array(dst.b.bufferValue,0,dst.length);
 		var read = 0;
-		if(this.out == null) {
-			var pos = srcPos;
-			if(srcPos == null) {
+		var write = 0;
+		while(true) {
+			while(this.parts.length > 0 && dstPos + write < dst.length) {
+				var p = this.parts[0];
+				var n = p.length - this.partPos;
+				if(n > dst.length - dstPos - write) {
+					n = dst.length - dstPos - write;
+				}
+				out.set(p.subarray(this.partPos,this.partPos + n),dstPos + write);
+				write += n;
+				this.partPos += n;
+				if(this.partPos >= p.length) {
+					this.parts.shift();
+					this.partPos = 0;
+				}
+			}
+			if(this.parts.length > 0 || this.ended) {
+				break;
+			}
+			var left = src.length - srcPos - read;
+			if(left <= 0) {
+				break;
+			}
+			var n1 = left < 16384 ? left : 16384;
+			this.ended = n1 == left;
+			var pos = srcPos + read;
+			if(pos == null) {
 				pos = 0;
 			}
-			var v = new Uint8Array(src.b.bufferValue,pos,src.length - pos);
-			this.out = Fflate.bytes(this.raw ? fflate.inflateSync(v) : fflate.unzlibSync(v));
-			read = src.length - srcPos;
+			this.inf.push(new Uint8Array(src.b.bufferValue,pos,n1 == null ? src.length - pos : n1),this.ended);
+			read += n1;
 		}
-		var n = this.out.length - this.outPos;
-		if(n > dst.length - dstPos) {
-			n = dst.length - dstPos;
-		}
-		dst.blit(dstPos,this.out,this.outPos,n);
-		this.outPos += n;
-		return { done : this.outPos >= this.out.length, read : read, write : n};
+		return { done : this.ended && this.parts.length == 0, read : read, write : write};
 	}
 	,setFlushMode: function(f) {
 	}
@@ -255331,7 +255860,7 @@ Lang.T = (function($this) {
 	_g.h["upgrade.keep_comet"] = ["Salvaguarda del equipo: cometas","Equipment backup: comets","Sauvegarde d'équipement : comètes"];
 	_g.h["upgrade.keep_comet.desc"] = ["En un cometa conservas todo tu inventario al morir o en una vuelta de emergencia. Vale para todos los cometas.","On a comet, you keep your whole inventory when you die or on an emergency return. Works on every comet.","Sur une comète, vous gardez tout votre inventaire à la mort ou lors d'un rapatriement d'urgence. Vaut pour toutes les comètes."];
 	_g.h["upgrade.keep_main"] = ["Salvaguarda del equipo: planeta principal","Equipment backup: main planet","Sauvegarde d'équipement : planète principale"];
-	_g.h["upgrade.keep_main.desc"] = ["En tu planeta principal conservas tu inventario al morir o en una vuelta de emergencia. Ligada a tu planeta principal actual.","On your main planet, you keep your inventory when you die or on an emergency return. Tied to your current main planet.","Sur votre planète principale, vous gardez votre inventaire à la mort ou lors d'un rapatriement d'urgence. Liée à votre planète principale actuelle."];
+	_g.h["upgrade.keep_main.desc"] = ["En tu planeta principal conservas tu inventario al morir o en una vuelta de emergencia, y los demás jugadores también. Ligada a tu planeta principal actual.","On your main planet, you keep your inventory when you die or on an emergency return, and so do other players. Tied to your current main planet.","Sur votre planète principale, vous gardez votre inventaire à la mort ou lors d'un rapatriement d'urgence, et les autres joueurs aussi. Liée à votre planète principale actuelle."];
 	_g.h["upgrade.keep_main.nomain"] = ["Antes necesitas un planeta principal.","You need a main planet first.","Il vous faut d'abord une planète principale."];
 	_g.h["upgrade.buoy"] = ["Salvavidas","Life buoys","Bouées de sauvetage"];
 	_g.h["upgrade.buoy.desc"] = ["Al morir o en una vuelta de emergencia se gasta un salvavidas y conservas tu inventario.","When you die or on an emergency return, a buoy is used up and you keep your inventory.","À la mort ou lors d'un rapatriement d'urgence, une bouée est consommée et vous gardez votre inventaire."];
@@ -256343,7 +256872,7 @@ ClientPlace.WNone = 0;
 ClientPlace.WHangar = 1;
 ClientPlace.WMother = 2;
 ClientPlace.MAX = 2;
-Msg.PROTOCOL = 28;
+Msg.PROTOCOL = 29;
 Msg.CHANGES_MAX = 65536;
 Msg.EDITS_MAX = 67108864;
 Msg.PLANET_FRAME = 67112960;
@@ -256460,9 +256989,19 @@ NamesGen.FR = [{ name : "-"},{ name : "Bedrock"},{ name : "Eau"},{ name : "Terre
 Names.NAMES = NamesGen.ES;
 NetChest.MOVE_WAIT = 10.;
 NetClient.CONNECT_TIMEOUT = 15.;
+NetClient.DEAD_AFTER = 45.;
+NetClient.STALL = 5.;
 NetClient.CLOSE_WAIT = 1.5;
 NetGame.STATE_RATE = 0.05;
 NetGame.OFFSET_RATE = 0.1;
+NetSanitize.SLOTS_MAX = 256;
+NetSanitize.CHARGES_MAX = 16;
+NetSanitize.GONE_MAX = 1024;
+NetSanitize.FOREIGN_PLANETS = 40;
+NetSanitize.FOREIGN_SYSTEMS = 40960;
+NetSanitize.KUB_MAX = 262144;
+NetSanitize.Z_MIN = -1e3;
+NetSanitize.Z_MAX = 1e4;
 Painting.TE = 0.999;
 Painting.S = 32;
 Painting.cache = new haxe_ds_IntMap();
@@ -256517,7 +257056,11 @@ SaveArchive.CELLS = 1;
 SaveArchive.LOCAL = 67324752;
 SaveArchive.CENTRAL = 33639248;
 SaveArchive.END = 101010256;
+SaveArchive.SMALL_MAX = 1048576;
+SaveArchive.ENTRY_MAX = 67108864;
+SaveArchive.TOTAL_MAX = 268435456;
 SaveData.VERSION = 1;
+SaveData.CHUNKS_MAX = 8;
 SaveNames.EDITOR = "editor:";
 SaveNames.placeholders = new haxe_ds_StringMap();
 SaveNames.placeholderNames = new haxe_ds_IntMap();
@@ -256525,6 +257068,8 @@ SaveNames.DEFAULT_BIOME = "BIAutumn";
 SaveNames.LEGACY_CHARGES = ["CYellow","CBlue","CPink","CBonus"];
 SaveNames.UPSTREAM = ["BEmpty","BBedrock","BWater","BSoil","BSoilCover","BRock","BWood","BGreenLeaves","BYellowCrystalLight","BAutumnHerbs1","BAutumnHerbs2","BPinkFlower","BChampiLight","BAutumnStraw","BVines","BVinesY","BTreeHerbs","BCactus","BLamp","BYellowCrystalDense","BYellowCharge","BBackPack","BWoodPlank","BBrokenRock","BHardRock","BMinAluminium","BCactusBase","BCactusFlower","BBlueCrystalLight","BBlueCrystalDense","BBlueCharge","BRockWall","BWoodWindow","BWoodWindowY","BWoodPlate","BVineColumn","BRockWallSquare","BTest","BHardRockColumn","BWoodColumn","BHardRockWall","BWoodScrew","BLeavesCurtain","BLeavesCurtainY","BRawRed","BShedWall","BShedGround","BShedLight","BShipHull","BShipEngine","BShipGlass","BShipDoor","BShipDoorY","BShipDoorOpen","BShipDoorYOpen","BShipPlate","BShipWire","BShipComputer","BShipTubes","BShipGlass2","BShipEntry","BCrafter","BCrafterComputer","BShipLight","BShedGroundArrow","BShedWallColumn","BShedGlass","BShedWallLight","BAluminium","BGlass","BLight","BPurpleLeaves","BBrownLeaves","BPinkLeaves","BMoonSoil","BMoonSoilCover","BMoonRock","BMoonSand","BMoonLight","BMoonLightDead","BMoonLightColumn","BDarkWater","BMoonRockColumn","BMoonBrokenRock","BStainEmpty","BStainPurple","BStainRed","BRaw","BRawPurple","BMoonHerbs1","BMoonHerbs2","BAcidWood","BAcidWoodHole","BAcidWoodBubble","BAcidSoil","BAcidSoilCover","BAcidRock","BAcidWater","BAcidLeaves","BAcidLeavesBubble","BAcidLeaves2","BAcidLeaves2Bubble","BAcidMush","BAcidFruit","BAcidTreeSap","BFreezer","BIce","BCascadeSource","BCascadeFall","BCascadeFall2","BCascadeFall3","BCascadeFall4","BYellowPlant","BBluePlant","BWinterWater","BWinterSoil","BWinterSoilCover","BWinterRock","BWinterBrokenRock","BWinterHidden","BWinterFlowerDeleted","BWinterLeaves","BWinterLeavesCover","BWinterHerb1","BWinterHerb2","BWinterHerb3","BWinterWood","BBlackIce","BBlackIceLight","BIceStalactite1","BIceStalactite2","BBlackLight","BMarsSoil","BMarsSoil2","BMarsRock","BMarsCraterRock","BMarsBlueRock","BMarsHardRock","BMarsRockFossil","BMarsQuickSand","BMarsCactus","BMarsCactusFossil","BMarsCactusFlower","BPinkCharge","BMarsHerb1","BMarsHerb2","BMarsHerb3","BAlienRock","BArtiBomb","BBigMushTrunk","BBigMushHead","BJumper","BLava","BLava2","BLava3","BLava4","BLava5","BLavaRock","BChest","BAlienTreasure","BCamera","BMush","BCoral1","BCoral2","BFrozenRock","BCoal","BCoalHot","BPlantSoil","BHighHerb1","BHighHerb2","BHighHerb3","BHighHerb4","BHighHerb5","BHighHerb6","BFreezerPlant","BMiningGenerator","BStainWhite","BRawWhite","BStainOrange","BRawOrange","BStainGreen","BRawGreen","BMarsWall","BWinterWall","BAcidWall","BPlantRock","BAcidHerb1","BAcidHerb2","BAcidHerbCeil","BHealPlant","BYellowCeil","BCavePlantCeil","BBonusSmall","BBonusMedium","BBonusLarge","BBonusCharge","BBonusMediumRemain","BBonusHerb1","BBonusHerb2","BMinIron","BIron","BIronFence","BIronFenceY","BIronLight","BShipGlassBlack","BShiningWoodPlank","BHealBox","BCircuit","BDeadRock","BDeadSoil","BDeadSwamp","BDeadTree","BDarkLeaves","BMotherHull","BMotherPanel","BMotherDark","BMotherField","BMotherYellow","BMotherBlack","BKubeFixed","BKubeWater","BKubeSoilTree","BKubeSoilTree1","BKubeSoilTree2","BKubeAutumnTree","BKubeAutumnTree1","BKubeAutumnTree2","BKubeHighTree","BKubeHighTree1","BKubeHighTree2","BKubeHighTree3","BKubeClouds","BKubeClouds1","BKubeClouds2","BKubeSphereTree","BKubeSphereTree1","BKubeLargeTree","BKubeLargeTree1","BKubeLargeTree2","BKubeSnowSapin","BKubeSnowSapin1","BKubeSnowSapin2","BKubeJungle","BKubeJungle1","BKubeJungle2","BKubeJungle3","BKubeCaverns","BKubeCaverns1","BKubeCaverns2","BKubeField","BKubeField1","BKubeField2","BKubeSwamp","BKubeSwamp1","BKubeSwamp2","BKubeSwamp3","BKubeSoilPeaks","BKubeSoilPeaks1","BKubePilarPlain","BKubePilarPlain1","BKubePilarPlain2","BKubeFlowerPlain","BKubeFlowerPlain1","BKubeFlowerPlain2","BKubeFlowerPlain3","BKubeSavana","BKubeSavana1","BKubeSavana2","BKubeSavana3","BKubeDesert","BKubeDesert1","BKubeFruit","BKubeLava","BKubeDolpart","BKubeDolmen","BKubeFlying","BKubeFlying1","BKubeFlying2","BKubeKoala","BKubeInvisible","BKubeAmethyste","BKubeEmeraude","BKubeRubis","BKubeSaphir","BKubeFog","BKubeShade","BKubeLight","BKubeGold","BKubeMessage","BKubeTeleport","BKubeJump","BKubeChest","BKubeMulticol","BKubeMtwin","BKubeCrate","BKubeNoel","BRockColumn","BHardRockWallSquare","BAcidWallSquare","BWinterWallSquare","BKubeMystery","BShipGlassRed","BShipGlassBlue","BShipGlassGreen","BShipGlassPink","BShopBarrier","BKubeEditor","BKubePaintingYellowFlowers","BKubePaintingYellowFlowersTurn1","BKubePaintingYellowFlowersTurn2","BKubePaintingYellowFlowersTurn3","BKubePaintingSculpture","BKubePaintingSculptureTurn1","BKubePaintingSculptureTurn2","BKubePaintingSculptureTurn3","BKubePaintingBush","BKubePaintingBushTurn1","BKubePaintingBushTurn2","BKubePaintingBushTurn3","BKubePaintingPottedPlant","BKubePaintingPottedPlantTurn1","BKubePaintingPottedPlantTurn2","BKubePaintingPottedPlantTurn3","BKubePaintingFlowerVase","BKubePaintingFlowerVaseTurn1","BKubePaintingFlowerVaseTurn2","BKubePaintingFlowerVaseTurn3","BKubePaintingFruitBasket","BKubePaintingFruitBasketTurn1","BKubePaintingFruitBasketTurn2","BKubePaintingFruitBasketTurn3","BKubePaintingHouse","BKubePaintingHouseTurn1","BKubePaintingHouseTurn2","BKubePaintingHouseTurn3","BKubePaintingBeach","BKubePaintingBeachTurn1","BKubePaintingBeachTurn2","BKubePaintingBeachTurn3","BKubePaintingPyramid","BKubePaintingPyramidTurn1","BKubePaintingPyramidTurn2","BKubePaintingPyramidTurn3","BKubePaintingAlley","BKubePaintingAlleyTurn1","BKubePaintingAlleyTurn2","BKubePaintingAlleyTurn3","BKubePaintingShipwreck","BKubePaintingShipwreckTurn1","BKubePaintingShipwreckTurn2","BKubePaintingShipwreckTurn3","BKubePaintingMeadow","BKubePaintingMeadowTurn1","BKubePaintingMeadowTurn2","BKubePaintingMeadowTurn3","BKubePaintingMoonlight","BKubePaintingMoonlightTurn1","BKubePaintingMoonlightTurn2","BKubePaintingMoonlightTurn3","BKubePortraitMan","BKubePortraitManTurn1","BKubePortraitManTurn2","BKubePortraitManTurn3","BKubePaintingTree","BKubePaintingTreeTurn1","BKubePaintingTreeTurn2","BKubePaintingTreeTurn3","BKubePortraitWoman","BKubePortraitWomanTurn1","BKubePortraitWomanTurn2","BKubePortraitWomanTurn3"];
 SaveNames.FORK = SaveNames.UPSTREAM.slice(0,300).concat(["BKubeGreyHavenTreeTrunk","BKubeGreyHavenSand"]).concat(SaveNames.UPSTREAM.slice(300));
+SaveWorker.SCRIPT = "/site/save-worker.js";
+SaveWorker.SCOPE = "/site/save-worker/";
 ScrollBar.W = 6;
 ScrollBar.W_HOT = 10;
 ScrollBar.MIN_HANDLE = 24.;
@@ -256582,7 +257127,7 @@ ServerAnticheat.STATE_EVERY = 0.05;
 ServerAnticheat.GAP_MAX = 0.1;
 ServerAnticheat.SIGHT_STEP = 0.8;
 ServerAnticheat.MINE_MARGIN = 0.7;
-ServerAnticheat.MINE_BURST = 2.5;
+ServerAnticheat.MINE_BURST = 4.;
 ServerAnticheat.RESEND = 1.5;
 ServerAnticheat.BACK = 3.;
 ServerAnticheat.LATE = 10.;
@@ -256591,7 +257136,7 @@ ServerAnticheat.COOLDOWN = 3.;
 ServerAnticheat.DENIED = 2.;
 ServerAnticheat.WARN = 5.;
 ServerAnticheat.DECAY = 1.;
-ServerAnticheat.clock = haxe_Timer.stamp;
+ServerAnticheat.clock = MonoClock.now;
 ServerAnticheat.FEET = (function($this) {
 	var $r;
 	var _g = [];
@@ -256680,6 +257225,10 @@ ServerDb.VERSION = 2;
 ServerDb.GIFTS_KEY = "gifts:";
 ServerDb.WELCOME_KEY = "welcome:";
 ServerDb.TRANSFER_KEY = "transfer:";
+ServerFiles.LOG_MAX = 10485760;
+ServerFiles.CONN_LINES = 20;
+ServerFiles.CONN_WINDOW = 10.;
+ServerFiles.WINDOWS = Sys.systemName() == "Windows";
 ServerGifts.KEY = "gifts:";
 ServerGifts.ALL_PLAYERS = false;
 ServerGifts.ESCORP = "escorp";
@@ -256704,6 +257253,8 @@ ServerWorlds.TICK = 0.05;
 ServerWorlds.COMMIT = 1.;
 ServerWorlds.UNLOAD = 60.;
 ServerWorlds.REACH = 10.;
+ServerWorlds.KUB_MAX = 262144;
+ServerWorlds.VERSION_MAX = 32;
 ServerWorlds.REJOIN = 6.;
 Settings.lang = "es";
 Settings.mouseSens = 1.0;
@@ -256725,6 +257276,10 @@ Settings.chatPlanet = true;
 Settings.vsync = true;
 Settings.maxFps = 0;
 Settings.FPS_STEPS = [0,30,60,120,144,240];
+Settings.FOV_MIN = 30;
+Settings.FOV_MAX = 120;
+Settings.SENS_MIN = 0.2;
+Settings.SENS_MAX = 3.0;
 Settings.hostPort = 55055;
 Settings.chatCleared = 0.;
 Settings.firstRun = false;
@@ -256939,6 +257494,7 @@ UnknownBlocks.BACKUPS = "backups";
 WebAccountStore.ROOT = "/data/Galaxy55";
 WebAccountStore.META = "/data/account.json";
 WebAccountStore.SAVE = new EReg("^saves/[A-Za-z0-9_\\-]{1,64}\\.g55$","");
+WebAccountStore.KEEPALIVE_MAX = 60000;
 WebFs.files = new haxe_ds_StringMap();
 WebFs.times = new haxe_ds_StringMap();
 WebFs.dirs = (function($this) {
@@ -256951,9 +257507,14 @@ WebFs.dirs = (function($this) {
 WebFs.readOnly = ["/res"];
 WebFs.onChange = [];
 WebIdbStore.STORE = "files";
+WebIdbStore.persistAsked = false;
 WebMain.hiddenSaved = false;
 WebMain.loginShown = false;
 WebMain.refusedSeen = new haxe_ds_StringMap();
+WebTabLock.RETRIES = 5;
+WebTabLock.RETRY_MS = 300;
+WebTabLock.HANDOVER_MS = 8000;
+WebTabLock.handing = false;
 WebTextInput.composing = false;
 WheelSteps.browser = new WheelSteps();
 WheelSteps.STEP_PX = 50.;
@@ -257022,6 +257583,8 @@ WorldProcess.HEAT_RADIUS = 4;
 WorldProcess.NO_HEATERS = [];
 WorldProcess.GRID_BITS = 3;
 WorldProcess.DIRS = [[-1,0],[1,0],[0,1],[0,-1]];
+WsTransport.INBOX_MAX = 134225920;
+WsTransport.INBOX_MSGS = 262144;
 Xml.Element = 0;
 Xml.PCData = 1;
 Xml.CData = 2;
@@ -257474,11 +258037,7 @@ haxe_xml_Parser.escapes = (function($this) {
 	$r = h;
 	return $r;
 }(this));
-haxe_zip_InflateImpl.LEN_EXTRA_BITS_TBL = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,-1,-1];
-haxe_zip_InflateImpl.LEN_BASE_VAL_TBL = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
-haxe_zip_InflateImpl.DIST_EXTRA_BITS_TBL = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,-1,-1];
-haxe_zip_InflateImpl.DIST_BASE_VAL_TBL = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
-haxe_zip_InflateImpl.CODE_LENGTHS_POS = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+haxe_zip_Uncompress.CHUNK = 16384;
 hxd_Precision.F32 = 0;
 hxd_Precision.F16 = 1;
 hxd_Precision.U8 = 2;
