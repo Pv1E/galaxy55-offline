@@ -20,6 +20,14 @@ class NetSanitize {
 	 * se quedaba sin estrellas para los que los sustituyen y ExpOffline.make no acababa nunca
 	 */
 	public static inline var GONE_MAX = 1024;
+	/** planetas de una galaxia de otro jugador como mucho (SForeign): todos los de sus sistemas (de 2 a StarNames.SLOTS cada uno) */
+	public static inline var FOREIGN_PLANETS = ExpData.ExpOffline.SYSTEMS * StarNames.SLOTS;
+	/**
+	 * sistemas que el mapa hace como mucho para las galaxias de otros jugadores (SForeign, ForeignMap.inject): los SYSTEMS de cada
+	 * una mas uno por sistema desaparecido (ExpOffline.make). Los de la lista mas larga que cabe en Msg sin desaparecidos
+	 * (PLAYERS_MAX galaxias): con 2000 galaxias de 1000 desaparecidos (una trama de 4 Mio) el mapa tardaba minutos
+	 */
+	public static inline var FOREIGN_SYSTEMS = Msg.PLAYERS_MAX * ExpData.ExpOffline.SYSTEMS;
 	/** la Base de datos ESCorp en JSON como mucho: la misma que el servidor toma del juego (ServerWorlds.KUB_MAX) */
 	public static inline var KUB_MAX = 256 << 10;
 	/** sitio en altura que se toma (como en Msg: z de -1e3 a 1e4) */
@@ -225,6 +233,36 @@ class NetSanitize {
 	/** SPatch "licenses": las licencias, el principal y, tras un abandono, los abandonados y los sistemas desaparecidos */
 	public static function licenses( v : Dynamic ) : Null<{ licenses : Array<Int>, main : Null<Int>, abandoned : Array<Int>, gone : Array<Int> }> {
 		return read(v, function( o ) return { licenses : planetIds(o.licenses), main : planetId(o.main), abandoned : planetIds(o.abandoned), gone : goneIds(o.gone) });
+	}
+
+	// ---------------------------------------------------------------- SForeign
+
+	/**
+	 * Galaxias de otros jugadores (SForeign) que el mapa puede hacer: cada una una vez (la primera con su id publico), con
+	 * FOREIGN_PLANETS planetas como mucho y, por orden de id publico como las pone el mapa, las que caben en FOREIGN_SYSTEMS; las
+	 * demas se quedan fuera. La lista de un servidor de verdad (ServerWorlds.sendForeign) queda igual. Antes una lista hostil que
+	 * cabe en Msg paraba el juego minutos al hacer el mapa (ForeignMap.inject: ExpOffline.make con cada galaxia)
+	 */
+	public static function foreign( list : Array<Msg.NetForeign> ) : Array<Msg.NetForeign> {
+		if( list == null ) return [];
+		var seen = new Map<String, Bool>(), once = [];
+		for( f in list ) {
+			if( f == null || f.pub == null || f.gone == null || f.planets == null || f.gone.length > GONE_MAX || seen.exists(f.pub) ) continue;
+			seen.set(f.pub, true);
+			once.push(f);
+		}
+		var sorted = once.copy();
+		sorted.sort((a, b) -> a.pub < b.pub ? -1 : (a.pub > b.pub ? 1 : 0));
+		var fits = new Map<String, Bool>(), systems = 0;
+		for( f in sorted ) {
+			var n = ExpData.ExpOffline.SYSTEMS + f.gone.length;
+			if( systems + n > FOREIGN_SYSTEMS ) continue;
+			systems += n;
+			fits.set(f.pub, true);
+		}
+		return [for( f in once ) if( fits.exists(f.pub) )
+			f.planets.length <= FOREIGN_PLANETS ? f : { pub : f.pub, owner : f.owner, seed : f.seed, startSeed : f.startSeed,
+				startBiome : f.startBiome, startSize : f.startSize, gone : f.gone, planets : f.planets.slice(0, FOREIGN_PLANETS) }];
 	}
 
 	// ---------------------------------------------------------------- SRecord
