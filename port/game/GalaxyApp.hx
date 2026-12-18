@@ -4252,12 +4252,19 @@ class GalaxyApp extends hxd.App {
 	/** multijugador: los planetas que el servidor acaba de abandonar (SPatch "licenses" con abandonados nuevos) se abandonan aqui */
 	function releasedByServer( info : SaveInfo, json : String ) {
 		var v : Dynamic = try haxe.Json.parse(json) catch( e : Dynamic ) return;
-		if( v == null || v.abandoned == null || info.uni == null ) return;
-		var before = info.uni.abandoned == null ? [] : info.uni.abandoned.copy();
-		for( x in (v.abandoned : Array<Dynamic>) ) {
-			var id = Std.int(x);
-			if( before.indexOf(id) < 0 ) applyRelease(info, id);
-		}
+		var l = NetSanitize.licenses(v);
+		var uni = info.uni;
+		if( l == null || l.abandoned == null || uni == null ) return;
+		var before = new Map<Int, Bool>();
+		if( uni.abandoned != null ) for( id in uni.abandoned ) before.set(id, true);
+		// solo los planetas del mapa, una vez cada uno: applyRelease rehace el mapa por cada uno, y un servidor roto u hostil podia
+		// mandar cientos de miles de numeros (minutos parado)
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		for( id in l.abandoned )
+			if( !before.exists(id) && ExpData.ExpOffline.planet(d, id) != null ) {
+				before.set(id, true);
+				applyRelease(info, id);
+			}
 	}
 
 	/**
@@ -6382,16 +6389,24 @@ class GalaxyApp extends hxd.App {
 		case "credits":
 			if( Std.isOfType(v, Int) ) info.credits = v;
 		case "market":
-			if( game != null && game.info == info ) game.market.load(v) else info.market = v;
+			// con la forma del de una partida (NetSanitize.market); si no, se deja
+			var m = NetSanitize.market(v);
+			if( m == null && v != null ) return;
+			if( game != null && game.info == info ) game.market.load(m) else info.market = m;
 		case "contracts":
 			// con la forma de los de una partida (SaveData.parseContracts: listas de numeros, bloques que existen); si no, se dejan
 			var c = SaveData.parseContracts(v);
 			if( c != null || v == null ) info.contracts = c;
 		case "special":
-			info.special = v;
+			var s = NetSanitize.special(v);
+			if( s == null && v != null ) return;
+			info.special = s;
 		case "escorp":
-			// las mejoras de la ESCorp como las tiene el servidor (ServerEcon, tras EUpgrade, EMainPlanet o una muerte)
-			EscorpUpgrades.applyState(info, v);
+			// las mejoras de la ESCorp como las tiene el servidor (ServerEcon, tras EUpgrade, EMainPlanet o una muerte), con sus
+			// niveles dentro de sus topes (NetSanitize.escorp)
+			var e = NetSanitize.escorp(v);
+			if( e == null ) return;
+			EscorpUpgrades.applyState(info, e);
 			if( game != null && game.info == info ) onUpgradeChanged();
 		case "dropOnDeath":
 			// un gestionnaire ha cambiado la opcion del servidor de perder el equipo (ServerWorlds.syncDropOption)
@@ -6414,37 +6429,35 @@ class GalaxyApp extends hxd.App {
 			if( info.tuto != null && spots != null ) info.tuto.spots = NetSanitize.tutoSpots(spots, NetSanitize.worldCells(info.sizeChunks, info.biome));
 		case "chests":
 			// las cantinas de la nave como las tiene el servidor (al entrar en el hangar, ShipChests: cuales estan llenas); las del
-			// planeta no se tocan. Sin bloques que no existan aqui (NetSanitize.netSlot)
-			if( !Std.isOfType(v, Array) ) return;
-			var l = [];
-			for( c in (v : Array<Dynamic>) ) {
-				if( c == null || !Std.isOfType(c.key, String) || !ShipChests.isShip(c.key) || !Std.isOfType(c.t, Array) ) continue;
-				var t : Array<Dynamic> = c.t;
-				l.push({ key : (c.key : String), t : [for( x in t ) x == null ? null : NetSanitize.netSlot({ k : Std.int(x.k), n : Std.int(x.n) })] });
-			}
+			// planeta no se tocan. Sin bloques que no existan aqui ni cantinas que no tengan esa forma (NetSanitize.chests)
+			var l = NetSanitize.chests(v);
+			if( l == null ) return;
 			info.chests = ShipChests.replace(info.chests, l);
 		case "storage":
 			// en su sitio: la pantalla del stockage abierta sigue con las mismas listas
 			var st = StorageData.ensure(info);
-			if( v != null && v.t != null && v.charges != null ) {
-				// sin bloques ni cargas que no existan aqui (NetSanitize.netSlot)
-				var t : Array<Dynamic> = v.t, ch : Array<Dynamic> = v.charges;
-				for( i in 0...st.t.length ) st.t[i] = i < t.length && t[i] != null ? NetSanitize.netSlot({ k : Std.int(t[i].k), n : Std.int(t[i].n) }) : null;
+			// sin bloques ni cargas que no existan aqui (NetSanitize.storage)
+			var s = NetSanitize.storage(v);
+			if( s != null ) {
+				for( i in 0...st.t.length ) st.t[i] = i < s.t.length ? s.t[i] : null;
 				st.charges.splice(0, st.charges.length);
-				for( c in ch ) if( NetSanitize.netCharge(Std.int(c.c)) ) st.charges.push({ c : Std.int(c.c), n : Std.int(c.n) });
+				for( c in s.charges ) st.charges.push(c);
 			}
 		case "main":
-			if( info.uni != null && v != null ) {
-				info.uni.main = v.main;
-				info.uni.mainTime = v.mainTime;
-				info.uni.mainChanges = v.mainChanges;
+			var m = NetSanitize.mainPlanet(v);
+			if( info.uni != null && m != null ) {
+				info.uni.main = m.main;
+				info.uni.mainTime = m.mainTime;
+				info.uni.mainChanges = m.mainChanges;
 			}
 		case "licenses":
-			if( info.uni != null && v != null ) {
-				if( v.licenses != null ) info.uni.licenses = v.licenses;
-				info.uni.main = v.main;
-				if( v.abandoned != null ) info.uni.abandoned = v.abandoned;
-				if( v.gone != null ) info.uni.gone = v.gone;
+			// planetas de 0 en adelante y como mucho NetSanitize.GONE_MAX sistemas desaparecidos (NetSanitize.licenses)
+			var l = NetSanitize.licenses(v);
+			if( info.uni != null && l != null ) {
+				if( l.licenses != null ) info.uni.licenses = l.licenses;
+				info.uni.main = l.main;
+				if( l.abandoned != null ) info.uni.abandoned = l.abandoned;
+				if( l.gone != null ) info.uni.gone = l.gone;
 			}
 		case "licenseBonus":
 			// licencias de mas que le ha puesto un gestor del servidor (GameServer.licenseBonus)

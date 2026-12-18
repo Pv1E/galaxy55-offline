@@ -195,6 +195,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los campos de la partida que manda un servidor hostil (SPatch, SRecord): hl port/out/net_test.hl --parches
+		if( Sys.args().indexOf("--parches") >= 0 ) {
+			hostilePatchTest("port/out/net_test_parches");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la contrasena del servidor (PBKDF2, la de antes que pasa a PBKDF2, una comprobacion por segundo): --contrasena
 		if( Sys.args().indexOf("--contrasena") >= 0 ) {
 			passwordTest("port/out/net_test_contrasena");
@@ -247,6 +253,7 @@ class NetTest {
 		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
+		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		kubeFormatTest();
@@ -3838,6 +3845,139 @@ class NetTest {
 		var got = [for( m in t.msgs ) switch( m ) { case SPatch("tuto", j): j; default: null; }].filter(j -> j != null).slice(n0);
 		var bad = [for( i in 0...hostile.length ) if( i >= got.length || taken(got[i]) != null ) hostile[i]];
 		check("tutorial: los sitios de un servidor hostil no se toman", got.length == hostile.length && bad.length == 0, bad.join(" "));
+	}
+
+	/** un valor JSON leido, sin los campos a null y con los campos en orden: dos iguales para el juego dan el mismo texto */
+	static function canon( v : Dynamic ) : String {
+		if( v == null ) return "null";
+		if( Std.isOfType(v, Array) ) return "[" + [for( x in (v : Array<Dynamic>) ) canon(x)].join(",") + "]";
+		if( Std.isOfType(v, String) || !Reflect.isObject(v) ) return haxe.Json.stringify(v);
+		var fields = [for( f in Reflect.fields(v) ) if( Reflect.field(v, f) != null ) f];
+		fields.sort(Reflect.compare);
+		return "{" + [for( f in fields ) f + ":" + canon(Reflect.field(v, f))].join(",") + "}";
+	}
+
+	/**
+	 * Los campos de la partida que manda el servidor (SPatch) como los toma el juego (GalaxyApp.applyPatch: NetSanitize.chests,
+	 * storage, market, special, escorp, mainPlanet, licenses) y la partida entera (SRecord: SaveData.parse y NetSanitize.sanitizeRecord),
+	 * pasados por la red. Los del servidor de verdad (ServerEcon.sendFields, GameServer, ServerShip, ServerWorlds), tal cual; los de
+	 * uno hostil (otro tipo, numeros negativos, listas sin fin), nada, sin lanzar: antes HashLink lanzaba al tomarlos y el juego se
+	 * cerraba, o se quedaba parado (mejoras por encima de su tope, miles de abandonos o de sistemas desaparecidos)
+	 */
+	static function hostilePatchTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55185);
+		clients = [];
+		var p = add(new TestClient("Parche", secret(240)));
+		p.tcp(55185);
+		until(() -> p.welcome != null);
+		p.client.send(CSetMode(false));
+		p.client.send(CNewGame(false));
+		until(() -> p.has(m -> m.match(SRecord(_))) && lastInv(p) != null);
+		var ps = @:privateAccess server.sessionById(p.id);
+		check("parches: partida nueva", ps != null && ps.record != null && ps.record.uni != null);
+		var readers : Map<String, Dynamic -> Dynamic> = [
+			"chests" => NetSanitize.chests, "storage" => NetSanitize.storage, "market" => NetSanitize.market, "special" => NetSanitize.special,
+			"escorp" => NetSanitize.escorp, "main" => NetSanitize.mainPlanet, "licenses" => NetSanitize.licenses,
+		];
+		// los que llegan desde n0, como los lee el juego: [clave, json, leido o null, excepcion]
+		function taken( n0 : Int ) : Array<{ key : String, json : String, got : Dynamic, error : String }> {
+			var out = [];
+			for( i in n0...p.msgs.length ) switch( p.msgs[i] ) {
+				case SPatch(k, j) if( readers.exists(k) ):
+					var r = null, err = null;
+					try r = readers.get(k)(haxe.Json.parse(j)) catch( e : Dynamic ) err = Std.string(e);
+					out.push({ key : k, json : j, got : r, error : err });
+				default:
+			}
+			return out;
+		}
+
+		// 1) los del servidor de verdad, con algo en cada campo
+		var r = ps.record, u = r.uni;
+		r.market = { time : 5, items : [{ key : "b" + Block.get(BRock).index, bought : 1.5, sold : 0. }] };
+		r.special = { given : 3, done : false };
+		r.upgrades = [EscorpUpgrades.ANOMALY_DETECTOR];
+		r.upgradeLevels = new haxe.DynamicAccess<Int>();
+		r.upgradeLevels.set(EscorpUpgrades.STORAGE_SLOTS, 2);
+		r.upgradeLevels.set(EscorpUpgrades.BUOY, 4);
+		r.upgradesOff = [];
+		r.chests = [{ key : ShipChests.key(1, 2, 3), t : [{ k : Block.get(BRock).index, n : 5 }, null, null, null] }];
+		StorageData.ensure(r).t[1] = { k : Block.get(BSoil).index, n : 7 };
+		r.storage.charges = [{ c : 1, n : 2 }];
+		u.mainTime = 1234.5;
+		u.mainChanges = 1;
+		if( u.abandoned == null ) u.abandoned = [];
+		if( u.gone == null ) u.gone = [];
+		var n0 = p.msgs.length;
+		for( op in [EBuy, EGiveSpecial, EUpgrade, EEndTutorial, EMainPlanet] ) @:privateAccess server.worlds.econ.sendFields(ps, op);
+		ps.send(SPatch("chests", ShipChests.toJson(r.chests)));
+		ps.send(SPatch("storage", haxe.Json.stringify(StorageData.ensure(r))));
+		ps.send(SPatch("licenses", haxe.Json.stringify({ licenses : u.licenses, main : u.main, abandoned : u.abandoned, gone : u.gone })));
+		var real = 9;
+		until(() -> taken(n0).length >= real);
+		var got = taken(n0);
+		var keys = [for( g in got ) g.key];
+		var differ = [for( g in got ) if( g.error != null || g.got == null || canon(haxe.Json.parse(g.json)) != canon(haxe.Json.parse(haxe.Json.stringify(g.got))) ) g.key + " " + g.json];
+		check("parches: los del servidor de verdad se toman tal cual", got.length == real && differ.length == 0 && keys.indexOf("chests") >= 0
+			&& keys.indexOf("storage") >= 0 && keys.indexOf("market") >= 0 && keys.indexOf("special") >= 0 && keys.indexOf("escorp") >= 0
+			&& keys.indexOf("main") >= 0 && keys.indexOf("licenses") >= 0, got.length + " " + keys.join(",") + " " + differ.join(" | "));
+
+		// 2) los de un servidor hostil: nada (las cantinas: ninguna) y sin lanzar
+		var ship = ShipChests.key(1, 2, 3);
+		var far = [for( i in 0...140000 ) 100000 + i].join(","), chain = [for( i in 0...NetSanitize.GONE_MAX + 1 ) i == 0 ? 0 : ExpData.ExpOffline.SYSTEMS + i - 1].join(",");
+		var hostile = [
+			["chests", '[1]'], ["chests", '[{"key":"' + ship + '","t":[5]}]'], ["chests", '[{"key":"' + ship + '","t":[{"k":"x","n":1}]}]'], ["chests", '5'],
+			["storage", '5'], ["storage", '{"t":"abc","charges":[]}'], ["storage", '{"t":[5],"charges":[]}'], ["storage", '{"t":[],"charges":[5]}'],
+			["storage", '{"t":[],"charges":{"length":2000000000}}'],
+			["market", '5'], ["market", '{"time":"x","items":[]}'], ["market", '{"time":0,"items":"x"}'], ["market", '{"time":0,"items":[5]}'],
+			["special", '5'], ["special", '{"given":"x","done":false}'],
+			["escorp", '{"upgrades":"x"}'], ["escorp", '{"levels":{"storage_slots":"x"}}'], ["escorp", '{"keepMain":"x"}'], ["escorp", '7'],
+			["main", '5'], ["main", '{"main":"x"}'], ["main", '{"main":0,"mainTime":"x"}'], ["main", '{"main":-3}'],
+			["licenses", '5'], ["licenses", '{"licenses":"x"}'], ["licenses", '{"licenses":["x"]}'], ["licenses", '{"abandoned":"x"}'],
+			["licenses", '{"abandoned":{"length":1000000000}}'], ["licenses", '{"licenses":[-7],"main":0}'], ["licenses", '{"licenses":[0],"gone":[' + chain + ']}'],
+		];
+		n0 = p.msgs.length;
+		for( h in hostile ) ps.send(SPatch(h[0], h[1]));
+		until(() -> taken(n0).length >= hostile.length);
+		got = taken(n0);
+		var bad = [for( g in got ) if( g.error != null || (g.key == "chests" ? g.got != null && (g.got : Array<Dynamic>).length != 0 : g.got != null) ) g.key + " " + g.json.substr(0, 60)];
+		check("parches: los de un servidor hostil no se toman", got.length == hostile.length && bad.length == 0, got.length + " " + bad.join(" | "));
+		// las mejoras: solo el nivel fuera de su tope; los abandonos: una lista de numeros (solo se abandonan los del mapa: GalaxyApp)
+		n0 = p.msgs.length;
+		ps.send(SPatch("escorp", '{"upgrades":[],"levels":{"storage_slots":30000000,"buoy":4},"off":[],"keepMain":null}'));
+		ps.send(SPatch("licenses", '{"licenses":[0],"main":0,"abandoned":[' + far + '],"gone":[]}'));
+		until(() -> taken(n0).length >= 2);
+		got = taken(n0);
+		check("parches: mejora por encima de su tope a 0, los demas niveles y abandonos se leen", got.length == 2 && got[0].got != null
+			&& !(got[0].got.levels : haxe.DynamicAccess<Int>).exists("storage_slots") && (got[0].got.levels : haxe.DynamicAccess<Int>).get("buoy") == 4
+			&& got[1].got != null && (got[1].got.abandoned : Array<Int>).length == 140000);
+
+		// 3) una partida entera de un servidor hostil (SRecord), como la lee el juego: sin lo que no cabe en sus mensajes
+		var fake : Dynamic = haxe.Json.parse(haxe.Json.stringify(r));
+		fake.inv.t = [for( _ in 0...100000 ) null];
+		fake.upgradeLevels = { storage_slots : 30000000 };
+		fake.uni.gone = [for( i in 0...2000 ) i == 0 ? 0 : ExpData.ExpOffline.SYSTEMS + i - 1];
+		fake.uni.licenses = [0, -7];
+		fake.pz = 1e9;
+		var n1 = p.msgs.length;
+		ps.send(SRecord(NetZip.packString(haxe.Json.stringify(fake))));
+		var rec : SaveData.SaveInfo = null, ok = false;
+		until(() -> {
+			for( i in n1...p.msgs.length ) switch( p.msgs[i] ) {
+				case SRecord(d):
+					rec = SaveData.parse(haxe.Json.parse(NetZip.unpackString(d, 64 << 20)), "multijoueur");
+					ok = rec != null && NetSanitize.sanitizeRecord(rec);
+				default:
+			}
+			rec != null;
+		});
+		check("parches: partida hostil (SRecord) acotada", ok && rec.inv.t.length == NetSanitize.SLOTS_MAX && !rec.upgradeLevels.exists("storage_slots")
+			&& rec.uni.gone.length == 0 && rec.uni.licenses.join(",") == "0" && rec.px == -1 && rec.pz == -1);
+		server.stop();
 	}
 
 	static function lastChest( c : TestClient ) : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } {
