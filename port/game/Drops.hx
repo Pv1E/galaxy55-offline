@@ -22,6 +22,8 @@ class Drop {
 	/** multijugador (anadido del port): id del suelto en el servidor (-1 = solo de este juego) y recogida pedida sin respuesta */
 	public var netId = -1;
 	public var pending = false;
+	/** multijugador: tiempo desde que se pidio sin respuesta (unidades de 1/32 s): pasado NET_ANSWER, se vuelve a ver y a pedir */
+	public var pendingTime = 0.;
 	/** multijugador: contenedor del equipo (NetLoot.container); lo que lleva lo sabe solo el servidor */
 	public var container = false;
 	/**
@@ -53,6 +55,11 @@ class Drops {
 	static inline var SCALE = 0.3;
 	/** multijugador: un suelto rechazado se vuelve a pedir como mucho cada 3 s (unidades de 1/32 s) aunque nada cambie */
 	static inline var NET_RETRY = 96.;
+	/**
+	 * multijugador: una recogida pedida sin respuesta en 5 s (unidades de 1/32 s) se da por perdida (el servidor tira los mensajes
+	 * de mas, GameServer.flood): el suelto se vuelve a ver y se pide otra vez. Pedir uno ya recogido no hace nada en el servidor
+	 */
+	static inline var NET_ANSWER = 160.;
 
 	var list = new Array<Drop>();
 	var world : World;
@@ -198,6 +205,18 @@ class Drops {
 				i++;
 				continue;
 			}
+			// multijugador: pedido al servidor (NetGame.sentPick), escondido y quieto hasta la respuesta. Antes esta linea lo volvia a
+			// mostrar en cada fotograma: con la recogida perdida (mensajes de mas tirados por el servidor) quedaba a la vista, parado
+			// donde estaba el jugador al pedirlo, y no se pedia nunca mas. Sin respuesta en NET_ANSWER, se vuelve a ver y a pedir
+			if( d.pending ) {
+				d.pendingTime += dt;
+				if( d.pendingTime < NET_ANSWER ) {
+					if( d.obj != null ) d.obj.visible = false;
+					i++;
+					continue;
+				}
+				d.pending = false;
+			}
 			if( d.obj != null ) d.obj.visible = true;
 			// fisica (Dummy.updatePos)
 			if( !collide(d.x, d.y, d.z - 0.01) )
@@ -246,10 +265,6 @@ class Drops {
 			var picked = false, got = false;
 			// multijugador: el suelto es del servidor; al llegar al jugador se pide (NetGame.sentPick) y se esconde hasta la respuesta
 			var net = g.net != null && d.netId >= 0;
-			if( net && d.pending ) {
-				i++;
-				continue;
-			}
 			// rechazado por el servidor: quieto donde esta (como un contenedor que no cabe en solo) hasta que cambie el inventario, el
 			// jugador se aleje o pase un rato. Antes se volvia a pedir en cada ida y vuelta (el anfitrion, en cada fotograma) y el
 			// limite de mensajes del servidor acababa echando al jugador (al anfitrion: el servidor se paraba para todos)
@@ -268,9 +283,15 @@ class Drops {
 				d.y += dy * s;
 				d.z += dz * s;
 				if( dd < 0.4 && net ) {
-					d.pending = true;
-					if( d.obj != null ) d.obj.visible = false;
-					g.net.sentPick(d.netId);
+					// las recogidas van al ritmo que acepta el servidor (NetGame.canPick): las de mas esperan a sus pies. Antes salian
+					// todas a la vez: en un monton (25 sueltos por gran cristal de hexalita) cientos en un segundo, el servidor tiraba
+					// las de mas y acababa echando al jugador (Trop de messages)
+					if( g.net.canPick() ) {
+						d.pending = true;
+						d.pendingTime = 0;
+						if( d.obj != null ) d.obj.visible = false;
+						g.net.sentPick(d.netId);
+					}
 				} else if( dd < 0.4 ) {
 					if( d.loot != null ) {
 						// SAddLoot: lo que cabe; si queda algo, el contenedor sigue ahi

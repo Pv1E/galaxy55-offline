@@ -1,0 +1,25 @@
+# multijugador (anadido del port), con port/dev/mp_recogida_monton_guest.txt: un monton de 600 sueltos de hexalita a los pies de
+# la invitada, en supervivencia (como 24 grandes cristales rotos, 25 cada uno: mp loose). Los recoge todos sin que el servidor la
+# eche (Trop de messages) ni deje sueltos a la vista sin recoger (Drops.update, NetGame.canPick)
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_recogida_monton_host.txt,port/dev/mp_recogida_monton_guest.txt -Timeout 900
+waitfor planet
+mp host 55341
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+waitfor mpremotes1 9000
+# ella llega, se pone en supervivencia y baja al suelo
+wait 300
+mp loose 2 BBonusCharge 600
+print remotes
+wait 1500
+print remotes
+mp leave
+waitfor mpend 600
