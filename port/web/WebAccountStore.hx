@@ -11,7 +11,8 @@ import WebFs.WebFsChange;
  * de esos archivos sube al servidor poco despues, uno tras otro. Lo que aun no ha subido queda apuntado en la copia del
  * navegador (META, en IndexedDB con lo demas) y sube en la siguiente visita si la pagina se cerro antes. Si el archivo cambio
  * en el servidor entretanto (otro PC: 412), gana el del servidor. Con el juego ya en marcha, ese archivo ya no sale de esta
- * pestana hasta que se recargue (conflict): el juego lo tiene en memoria como estaba y lo volveria a guardar encima.
+ * pestana hasta que se recargue (conflict): el juego lo tiene en memoria como estaba y lo volveria a guardar encima. Al cerrarse
+ * la pagina, lo pendiente sale sin esperar (sendOnClose), lo grande por un service worker (SaveWorker).
  */
 class WebAccountStore {
 
@@ -20,6 +21,8 @@ class WebAccountStore {
 	/** versiones conocidas y cambios sin subir, en la copia del navegador */
 	static inline var META = "/data/account.json";
 	static var SAVE = ~/^saves\/[A-Za-z0-9_\-]{1,64}\.g55$/;
+	/** lo que se manda como mucho en fetch keepalive: el navegador no lleva mas de 64 Kio entre todos los de la pagina */
+	static inline var KEEPALIVE_MAX = 60000;
 
 	var versions = new Map<String, String>();
 	var pending = new Map<String, Bool>();
@@ -27,6 +30,10 @@ class WebAccountStore {
 	var uploading = false;
 	/** la subida en curso (flush la espera) */
 	var current : Promise<Dynamic> = Promise.resolve(null);
+	/** el PUT en curso (pushOne): sin keepalive, se corta al cerrarse la pagina y sendOnClose lo vuelve a mandar */
+	var inflight : Null<{ rel : String, size : Int, abort : Null<js.html.AbortController> }>;
+	/** la pagina se cierra (sendOnClose ya lo ha mandado todo): no sube nada mas */
+	var closed = false;
 	/** escribiendo en WebFs lo que viene de la cuenta: no es un cambio que subir */
 	var applying = false;
 	/** la sesion ya no vale (401): no se reintenta, lo pendiente sube en la siguiente visita */
@@ -66,6 +73,7 @@ class WebAccountStore {
 
 	/** WebFs ya tiene la copia del navegador (WebIdbStore): primero sube lo pendiente, despues trae lo que haya cambiado */
 	public static function open() : Promise<WebAccountStore> {
+		SaveWorker.register();
 		var st = new WebAccountStore();
 		st.readMeta();
 		return st.pushPending().then(function( _ ) return st.pull()).then(function( _ ) {
@@ -93,13 +101,23 @@ class WebAccountStore {
 
 	static function url( rel : String ) return "/api/files/" + [for( p in rel.split("/") ) StringTools.urlEncode(p)].join("/");
 
-	static function req( method : String, rel : Null<String>, ?headers : Dynamic, ?body : Dynamic, keepalive = false ) : Promise<js.html.Response> {
+	static function req( method : String, rel : Null<String>, ?headers : Dynamic, ?body : Dynamic, keepalive = false, ?abort : js.html.AbortController ) : Promise<js.html.Response> {
 		var init : Dynamic = { method : method, credentials : "same-origin", cache : "no-store" };
 		if( headers != null ) init.headers = headers;
 		if( body != null ) init.body = body;
 		if( keepalive ) init.keepalive = true;
+		if( abort != null ) init.signal = abort.signal;
 		return js.Browser.window.fetch(rel == null ? "/api/files" : url(rel), init);
 	}
+
+	/** las cabeceras de un PUT: la version que se conoce (If-Match), o que no exista aun (If-None-Match) */
+	static function putHeaders( known : Null<String> ) : Dynamic {
+		var headers : Dynamic = known == null ? { "If-None-Match" : "*" } : { "If-Match" : '"' + known + '"' };
+		Reflect.setField(headers, "Content-Type", "application/octet-stream");
+		return headers;
+	}
+
+	static inline function body( b : Bytes ) return new js.lib.Uint8Array(b.getData(), 0, b.length);
 
 	static function unquote( s : Null<String> ) : Null<String> {
 		if( s == null ) return null;
@@ -206,20 +224,63 @@ class WebAccountStore {
 
 	/**
 	 * sube ya lo pendiente (al ocultar la pagina: keepalive; al desconectarse: se espera, sin keepalive para los grandes); si ya
-	 * estaba subiendo, despues de esa subida
+	 * estaba subiendo, despues de esa subida. closing: la pagina se cierra (pagehide), todo sale ya (sendOnClose)
 	 */
-	public function flush( keepalive = true ) : Promise<Dynamic> {
+	public function flush( keepalive = true, closing = false ) : Promise<Dynamic> {
 		if( timer != null ) {
 			timer.stop();
 			timer = null;
+		}
+		if( closing ) {
+			sendOnClose();
+			return Promise.resolve(null);
 		}
 		if( uploading ) return current.then(function( _ ) return flush(keepalive));
 		return pushPending(keepalive);
 	}
 
+	/**
+	 * La pagina se cierra: despues ya no hay vueltas (ni la subida siguiente de pushPending ni la respuesta). Lo pendiente sale ya,
+	 * cada archivo a la vez: por fetch keepalive lo que cabe (KEEPALIVE_MAX entre todo), y lo demas por el service worker
+	 * (SaveWorker): un fetch normal se corta con la pagina. La subida en curso sin keepalive se cortaria igual: se corta aqui y se
+	 * manda otra vez entera. Todo sigue pendiente en la copia del navegador (META): si no llega, sale en la visita siguiente (si ya
+	 * llego, esa da 412 y se queda lo de la cuenta, que es esto mismo)
+	 */
+	function sendOnClose() {
+		if( unauthorized || closed ) return;
+		closed = true;
+		var rels = [for( k in pending.keys() ) k];
+		var room = KEEPALIVE_MAX;
+		if( inflight != null ) {
+			if( inflight.abort == null ) room -= inflight.size;
+			else {
+				if( rels.indexOf(inflight.rel) < 0 ) rels.push(inflight.rel);
+				try inflight.abort.abort() catch( e : Dynamic ) {}
+			}
+			inflight = null;
+		}
+		for( rel in rels ) {
+			if( blocked.exists(rel) ) continue;
+			var p = ROOT + "/" + rel, known = versions.get(rel);
+			if( !WebFs.isFile(p) ) {
+				if( known != null ) req("DELETE", rel, { "If-Match" : '"' + known + '"' }, null, true).catchError(function( _ ) {});
+				continue;
+			}
+			var b = WebFs.read(p), headers = putHeaders(known);
+			if( b.length <= room ) {
+				room -= b.length;
+				// el navegador no la acepta en keepalive (su cupo, otras peticiones): el service worker
+				req("PUT", rel, headers, body(b), true).catchError(function( _ ) SaveWorker.put(url(rel), headers, b));
+			} else if( !SaveWorker.put(url(rel), headers, b) )
+				// sin service worker, como antes: se corta con la pagina y sale en la visita siguiente
+				req("PUT", rel, headers, body(b)).catchError(function( _ ) {});
+		}
+	}
+
 	/** sube o borra en la cuenta cada archivo pendiente, uno tras otro; lo que falla por la red sigue pendiente */
 	function pushPending( keepalive = false ) : Promise<Dynamic> {
-		if( uploading ) return Promise.resolve(null);
+		// la pagina se cierra: sendOnClose ya lo ha mandado todo
+		if( uploading || closed ) return Promise.resolve(null);
 		var rels = [for( k in pending.keys() ) k];
 		if( rels.length == 0 ) return Promise.resolve(null);
 		uploading = true;
@@ -243,6 +304,8 @@ class WebAccountStore {
 	}
 
 	function pushOne( rel : String, keepalive : Bool ) : Promise<Dynamic> {
+		// la pagina se cierra: sendOnClose ya lo ha mandado y aqui sigue pendiente
+		if( closed ) return Promise.resolve(null);
 		var p = ROOT + "/" + rel;
 		var known = versions.get(rel);
 		// lo que se sube es lo que hay ahora: si vuelve a cambiar mientras sube, se apunta otra vez
@@ -264,9 +327,12 @@ class WebAccountStore {
 		}
 		var b = WebFs.read(p);
 		var lost = unanswered.get(rel);
-		var headers : Dynamic = known == null ? { "If-None-Match" : "*" } : { "If-Match" : '"' + known + '"' };
-		Reflect.setField(headers, "Content-Type", "application/octet-stream");
-		return req("PUT", rel, headers, new js.lib.Uint8Array(b.getData(), 0, b.length), keepalive && b.length < 60000).then(function( r ) {
+		var ka = keepalive && b.length < KEEPALIVE_MAX;
+		var abort = ka ? null : new js.html.AbortController();
+		var mine = { rel : rel, size : b.length, abort : abort };
+		inflight = mine;
+		return req("PUT", rel, putHeaders(known), body(b), ka, abort).then(function( r ) {
+			if( inflight == mine ) inflight = null;
 			unanswered.remove(rel);
 			if( r.ok ) {
 				var v = unquote(r.headers.get("ETag"));
@@ -285,6 +351,7 @@ class WebAccountStore {
 			pending.set(rel, true);
 			throw "PUT " + r.status;
 		}, function( e : Dynamic ) : Void {
+			if( inflight == mine ) inflight = null;
 			// sin respuesta (la red): quiza el servidor lo guardo; entonces el 412 del reintento es de esta pestana (afterLost)
 			unanswered.set(rel, b);
 			throw e;
