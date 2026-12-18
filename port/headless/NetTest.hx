@@ -208,6 +208,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// el sitio al volver, el ultimo que ha visto el servidor (ServerWorlds.keepPlace): hl port/out/net_test.hl --sitio
+		if( Sys.args().indexOf("--sitio") >= 0 ) {
+			placeTest("port/out/net_test_sitio");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los campos de la partida que manda un servidor hostil (SPatch, SRecord): hl port/out/net_test.hl --parches
 		if( Sys.args().indexOf("--parches") >= 0 ) {
 			hostilePatchTest("port/out/net_test_parches");
@@ -273,6 +279,7 @@ class NetTest {
 		sharedKeepTest(Sys.args().length > 0 ? Sys.args()[0] + "_sauvegarde" : "port/out/net_test_sauvegarde");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
+		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
@@ -3937,6 +3944,102 @@ class NetTest {
 			&& si.record.tuto.spots != null && si.record.tuto.spots.length < 100
 			&& si.instance.world.block(si.record.tuto.spots[0], si.record.tuto.spots[1], si.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
 		check("partida: todos siguen conectados", Lambda.foreach([own, ana, ida], c -> !c.closed && c.kicked == null), ana.lastEvent());
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * El sitio al volver es el ultimo que ha visto el servidor (ServerWorlds.keepPlace), no el de la ultima partida que mando el
+	 * juego (cada 2 minutos): con la conexion cortada sin despedirse, echado por mensajes de mas (RFlood), saliendo normal, yendo al
+	 * hangar y con una partida del juego que trae un sitio viejo. Recien aterrizado y sin estado aun, en su nave (-1), no en el sitio
+	 * del planeta de antes.
+	 */
+	static function placeTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55186);
+		clients = [];
+		var lic = TutoSetup.PLANET;
+		function st( x : Float, y : Float, z : Float, yaw : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : yaw, pitch : 0.25, flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		// entra (partida nueva la primera vez) y espera su partida (SRecord) y, si esta en un planeta, que este listo
+		function join() : { c : TestClient, rec : Dynamic, s : GameServer.Session } {
+			var c = add(new TestClient("Paz", secret(401)));
+			c.tcp(55186);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) c.client.send(CNewGame(false));
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null; }, 30);
+			var s = @:privateAccess server.sessionById(c.id);
+			if( rec != null && rec.uni.space != true ) until(() -> s.instance != null && s.instance.ready(), 30);
+			return { c : c, rec : rec, s : s };
+		}
+		// anda hasta x, y, z (CState) y espera a que el servidor lo vea
+		function walk( j : { c : TestClient, rec : Dynamic, s : GameServer.Session }, x : Float, y : Float, z : Float, yaw : Float ) : Bool {
+			j.c.client.send(CState(st(x, y, z, yaw)));
+			return until(() -> j.s.pos != null && Math.abs(j.s.pos.x - x) < 0.001 && Math.abs(j.s.pos.z - z) < 0.001);
+		}
+		function cut( j : { c : TestClient, rec : Dynamic, s : GameServer.Session } ) {
+			@:privateAccess j.c.client.channel.transport.close("cable cut");
+			until(() -> j.s.state == SClosed);
+		}
+		function placeIs( rec : Dynamic, x : Float, y : Float, z : Float, yaw : Float ) : Bool
+			return rec != null && rec.uni.space != true && Math.abs(rec.px - x) < 0.001 && Math.abs(rec.py - y) < 0.001 && Math.abs(rec.pz - z) < 0.001
+				&& Math.abs(rec.yaw - yaw) < 0.001 && Math.abs(rec.pitch - 0.25) < 0.001;
+		function place( rec : Dynamic ) return rec == null ? "sin partida" : rec.px + "," + rec.py + "," + rec.pz + " yaw " + rec.yaw;
+
+		// 1) aterriza, anda y se corta la conexion sin la ultima partida del juego: vuelve donde estaba
+		var j = join();
+		j.c.client.send(CLand("", lic));
+		check("sitio: aterriza", until(() -> j.s.instance != null && j.s.instance.ready(), 30));
+		check("sitio: recien aterrizado, en su nave", j.s.record.px == -1 && j.s.record.pz == -1, place(j.s.record));
+		check("sitio: anda", walk(j, 20.5, 30.5, 41, 1.25));
+		cut(j);
+		j = join();
+		check("sitio: conexion cortada: vuelve donde estaba", placeIs(j.rec, 20.5, 30.5, 41, 1.25), place(j.rec));
+
+		// 2) la partida que manda el juego con un sitio viejo: se queda el del servidor
+		check("sitio: anda otra vez", walk(j, 25.5, 30.5, 42, 0.5));
+		var old : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
+		old.px = 20.5;
+		old.pz = 41;
+		var mark = old.life = 37;
+		j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(old)))));
+		check("sitio: la partida del juego, tomada", until(() -> j.s.record.life == mark, 6));
+		check("sitio: con un sitio viejo, el del servidor", placeIs(j.s.record, 25.5, 30.5, 42, 0.5), place(j.s.record));
+
+		// 3) echado por mensajes de mas (como al recoger un monton de sueltos con un juego de antes): vuelve donde estaba
+		check("sitio: anda antes de echarle", walk(j, 30.5, 35.5, 43, -1));
+		for( i in 0...700 ) j.c.client.send(CPing(i));
+		check("sitio: echado por mensajes de mas", until(() -> j.c.kicked == RFlood && j.s.state == SClosed), j.c.lastEvent());
+		j = join();
+		check("sitio: echado: vuelve donde estaba", placeIs(j.rec, 30.5, 35.5, 43, -1), place(j.rec));
+
+		// 4) al hangar: el ultimo sitio en el planeta, ya en su partida; cortado alli, vuelve a ese sitio
+		check("sitio: anda hasta la nave", walk(j, 35.5, 35.5, 44, 2));
+		j.c.client.send(CWhere(WHangar));
+		check("sitio: al hangar, su partida con el ultimo sitio", until(() -> placeIs(j.s.record, 35.5, 35.5, 44, 2)), place(j.s.record));
+		cut(j);
+		j = join();
+		check("sitio: cortado en el hangar: vuelve a ese sitio", placeIs(j.rec, 35.5, 35.5, 44, 2), place(j.rec));
+
+		// 5) despega y vuelve a aterrizar, cortado antes de mandar su primer estado: en su nave, no en el sitio de antes
+		j.c.client.send(CTakeoff);
+		until(() -> j.s.instance == null);
+		j.c.client.send(CLand("", lic));
+		until(() -> j.s.instance != null && j.s.instance.ready(), 30);
+		cut(j);
+		j = join();
+		check("sitio: cortado recien aterrizado: en su nave", j.rec != null && j.rec.uni.space != true && j.rec.px == -1 && j.rec.pz == -1, place(j.rec));
+
+		// 6) sale normal (CBye, sin la ultima partida del juego): vuelve donde estaba
+		check("sitio: anda una ultima vez", walk(j, 40.5, 45.5, 45, 0.75));
+		j.c.client.close();
+		until(() -> j.s.state == SClosed);
+		j = join();
+		check("sitio: salida normal: vuelve donde estaba", placeIs(j.rec, 40.5, 45.5, 45, 0.75), place(j.rec));
 		server.stop();
 		clients = [];
 	}

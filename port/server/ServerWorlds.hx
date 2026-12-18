@@ -295,6 +295,34 @@ class ServerWorlds {
 		dirtyRecords.set(s.uid, s);
 	}
 
+	/**
+	 * El sitio de su partida (px, py, pz, yaw, pitch) es el que ve el servidor: su ultimo estado (CState, ya mirado por el
+	 * anti-triche), a pie o en su nave, en un planeta suyo o al que ha ido (uni.visit). Se toma en cada guardado de la partida
+	 * (commit), al irse al hangar o a la nodriza (CWhere) y al salir (onLeave). Antes solo valia el de la partida que manda el
+	 * juego (cada 2 minutos, F5, al despegar): echado, con la conexion cortada o la pestana cerrada, volvia a ese sitio viejo.
+	 * false si no lo sabe: en el espacio, en el hangar o la nodriza, en un planeta de otra galaxia (Rejoindre), muerto por el
+	 * anti-triche o recien llegado sin estado aun (leaveInstance lo borra); entonces vale el de la partida (clientRecord)
+	 */
+	public function keepPlace( s : Session ) : Bool {
+		var r = s.record, p = s.pos;
+		if( r == null || p == null || s.instance == null || away(s) || elsewhere(s) || server.cheat.dead(s) ) return false;
+		r.px = p.x;
+		r.py = p.y;
+		r.pz = p.z;
+		r.yaw = p.yaw;
+		r.pitch = p.pitch;
+		r.fly = false;
+		return true;
+	}
+
+	/** al aterrizar (land, cometLand): en su nave, como hace el juego (GalaxyApp: -1). Si no, hasta su primer estado alli la partida
+	    guardaba el sitio del planeta de antes, y echado enseguida volvia a ese sitio en el nuevo */
+	static function placeAboard( r : SaveInfo ) {
+		r.px = r.py = r.pz = -1;
+		r.yaw = r.pitch = 0;
+		r.fly = false;
+	}
+
 	/** la partida de s cambiada desde GameServer (licencias de mas de un gestor): se guarda como las demas */
 	public function recordChanged( s : Session ) saveRecord(s);
 
@@ -316,14 +344,15 @@ class ServerWorlds {
 		var info = SaveData.parse(o, s.uid);
 		var r = s.record;
 		if( info == null || r == null ) return;
-		// anti-triche: el sitio, el que ha visto el servidor (no uno inventado para aparecer alli al volver)
-		server.cheat.recordPlace(s, info, r);
 		// en el planeta de otro jugador al que ha ido (land: uni.visit) el sitio se guarda como en los suyos, y al volver entra en
 		// el. En uno de otra galaxia que no es ese (Rejoindre de los moderadores) su partida sigue en su galaxia (al volver, en el
 		// espacio): el sitio de alli no es el de su partida y se queda el de antes (antes se tomaba, y al volver el juego cargaba el
 		// planeta de la partida con ese sitio, que podia caer fuera de el)
 		var foreign = elsewhere(s);
-		if( !foreign ) {
+		// el sitio: el que ve el servidor (keepPlace), no el de la partida. Solo si no lo sabe, el de la partida, con el anti-triche
+		// (recordPlace: en el hangar o la nodriza, el de antes)
+		if( !foreign && !keepPlace(s) ) {
+			server.cheat.recordPlace(s, info, r);
 			r.px = info.px;
 			r.py = info.py;
 			r.pz = info.pz;
@@ -587,6 +616,7 @@ class ServerWorlds {
 		}
 		var inst = enterRow(s, row);
 		if( s.ship != null ) s.ship.clearLoot();
+		placeAboard(s.record);
 		if( galaxy == "" ) {
 			var uni = s.record.uni;
 			uni.planetId = pid;
@@ -784,6 +814,9 @@ class ServerWorlds {
 	}
 
 	public function onLeave( s : Session ) {
+		// donde estaba al irse (echado, conexion cortada, pestana cerrada: sin ultima partida del juego), antes de dejar el planeta
+		// (leaveInstance borra s.pos): al volver, alli
+		if( keepPlace(s) ) saveRecord(s);
 		// lo que sigue suelto a bordo pasa a su inventario: si no, se perdia con la sesion (ServerShip.keepLoot)
 		if( s.ship != null && s.record != null ) s.ship.keepLoot();
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
@@ -825,6 +858,7 @@ class ServerWorlds {
 			biome : p.biome, size : 1, gen : gen.Generator.VERSION, shipAt : "", access : "" };
 		var inst = enterRow(s, row);
 		if( s.ship != null ) s.ship.clearLoot();
+		placeAboard(info);
 		uni.planetId = p.id;
 		uni.space = null;
 		uni.visit = null;
@@ -1699,6 +1733,8 @@ class ServerWorlds {
 	public function commit() {
 		var records = dirtyRecords;
 		dirtyRecords = new Map();
+		// cada partida que se guarda, con el sitio donde esta ahora (keepPlace)
+		for( s in records ) keepPlace(s);
 		if( !persist([for( inst in instances ) inst], records) )
 			for( uid => s in records ) if( !dirtyRecords.exists(uid) ) dirtyRecords.set(uid, s);
 	}
