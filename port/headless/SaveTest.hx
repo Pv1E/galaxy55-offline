@@ -599,6 +599,61 @@ class SaveTest {
 			check(what + ": se vuelve a leer igual", SaveData.read(id) != null && SaveData.read(id).name == want);
 		}
 		SaveData.delete(id);
+		zipSizes();
+	}
+
+	/**
+	 * Un .g55 con tamanos falsos en su directorio central (SaveArchive.sizeMax): se ve como ilegible en la lista y no se lee, sin
+	 * reservar lo que dice. Antes, con 2 GiB en meta.json, el juego se quedaba sin memoria al abrir la lista de partidas
+	 */
+	static function zipSizes() {
+		var id = "savetest_tamanos", path = SaveData.archivePath(id);
+		var x = rich("Tamanos");
+		x.id = id;
+		var good = SaveArchive.encode(x, THUMB);
+		// las entradas del directorio central y, con patched, una copia con value en at (20: csize, 24: usize) en las de names
+		function entries( b : haxe.io.Bytes, f : String -> Int -> Void ) {
+			var e = b.length - 22;
+			while( b.getInt32(e) != 0x06054B50 ) e--;
+			var p = b.getInt32(e + 16);
+			for( _ in 0...b.getUInt16(e + 10) ) {
+				var nl = b.getUInt16(p + 28);
+				f(b.getString(p + 46, nl), p);
+				p += 46 + nl + b.getUInt16(p + 30) + b.getUInt16(p + 32);
+			}
+		}
+		function patched( names : Array<String>, at : Int, value : Int ) : haxe.io.Bytes {
+			var b = good.sub(0, good.length);
+			entries(b, function( n, p ) if( names.indexOf(n) >= 0 ) b.setInt32(p + at, value));
+			return b;
+		}
+		var bigOnes = [];
+		entries(good, function( n, _ ) if( n != "meta.json" && n != "thumb.png" ) bigOnes.push(n));
+		var cases = [
+			{ what : "meta.json de 2 GiB", b : patched(["meta.json"], 24, 0x7FFFFFF0) },
+			{ what : "meta.json de tamano negativo", b : patched(["meta.json"], 24, -5) },
+			{ what : "meta.json de 2 MiB", b : patched(["meta.json"], 24, 2 << 20) },
+			{ what : "miniatura de 2 MiB", b : patched(["thumb.png"], 24, 2 << 20) },
+			{ what : "game.json de 2 GiB", b : patched(["game.json"], 24, 0x7FFFFFF0) },
+			{ what : "planets/current.bin de 100 MiB", b : patched(["planets/current.bin"], 24, 100 << 20) },
+			{ what : "meta.json comprimido de 2 GiB", b : patched(["meta.json"], 20, 0x7FFFFFF0) },
+			{ what : bigOnes.length + " entradas de 64 MiB", b : patched(bigOnes, 24, 64 << 20) },
+		];
+		check("zip: " + bigOnes.length + " entradas aparte de meta.json y la miniatura (mas de 256 MiB con 64 MiB cada una)", bigOnes.length >= 4, bigOnes.join(","));
+		for( c in cases ) {
+			SaveData.delete(id);
+			sys.io.File.saveBytes(path, c.b);
+			var l = try [for( s in SaveData.list() ) if( s.id == id ) s] catch( e : Dynamic ) null;
+			check("zip con " + c.what + ": ilegible en la lista", l != null && l.length == 1 && l[0].unreadable != null, l == null ? "excepcion" : l.length == 1 ? l[0].name : "" + l.length);
+			check("zip con " + c.what + ": no se lee", SaveData.read(id) == null && !SaveArchive.check(c.b));
+			if( c.what.indexOf("miniatura") >= 0 ) check("zip con " + c.what + ": sin miniatura", (try SaveData.thumb(id) catch( e : Dynamic ) null) == null);
+		}
+		SaveData.delete(id);
+		sys.io.File.saveBytes(path, good);
+		var l = [for( s in SaveData.list() ) if( s.id == id ) s];
+		var r = SaveData.read(id);
+		check("zip normal: en la lista y se lee", l.length == 1 && l[0].unreadable == null && r != null && r.name == "Tamanos" && SaveData.thumb(id) != null);
+		SaveData.delete(id);
 	}
 
 	// ---------------------------------------------------------------- ajustes

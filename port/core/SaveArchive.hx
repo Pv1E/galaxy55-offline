@@ -59,6 +59,17 @@ class SaveArchive {
 	static inline var LOCAL = 0x04034B50;
 	static inline var CENTRAL = 0x02014B50;
 	static inline var END = 0x06054B50;
+	/**
+	 * Lo mas que se descomprime de una entrada, segun su directorio central: meta.json y la miniatura ocupan unos KiB, el resto
+	 * (game.json, los cambios de cada planeta, la nave) mucho menos de ENTRY_MAX en cualquier partida, y todas juntas menos de
+	 * TOTAL_MAX. Antes se reservaba lo que dijera el zip: un .g55 con 2 GiB de tamano en una entrada se quedaba sin memoria, y
+	 * como la lista de partidas (SaveData.list) lee el meta.json de todas, el juego se cerraba cada vez que se abria el menu
+	 */
+	static inline var SMALL_MAX = 1 << 20;
+	static inline var ENTRY_MAX = 64 << 20;
+	static inline var TOTAL_MAX = 256 << 20;
+
+	static inline function sizeMax( name : String ) return name == "meta.json" || name == "thumb.png" ? SMALL_MAX : ENTRY_MAX;
 
 	/**
 	 * Las entradas de un zip, leidas de su directorio central (al final del archivo). Error si el archivo no acaba como un zip
@@ -72,7 +83,7 @@ class SaveArchive {
 		if( e < stop ) throw new SaveError("no termina como un zip (cortado)");
 		var n = b.getUInt16(e + 10), size = b.getInt32(e + 12), at = b.getInt32(e + 16);
 		if( at < 0 || size < 0 || at + size > e ) throw new SaveError("directorio del zip fuera del archivo");
-		var out = [];
+		var out = [], total = 0;
 		for( i in 0...n ) {
 			if( at + 46 > e || b.getInt32(at) != CENTRAL ) throw new SaveError("directorio del zip mal formado");
 			var method = b.getUInt16(at + 10), crc = b.getInt32(at + 16), csize = b.getInt32(at + 20), usize = b.getInt32(at + 24);
@@ -82,6 +93,9 @@ class SaveArchive {
 			if( local < 0 || local + 30 > b.length || b.getInt32(local) != LOCAL ) throw new SaveError(name + ": cabecera perdida");
 			var offset = local + 30 + b.getUInt16(local + 26) + b.getUInt16(local + 28);
 			if( csize < 0 || offset + csize > b.length ) throw new SaveError(name + ": datos cortados");
+			checkSize(name, usize);
+			total += usize;
+			if( total > TOTAL_MAX ) throw new SaveError("zip demasiado grande una vez descomprimido");
 			out.push({ name : name, method : method, crc : crc, csize : csize, usize : usize, offset : offset });
 		}
 		return out;
@@ -92,8 +106,15 @@ class SaveArchive {
 		return null;
 	}
 
+	/** el tamano descomprimido de una entrada, si no pasa de lo que puede tener (sizeMax) */
+	static function checkSize( name : String, usize : Int ) {
+		if( usize < 0 || usize > sizeMax(name) ) throw new SaveError(name + ": tamano fuera de lo normal (" + usize + ")");
+	}
+
 	/** los datos de una entrada, descomprimidos y con su CRC comprobado (Reader.unzip no lo hace) */
 	public static function data( b : haxe.io.Bytes, it : ZipItem ) : haxe.io.Bytes {
+		checkSize(it.name, it.usize);
+		if( it.csize < 0 || it.offset < 0 || it.offset + it.csize > b.length ) throw new SaveError(it.name + ": datos cortados");
 		var raw = b.sub(it.offset, it.csize), out : haxe.io.Bytes;
 		switch( it.method ) {
 		case 0:
@@ -393,6 +414,7 @@ class SaveArchive {
 			while( e >= 0 && t.getInt32(e) != END ) e--;
 			if( e < 0 ) throw new SaveError("no termina como un zip (cortado)");
 			var cdSize = t.getInt32(e + 12), cdAt = t.getInt32(e + 16);
+			if( cdAt < 0 || cdAt > size - 22 ) throw new SaveError("directorio del zip fuera del archivo");
 			var base = size - tail;
 			var cd = if( cdAt >= base ) t.sub(cdAt - base, t.length - (cdAt - base)) else {
 				f.seek(cdAt, SeekBegin);
@@ -401,14 +423,20 @@ class SaveArchive {
 			// un zip con solo el directorio central y el final: items() lee sus entradas (offset del archivo entero)
 			var n = t.getUInt16(e + 10);
 			var out = new Map<String, haxe.io.Bytes>();
-			var at = 0;
+			var at = 0, total = 0;
 			for( i in 0...n ) {
 				if( at + 46 > cd.length || cd.getInt32(at) != CENTRAL ) throw new SaveError("directorio del zip mal formado");
 				var method = cd.getUInt16(at + 10), crc = cd.getInt32(at + 16), csize = cd.getInt32(at + 20), usize = cd.getInt32(at + 24);
 				var nl = cd.getUInt16(at + 28), xl = cd.getUInt16(at + 30), cl = cd.getUInt16(at + 32), local = cd.getInt32(at + 42);
 				var name = cd.getString(at + 46, nl);
 				at += 46 + nl + xl + cl;
+				// los tamanos de todas, como items(): una partida que no se podra leer sale ya como ilegible en la lista
+				if( csize < 0 || csize > size ) throw new SaveError(name + ": datos cortados");
+				checkSize(name, usize);
+				total += usize;
+				if( total > TOTAL_MAX ) throw new SaveError("zip demasiado grande una vez descomprimido");
 				if( names.indexOf(name) < 0 ) continue;
+				if( local < 0 || local + 30 > size ) throw new SaveError(name + ": cabecera perdida");
 				f.seek(local, SeekBegin);
 				var h = f.read(30);
 				if( h.getInt32(0) != LOCAL ) throw new SaveError(name + ": cabecera perdida");
