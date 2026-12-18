@@ -85,6 +85,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo lo suelto a bordo y no recogido, que pasa al inventario al desconectarse: hl port/out/net_test.hl --sintetizador
+		if( Sys.args().indexOf("--sintetizador") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			shipLootTest("port/out/net_test_sintetizador");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo Rejoindre (y su sitio a pie): hl port/out/net_test.hl --rejoindre
 		if( Sys.args().indexOf("--rejoindre") >= 0 ) {
 			PortRules.apply();
@@ -226,6 +233,7 @@ class NetTest {
 		econTest(Sys.args().length > 0 ? Sys.args()[0] + "_eco" : "port/out/net_test_eco");
 		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
+		shipLootTest(Sys.args().length > 0 ? Sys.args()[0] + "_sintetizador" : "port/out/net_test_sintetizador");
 		hangarTest(Sys.args().length > 0 ? Sys.args()[0] + "_hangar" : "port/out/net_test_hangar");
 		shipChestsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cantinas" : "port/out/net_test_cantinas");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
@@ -2680,6 +2688,88 @@ class NetTest {
 	 * suelto de a bordo, fabrica el servidor (con los bloques de la zona o del inventario), el stockage no crea nada y lo que se
 	 * tira a bordo queda en la nave.
 	 */
+	/**
+	 * Lo suelto a bordo (ServerShip.loot) no esta en la partida: al desconectarse pasa al inventario, lo que quepa (keepLoot), y al
+	 * volver lo tiene. Lo fabricado por el sintetizador sin recoger y lo tirado a bordo; despues, al parar el servidor con el dentro.
+	 */
+	static function shipLootTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55171);
+		clients = [];
+		var f = add(new TestClient("Fia", secret(41)));
+		f.tcp(55171);
+		until(() -> f.welcome != null);
+		f.client.send(CSetMode(false));
+		f.client.send(CNewGame(false));
+		until(() -> f.has(m -> m.match(SRecord(_))) && lastInv(f) != null);
+		var wood = Block.get(BWood), rock = Block.get(BRock);
+		// una madera en la zona del sintetizador (sin otra en el inventario: la receta gasta la de la zona) y a fabricar; lo que
+		// sale se queda suelto a bordo. owed: lo que hay suelto, por bloque
+		function craft( c : TestClient, seq : Int ) : Map<Int, Int> {
+			var cs = @:privateAccess server.sessionById(c.id);
+			var ship = server.worlds.shipOf(cs);
+			var a = ship.crafts[0];
+			server.worlds.items.devGive(cs, wood, 1);
+			until(() -> count(lastInv(c), wood.index) == 1);
+			var slot = -1, li = lastInv(c);
+			for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == wood.index ) slot = i + 1;
+			var here = ship.world.block(a.x, a.y, a.z);
+			c.client.send(CShipSet(seq, a.x, a.y, a.z, here == null ? 0 : here.index, wood.index, slot));
+			until(() -> c.has(m -> m.match(SSetResult(_, true, _))) && a.engine.checkAll() != null);
+			var n0 = Lambda.count(ship.loot);
+			c.client.send(CShipCraft(a.out.x, a.out.y, a.out.z));
+			check("sintetizador: lo fabricado queda suelto a bordo", until(() -> Lambda.count(ship.loot) > n0));
+			var owed = new Map<Int, Int>();
+			for( l in ship.loot ) owed.set(l.b.index, (owed.exists(l.b.index) ? owed.get(l.b.index) : 0) + l.n);
+			return owed;
+		}
+		// vuelve a entrar (la misma identidad): el inventario que le manda el servidor
+		function back() : TestClient {
+			var c = add(new TestClient("Fia", secret(41)));
+			c.tcp(55171);
+			until(() -> c.welcome != null && lastInv(c) != null);
+			return c;
+		}
+		// lo que tenia de cada uno al irse (base) y lo suelto (owed): al volver, todo en el inventario
+		function counts( c : TestClient, owed : Map<Int, Int> ) return [for( k in owed.keys() ) k => count(lastInv(c), k)];
+		function has( c : TestClient, owed : Map<Int, Int>, base : Map<Int, Int> ) : Bool {
+			for( k => n in owed ) if( count(lastInv(c), k) != base.get(k) + n ) return false;
+			return true;
+		}
+		function list( c : TestClient, owed : Map<Int, Int>, base : Map<Int, Int> )
+			return [for( k => n in owed ) Block.all[k].k + " " + base.get(k) + "+" + n + " -> " + count(lastInv(c), k)].join(", ");
+		var owed = craft(f, 1);
+		// y tres rocas tiradas a bordo
+		var fs = @:privateAccess server.sessionById(f.id);
+		var a = server.worlds.shipOf(fs).crafts[0];
+		server.worlds.items.devGive(fs, rock, 3);
+		until(() -> count(lastInv(f), rock.index) == 3);
+		f.client.send(CState({ id : 0, x : a.x + 0.5, y : a.y + 0.5, z : a.z + WorldData.SHIP_Z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		var rs = -1, ri = lastInv(f);
+		for( i in 0...ri.t.length ) if( ri.t[i] != null && ri.t[i].k == rock.index ) rs = i + 1;
+		f.client.send(CThrow(2, rs, 3));
+		until(() -> f.has(m -> m.match(SInventory(2, _))) && count(lastInv(f), rock.index) == 0);
+		owed.set(rock.index, 3);
+		var base = counts(f, owed);
+		f.client.close();
+		until(() -> @:privateAccess server.sessionById(f.id) == null);
+		var g = back();
+		check("sintetizador: al desconectarse, lo suelto a bordo pasa al inventario", has(g, owed, base), list(g, owed, base));
+		// parar el servidor con el dentro: tambien
+		var owed2 = craft(g, 3);
+		var base2 = counts(g, owed2);
+		server.stop();
+		clients = [];
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55171);
+		var h = back();
+		check("sintetizador: al parar el servidor, tambien", has(h, owed2, base2), list(h, owed2, base2));
+		server.stop();
+		clients = [];
+	}
+
 	static function shipTest( dir : String ) {
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);
