@@ -205,6 +205,7 @@ class NetTest {
 		if( Sys.args().indexOf("--partida") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
 			recordLimitsTest("port/out/net_test_partida");
+			serverRecordTest("port/out/net_test_partida_servidor");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -279,6 +280,7 @@ class NetTest {
 		sharedKeepTest(Sys.args().length > 0 ? Sys.args()[0] + "_sauvegarde" : "port/out/net_test_sauvegarde");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
+		serverRecordTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida_servidor" : "port/out/net_test_partida_servidor");
 		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
@@ -3918,10 +3920,9 @@ class NetTest {
 		check("partida: una Base de datos inflada no se guarda", sa.record.kub.seen.length == names.length && logLines("not taken (too big)").length == 1,
 			sa.record.kub.seen.length + " vistos (" + zip + " bytes comprimidos)");
 		sa.record.kub = kub;
-		var before = sa.record.savedWith;
 		sendRecord(ana, sa, f -> f.savedWith = "1.1" + StringTools.lpad("", "x", 1500000));
-		check("partida: una version de mas de 1 MiB no se guarda", sa.record.savedWith == before, sa.record.savedWith == null ? "null" : sa.record.savedWith.length + " caracteres");
-		sa.record.savedWith = before;
+		check("partida: una version de mas de 1 MiB no se guarda (la pone el servidor)", sa.record.savedWith == GameVersion.VERSION,
+			sa.record.savedWith == null ? "null" : sa.record.savedWith.length + " caracteres");
 		var pos = sa.record.uni.pos.copy();
 		sendRecord(ana, sa, f -> f.uni.pos = [for( i in 0...500000 ) 1]);
 		check("partida: un sitio en el mapa de medio millon de numeros no se guarda", sa.record.uni.pos.length == pos.length, sa.record.uni.pos.length + " numeros");
@@ -3932,8 +3933,8 @@ class NetTest {
 		until(() -> sa.instance != null && Licenses.has(sa.record.uni, lic), 30);
 		sendRecord(ana, sa, f -> f.uni.planets = [for( i in 0...10000 ) { id : lic, edits : [], events : ["christmas", "christmas", StringTools.lpad("", "z", 40)] }]);
 		var mine = sa.record.uni.planets.filter(p -> p.id == lic);
-		check("partida: un planeta una sola vez, con los eventos que existen", Licenses.has(sa.record.uni, lic) && mine.length == 1
-			&& mine[0].events.join(",") == "christmas", mine.length + " " + (mine.length > 0 ? mine[0].events.length + " eventos" : ""));
+		check("partida: los planetas visitados del juego no se toman (el de ahora no esta)", Licenses.has(sa.record.uni, lic) && mine.length == 0,
+			mine.length + " " + (mine.length > 0 ? mine[0].events.length + " eventos" : ""));
 
 		// 3) el tutorial: los sitios de sus bloques los pone el servidor al aterrizar; los del juego no cuentan, tampoco antes
 		sendRecord(ida, si, f -> f.tuto.spots = [for( i in 0...100000 ) 5]);
@@ -3944,6 +3945,215 @@ class NetTest {
 			&& si.record.tuto.spots != null && si.record.tuto.spots.length < 100
 			&& si.instance.world.block(si.record.tuto.spots[0], si.record.tuto.spots[1], si.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
 		check("partida: todos siguen conectados", Lambda.foreach([own, ana, ida], c -> !c.closed && c.kicked == null), ana.lastEvent());
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Lo que el servidor lleva el mismo de la partida y ya no toma de la que manda el juego (CSaveRecord): los planetas visitados con
+	 * lo de su fila (eventos, version del generador, sitio de la nave), el sitio en el mapa al aterrizar, en el espacio o no, el
+	 * hangar y la nodriza (CWhere, inMother), el tutorial y cuando se guardo. Una partida del juego trucada no cambia nada de eso;
+	 * los visitados de antes sin eventos se reparan al entrar, y los planetas de una partida solo aun sin fila no pierden nada
+	 */
+	static function serverRecordTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55128);
+		clients = [];
+		// las filas nuevas sin eventos (en enero): los de A se ven solo si vienen de su fila
+		CalendarEvents.forcedDay = 105;
+		var oldGen = gen.Generator.MIN_VERSION < gen.Generator.VERSION ? gen.Generator.VERSION - 1 : gen.Generator.VERSION;
+		var seq = 500;
+		function join() : { c : TestClient, rec : Dynamic, s : GameServer.Session } {
+			var c = add(new TestClient("Rui", secret(411)));
+			c.tcp(55128);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) c.client.send(CNewGame(false));
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null; }, 30);
+			var s = @:privateAccess server.sessionById(c.id);
+			if( rec != null && rec.uni.space != true ) until(() -> s.instance != null && s.instance.ready(), 30);
+			return { c : c, rec : rec, s : s };
+		}
+		var j = join();
+		var uid = j.s.uid;
+		function cut() {
+			@:privateAccess j.c.client.channel.transport.close("cable cut");
+			until(() -> j.s.state == SClosed);
+			j = join();
+		}
+		// manda su partida (la del servidor con f aplicado) y espera a que el servidor la tome: la vida, que se toma, lleva la marca
+		function sendRec( f : SaveData.SaveInfo -> Void ) : Bool {
+			var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
+			f(fake);
+			var mark = fake.life = 10 + (++seq % 80);
+			j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+			return until(() -> j.s.record.life == mark, 6);
+		}
+		function landOn( pid : Int ) : Bool {
+			j.c.client.send(CLand("", pid));
+			return until(() -> j.s.instance != null && j.s.instance.row.pid == pid && j.s.instance.ready(), 30);
+		}
+		function takeoff() : Bool {
+			j.c.client.send(CTakeoff);
+			return until(() -> j.s.instance == null && j.s.record.uni.space == true);
+		}
+		function where( w : ClientPlace ) {
+			j.c.client.send(CWhere(w));
+			until(() -> j.s.clientPlace == w);
+		}
+		function visited( id : Int ) : SaveData.UniPlanet return Lambda.find(j.s.record.uni.planets, p -> p.id == id);
+		function desc( p : Dynamic ) : String return p == null ? "no esta" : "v" + p.genVersion + " " + Std.string(p.events) + " " + Std.string(p.shipAt);
+		function events( p : Dynamic ) : String return p == null || p.events == null ? "null" : (p.events : Array<String>).join(",");
+		function fromRowOf( p : Dynamic, pid : Int ) : Bool {
+			var row = server.db.getPlanet(uid + ":" + pid);
+			return p != null && row != null && p.genVersion == row.gen && events(p) == CalendarEvents.decode(row.events).join(",");
+		}
+		function mapPos() : String return j.s.record.uni.pos.join(",") + (j.s.record.uni.ship == null ? "" : " nave " + j.s.record.uni.ship.x);
+		function dbRecord() : SaveData.SaveInfo {
+			@:privateAccess server.worlds.commit();
+			return SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		}
+		var ids = [];
+		for( sy in ExpData.ExpOffline.make(j.s.record.uni.seed, j.s.record.uni.start).systems ) for( p in sy.planets ) if( ids.length < 4 ) ids.push(p.id);
+		var a = ids[0], b = ids[1], c = ids[2], d = ids[3];
+
+		// 1) aterriza en A: en el mapa en A, sin la nave en el espacio; su fila con eventos, una version de antes y el sitio de la nave
+		check("partida del servidor: aterriza en A", landOn(a));
+		check("partida del servidor: en A, en el mapa [2, A] y sin nave", mapPos() == "2," + a && visited(a) == null, mapPos());
+		j.s.instance.row.events = "christmas";
+		j.s.instance.row.gen = oldGen;
+		j.c.client.send(CShipMove(30, 40));
+		check("partida del servidor: la fila de A con eventos, version y nave", until(() -> {
+			var row = server.db.getPlanet(uid + ":" + a);
+			row != null && row.shipAt != "" && row.events == "christmas" && row.gen == oldGen;
+		}));
+
+		// 2) en el espacio el mapa aun es el del juego
+		check("partida del servidor: despega", takeoff());
+		check("partida del servidor: en el espacio, el mapa del juego se toma", sendRec(f -> { f.uni.pos = [0, 12, 34]; f.uni.ship = { x : 12.5, y : 34.5 }; })
+			&& mapPos() == "0,12,34 nave 12.5", mapPos());
+
+		// 3) aterriza en B: A pasa a los visitados con lo de su fila (como hace el juego, landOnPlanet); en el mapa en B
+		check("partida del servidor: aterriza en B", landOn(b));
+		var pa = visited(a);
+		check("partida del servidor: A en los visitados, con los eventos, la version y la nave de su fila", pa != null && events(pa) == "christmas"
+			&& pa.genVersion == oldGen && pa.shipAt != null && pa.shipAt.x == 30 && pa.shipAt.y == 40 && visited(b) == null, desc(pa));
+		check("partida del servidor: en B, en el mapa [2, B] y sin nave", mapPos() == "2," + b, mapPos());
+
+		// 4) partidas del juego trucadas: no cambian nada de lo que lleva el servidor
+		var tutorial = j.s.record.tutorial;
+		check("partida del servidor: la partida trucada, tomada", sendRec(f -> {
+			f.tutorial = tutorial != true;
+			f.saved = 0;
+			f.savedWith = "0.1";
+			f.hangar = true;
+			f.mothership = true;
+			f.inMother = { x : 10, y : 10, z : 10, yaw : 0, pitch : 0 };
+			f.uni.space = true;
+			f.uni.planets = [{ id : a, edits : [], genVersion : 0 }];
+			f.uni.pos = [0, 1, 1];
+			f.uni.ship = { x : 1., y : 1. };
+		}));
+		var r = j.s.record;
+		pa = visited(a);
+		check("partida del servidor: la trucada no cambia el tutorial, la fecha, el hangar, la nodriza ni el espacio", r.tutorial == tutorial
+			&& r.saved > 0 && r.savedWith == GameVersion.VERSION && r.hangar == null && r.mothership == null && r.inMother == null && r.uni.space != true,
+			r.tutorial + " " + r.saved + " " + r.savedWith + " " + r.hangar + " " + r.mothership + " " + r.inMother + " " + r.uni.space);
+		check("partida del servidor: la trucada no cambia los visitados ni el mapa en B", events(pa) == "christmas" && pa.genVersion == oldGen && mapPos() == "2," + b,
+			desc(pa) + " " + mapPos());
+		check("partida del servidor: sin visitados en la del juego, tampoco", sendRec(f -> f.uni.planets = []) && events(visited(a)) == "christmas", desc(visited(a)));
+		var t0 = Date.now().getTime();
+		var saved = dbRecord();
+		check("partida del servidor: guardada con la fecha de ahora y la version del servidor", saved.saved >= t0 - 2000 && saved.saved <= Date.now().getTime() + 2000
+			&& saved.savedWith == GameVersion.VERSION, saved.saved + " " + saved.savedWith);
+
+		// 5) la nodriza desde el planeta (ordenador de a bordo): al volver no se entra en ella
+		where(WMother);
+		check("partida del servidor: nodriza desde un planeta, no se apunta", j.s.record.inMother == null);
+		where(WNone);
+
+		// 6) cortado en B: la partida en la base y la que vuelve, justas
+		cut();
+		var rec = j.rec;
+		var ra : Dynamic = rec == null ? null : Lambda.find((rec.uni.planets : Array<Dynamic>), p -> p.id == a);
+		check("partida del servidor: cortado en B, vuelve con A visitado con sus eventos, en B y sin nada del juego trucado", rec != null && rec.uni.space != true
+			&& events(ra) == "christmas" && ra.genVersion == oldGen && (rec.uni.pos : Array<Int>).join(",") == "2," + b && rec.uni.ship == null
+			&& rec.tutorial == tutorial && rec.hangar == null && rec.mothership == null && rec.inMother == null, rec == null ? "sin partida" : desc(ra));
+
+		// 7) datos de antes en la base: A sin eventos ni version (los borraba cada partida del juego) y C, de una partida solo, con
+		// licencia, sin fila aun, con sus cambios y sus eventos. Al entrar, A vuelve a tener lo de su fila; C se queda tal cual
+		var size = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(j.s.record.uni.seed, j.s.record.uni.start), c).p.size << Common.Const.BITS;
+		var cell = ((5 + 6 * size) << WorldData.ZBITS) | 100, block = Block.get(BYellowCrystalLight).index;
+		pa = visited(a);
+		pa.events = null;
+		pa.genVersion = null;
+		pa.shipAt = null;
+		j.s.record.uni.licenses.push(c);
+		j.s.record.uni.planets.push({ id : c, edits : [cell, block], genVersion : oldGen, events : ["christmas"] });
+		@:privateAccess server.worlds.markRecord(j.s);
+		@:privateAccess server.worlds.commit();
+		cut();
+		ra = Lambda.find((j.rec.uni.planets : Array<Dynamic>), p -> p.id == a);
+		var pc = visited(c);
+		check("partida del servidor: los visitados de antes sin eventos vuelven con los de su fila", events(ra) == "christmas" && ra.genVersion == oldGen
+			&& ra.shipAt != null && ra.shipAt.x == 30, desc(ra));
+		check("partida del servidor: uno de una partida solo aun sin fila se queda con sus cambios y sus eventos", pc != null && pc.edits.length == 2
+			&& events(pc) == "christmas" && pc.genVersion == oldGen, desc(pc));
+		pa = dbRecord().uni.planets.filter(p -> p.id == a)[0];
+		check("partida del servidor: reparada tambien en la base", events(pa) == "christmas" && pa.genVersion == oldGen, desc(pa));
+
+		// 8) aterriza en C: su fila con sus cambios, su version y sus eventos; sale de los visitados; B entra con lo de su fila
+		check("partida del servidor: despega de B", takeoff());
+		check("partida del servidor: aterriza en C", landOn(c));
+		var rowC = server.db.getPlanet(uid + ":" + c), editsC = server.db.loadEdits(uid + ":" + c);
+		var hasCell = false;
+		var i = 0;
+		while( i + 1 < editsC.length ) {
+			if( editsC[i] == cell && editsC[i + 1] == block ) hasCell = true;
+			i += 2;
+		}
+		check("partida del servidor: C, con sus cambios, su version y sus eventos de la partida solo", rowC != null && rowC.gen == oldGen && rowC.events == "christmas"
+			&& hasCell && visited(c) == null, rowC == null ? "sin fila" : rowC.gen + " " + rowC.events + " " + editsC.length);
+		check("partida del servidor: B en los visitados con lo de su fila", fromRowOf(visited(b), b), desc(visited(b)));
+
+		// 9) la nodriza llegando del mapa: al volver, dentro (en el teletransportador, o donde estaba si el juego lo ha guardado)
+		check("partida del servidor: despega de C", takeoff());
+		where(WMother);
+		var m = j.s.record.inMother;
+		check("partida del servidor: nodriza desde el mapa, al teletransportador", m != null && m.x == -1 && m.y == -1 && m.z == -1, Std.string(m));
+		check("partida del servidor: nodriza, el sitio que guarda el juego", sendRec(f -> f.inMother = { x : 50.5, y : 60.5, z : 20, yaw : 1.5, pitch : 0.25 })
+			&& j.s.record.inMother.x == 50.5 && j.s.record.inMother.yaw == 1.5, Std.string(j.s.record.inMother));
+		check("partida del servidor: nodriza, un sitio fuera de su mundo no se toma", sendRec(f -> f.inMother = { x : 100000, y : 60.5, z : 20, yaw : 0, pitch : 0 })
+			&& sendRec(f -> f.inMother = { x : 50, y : 60, z : -3, yaw : 0, pitch : 0 }) && j.s.record.inMother.x == 50.5, Std.string(j.s.record.inMother));
+		cut();
+		check("partida del servidor: cortado dentro, vuelve con el sitio de dentro", j.rec.uni.space == true && j.rec.inMother != null && j.rec.inMother.x == 50.5
+			&& j.rec.inMother.y == 60.5 && j.rec.inMother.z == 20, Std.string(j.rec.inMother));
+		where(WMother);
+		check("partida del servidor: al volver a entrar, el mismo sitio", j.s.record.inMother != null && j.s.record.inMother.x == 50.5);
+		where(WNone);
+		check("partida del servidor: al salir de la nodriza, ya no", j.s.record.inMother == null && dbRecord().inMother == null);
+
+		// 10) el planeta de una partida solo en el que estaba, sin fila (aun sin pisar en el servidor): al aterrizar en otro pasa a los
+		// visitados con lo de la partida (su version, sus eventos y el sitio de la nave), como en el juego
+		var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(j.s.record.uni.seed, j.s.record.uni.start), d).p;
+		r = j.s.record;
+		r.uni.planetId = d;
+		r.uni.licenses.push(d);
+		r.seed = f.seed;
+		r.biome = f.biome;
+		r.sizeChunks = f.size;
+		r.genVersion = oldGen;
+		r.events = ["christmas"];
+		r.shipAt = { x : 7, y : 8 };
+		check("partida del servidor: aterriza en A otra vez", landOn(a));
+		var pd = visited(d);
+		check("partida del servidor: el planeta sin fila pasa a los visitados con lo de la partida", pd != null && pd.genVersion == oldGen && events(pd) == "christmas"
+			&& pd.shipAt != null && pd.shipAt.x == 7 && pd.seed == f.seed && visited(a) == null && server.db.getPlanet(uid + ":" + d) == null, desc(pd));
+		check("partida del servidor: sigue conectado", !j.c.closed && j.c.kicked == null, j.c.lastEvent());
+		CalendarEvents.forcedDay = null;
 		server.stop();
 		clients = [];
 	}
