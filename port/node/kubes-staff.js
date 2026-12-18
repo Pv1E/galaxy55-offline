@@ -17,7 +17,9 @@
 			"new": "Nouveau",
 			"by": "par", "front": "Devant", "back": "Derrière et dessous", "nodesc": "pas de description", "file": "fichier", "likes": "likes", "sent": "envoyé le", "published": "publié le", "withdrawn.on": "retiré le",
 			"impl": "Mise en jeu :", "impl.": "Pas décidé", "impl.planned": "Ajout prévu", "impl.declined": "Ajout non prévu", "impl.done": "Implémenté",
+			"delete": "Supprimer", "delete.ask": "Supprimer définitivement ce kube ?", "cancel": "Annuler",
 			"changed": "Ce kube a changé entre-temps : la liste est rechargée.",
+			"gone": "Ce kube a déjà été supprimé.",
 			"error": "Le serveur n'a pas pu le faire.",
 			"more": "Voir plus"
 		},
@@ -33,7 +35,9 @@
 			"new": "New",
 			"by": "by", "front": "Front", "back": "Back and bottom", "nodesc": "no description", "file": "file", "likes": "likes", "sent": "sent on", "published": "published on", "withdrawn.on": "withdrawn on",
 			"impl": "In the game:", "impl.": "Not decided", "impl.planned": "Planned", "impl.declined": "Not planned", "impl.done": "Implemented",
+			"delete": "Delete", "delete.ask": "Delete this kube for good?", "cancel": "Cancel",
 			"changed": "This kube changed in the meantime: the list is reloaded.",
+			"gone": "This kube was already deleted.",
 			"error": "The server could not do it.",
 			"more": "Show more"
 		},
@@ -49,7 +53,9 @@
 			"new": "Nuevo",
 			"by": "de", "front": "Delante", "back": "Detrás y abajo", "nodesc": "sin descripción", "file": "archivo", "likes": "me gusta", "sent": "enviado el", "published": "publicado el", "withdrawn.on": "retirado el",
 			"impl": "En el juego:", "impl.": "Sin decidir", "impl.planned": "Previsto", "impl.declined": "No previsto", "impl.done": "Implementado",
+			"delete": "Borrar", "delete.ask": "¿Borrar este kube para siempre?", "cancel": "Cancelar",
 			"changed": "Este kube ha cambiado mientras tanto: se recarga la lista.",
+			"gone": "Este kube ya se había borrado.",
 			"error": "El servidor no ha podido hacerlo.",
 			"more": "Ver más"
 		}
@@ -82,6 +88,10 @@
 		".staffKube .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
 		".staffKube .acts .bigButton { width: auto; display: inline-block; }",
 		".staffKube .acts .bigButton.gold { font-size: 16px; padding: 4px 16px; }",
+		".staffKube .acts .bigButton.danger { background: #b8372d; }",
+		".staffKube .acts .bigButton.danger:hover { background: #cf4337; color: #fff; }",
+		".staffKube .acts .confirm { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
+		".staffKube .acts .ask { font-weight: bold; color: #fff; }",
 		".staffKube .impls { display: inline-flex; gap: 3px; flex-wrap: wrap; }",
 		".staffKube .impls button { padding: 4px 10px; border: 0; border-radius: 2px; background: var(--box-dark); color: var(--cream); cursor: pointer;",
 		"	font: bold 12px Arial, sans-serif; box-shadow: 0 0 1px #000; }",
@@ -184,6 +194,8 @@
 		fetch("/api/kubes/staff/" + k.id, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
 			.then(function( r ) {
 				if( r.status == 409 ) msgKey = "changed";
+				// otro moderador lo ha borrado antes
+				else if( r.status == 404 && body.action == "delete" ) msgKey = "gone";
 				else if( !r.ok ) msgKey = "error";
 			}).catch(function() { msgKey = "error"; }).then(function() { load(false); });
 	}
@@ -221,6 +233,25 @@
 				acts.appendChild(button(t("unrefuse"), "bigButton", function() { act(k, { action: "unrefuse", version: v }); }));
 			else if( k.cur.state == "approved" )
 				acts.appendChild(button(t("takedown"), "bigButton", function() { act(k, { action: "refuse", version: v }); }));
+		}
+		// retirado por su autor, o rechazado sin version de antes en la pagina: el staff lo puede borrar (nada se borra solo), tras
+		// confirmarlo aqui mismo
+		if( k.withdrawn != null || (k.cur.state == "refused" && !(k.old && k.old.state == "approved")) ) {
+			var cv = k.cur.version;
+			var del = el("button", "bigButton danger", t("delete"));
+			del.type = "button";
+			del.onclick = function() {
+				var ask = el("span", "confirm");
+				ask.appendChild(el("span", "ask", t("delete.ask")));
+				ask.appendChild(button(t("delete"), "bigButton danger", function() { act(k, { action: "delete", version: cv }); }));
+				var no = el("button", "bigButton", t("cancel"));
+				no.type = "button";
+				no.onclick = function() { ask.parentNode.replaceChild(del, ask); del.focus(); };
+				ask.appendChild(no);
+				del.parentNode.replaceChild(ask, del);
+				no.focus();
+			};
+			acts.appendChild(del);
 		}
 		// la puesta en el juego: un boton por estado, el actual marcado
 		acts.appendChild(el("span", null, t("impl")));
