@@ -1107,6 +1107,8 @@ class GalaxyApp extends hxd.App {
 				}
 		// donde esta en el mapa de estrellas, si ha cambiado (CMap)
 		mpMap();
+		// la vida que le queda, si ha cambiado (CLife)
+		mpLife();
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
@@ -3868,6 +3870,25 @@ class GalaxyApp extends hxd.App {
 		mp.mapAt = now;
 	}
 
+	/**
+	 * Multijugador: la vida que le queda (CLife), entera hacia arriba (con 0,3 sigue vivo), si ha cambiado desde la ultima dicha, en un
+	 * planeta: ni en el hangar (no se recibe dano) ni en la nave nodriza, ni mientras vuelve a su nave (al morir esta a 0 y el servidor
+	 * ya la pone llena con CDeath). Una cada MultiSession.LIFE_EVERY s como mucho (mirado en cada imagen: la nave cura 1,6 por
+	 * segundo); force: sin esperar (antes de mandar la partida)
+	 */
+	function mpLife( force = false ) {
+		var g = game;
+		if( mp == null || !mp.isPlaying() || g == null || g.net == null || g.hangar != null || g.info.mothership == true || (g.fadeFX != null && g.fadeFX.lock) )
+			return;
+		var v = Std.int(Math.ceil(g.life));
+		if( v == mp.lifeSent || v < 0 ) return;
+		var now = haxe.Timer.stamp();
+		if( !force && now - mp.lifeAt < MultiSession.LIFE_EVERY ) return;
+		if( !mp.client.send(CLife(v)) ) return;
+		mp.lifeSent = v;
+		mp.lifeAt = now;
+	}
+
 	/** con otros jugadores en el planeta pid no se libera su licencia (el servidor tampoco lo deja): el aviso dice quienes */
 	function occupiedToast( pid : Int ) : Bool {
 		var who = playersOn(pid);
@@ -6505,8 +6526,9 @@ class GalaxyApp extends hxd.App {
 	function writeSave( info : SaveInfo, thumb : Bool ) : Bool {
 		if( mp != null ) {
 			if( !mp.isPlaying() ) return false;
-			// el mapa de estrellas ya no va en la partida (CMap): lo ultimo, antes de ella (al salir, con F5)
+			// el mapa de estrellas y la vida ya no van en la partida (CMap, CLife): lo ultimo, antes de ella (al salir, con F5)
 			mpMap(true);
+			mpLife(true);
 			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
 			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
 			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));

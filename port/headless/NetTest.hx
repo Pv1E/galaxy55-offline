@@ -216,6 +216,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// la vida en el servidor (CLife, ServerLife): hl port/out/net_test.hl --vie
+		if( Sys.args().indexOf("--vie") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			lifeTest("port/out/net_test_vie");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// el sitio al volver, el ultimo que ha visto el servidor (ServerWorlds.keepPlace): hl port/out/net_test.hl --sitio
 		if( Sys.args().indexOf("--sitio") >= 0 ) {
 			placeTest("port/out/net_test_sitio");
@@ -290,6 +297,7 @@ class NetTest {
 		serverRecordTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida_servidor" : "port/out/net_test_partida_servidor");
 		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
 		mapTest(Sys.args().length > 0 ? Sys.args()[0] + "_carte" : "port/out/net_test_carte");
+		lifeTest(Sys.args().length > 0 ? Sys.args()[0] + "_vie" : "port/out/net_test_vie");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
@@ -3898,15 +3906,14 @@ class NetTest {
 		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
 		var sa = sess(ana), si = sess(ida);
 		var seq = 100;
-		// manda su partida con f aplicado y espera a que el servidor la haya tomado (una cada 2 s, GameServer.pendingRecord): la vida,
-		// que siempre se toma, lleva la marca. El tamano comprimido
+		// manda su partida con f aplicado y espera a que el servidor la haya tomado (una cada 2 s, GameServer.pendingRecord: recordTaken).
+		// El tamano comprimido
 		function sendRecord( c : TestClient, s : GameServer.Session, f : SaveData.SaveInfo -> Void ) : Int {
 			var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
 			f(fake);
-			var mark = fake.life = 10 + (++seq % 80);
 			var data = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)));
 			c.client.send(CSaveRecord(data));
-			check("partida: tomada (" + seq + ")", until(() -> s.record.life == mark, 6));
+			check("partida: tomada (" + ++seq + ")", recordTaken(c, s));
 			return data.length;
 		}
 		function logLines( text : String ) return sys.io.File.getContent(dir + "/serveur.log").split("\n").filter(l -> l.indexOf(text) >= 0);
@@ -3992,13 +3999,12 @@ class NetTest {
 			until(() -> j.s.state == SClosed);
 			j = join();
 		}
-		// manda su partida (la del servidor con f aplicado) y espera a que el servidor la tome: la vida, que se toma, lleva la marca
+		// manda su partida (la del servidor con f aplicado) y espera a que el servidor la tome (recordTaken)
 		function sendRec( f : SaveData.SaveInfo -> Void ) : Bool {
 			var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
 			f(fake);
-			var mark = fake.life = 10 + (++seq % 80);
 			j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
-			return until(() -> j.s.record.life == mark, 6);
+			return recordTaken(j.c, j.s);
 		}
 		function landOn( pid : Int ) : Bool {
 			j.c.client.send(CLand("", pid));
@@ -4226,9 +4232,8 @@ class NetTest {
 		var old : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
 		old.px = 20.5;
 		old.pz = 41;
-		var mark = old.life = 37;
 		j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(old)))));
-		check("sitio: la partida del juego, tomada", until(() -> j.s.record.life == mark, 6));
+		check("sitio: la partida del juego, tomada", recordTaken(j.c, j.s));
 		check("sitio: con un sitio viejo, el del servidor", placeIs(j.s.record, 25.5, 30.5, 42, 0.5), place(j.s.record));
 
 		// 3) echado por mensajes de mas (como al recoger un monton de sueltos con un juego de antes): vuelve donde estaba
@@ -4494,6 +4499,153 @@ class NetTest {
 		check("mapa: NaN, fuera", until(() -> j.s.state == SClosed), j.c.lastEvent());
 		j = join("Mia", 600);
 		check("mapa: NaN no se ha tomado, y lo de antes sigue", mapStr(j.rec.uni) == last, mapStr(j.rec.uni) + " / " + last);
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * La vida en el servidor (CLife, ServerLife): la que dice el juego en su planeta va a su partida, entre 0 y la de su cuerpo; en el
+	 * hangar, la nodriza o el espacio, muerto por el anti-triche o de mas de unas pocas por segundo, nada; la partida del juego
+	 * (CSaveRecord) ya no la cambia. Llena al morir (CDeath, CDied) y al pasar a supervivencia; las bombas le quitan lo suyo. No se
+	 * escribe en la base con cada CLife (lazyRecord): si al cabo de LAZY_SAVE s y al salir, y al volver es la misma
+	 */
+	static function lifeTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55221);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function marked( s : GameServer.Session ) return @:privateAccess server.worlds.dirtyRecords.exists(s.uid);
+		function lazy( s : GameServer.Session ) return @:privateAccess server.worlds.lazyRecords.exists(s.uid);
+		function unmark() @:privateAccess server.worlds.dirtyRecords = new Map();
+		function sync( c : TestClient ) if( !synced(c) ) check("vida: el servidor contesta", false);
+		function join( name : String, n : Int ) : { c : TestClient, s : GameServer.Session, rec : Dynamic } {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(55221);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) c.client.send(CNewGame(false));
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null; }, 30);
+			var s = sess(c);
+			if( rec != null && rec.uni.space != true ) until(() -> s.instance != null && s.instance.ready(), 30);
+			return { c : c, s : s, rec : rec };
+		}
+		function cut( j : { c : TestClient, s : GameServer.Session, rec : Dynamic } ) {
+			@:privateAccess j.c.client.channel.transport.close("cable cut");
+			until(() -> j.s.state == SClosed);
+		}
+		function savedLife( uid : String ) : Dynamic {
+			var row = server.db.getPlayer(uid);
+			return row == null || row.record == "" ? null : haxe.Json.parse(row.record).life;
+		}
+		// dice v y espera a que el servidor lo haya tratado: la vida que tiene
+		function life( j : { c : TestClient, s : GameServer.Session, rec : Dynamic }, v : Int ) : Null<Float> {
+			j.c.client.send(CLife(v));
+			sync(j.c);
+			return j.s.record.life;
+		}
+		function rested() until(() -> false, 2.2);
+
+		// 1) en su planeta: la que dice el juego, sin escribir la partida cada vez
+		var j = join("Lea", 610);
+		// la primera (propietaria del servidor) entra en creativo: en supervivencia, como cualquiera
+		j.c.client.send(CSetMode(false));
+		sync(j.c);
+		check("vida: en supervivencia", !j.s.creative);
+		check("vida: aterriza en su planeta", lands(j.c) == true && until(() -> j.s.instance != null && j.s.instance.ready(), 30));
+		var uid = j.s.uid, max = HeroStats.of(j.s.record).lifeMax;
+		sync(j.c);
+		@:privateAccess server.worlds.commit();
+		unmark();
+		var before = savedLife(uid);
+		check("vida: CLife(40), 40", life(j, 40) == 40, "" + j.s.record.life);
+		until(() -> false, 1.2);
+		check("vida: la partida no se marca con cada CLife (espera: lazyRecord)", !marked(j.s) && lazy(j.s));
+		check("vida: ni se escribe aun en la base", savedLife(uid) == before, "" + savedLife(uid));
+		check("vida: CLife(500), la de su cuerpo", life(j, 500) == max, "" + j.s.record.life);
+		check("vida: CLife(0), 0", life(j, 0) == 0, "" + j.s.record.life);
+
+		// 2) unas pocas por segundo: las demas se ignoran
+		rested();
+		for( i in 0...20 ) j.c.client.send(CLife(i + 1));
+		sync(j.c);
+		var n = j.s.record.life;
+		check("vida: de 20 seguidas, solo unas pocas", n >= 8 && n <= 10 && !j.c.closed, "" + n);
+		rested();
+
+		// 3) en el hangar y muerto por el anti-triche: nada
+		check("vida: CLife(40) otra vez", life(j, 40) == 40);
+		j.c.client.send(CWhere(WHangar));
+		check("vida: en el hangar, ignorada", life(j, 70) == 40, "" + j.s.record.life);
+		j.c.client.send(CWhere(WNone));
+		sync(j.c);
+		j.s.cheat = new ServerAnticheat.CheatTrack();
+		j.s.cheat.dead = true;
+		check("vida: muerto por el anti-triche, ignorada", life(j, 55) == 40, "" + j.s.record.life);
+		j.s.cheat.dead = false;
+
+		// 4) la partida del juego con otra vida no cambia nada
+		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
+		fake.life = 100;
+		j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		check("vida: la partida del juego, tomada", recordTaken(j.c, j.s));
+		check("vida: con 100, sigue en 40", j.s.record.life == 40, "" + j.s.record.life);
+
+		// 5) una bomba: el servidor quita lo suyo (lo mismo que dice SHit)
+		var w = j.s.instance.world, sp = w.spawnPoint();
+		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = w.topCollide(bx, by);
+		j.c.client.send(CState({ id : 0, x : bx + 6.5, y : by + 0.5, z : bz + 0., yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		until(() -> j.s.pos != null && Math.abs(j.s.pos.x - (bx + 6.5)) < 0.01);
+		check("vida: CLife(100)", life(j, 100) == 100);
+		var from = j.c.msgs.length;
+		@:privateAccess server.worlds.items.explode(j.s.instance, bx, by, bz);
+		var dmg = -1.;
+		until(() -> { for( i in from...j.c.msgs.length ) switch( j.c.msgs[i] ) { case SHit(d): dmg = d; default: } dmg >= 0; });
+		check("vida: una bomba a 6 bloques le quita lo que dice SHit", dmg > 0 && j.s.record.life == 100 - dmg, dmg + " / " + j.s.record.life);
+
+		// 6) morir y Mayus+K: llena; a supervivencia: llena
+		check("vida: CLife(30)", life(j, 30) == 30);
+		j.c.client.send(CDeath(true));
+		sync(j.c);
+		check("vida: Mayus+K (CDeath), llena", j.s.record.life == max, "" + j.s.record.life);
+		check("vida: CLife(25)", life(j, 25) == 25);
+		j.c.client.send(CDied(DLava));
+		sync(j.c);
+		check("vida: muerto (CDied), llena", j.s.record.life == max, "" + j.s.record.life);
+		check("vida: CLife(20)", life(j, 20) == 20);
+		j.c.client.send(CSetMode(false));
+		sync(j.c);
+		check("vida: ya en supervivencia, CSetMode(false) no la llena", j.s.record.life == 20, "" + j.s.record.life);
+		j.c.client.send(CSetMode(true));
+		sync(j.c);
+		check("vida: en creativo", j.s.creative);
+		j.c.client.send(CSetMode(false));
+		sync(j.c);
+		check("vida: de creativo a supervivencia, llena", !j.s.creative && j.s.record.life == max, "" + j.s.record.life);
+
+		// 7) al cabo de LAZY_SAVE s, en la base; cortada la conexion, la ultima que dijo el juego
+		rested();
+		check("vida: CLife(40) una vez mas", life(j, 40) == 40);
+		var l = @:privateAccess server.worlds.lazyRecords.get(uid);
+		if( l != null ) l.since -= 31;
+		check("vida: al cabo de un rato, en la base", until(() -> savedLife(uid) == 40, 3), "" + savedLife(uid));
+		check("vida: CLife(33)", life(j, 33) == 33);
+		check("vida: aun sin escribir", savedLife(uid) == 40, "" + savedLife(uid));
+		cut(j);
+		check("vida: cortada la conexion, en la base", savedLife(uid) == 33, "" + savedLife(uid));
+		j = join("Lea", 610);
+		check("vida: al volver, la misma", j.rec != null && j.rec.life == 33, j.rec == null ? "sin partida" : "" + j.rec.life);
+
+		// 8) en el espacio y en la nodriza llegando del mapa: nada
+		j.c.client.send(CTakeoff);
+		until(() -> j.s.instance == null);
+		check("vida: en el espacio, ignorada", life(j, 60) == 33, "" + j.s.record.life);
+		j.c.client.send(CWhere(WMother));
+		check("vida: en la nodriza, ignorada", life(j, 61) == 33, "" + j.s.record.life);
+		j.c.client.send(CWhere(WNone));
+		sync(j.c);
 		server.stop();
 		clients = [];
 	}
@@ -6321,16 +6473,15 @@ class NetTest {
 			until(() -> c.has(m -> m.match(SRecord(_))));
 		}
 		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
-		// la partida que manda c con el sitio (px, px, 40) y la vida life: true cuando el servidor la ha tomado (su vida)
-		function save( c : TestClient, px : Float, life : Float ) : Bool {
+		// la partida que manda c con el sitio (px, px, 40): true cuando el servidor la ha tomado (recordTaken)
+		function save( c : TestClient, px : Float ) : Bool {
 			var s = sess(c);
 			var r : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
 			r.px = px;
 			r.py = px;
 			r.pz = 40;
-			r.life = life;
 			c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.forServer(r)))));
-			return until(() -> s.record.life == life, 6);
+			return recordTaken(c, s);
 		}
 		// Sek se va (leave) y vuelve a entrar (join: la partida que le llega, en JSON)
 		var sek = se;
@@ -6366,7 +6517,7 @@ class NetTest {
 		se.client.send(CLand(ppub, pid));
 		check("ajeno: Sek aterriza invitado en el de Pia", until(() -> sess(se).instance == pinst));
 		check("ajeno: su partida apunta el planeta de Pia", sess(se).record.uni.visit == gkey && sess(se).record.uni.space != true);
-		check("ajeno: la partida de Sek llega desde alli", save(se, 300.5, 7));
+		check("ajeno: la partida de Sek llega desde alli", save(se, 300.5));
 		check("ajeno: el sitio de alli se guarda, como en los suyos", sess(se).record.px == 300.5 && sess(se).record.pz == 40, "" + sess(se).record.px);
 		var rec = reconnect();
 		var saved : Dynamic = haxe.Json.parse(server.db.getPlayer(suid).record);
@@ -6385,14 +6536,14 @@ class NetTest {
 		// vuelve a aterrizar alli, se va, y Pia le quita el acceso: al volver, en el espacio y en su nave (el sitio de alli no vale)
 		sek.client.send(CLand(ppub, pid));
 		until(() -> sess(sek).instance == pinst);
-		save(sek, 200.5, 6);
+		save(sek, 200.5);
 		leave();
 		pl.client.send(CRemoveGuest(pid, server.db.pubOf(suid)));
 		until(() -> false, 0.3);
 		rec = join();
 		check("ajeno: sin acceso, al volver en el espacio y en su nave", rec.planetData != true && rec.uni.space == true && (rec.px : Float) == -1
 			&& sess(sek).instance == null && sess(sek).record.uni.visit == null, rec.px + " " + rec.uni.space);
-		check("ajeno: en su planeta, el sitio de Pia se guarda", save(pl, 20.5, 6) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
+		check("ajeno: en su planeta, el sitio de Pia se guarda", save(pl, 20.5) && sess(pl).record.px == 20.5, "" + sess(pl).record.px);
 		server.stop();
 		clients = [];
 	}
@@ -9551,7 +9702,7 @@ class NetTest {
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
 			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15"),
 			CMap({ pos : [1, 3], ship : { x : 812.5, y : 64.25, sys : 3 }, robot : { x : 100.5, y : -20.75 }, traveled : 123456.125 }),
-			CMap({ pos : [], ship : null, robot : null, traveled : 0. })];
+			CMap({ pos : [], ship : null, robot : null, traveled : 0. }), CLife(73)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),

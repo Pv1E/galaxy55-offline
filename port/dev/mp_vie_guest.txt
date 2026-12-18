@@ -1,0 +1,35 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_vie_host.txt. Aterriza en su planeta, baja al suelo (en la nave se
+# cura) y recibe un golpe (hurt 37); el anfitrion le echa, vuelve a entrar y tiene la misma vida que tenia el servidor (mp
+# serverlife del anfitrion justo antes de echarle); luego muere (die) y vuelve a su nave con la vida llena
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55334
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+tp 40 40 top 0 -0.12
+wait 60
+hurt 37
+wait 60
+print life
+mp say herido
+waitfor mpend 9000
+wait 120
+mp join 55334
+waitfor planet 9000
+print life
+mp say vuelta
+waitfor mpsaidlu1 40000
+die
+wait 200
+print life
+mp say muerto
+waitfor mpsaidlu2 40000
+mp say fin
+waitfor mpend 9000

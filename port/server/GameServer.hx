@@ -91,6 +91,8 @@ class Session {
 	public var idle : ServerIdle.IdleTrack;
 	/** su mapa de estrellas en esta conexion (ServerMap): lo que ha dicho de lo recorrido y lo que aun puede recorrer */
 	public var map : ServerMap.MapTrack;
+	/** CLife: unas pocas por segundo como mucho (el juego manda 2); las de mas se ignoran (ServerLife.said) */
+	public var lifeRate = new TokenBucket(4, 8);
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -916,6 +918,8 @@ class GameServer {
 			adminQuery(s, q, arg);
 		case [SPlay, CSetMode(creative)]:
 			if( !s.has(GCreative) ) return;
+			// a supervivencia: con la vida llena, como el juego (GameView.netSetMode); si ya lo estaba, nada
+			if( s.creative && !creative ) worlds.life.full(s);
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
