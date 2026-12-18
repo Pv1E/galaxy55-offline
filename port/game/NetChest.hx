@@ -10,6 +10,10 @@ import Msg;
  * abre al soltarlo (request), como siempre. Un clic dura mas o menos lo que la ida y vuelta al servidor: al soltar, su contenido
  * suele haber llegado y la ventana sale con el, ya. Si aun no, una de tu nave sale enseguida en espera (onWait: lo ultimo que se
  * sabe de ella, gris y sin poder mover nada) hasta su SChest. Lo que se ve y se mueve sigue siendo siempre lo del servidor.
+ *
+ * Tampoco se espera entre dos cambios seguidos: cada uno va sobre la version que tendra la cantina si pasan los anteriores, y la
+ * respuesta a uno tras el que se han mandado otros no se ensena (es de antes de ellos). Antes el segundo iba con la misma version
+ * que el primero, el servidor lo rechazaba y la cantina volvia atras.
  */
 class NetChest {
 
@@ -21,6 +25,14 @@ class NetChest {
 	 * contenido si ya ha llegado (box, con su version) y quien la tiene abierta si es otro (busy, se dice al soltar)
 	 */
 	var asked : { x : Int, y : Int, z : Int, at : Float, show : Bool, ?box : Protocol.BlockInventory, ver : Int, ?busy : String, ?shownAt : Float };
+	/**
+	 * cambios mandados (CChestMove) aun sin su SChest. El servidor contesta cada uno con la cantina y despues el inventario
+	 * (SInventory) tal como quedan: mientras falte alguno, lo que llega es de antes de los ultimos cambios y no se ensena
+	 */
+	var sent = 0;
+	/** cuando se mando el ultimo: sin respuesta en MOVE_WAIT s (uno que el servidor no cuenta, ya muerto) no se espera mas */
+	var sentAt = 0.;
+	static inline var MOVE_WAIT = 10.;
 	/** abrir y cerrar la ventana (GalaxyApp) y avisos (cantina abierta por otro) */
 	public var onOpen : Protocol.BlockInventory -> Void;
 	/** la ventana en espera de una cantina de tu nave, con lo ultimo que se sabe de ella (gris, sin mover nada); onOpen la cambia */
@@ -42,6 +54,12 @@ class NetChest {
 
 	/** la ventana abierta espera aun el contenido del servidor (onWait) */
 	public inline function isWaiting() return chest == null && asked != null && asked.show;
+
+	/** hay cambios de la abierta aun sin contestar: el inventario que manda ahora el servidor es de antes de ellos (NetGame) */
+	public function moving() {
+		if( sent > 0 && haxe.Timer.stamp() - sentAt > MOVE_WAIT ) sent = 0;
+		return chest != null && sent > 0;
+	}
 
 	inline function isAsked( x : Int, y : Int, z : Int ) return asked != null && asked.x == x && asked.y == y && asked.z == z;
 
@@ -97,6 +115,7 @@ class NetChest {
 		if( chest == null && asked == null ) return;
 		chest = null;
 		asked = null;
+		sent = 0;
 		mp.client.send(CChestClose);
 	}
 
@@ -104,12 +123,17 @@ class NetChest {
 	public function moved( inv : Protocol.InventoryInfos ) {
 		if( chest == null ) return;
 		mp.client.send(CChestMove(chest.x, chest.y, chest.z, chest.ver, ServerItems.netInv({ maxWeight : 0, t : chest.box, charges : [] }).t, ServerItems.netInv(inv)));
+		// el siguiente, sin esperar la respuesta, va sobre la version que tendra la cantina si el servidor acepta este
+		chest.ver++;
+		sent++;
+		sentAt = haxe.Timer.stamp();
 	}
 
 	function openAsked() {
 		var a = asked;
 		asked = null;
 		chest = { x : a.x, y : a.y, z : a.z, ver : a.ver, box : a.box };
+		sent = 0;
 		showMs = Math.max(0, haxe.Timer.stamp() - a.shownAt) * 1000;
 		if( onOpen != null ) onOpen(a.box);
 	}
@@ -149,6 +173,11 @@ class NetChest {
 		var box : Protocol.BlockInventory = [for( s in t ) NetSanitize.netSlot(s)];
 		if( z >= WorldData.SHIP_Z ) mp.shipChests.set(x + "," + y + "," + z, box.copy());
 		if( same ) {
+			if( moving() ) {
+				sent--;
+				// la respuesta a un cambio tras el que se han mandado otros: lo que se ve ya es lo que quedara
+				if( sent > 0 ) return;
+			}
 			chest.ver = ver;
 			for( i in 0...chest.box.length ) chest.box[i] = i < box.length ? box[i] : null;
 		} else if( wanted ) {

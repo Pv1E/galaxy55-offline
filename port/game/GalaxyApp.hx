@@ -6331,6 +6331,8 @@ class GalaxyApp extends hxd.App {
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
 			if( game != null && game.hangar != null ) return;
+			// con cambios de la cantina abierta aun sin contestar es el de antes de ellos (NetChest.moving)
+			if( motherChests != null && motherChests.moving() ) return;
 			var info = game != null ? game.info : spaceInfo != null ? spaceInfo : pendingLand != null ? pendingLand : loadInfo;
 			// en la nodriza, el inventario que se ve y se usa es el del juego (GameView trabaja sobre una copia de la partida): antes se
 			// cambiaba la partida y el juego seguia con el de antes (un regalo recogido alli no aparecia)
