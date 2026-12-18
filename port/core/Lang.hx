@@ -822,6 +822,7 @@ class Lang {
 		"gift.cancel" => ["Cancelar", "Cancel", "Annuler"],
 		"gift.ask" => ["¿Enviar este regalo a %n%?", "Send this gift to %n%?", "Envoyer ce cadeau à %n% ?"],
 		"gift.noinv" => ["Desde el hangar no.", "Not from the hangar.", "Pas depuis le hangar."],
+		"gift.creative" => ["En modo creativo no.", "Not in creative mode.", "Pas en mode créatif."],
 		"gift.sent" => ["Regalo enviado a %n%.", "Gift sent to %n%.", "Cadeau envoyé à %n%."],
 		"gift.refused" => ["Regalo no enviado.", "Gift not sent.", "Cadeau non envoyé."],
 		"gift.self" => ["No se puede enviar un regalo a uno mismo.", "You can't send yourself a gift.", "Impossible de s'envoyer un cadeau."],

@@ -156,6 +156,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo los regalos (ServerGifts: quien manda, que y a quien): hl port/out/net_test.hl --regalos
+		if( Sys.args().indexOf("--regalos") >= 0 ) {
+			giftsTest("port/out/net_test_cadeaux");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo las cesiones de planetas (una al dia por jugador que la recibe): hl port/out/net_test.hl --cesiones
 		if( Sys.args().indexOf("--cesiones") >= 0 ) {
 			PortRules.apply();
@@ -4869,6 +4875,9 @@ class NetTest {
 		var as = sess(ad), bs = sess(bo);
 		var adUid = as.uid, boUid = bs.uid;
 		check("regalos: Ada administradora, Bo jugador", as.role == Owner && bs.role == Player);
+		// el propietario empieza en creativo: los regalos salen de la supervivencia
+		ad.client.send(CSetMode(false));
+		check("regalos: Ada en supervivencia", until(() -> !as.creative));
 		check("regalos: al entrar, la lista (vacia)", until(() -> lastGifts(ad) != null && lastGifts(bo) != null) && lastGifts(ad).length == 0 && lastGifts(bo).length == 0);
 		var rock = Block.get(BRock), chest = Block.get(BChest), bomb = Block.get(BArtiBomb), heater = Block.get(BHeater), leaves = Block.get(BGreenLeaves);
 		// un jugador no manda regalos (por ahora)
@@ -4909,6 +4918,14 @@ class NetTest {
 		check("regalos: Cy se va", until(() -> sess(cy) == null));
 		check("regalos: a un jugador desconectado, no", newNotice(ad, "gift.offline", () -> ad.client.send(CGiftSend(cyUid, gift, rest)))
 			&& slotsText(at) == keep && server.gifts.load(cyUid).l.length == 0);
+		// en creativo (el inventario se llena con lo que quiera: CCreative), no, aunque sea administrador: tambien cuando los jugadores
+		// puedan mandar (ServerGifts.ALL_PLAYERS)
+		ad.client.send(CSetMode(true));
+		check("regalos: Ada pasa a creativo", until(() -> as.creative));
+		check("regalos: en creativo, no", newNotice(ad, "gift.creative", () -> ad.client.send(CGiftSend(boUid, gift, rest)))
+			&& slotsText(at) == keep && server.gifts.load(boUid).l.length == 0, slotsText(at));
+		ad.client.send(CSetMode(false));
+		check("regalos: Ada vuelve a supervivencia", until(() -> !as.creative));
 		check("regalos: Ada manda 4 pilas a Bo, conectado", newNotice(ad, "gift.sent", () -> ad.client.send(CGiftSend(boUid, gift, rest))));
 		check("regalos: a Bo le llega al momento", until(() -> lastGifts(bo).length == 1) && lastGifts(bo)[0].from == "Ada");
 		var inv = lastInv(ad);

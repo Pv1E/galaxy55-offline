@@ -21,7 +21,9 @@ print inv
 # el invitado entra y aterriza
 waitfor mpplayers2 20000
 waitfor mpsaidpret 30000
-wait 30
+# los regalos salen de la supervivencia (en creativo el servidor los rechaza)
+mp mode 0
+wait 120
 pause
 mp adminopen adminrights
 waitfor mpadminrows2 1200

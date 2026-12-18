@@ -18,7 +18,9 @@ print inv
 # el invitado entra con el tutorial y aterriza: el regalo se rechaza
 waitfor mpplayers2 30000
 waitfor mpsaidpret 40000
-wait 30
+# los regalos salen de la supervivencia (en creativo el servidor los rechaza)
+mp mode 0
+wait 120
 pause
 mp adminopen adminrights
 waitfor mpadminrows2 1200

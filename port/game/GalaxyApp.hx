@@ -1720,7 +1720,7 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Gestion de derechos > Cadeau: la pantalla para mandar un regalo a p (GiftScreen) desde el inventario de la partida, en un
-	 * planeta, a bordo o en el mapa (no en el hangar, que se juega con su inventario aparte). Envoyer pregunta antes y manda
+	 * planeta, a bordo o en el mapa (no en el hangar, que se juega con su inventario aparte, ni en creativo). Envoyer pregunta antes y manda
 	 * CGiftSend; el servidor contesta con el inventario (SInventory) y el aviso "gift.sent" o por que no
 	 */
 	function openGift( p : NetAdminPlayer ) {
@@ -1729,6 +1729,11 @@ class GalaxyApp extends hxd.App {
 		var inv = game != null ? game.inv.inv : info == null ? null : info.inv;
 		if( inv == null || (game != null && game.hangar != null) ) {
 			showToast(Lang.t("gift.noinv"));
+			return;
+		}
+		// en creativo, nada (el servidor lo rechaza: ServerGifts.send)
+		if( game != null && game.creative ) {
+			showToast(Lang.t("gift.creative"));
 			return;
 		}
 		closeGift();

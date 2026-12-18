@@ -96,10 +96,10 @@ class ServerGifts {
 	static function copySlots( t : Array<Null<{ k : Int, n : Int }>> ) return [for( x in t ) x == null || x.n <= 0 ? null : { k : x.k, n : x.n }];
 
 	/**
-	 * CGiftSend: s manda las casillas gift al jugador uid; inv es su inventario sin ellas. Vale si los totales de gift + inv son los
-	 * del inventario que tiene (como el Stockage: nada se crea), con pilas que existen y sin pasar de su maximo, sin cargas y con algo
-	 * dentro, a un jugador conectado y fuera del tutorial. Contesta siempre con su inventario (SInventory) y un aviso; al destinatario
-	 * le llega la lista (SGifts)
+	 * CGiftSend: s (en supervivencia) manda las casillas gift al jugador uid; inv es su inventario sin ellas. Vale si los totales de
+	 * gift + inv son los del inventario que tiene (como el Stockage: nada se crea), con pilas que existen y sin pasar de su maximo, sin
+	 * cargas y con algo dentro, a un jugador conectado y fuera del tutorial. Contesta siempre con su inventario (SInventory) y un
+	 * aviso; al destinatario le llega la lista (SGifts)
 	 */
 	public function send( s : Session, uid : String, gift : Array<Null<{ k : Int, n : Int }>>, inv : Array<Null<{ k : Int, n : Int }>> ) {
 		var info = s.record;
@@ -115,6 +115,12 @@ class ServerGifts {
 		// en el hangar el inventario se juega aparte (lo mira CSaveShip al salir)
 		if( s.clientPlace == WHangar ) {
 			refuse("gift.refused");
+			return;
+		}
+		// en creativo el inventario se llena con lo que se quiera (CCreative): nada sale de alli, tampoco cuando los jugadores puedan
+		// mandar (ALL_PLAYERS)
+		if( s.creative ) {
+			refuse("gift.creative");
 			return;
 		}
 		if( uid == s.uid ) {

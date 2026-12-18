@@ -73,6 +73,9 @@ wait 10
 uifit mp_expulsar
 tap esc
 wait 10
+# el regalo, desde la supervivencia (en creativo no se abre)
+mp mode 0
+wait 120
 rowact 0 gift
 wait 20
 uifit mp_regalo
@@ -83,6 +86,8 @@ tap esc
 wait 10
 tap esc
 wait 10
+mp mode 1
+wait 120
 mp adminopen adminstats
 wait 60
 uifit mp_estadisticas
