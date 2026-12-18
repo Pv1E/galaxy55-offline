@@ -334,8 +334,12 @@ class ServerAnticheat {
 	/** tras un paso de mas de esto, no se mira si ve el bloque que rompe (no se sabe bien desde donde) */
 	static inline var SIGHT_STEP = 0.8;
 	static inline var MINE_MARGIN = 0.7;
-	/** segundos de minado que se pueden juntar (y un bloque entero, si tarda mas) */
-	static inline var MINE_BURST = 2.5;
+	/**
+	 * segundos de minado que se pueden juntar (y un bloque entero, si tarda mas). Lo minado durante un corte de la red llega de
+	 * golpe: con 2.5, a partir de ~3.6 s a su ritmo (2.5 / MINE_MARGIN) se rechazaban bloques que el juego ya habia quitado; con 4,
+	 * hasta ~5.7 s
+	 */
+	static inline var MINE_BURST = 4.;
 	/** una correccion que el juego no aplica se vuelve a mandar cada RESEND s; llega al estar a BACK bloques de alli */
 	static inline var RESEND = 1.5;
 	static inline var BACK = 3.;

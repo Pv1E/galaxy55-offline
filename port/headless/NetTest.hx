@@ -2573,6 +2573,46 @@ class NetTest {
 		}));
 		aw.setBlock(col.x + 11, col.y, atop, null);
 		as.instance.process.onSet(col.x + 11, col.y, atop, aTurbo, null);
+		// romper a su ritmo con latencia: lo minado durante un corte de la red llega de golpe. Hasta MINE_BURST / MINE_MARGIN s
+		// (~5.7) todo se rompe sin contar nada; antes, con MINE_BURST 2.5, a partir de ~3.6 s se rechazaban bloques que el juego
+		// ya habia quitado
+		// (un bloque blando, de unas decimas: la roca tarda 1.5 s con el laser del principio y cuenta a saltos)
+		var soft : Block = null, least = 0.;
+		for( b in Block.all ) {
+			if( b == null || b.requiredPower == null || b.requiredPower <= 0 || b.quickBreaks != null || !b.hasProp(PCanPick) ) continue;
+			var l = 1 / HeroStats.of(as.record).minePower(1, 1, b.requiredPower) / HeroStats.FPS;
+			if( l >= 0.15 && l <= 0.5 && (soft == null || l < least) ) {
+				soft = b;
+				least = l;
+			}
+		}
+		function mineAt( dt : Float ) : Bool {
+			now += dt;
+			return cheat.mine(as, soft, col.x + 1, col.y, atop - 1);
+		}
+		for( lag in [3.4, 3.8, 5.] ) {
+			// lejos del turbo (TURBO_KEEP) y unos bloques a su ritmo
+			wait(6);
+			var before = counted("fastmine"), ok = 0, n = 0;
+			for( _ in 0...20 ) {
+				n++;
+				if( mineAt(least) ) ok++;
+			}
+			now += lag;
+			for( _ in 0...Math.floor(lag / least) ) {
+				n++;
+				if( mineAt(0) ) ok++;
+			}
+			check("anticheat: a su ritmo, " + lag + " s de mineria que llegan de golpe (latencia): todo se rompe, nada contado", ok == n && counted("fastmine") == before,
+				ok + " / " + n + " (" + soft.k + ", un bloque cada " + Math.round(least * 1000) + " ms)");
+		}
+		// y el que mina al doble de su ritmo durante 20 s: no pasa de su ritmo / MINE_MARGIN (mas un cupo de MINE_BURST), contado
+		wait(6);
+		var before = counted("fastmine"), ok = 0, n = Math.ceil(20 / (least / 2));
+		for( _ in 0...n ) if( mineAt(least / 2) ) ok++;
+		var most = Math.floor((20 + @:privateAccess ServerAnticheat.MINE_BURST) / (least * @:privateAccess ServerAnticheat.MINE_MARGIN)) + 1;
+		check("anticheat: al doble de su ritmo durante 20 s: los de mas no se rompen, contado", ok > 0 && ok <= most && ok < n && counted("fastmine") > before,
+			ok + " / " + n + " (como mucho " + most + ")");
 		check("anticheat: a Ana, \"Accion prohibida\"", until(() -> ana.notice("ac.denied")));
 		// en creativo (lo da el servidor) no se mira
 		clear();
@@ -2621,6 +2661,15 @@ class NetTest {
 		var yes = 0, no = 0;
 		for( k in 101...seq + 1 ) if( result(tom, k) == true ) yes++ else if( result(tom, k) == false ) no++;
 		check("anticheat: por la red, el laser demasiado rapido: unos si, los de mas no", yes > 0 && no > 0 && yes + no == cells.length, yes + " / " + no);
+		// cada bloque rechazado vuelve al juego (que ya lo habia quitado) con la celda del servidor: NetGame la vuelve a poner
+		var restored = 0;
+		for( k in 101...seq + 1 ) for( m in tom.msgs ) switch( m ) {
+			case SSetResult(q, false, cur) if( q == k ):
+				var c = cells[k - 101], z = Std.int(tz);
+				if( cur == tw.valueAt(((c.x + c.y * tw.size) << WorldData.ZBITS) | z) && tw.block(c.x, c.y, z) == rockB ) restored++;
+			default:
+		}
+		check("anticheat: por la red, cada bloque rechazado vuelve con la celda del servidor (la roca)", restored == no, restored + " / " + no);
 		check("anticheat: y \"Accion prohibida\" abajo", until(() -> tom.notice("ac.denied")));
 		// teletransporte: de vuelta (SCorrect) y el servidor le tiene donde estaba; romper alli no
 		var far = (tx + 100) % tw.size, fz = tw.topCollide(Std.int(far), Std.int(ty)) + 0.01;
