@@ -361,19 +361,19 @@ class KubeData {
 		return haxe.Json.stringify(o, null, "\t");
 	}
 
+	/**
+	 * kube.json, el png de cada cara y la miniatura de un .kube, con los topes del servidor (KubeCore.kubeFiles): un .kube importado
+	 * (WebPage.pickFile) o copiado a mano puede ser cualquier cosa, y uno de unos Ko que daba gigas al descomprimirlo dejaba el juego
+	 * (la pestana) sin memoria. Carpetas dentro del zip (si el .kube se volvio a comprimir a mano): cuenta el nombre del archivo
+	 */
 	static function readZip( path : String ) : Map<String, haxe.io.Bytes> {
-		var m = new Map();
-		var input = new haxe.io.BytesInput(sys.io.File.getBytes(path));
-		for( e in haxe.zip.Reader.readZip(input) ) {
-			// carpetas dentro del zip (si el .kube se volvio a comprimir a mano): cuenta el nombre del archivo
-			var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
-			if( n != "" ) m.set(n, haxe.zip.Reader.unzip(e));
-		}
-		return m;
+		return KubeCore.kubeFiles(sys.io.File.getBytes(path), ["apercu.png"]);
 	}
 
+	/** un png del .kube, de lado KubeCore.PNG_SIDE como mucho y descomprimido con tope (KubeCore.readPng); lanza si no se puede */
 	static function decodePng( bytes : haxe.io.Bytes ) : hxd.Pixels {
-		return hxd.res.Any.fromBytes("kube.png", bytes).toImage().getPixels();
+		var p = KubeCore.readPng(bytes, 1, KubeCore.PNG_SIDE);
+		return new hxd.Pixels(p.width, p.height, p.pixels, BGRA);
 	}
 
 	/** lee un .kube; null si no se puede (archivo roto o que no es un kube) */
@@ -426,8 +426,10 @@ class KubeData {
 			// sin miniatura (un .kube hecho a mano): su cara de los lados
 			var png = files.get("apercu.png");
 			if( png == null ) png = files.get("side.png");
+			// una miniatura que no se lee (retocada a mano, demasiado grande) no quita el kube de la lista
+			var thumb = png == null ? null : try decodePng(png) catch( e : Dynamic ) null;
 			return { name : j.name != null ? "" + j.name : new haxe.io.Path(path).file, names : KubeCore.namesFromJson(j.names, NAME_MAX),
-				recipe : j.craftable == true ? KubeCore.recipeFromJson(j.recipe) : null, thumb : png == null ? null : decodePng(png) };
+				recipe : j.craftable == true ? KubeCore.recipeFromJson(j.recipe) : null, thumb : thumb };
 		} catch( e : Dynamic ) {
 			return null;
 		}

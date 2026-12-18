@@ -10,6 +10,22 @@ extern class FflateLib {
 	static function inflateSync( data : Uint8Array, ?opts : Dynamic ) : Uint8Array;
 }
 
+/** deflate sin cabecera por trozos (haxe.zip.Uncompress): ondata recibe lo descomprimido de cada push */
+@:native("fflate.Inflate")
+extern class FflateInflate {
+	function new();
+	var ondata : Uint8Array -> Bool -> Void;
+	function push( chunk : Uint8Array, ?last : Bool ) : Void;
+}
+
+/** zlib por trozos (haxe.zip.Uncompress), como FflateInflate */
+@:native("fflate.Unzlib")
+extern class FflateUnzlib {
+	function new();
+	var ondata : Uint8Array -> Bool -> Void;
+	function push( chunk : Uint8Array, ?last : Bool ) : Void;
+}
+
 /** paso de Bytes de Haxe a Uint8Array y vuelta (anadido del port) */
 class Fflate {
 
