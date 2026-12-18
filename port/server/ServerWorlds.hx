@@ -26,6 +26,8 @@ class ServerWorlds {
 	var dirtyRecords = new Map<String, Session>();
 	public var items(default, null) : ServerItems;
 	public var econ(default, null) : ServerEcon;
+	/** el mapa de estrellas de cada uno (UniInfo.pos, ship, robot, traveled: CMap) */
+	public var map(default, null) : ServerMap;
 	/** pruebas (port/headless/NetTest.hx): semilla de todas las partidas nuevas, para tener siempre el mismo terreno */
 	public static var fixedSeed : Null<Int> = null;
 	var tickAcc = 0.;
@@ -59,6 +61,7 @@ class ServerWorlds {
 		this.db = db;
 		items = new ServerItems(this, server, db);
 		econ = new ServerEcon(this, server);
+		map = new ServerMap(this);
 	}
 
 	// ---------------------------------------------------------------- partidas de los jugadores
@@ -366,6 +369,32 @@ class ServerWorlds {
 		dirtyRecords.set(s.uid, s);
 	}
 
+	/** como mucho cada cuanto (s) se escribe una partida por lo que cambia a menudo (lazyRecord) */
+	static inline var LAZY_SAVE = 30.;
+	/** partidas cambiadas solo en lo que cambia a menudo, aun sin marcar: uid => su sesion y desde cuando (MonoClock) */
+	var lazyRecords = new Map<String, { s : Session, since : Float }>();
+
+	/**
+	 * La partida de s ha cambiado en algo que su juego dice a menudo (el mapa de estrellas: CMap, ServerMap): ya esta en s.record, pero
+	 * no se marca cada vez (commit reescribe toda la partida en la base). Va con la siguiente escritura de su partida por otra cosa, como
+	 * mucho LAZY_SAVE s despues (commit) y siempre al salir (onLeave) o al parar el servidor (close). Lo que lee s.record (Rejoindre,
+	 * aterrizar) lo tiene ya
+	 */
+	public function lazyRecord( s : Session ) {
+		if( s.record != null && !lazyRecords.exists(s.uid) ) lazyRecords.set(s.uid, { s : s, since : MonoClock.now() });
+	}
+
+	/** las partidas de lazyRecord que toca escribir (all: todas): marcadas, y fuera de la lista */
+	function settleLazy( all : Bool ) {
+		var now = MonoClock.now();
+		for( uid in [for( k in lazyRecords.keys() ) k] ) {
+			var l = lazyRecords.get(uid);
+			if( !all && !dirtyRecords.exists(uid) && now - l.since < LAZY_SAVE ) continue;
+			lazyRecords.remove(uid);
+			saveRecord(l.s);
+		}
+	}
+
 	/**
 	 * El sitio de su partida (px, py, pz, yaw, pitch) es el que ve el servidor: su ultimo estado (CState, ya mirado por el
 	 * anti-triche), a pie o en su nave, en un planeta suyo o al que ha ido (uni.visit). Se toma en cada guardado de la partida
@@ -404,8 +433,8 @@ class ServerWorlds {
 	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip; las cometas, de cometLand. Tambien lo
 	 * lleva el servidor, ya no se toma: en el espacio o en un planeta (uni.space: takeoff, land), los planetas visitados
 	 * (uni.planets: planetLeft), el sitio en el mapa al aterrizar (land), el hangar y la nodriza (CWhere: s.clientPlace, keepMother),
-	 * el tutorial (TutoSetup.newGame) y cuando se guardo (persist). Aun del cliente: la vida, la Base de datos ESCorp, el paso del
-	 * tutorial y el mapa en el espacio.
+	 * el tutorial (TutoSetup.newGame), cuando se guardo (persist) y el mapa de estrellas (CMap: ServerMap). Aun del cliente: la vida,
+	 * la Base de datos ESCorp y el paso del tutorial.
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
@@ -446,25 +475,13 @@ class ServerWorlds {
 			info.tuto.spots = r.tuto.spots;
 			r.tuto = info.tuto;
 		}
-		var u = info.uni, ru = r.uni;
+		var ru = r.uni;
 		// dentro de la nodriza llegando del mapa (keepMother): el sitio exacto que guarda el juego, si puede ser de su mundo; si no, el
 		// que ya tenia (al entrar, el teletransportador de su nave)
 		if( s.clientPlace == WMother && ru != null && ru.space == true && motherSpot(info.inMother) )
 			r.inMother = { x : info.inMother.x, y : info.inMother.y, z : info.inMother.z, yaw : info.inMother.yaw, pitch : info.inMother.pitch };
-		if( u != null && ru != null ) {
-			// en el mapa: en un planeta o una cometa de su galaxia lo ha puesto el servidor al aterrizar (land, cometLand, como el
-			// juego); en el espacio (tambien en la nodriza llegando del mapa), en el de otro jugador o con Rejoindre, aun el del juego
-			if( ru.space == true || ru.visit != null || s.staffJoin != null || foreign ) {
-				// [tipo, x, y] como mucho (UniInfo.pos)
-				if( u.pos != null && u.pos.length <= 3 ) ru.pos = u.pos;
-				ru.ship = u.ship;
-			}
-			ru.robot = u.robot;
-			// Administracion: lo recorrido en el espacio desde la ultima partida mandada
-			var dt = (u.traveled == null ? 0. : u.traveled) - (ru.traveled == null ? 0. : ru.traveled);
-			if( dt < 1e6 ) server.stats.add("ship", dt);
-			ru.traveled = u.traveled;
-		}
+		// el mapa (pos, ship, robot, traveled) ya no: lo dice el juego con CMap (ServerMap) y lo pone el servidor al aterrizar y con
+		// Rejoindre. Antes se tomaba de aqui (cada 2 minutos): con la conexion cortada en el mapa se volvia a un sitio viejo
 		saveRecord(s);
 	}
 
@@ -778,6 +795,8 @@ class ServerWorlds {
 				uni.space = null;
 			} else uni.space = true;
 			uni.visit = null;
+			// en el mapa, al despegar de alli, en el sector de su galaxia: como el juego al irse (antes se tomaba de su partida)
+			ExpData.ExpOffline.joinSector(uni);
 			saveRecord(s);
 		}
 		// a pie junto a el: el sitio llega antes que el terreno (el juego empieza alli); el anti-triche lo espera alli (joinAt)
@@ -904,6 +923,12 @@ class ServerWorlds {
 		// donde estaba al irse (echado, conexion cortada, pestana cerrada: sin ultima partida del juego), antes de dejar el planeta
 		// (leaveInstance borra s.pos): al volver, alli
 		if( keepPlace(s) ) saveRecord(s);
+		// lo que cambia a menudo y aun no se habia escrito (lazyRecord: el mapa de estrellas) sale ya, con el commit de abajo
+		var lazy = lazyRecords.get(s.uid);
+		if( lazy != null && lazy.s == s ) {
+			lazyRecords.remove(s.uid);
+			saveRecord(s);
+		}
 		// lo que sigue suelto a bordo pasa a su inventario: si no, se perdia con la sesion (ServerShip.keepLoot)
 		if( s.ship != null && s.record != null ) s.ship.keepLoot();
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
@@ -1252,7 +1277,7 @@ class ServerWorlds {
 			if( l == null ) byGalaxy.set(p.galaxy, l = []);
 			l.push(p);
 		}
-		var out = [];
+		var out = [], systemCount = 0;
 		for( g => rows in byGalaxy ) {
 			var gx = galaxyOf(g);
 			if( gx == null ) continue;
@@ -1265,6 +1290,7 @@ class ServerWorlds {
 			}
 			for( sys in d.systems ) {
 				if( !systems.exists(sys.id) ) continue;
+				systemCount++;
 				for( p in sys.planets ) {
 					var row = Lambda.find(rows, r -> r.pid == p.id);
 					var status : ExpData.ExpPlanetStatus = PForbidden;
@@ -1281,6 +1307,8 @@ class ServerWorlds {
 				startBiome : start == null ? "" : start.biome, startSize : start == null ? 0 : start.size, gone : gone, planets : planets });
 		}
 		s.send(SForeign(out));
+		// su mapa pone esos sistemas en filas en el sector: donde puede estar su nave (ServerMap)
+		ServerMap.track(s).foreign = systemCount;
 	}
 
 	/** galaxias de los jugadores desconectados (de su partida en la base: leerla entera cuesta), hasta que su partida cambie (commit) */
@@ -1325,6 +1353,12 @@ class ServerWorlds {
 		var g : ForeignGalaxy = { seed : seed, start : start, gone : gone, map : d, display : display };
 		if( !Lambda.exists(server.playing(), p -> p.uid == uid) ) offlineGalaxies.set(uid, g);
 		return g;
+	}
+
+	/** el mapa de la galaxia de s, el de su partida (galaxyOf: el mismo para todos con la misma galaxia, hecho una vez) */
+	public function galaxyMap( s : Session ) : ExpData.ExpInfos {
+		var g = galaxyOf(s.uid);
+		return g == null ? null : g.map;
 	}
 
 	/**
@@ -1617,6 +1651,8 @@ class ServerWorlds {
 			if( s.record != null ) land(s, galaxy, pid);
 		case CTakeoff:
 			takeoff(s);
+		case CMap(m):
+			map.moved(s, m);
 		case CStaffJoin(target):
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CJoinByName(name):
@@ -1828,6 +1864,8 @@ class ServerWorlds {
 
 	/** todo lo cambiado, en una transaccion */
 	public function commit() {
+		// lo que cambia a menudo (lazyRecord): con la partida si se escribe ya, o si lleva LAZY_SAVE s sin escribirse
+		settleLazy(false);
 		var records = dirtyRecords;
 		dirtyRecords = new Map();
 		// cada partida que se guarda, con el sitio donde esta ahora (keepPlace)
@@ -1881,6 +1919,7 @@ class ServerWorlds {
 	}
 
 	public function close() {
+		settleLazy(true);
 		commit();
 		for( inst in instances ) inst.cancel();
 	}

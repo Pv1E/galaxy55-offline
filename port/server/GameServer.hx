@@ -89,6 +89,8 @@ class Session {
 	public var cheat : ServerAnticheat.CheatTrack;
 	/** cuando hizo algo por ultima vez (ServerIdle: los inactivos salen) */
 	public var idle : ServerIdle.IdleTrack;
+	/** su mapa de estrellas en esta conexion (ServerMap): lo que ha dicho de lo recorrido y lo que aun puede recorrer */
+	public var map : ServerMap.MapTrack;
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;

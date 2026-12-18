@@ -1105,6 +1105,8 @@ class GalaxyApp extends hxd.App {
 					mp.noteInput();
 					break;
 				}
+		// donde esta en el mapa de estrellas, si ha cambiado (CMap)
+		mpMap();
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
 		while( mp.notices.length > 0 ) {
 			var n = mp.notices.shift();
@@ -3838,6 +3840,34 @@ class GalaxyApp extends hxd.App {
 		mp.client.send(CWhere(w));
 	}
 
+	/**
+	 * Multijugador: donde esta en el mapa de estrellas (CMap): uni.pos, la nave, el robot comerciante y lo recorrido, que solo ve este
+	 * juego (Explorer). Con el mapa abierto y listo, si algo ha cambiado desde lo ultimo dicho: cada MultiSession.MAP_EVERY s como mucho
+	 * (mirado en cada imagen), y ya al pararse la nave y con force (al entrar en un sistema o salir al sector, antes de acoplarse al
+	 * robot, de aterrizar, de Rejoindre y de mandar la partida). Un numero que no es finito (un fallo) no se manda: el servidor cortaria
+	 */
+	function mpMap( force = false ) {
+		if( mp == null || !mp.isPlaying() || explorer == null || !explorer.ready || spaceInfo == null || state != Exploring ) return;
+		var moving = explorer.shipMoving();
+		var stopped = mp.mapMoving && !moving;
+		mp.mapMoving = moving;
+		var now = haxe.Timer.stamp();
+		if( !force && !stopped && now - mp.mapAt < MultiSession.MAP_EVERY ) return;
+		storeMapPos();
+		var u = universe();
+		var m : Msg.NetMap = { pos : u.pos == null || u.pos.length > 3 ? [] : u.pos.copy(), traveled : u.traveled == null ? 0. : u.traveled,
+			ship : u.ship == null ? null : { x : u.ship.x, y : u.ship.y, sys : u.ship.sys == null ? -1 : u.ship.sys },
+			robot : u.robot == null ? null : { x : u.robot.x, y : u.robot.y } };
+		var key = m.pos.join(",") + "|" + (m.ship == null ? "" : m.ship.x + "," + m.ship.y + "," + m.ship.sys) + "|"
+			+ (m.robot == null ? "" : m.robot.x + "," + m.robot.y) + "|" + m.traveled;
+		if( key == mp.mapSent ) return;
+		for( v in [m.traveled, m.ship == null ? 0 : m.ship.x, m.ship == null ? 0 : m.ship.y, m.robot == null ? 0 : m.robot.x, m.robot == null ? 0 : m.robot.y] )
+			if( !Math.isFinite(v) ) return;
+		if( !mp.client.send(CMap(m)) ) return;
+		mp.mapSent = key;
+		mp.mapAt = now;
+	}
+
 	/** con otros jugadores en el planeta pid no se libera su licencia (el servidor tampoco lo deja): el aviso dice quienes */
 	function occupiedToast( pid : Int ) : Bool {
 		var who = playersOn(pid);
@@ -4708,6 +4738,8 @@ class GalaxyApp extends hxd.App {
 		explorer.onPos = function( pos ) {
 			universe().pos = pos;
 			space.moved(pos);
+			// multijugador: al servidor ya (CMap)
+			mpMap(true);
 		};
 		explorer.onDock = dockRobot;
 		state = Exploring;
@@ -4795,6 +4827,8 @@ class GalaxyApp extends hxd.App {
 		if( foreign != null ) {
 			var old = spaceInfo;
 			storeMapPos();
+			// donde estaba en el mapa (y lo recorrido), antes de CLand: el servidor lo guarda en su partida (CMap)
+			mpMap(true);
 			space.land(p);
 			space = null;
 			takeoffSave = 0;
@@ -4820,6 +4854,8 @@ class GalaxyApp extends hxd.App {
 		}
 		var old = spaceInfo;
 		storeMapPos();
+		// multijugador: lo recorrido hasta aqui, antes de CLand (el sitio en el mapa lo pone el servidor al aterrizar, como aqui)
+		mpMap(true);
 		space.land(p);
 		space = null;
 		takeoffSave = 0;
@@ -4888,8 +4924,8 @@ class GalaxyApp extends hxd.App {
 	 * Rejoindre (moderadores y administradores, anadido del port): ir con la nave al planeta donde esta el jugador id (place: su
 	 * sitio en la lista). Se deja donde se estaba (un planeta o el mapa) como al aterrizar, con la pantalla de carga, y el servidor
 	 * manda el terreno (SPlanetData), antes el sitio a pie junto al jugador (SJoinSpot; sin el, en la nave), o, si ya no se puede,
-	 * devuelve al espacio (SPlanetLost). Al despegar de alli se sale al sector de su galaxia (joinSectorPos): el sistema del otro no
-	 * esta en su mapa
+	 * devuelve al espacio (SPlanetLost). Al despegar de alli se sale al sector de su galaxia (ExpOffline.joinSector): el sistema del
+	 * otro no esta en su mapa
 	 */
 	function staffJoin( id : Int, place : String ) {
 		if( mp == null || !mp.isPlaying() || !mp.isManager() ) return;
@@ -4901,6 +4937,8 @@ class GalaxyApp extends hxd.App {
 		var info : SaveInfo;
 		if( onMap ) {
 			storeMapPos();
+			// donde estaba la nave y lo recorrido, antes de CStaffJoin: el servidor saca de ahi el sitio en el sector (joinSector)
+			mpMap(true);
 			info = spaceInfo;
 			explorer.dispose();
 			explorer = null;
@@ -4914,9 +4952,8 @@ class GalaxyApp extends hxd.App {
 		Comets.leave(info);
 		var uni = info.uni;
 		if( uni != null ) {
-			var pos = joinSectorPos(uni);
-			if( uni.pos == null || uni.pos.length < 3 || uni.pos[0] != 0 ) uni.ship = null;
-			uni.pos = pos;
+			// al sector de su galaxia (el servidor hace lo mismo)
+			ExpData.ExpOffline.joinSector(uni);
 			// de su galaxia (la lista dice cual: "|planeta"), como aterrizar en el; si no, ninguno
 			var own = PlayerList.placePid(place);
 			uni.planetId = own >= 0 ? own : JOINED;
@@ -4986,34 +5023,12 @@ class GalaxyApp extends hxd.App {
 		chatBox.local(Lang.t(copied ? "cmd.seed.copied" : "cmd.seed.test").split("%c%").join(args), Theme.TEXT);
 	}
 
-	/**
-	 * Rejoindre: donde sale la nave al despegar del planeta del otro, en el sector de su galaxia y fuera de cualquier sistema: donde
-	 * estaba en el sector, o junto al sistema en el que estaba; si no (en el de otro jugador), junto al de su planeta principal
-	 */
-	static function joinSectorPos( uni : SaveData.UniInfo ) : Array<Int> {
-		var pos = uni.pos;
-		if( pos != null && pos.length >= 3 && pos[0] == 0 ) return [0, pos[1], pos[2]];
-		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
-		var s : ExpData.ExpSystem = null;
-		if( pos != null && pos.length >= 2 ) {
-			if( pos[0] == 1 ) s = ExpData.ExpOffline.system(d, pos[1]);
-			else if( pos[0] == 2 ) {
-				var f = ExpData.ExpOffline.planet(d, pos[1]);
-				// una cometa: su id lleva el de su sistema (Comets.idOf)
-				s = f != null ? f.s : ExpData.ExpOffline.system(d, Std.int(pos[1] / 10));
-			}
-		}
-		if( s == null && uni.main != null ) {
-			var f = ExpData.ExpOffline.planet(d, uni.main);
-			if( f != null ) s = f.s;
-		}
-		return s == null ? [0, 30, 30] : [0, s.x, s.y];
-	}
-
 	/** acoplarse al robot comerciante desde el mapa: se entra en su nave (la nodriza, con la tienda y tu nave aparcada).
 	    Al salir se vuelve al mapa, donde te acoplaste; si guardas dentro, la partida sigue en el espacio */
 	function dockRobot() {
 		storeMapPos();
+		// multijugador: donde se acopla, antes de entrar en la nodriza (CMap, luego CWhere)
+		mpMap(true);
 		space.dock();
 		space = null;
 		takeoffSave = 0;
@@ -6490,6 +6505,8 @@ class GalaxyApp extends hxd.App {
 	function writeSave( info : SaveInfo, thumb : Bool ) : Bool {
 		if( mp != null ) {
 			if( !mp.isPlaying() ) return false;
+			// el mapa de estrellas ya no va en la partida (CMap): lo ultimo, antes de ella (al salir, con F5)
+			mpMap(true);
 			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
 			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
 			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));

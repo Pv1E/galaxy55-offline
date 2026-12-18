@@ -195,6 +195,18 @@ class Hangar {
 		return h.speed;
 	}
 
+	/**
+	 * Velocidad de una nave en el mapa de estrellas (Explorer: ExpEntity.speed), la del original: Const.shipSpeed con todos sus
+	 * motores y todas sus celdas, sin mirar si vuela (speedOf). null: la de serie. El servidor la usa para lo que puede recorrer
+	 * (ServerMap)
+	 */
+	public static function mapSpeed( ship : haxe.io.Bytes ) : Float {
+		var data = ShipData.load(ship != null ? ship : Const.DEFAULT_SHIP);
+		var engines = 0;
+		for( c in data.cells ) if( c.id == Type.enumIndex(BlockKind.BShipEngine) ) engines++;
+		return Const.shipSpeed(engines, data.cells.length);
+	}
+
 	// ---------------------------------------------------------------- multijugador (anadido del port): el servidor
 
 	/**
