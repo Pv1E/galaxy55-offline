@@ -583,11 +583,12 @@ class KubeCore {
 
 	/**
 	 * Los archivos de un .kube que usa fromKubeFile (kube.json y el png de cada cara), descomprimidos con tope (inflate): ni mas de
-	 * lo que dice el zip de cada uno, ni mas de ZIP_BYTES entre todos. Los demas (apercu.png, datagen.txt) ni se descomprimen.
-	 * Lanza con mas de ZIP_ENTRIES entradas o con una entrada con "data descriptor" (bit 3: el tamano va detras de los datos, y
-	 * haxe.zip.Reader la descomprimia entera para saberlo: un .kube de 1 Mo daba 1 Go de ceros). El editor no escribe ninguna.
+	 * lo que dice el zip de cada uno, ni mas de ZIP_BYTES entre todos. Los demas (apercu.png, datagen.txt) ni se descomprimen,
+	 * salvo los de also (KubeData.peek: la miniatura). Lanza con mas de ZIP_ENTRIES entradas o con una entrada con "data
+	 * descriptor" (bit 3: el tamano va detras de los datos, y haxe.zip.Reader la descomprimia entera para saberlo: un .kube de
+	 * 1 Mo daba 1 Go de ceros). El editor no escribe ninguna. Tambien lee asi el editor (KubeData) lo que importa el jugador.
 	 */
-	static function kubeFiles( bytes : haxe.io.Bytes ) : Map<String, haxe.io.Bytes> {
+	public static function kubeFiles( bytes : haxe.io.Bytes, ?also : Array<String> ) : Map<String, haxe.io.Bytes> {
 		var input = new haxe.io.BytesInput(bytes);
 		var reader = new haxe.zip.Reader(input);
 		var files = new Map<String, haxe.io.Bytes>();
@@ -601,7 +602,7 @@ class KubeCore {
 			if( e.dataSize < 0 || e.dataSize > bytes.length - input.position || e.fileSize < 0 ) throw "invalid zip entry";
 			// carpetas dentro del zip (si el .kube se volvio a comprimir a mano): cuenta el nombre del archivo
 			var n = e.fileName.split("/").pop().split("\\").pop().toLowerCase();
-			if( n != "kube.json" && !(StringTools.endsWith(n, ".png") && FACES.indexOf(n.substr(0, n.length - 4)) >= 0) ) {
+			if( n != "kube.json" && !(StringTools.endsWith(n, ".png") && FACES.indexOf(n.substr(0, n.length - 4)) >= 0) && (also == null || also.indexOf(n) < 0) ) {
 				input.position += e.dataSize;
 				continue;
 			}
