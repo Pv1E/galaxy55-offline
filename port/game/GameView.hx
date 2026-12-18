@@ -189,8 +189,11 @@ class GameView {
 			}
 			yaw = Math.PI / 2;
 			pitch = 0;
-			// partida guardada dentro de la nodriza: donde estaba (GalaxyApp.finishLoading)
+			// partida guardada dentro de la nodriza: donde estaba (GalaxyApp.finishLoading). Solo dentro de este mundo (un servidor roto
+			// u hostil): fuera, voxel solo da una vuelta y se leia fuera de las celdas en cada imagen (en el navegador el juego se paraba)
 			var at = info.inMother;
+			if( at != null && !(at.x >= 0 && at.x < world.size && at.y >= 0 && at.y < world.size && at.z >= 0 && at.z < WorldData.HEIGHT) )
+				at = info.inMother = null;
 			if( at != null ) {
 				px = at.x;
 				py = at.y;

@@ -945,5 +945,102 @@ class SaveTest {
 		for( j in ['{"slot":"x","done":[]}', '{"slot":1,"done":5}', '{"slot":1,"done":["a"]}', '{"slot":1,"done":[],"active":[{"block":"BRock"}]}', '7', '"texto"'] )
 			if( SaveData.parseContracts(haxe.Json.parse(j)) != null ) broken = false;
 		check("servidor: contratos mal formados: no", broken);
+
+		// los otros campos que manda el servidor (SPatch, NetSanitize): con su forma, tal cual; si no, null (antes HashLink lanzaba al
+		// tomar un campo de un numero o un texto en vez de una lista, y el juego se cerraba)
+		var ship = ShipChests.key(1, 2, 3), mystery = Block.get(BKubeMystery).index;
+		var ch = NetSanitize.chests(haxe.Json.parse('[{"key":"' + ship + '","t":[{"k":' + rock + ',"n":2},null,{"k":' + far + ',"n":1}]},{"key":"p0:1,1,1","t":[]}]'));
+		check("servidor: cantinas de la nave (SPatch chests): las de la nave, kube misterioso por lo que no existe", ch != null && ch.length == 1 && ch[0].key == ship
+			&& ch[0].t.length == 3 && ch[0].t[0].k == rock && ch[0].t[0].n == 2 && ch[0].t[1] == null && ch[0].t[2].k == mystery && ch[0].t[2].n == 1);
+		var long = [for( _ in 0...NetSanitize.SLOTS_MAX + 1 ) "null"].join(",");
+		var bad = [];
+		for( j in ['[1]', '["x"]', '[{"key":"' + ship + '","t":[5]}]', '[{"key":"' + ship + '","t":[{"k":"x","n":1}]}]', '[{"key":5,"t":[]}]',
+			'[{"key":"' + ship + '","t":"x"}]', '[{"key":"' + ship + '","t":[' + long + ']}]'] ) {
+			var l = NetSanitize.chests(haxe.Json.parse(j));
+			if( l == null || l.length != 0 ) bad.push(j.substr(0, 60));
+		}
+		for( j in ['5', '"x"', '{"length":3}'] ) if( NetSanitize.chests(haxe.Json.parse(j)) != null ) bad.push(j);
+		check("servidor: cantinas que no tienen esa forma: no", bad.length == 0, bad.join(" "));
+		var st = NetSanitize.storage(haxe.Json.parse('{"t":[{"k":' + rock + ',"n":2},null],"charges":[{"c":1,"n":5},{"c":9,"n":1}]}'));
+		check("servidor: stockage (SPatch storage): igual, sin las cargas que no existen", st != null && st.t.length == 2 && st.t[0].k == rock && st.t[0].n == 2
+			&& st.t[1] == null && st.charges.length == 1 && st.charges[0].c == 1 && st.charges[0].n == 5);
+		var mk = NetSanitize.market(haxe.Json.parse('{"time":10,"items":[{"key":"b3","bought":1.5,"sold":0}]}'));
+		check("servidor: mercado (SPatch market): igual", mk != null && mk.time == 10 && mk.items.length == 1 && mk.items[0].key == "b3" && mk.items[0].bought == 1.5 && mk.items[0].sold == 0);
+		var sp = NetSanitize.special(haxe.Json.parse('{"given":4,"done":true}'));
+		check("servidor: contrato especial (SPatch special): igual", sp != null && sp.given == 4 && sp.done);
+		var es = NetSanitize.escorp(haxe.Json.parse('{"upgrades":["anomaly_detector"],"levels":{"storage_slots":8,"buoy":200},"off":["anomaly_detector"],"keepMain":3}'));
+		check("servidor: mejoras (SPatch escorp): igual", es != null && es.upgrades.join(",") == "anomaly_detector" && es.levels.get("storage_slots") == 8
+			&& es.levels.get("buoy") == 200 && es.off.join(",") == "anomaly_detector" && es.keepMain == 3);
+		var es0 = NetSanitize.escorp(haxe.Json.parse('{"upgrades":[],"levels":{"storage_slots":30000000,"licenses":-2,"buoy":5},"off":[],"keepMain":null}'));
+		check("servidor: mejoras con un nivel fuera de su tope: ese a 0", es0 != null && !es0.levels.exists("storage_slots") && !es0.levels.exists("licenses")
+			&& es0.levels.get("buoy") == 5 && es0.keepMain == null);
+		var mp = NetSanitize.mainPlanet(haxe.Json.parse('{"main":3,"mainTime":1000.5,"mainChanges":2}')), mp0 = NetSanitize.mainPlanet(haxe.Json.parse('{"main":null}'));
+		check("servidor: planeta principal (SPatch main): igual", mp != null && mp.main == 3 && mp.mainTime == 1000.5 && mp.mainChanges == 2
+			&& mp0 != null && mp0.main == null && mp0.mainTime == null);
+		var li = NetSanitize.licenses(haxe.Json.parse('{"licenses":[0,3],"main":0,"abandoned":[5],"gone":[2]}')), li0 = NetSanitize.licenses(haxe.Json.parse('{"licenses":[0],"main":null}'));
+		check("servidor: licencias (SPatch licenses): igual", li != null && li.licenses.join(",") == "0,3" && li.main == 0 && li.abandoned.join(",") == "5"
+			&& li.gone.join(",") == "2" && li0 != null && li0.licenses.join(",") == "0" && li0.main == null && li0.abandoned == null && li0.gone == null);
+		var gone = [for( i in 0...NetSanitize.GONE_MAX + 1 ) i].join(",");
+		bad = [];
+		for( j in ['5', '"x"', '[]', '{"t":"abc","charges":[]}', '{"t":[5],"charges":[]}', '{"t":[],"charges":[5]}', '{"t":[],"charges":{"length":2000000000}}', '{"t":[]}',
+			'{"t":[' + long + '],"charges":[]}'] )
+			if( NetSanitize.storage(haxe.Json.parse(j)) != null ) bad.push("storage " + j.substr(0, 60));
+		for( j in ['5', '"x"', '{"time":"x","items":[]}', '{"time":0,"items":"x"}', '{"time":0,"items":[5]}', '{"time":0}'] )
+			if( NetSanitize.market(haxe.Json.parse(j)) != null ) bad.push("market " + j);
+		for( j in ['5', '"x"', '{"given":"x","done":false}'] )
+			if( NetSanitize.special(haxe.Json.parse(j)) != null ) bad.push("special " + j);
+		for( j in ['5', '{"upgrades":"x"}', '{"levels":{"storage_slots":"x"}}', '{"levels":[1]}', '{"keepMain":"x"}'] )
+			if( NetSanitize.escorp(haxe.Json.parse(j)) != null ) bad.push("escorp " + j);
+		for( j in ['5', '{"main":"x"}', '{"main":0,"mainTime":"x"}', '{"main":-3}'] )
+			if( NetSanitize.mainPlanet(haxe.Json.parse(j)) != null ) bad.push("main " + j);
+		for( j in ['5', '{"licenses":"x"}', '{"licenses":["x"]}', '{"abandoned":"x"}', '{"abandoned":{"length":1000000000}}', '{"licenses":[-7]}', '{"main":-1}',
+			'{"gone":[' + gone + ']}'] )
+			if( NetSanitize.licenses(haxe.Json.parse(j)) != null ) bad.push("licenses " + j.substr(0, 60));
+		check("servidor: stockage, mercado, contrato especial, mejoras, principal y licencias que no tienen esa forma: no", bad.length == 0, bad.join(" | "));
+
+		// la partida del servidor (SRecord) con lo que no cabe en sus mensajes: sin ello. Antes la barra hacia una casilla por cada
+		// una (millones), ExpOffline.make no acababa con unos 2000 sistemas desaparecidos, Liberar una licencia negativa lanzaba, la
+		// Base de datos se recorria por cada ficha y desde muy arriba se bajaba una a una hasta la nave
+		var fine = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		fine.storage = StorageData.empty();
+		fine.chests = [{ key : ship, t : [{ k : rock, n : 1 }, null, null, null] }];
+		fine.upgradeLevels = new haxe.DynamicAccess<Int>();
+		fine.upgradeLevels.set("storage_slots", 8);
+		fine.uni = { seed : 1, planetId : 3, pos : [0, 30, 30], start : { seed : 1, biome : "BIAutumn", size : 1 }, planets : [], licenses : [0, 3], main : 0,
+			abandoned : [5], gone : [2] };
+		fine.kub = Kubindex.empty();
+		fine.kub.got = ["BRock"];
+		fine.market = { time : 0, items : [] };
+		fine.px = 10.5;
+		fine.py = 20.5;
+		fine.pz = 135.5;
+		var before = haxe.Json.stringify(fine);
+		check("servidor: partida normal: igual", NetSanitize.sanitizeRecord(fine) && haxe.Json.stringify(fine) == before);
+		var huge = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		huge.inv.t = [for( _ in 0...100000 ) null];
+		huge.inv.charges = [for( _ in 0...1000 ) { c : 0, n : 1 }];
+		huge.storage = StorageData.empty();
+		huge.storage.t = [for( _ in 0...100000 ) null];
+		huge.chests = [{ key : ship, t : [for( _ in 0...1000 ) null] }];
+		huge.upgradeLevels = new haxe.DynamicAccess<Int>();
+		huge.upgradeLevels.set("storage_slots", 30000000);
+		huge.upgradeLevels.set("buoy", 7);
+		huge.uni = { seed : 1, planetId : 3, pos : [0, 30, 30], start : { seed : 1, biome : "BIAutumn", size : 1 }, planets : [], licenses : [0, -7, 3], main : -3,
+			abandoned : [-1, 4], gone : [for( i in 0...2000 ) i == 0 ? 0 : ExpData.ExpOffline.SYSTEMS + i - 1] };
+		huge.kub = Kubindex.empty();
+		huge.kub.got = [for( i in 0...100000 ) "x" + i];
+		huge.px = 10.5;
+		huge.pz = 1e9;
+		check("servidor: partida con lo que no cabe en sus mensajes: sin ello", NetSanitize.sanitizeRecord(huge) && huge.inv.t.length == NetSanitize.SLOTS_MAX
+			&& huge.inv.charges.length == NetSanitize.CHARGES_MAX && huge.storage.t.length == NetSanitize.SLOTS_MAX && huge.chests[0].t.length == NetSanitize.SLOTS_MAX
+			&& !huge.upgradeLevels.exists("storage_slots") && huge.upgradeLevels.get("buoy") == 7 && huge.uni.gone.length == 0 && huge.uni.licenses.join(",") == "0,3"
+			&& huge.uni.abandoned.join(",") == "4" && huge.uni.main == null && huge.kub.got.length == 0 && huge.px == -1 && huge.py == -1 && huge.pz == -1);
+		// Licenses.migrate: una partida sin licencias con cientos de miles de planetas (antes, con indexOf, minutos)
+		var planets = [for( i in 0...200000 ) '{"id":' + (i + 1) + ',"edits":[]}'].join(",");
+		var t0 = haxe.Timer.stamp();
+		var many = SaveData.parse(haxe.Json.parse('{"version":1,"seed":1,"biome":"BIAutumn","sizeChunks":1,"uni":{"seed":1,"planetId":0,"pos":[0,30,30],'
+			+ '"start":{"seed":1,"biome":"BIAutumn","size":1},"planets":[' + planets + ']}}'), "x");
+		check("servidor: partida con 200000 planetas sin licencias: todas, deprisa", many != null && many.uni.licenses.length == 200001 && haxe.Timer.stamp() - t0 < 5,
+			Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms");
 	}
 }

@@ -41,7 +41,13 @@ class Licenses {
 	public static function migrate( uni : UniInfo, tuto : Bool ) {
 		if( uni.licenses == null ) {
 			uni.licenses = [uni.planetId];
-			for( p in uni.planets ) if( uni.licenses.indexOf(p.id) < 0 ) uni.licenses.push(p.id);
+			// con un mapa: con indexOf, una partida con cientos de miles de planetas (un servidor hostil) dejaba el juego parado minutos
+			var has = [uni.planetId => true];
+			for( p in uni.planets )
+				if( !has.exists(p.id) ) {
+					has.set(p.id, true);
+					uni.licenses.push(p.id);
+				}
 			if( !tuto ) uni.main = uni.licenses.indexOf(0) >= 0 ? 0 : uni.planetId;
 		}
 		if( uni.abandoned == null ) uni.abandoned = [];
