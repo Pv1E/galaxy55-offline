@@ -751,6 +751,55 @@ class SaveTest {
 		check("servidor: y en la lista de planetas", all.join(",") == "g:1=" + def + ",g:2=BIMoon", all.join(","));
 		db.close();
 		sys.FileSystem.deleteFile(path);
+		planetSizes();
+	}
+
+	/**
+	 * Un tamano de planeta que no es de 1 a 8 (SaveData.CHUNKS_MAX, como en la red) en la partida, en meta.json o en el universo:
+	 * ilegible en la lista y no se abre. Antes se abria y WorldData reservaba un mundo de ese lado (sin memoria)
+	 */
+	static function planetSizes() {
+		var id = "savetest_tamano_planeta", path = SaveData.archivePath(id);
+		function put( f : SaveInfo -> Void ) : SaveInfo {
+			var x = rich("Tamano");
+			x.id = id;
+			f(x);
+			SaveData.delete(id);
+			sys.io.File.saveBytes(path, SaveArchive.encode(x, THUMB));
+			return x;
+		}
+		function listed() return [for( s in SaveData.list() ) if( s.id == id ) s];
+		for( n in [1, SaveData.CHUNKS_MAX] ) {
+			put(x -> { x.sizeChunks = n; x.uni.start.size = n; x.uni.planets[0].size = n; });
+			var l = listed(), r = SaveData.read(id);
+			check("planeta de " + n + " trozos: se lee", l.length == 1 && l[0].unreadable == null && l[0].sizeChunks == n && r != null && r.sizeChunks == n
+				&& r.uni.start.size == n && r.uni.planets[0].size == n, SaveData.lastError);
+		}
+		for( n in [0, -1, SaveData.CHUNKS_MAX + 1, 200, 0x7FFFFFFF] ) {
+			put(x -> x.sizeChunks = n);
+			var l = listed();
+			check("planeta de " + n + " trozos: ilegible en la lista", l.length == 1 && l[0].unreadable != null);
+			check("planeta de " + n + " trozos: no se abre", SaveData.read(id) == null);
+		}
+		put(x -> x.uni.start.size = 200);
+		check("planeta de salida de 200 trozos: no se abre", SaveData.read(id) == null);
+		put(x -> x.uni.planets[1].size = 200);
+		check("planeta visitado de 200 trozos: no se abre", SaveData.read(id) == null);
+		// solo meta.json (la lista no abre game.json)
+		var x = put(x -> {});
+		var b = SaveArchive.encode(x, THUMB), l = SaveArchive.items(b);
+		var meta : Dynamic = haxe.Json.parse(SaveArchive.data(b, SaveArchive.find(l, "meta.json")).toString());
+		meta.sizeChunks = 200;
+		var game = SaveArchive.data(b, SaveArchive.find(l, "game.json"));
+		var out = new haxe.io.BytesOutput(), entries = new haxe.ds.List<haxe.zip.Entry>();
+		for( e in [{ n : "meta.json", d : haxe.io.Bytes.ofString(haxe.Json.stringify(meta)) }, { n : "game.json", d : game }, { n : "planets/current.bin", d : SaveArchive.data(b, SaveArchive.find(l, "planets/current.bin")) }] )
+			entries.add({ fileName : e.n, fileSize : e.d.length, fileTime : Date.now(), compressed : false, dataSize : e.d.length, data : e.d, crc32 : haxe.crypto.Crc32.make(e.d) });
+		new haxe.zip.Writer(out).write(entries);
+		SaveData.delete(id);
+		sys.io.File.saveBytes(path, out.getBytes());
+		var lm = listed();
+		check("meta.json con un planeta de 200 trozos: ilegible en la lista", lm.length == 1 && lm[0].unreadable != null);
+		SaveData.delete(id);
 	}
 
 	static function serverRecord() {
