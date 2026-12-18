@@ -576,6 +576,17 @@ class TextField extends Widget {
 		label.text = t;
 	}
 
+	/** en gris: se ve lo que tiene, pero no se escribe (ni con un clic en el campo) */
+	override function set_enabled( v : Bool ) {
+		super.set_enabled(v);
+		if( input != null ) {
+			if( !v ) stopTyping();
+			input.canEdit = v;
+			input.textColor = v ? Theme.CYAN : Theme.DISABLED;
+		}
+		return v;
+	}
+
 	public function stopTyping() {
 		if( typing ) {
 			input.blur();

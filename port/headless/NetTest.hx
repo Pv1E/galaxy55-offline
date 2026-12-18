@@ -156,6 +156,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo quien cambia las opciones del servidor (en el PC, el propietario; en Eternaltwin, como antes): --opciones
+		if( Sys.args().indexOf("--opciones") >= 0 ) {
+			serverOptionsTest("port/out/net_test_opciones");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo las cesiones de planetas (una al dia por jugador que la recibe): hl port/out/net_test.hl --cesiones
 		if( Sys.args().indexOf("--cesiones") >= 0 ) {
 			PortRules.apply();
@@ -272,6 +278,7 @@ class NetTest {
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
+		serverOptionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_opciones" : "port/out/net_test_opciones");
 		chatLogTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat" : "port/out/net_test_chat");
 		chatSaveTest(Sys.args().length > 0 ? Sys.args()[0] + "_chat_guardado" : "port/out/net_test_chat_guardado");
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
@@ -5007,6 +5014,85 @@ class NetTest {
 		wi.byte(Type.enumIndex(SServerInfo("", false, false, false, 0, [])));
 		wi.string("s"); wi.bool(false); wi.bool(false); wi.bool(false); wi.uint(Msg.IDLE_MAX + 1); wi.uint(0);
 		check("inactividad: SServerInfo con un tiempo de mas rechazado", rejects(() -> Msg.decodeServer(wi.getBytes())));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * las opciones del servidor (contrasena, nombre, red local, deposito a la muerte, inactividad): en un servidor del PC solo las
+	 * cambia el propietario, un moderador sigue echando, prohibiendo y readmitiendo. En el mundo de Eternaltwin (fixedOptions), como
+	 * antes: nombre, contrasena, red local y deposito fijos para todos (sin aviso), la inactividad para los administradores
+	 */
+	static function serverOptionsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55180);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var ow = add(new TestClient("Olga", secret(170)));
+		var mo = add(new TestClient("Mona", secret(171)));
+		var pl = add(new TestClient("Pepe", secret(172)));
+		for( c in [ow, mo, pl] ) {
+			c.tcp(55180);
+			until(() -> c.welcome != null);
+		}
+		check("opciones: Olga propietaria", ow.role == Owner);
+		ow.client.send(CAdmin(APromote, mo.id, ""));
+		check("opciones: Mona moderadora", until(() -> sess(mo) != null && sess(mo).role == Manager));
+		var before = haxe.Json.stringify(server.files.options);
+		function same() return haxe.Json.stringify(server.files.options) == before;
+		// servidor del PC: un moderador no cambia ninguna opcion, con un aviso
+		var ops : Array<{ op : AdminOp, arg : String, what : String }> = [
+			{ op : APassword, arg : "pirata", what : "la contrasena" },
+			{ op : AServerName, arg : "Servidor pirata", what : "el nombre" },
+			{ op : ALanVisible, arg : "0", what : "la red local" },
+			{ op : ADeathDrop, arg : "0", what : "el deposito a la muerte" },
+			{ op : AIdle, arg : "5", what : "la inactividad" },
+		];
+		for( x in ops )
+			check("opciones (PC): un moderador no cambia " + x.what, newNotice(mo, "mp.admin.adminonly", () -> mo.client.send(CAdmin(x.op, 0, x.arg)))
+				&& same() && !server.files.hasPassword(), haxe.Json.stringify(server.files.options));
+		check("opciones (PC): un jugador tampoco", newNotice(pl, "mp.admin.denied", () -> pl.client.send(CAdmin(AServerName, 0, "Otro"))) && same());
+		// el moderador sigue echando, prohibiendo y readmitiendo
+		var plUid = sess(pl).uid;
+		mo.client.send(CAdmin(AKick, pl.id, ""));
+		check("opciones (PC): el moderador echa", until(() -> pl.kicked == RKicked));
+		mo.client.send(CAdminUid(ABan, plUid, ""));
+		check("opciones (PC): el moderador prohibe", until(() -> server.files.banned.exists(plUid)));
+		mo.client.send(CAdmin(AUnban, 0, plUid));
+		check("opciones (PC): el moderador readmite", until(() -> !server.files.banned.exists(plUid)));
+		// el propietario si, y el moderador ve como quedan
+		ow.client.send(CAdmin(AServerName, 0, "Servidor de Olga"));
+		ow.client.send(CAdmin(ALanVisible, 0, "0"));
+		ow.client.send(CAdmin(ADeathDrop, 0, "0"));
+		ow.client.send(CAdmin(AIdle, 0, "30"));
+		ow.client.send(CAdmin(APassword, 0, "clave"));
+		check("opciones (PC): el propietario las cambia todas", until(() -> server.files.hasPassword() && server.files.options.name == "Servidor de Olga"
+			&& !server.files.options.lanVisible && !server.files.options.deathDrop && server.files.options.idleMinutes == 30), haxe.Json.stringify(server.files.options));
+		check("opciones (PC): el moderador las ve", until(() -> mo.has(m -> switch( m ) {
+			case SServerInfo(n, lan, dd, pw, idle, _): n == "Servidor de Olga" && !lan && !dd && pw && idle == 30;
+			default: false;
+		})));
+		ow.client.send(CAdmin(APassword, 0, ""));
+		check("opciones (PC): el propietario quita la contrasena", until(() -> !server.files.hasPassword()));
+		// el mundo de Eternaltwin: lo de antes
+		server.fixedOptions = true;
+		before = haxe.Json.stringify(server.files.options);
+		var n = noticeCount(mo, "mp.admin.adminonly"), done = noticeCount(ow, "mp.admin.done");
+		for( c in [mo, ow] ) {
+			c.client.send(CAdmin(APassword, 0, "pirata"));
+			c.client.send(CAdmin(AServerName, 0, "Servidor pirata"));
+			c.client.send(CAdmin(ALanVisible, 0, "1"));
+			c.client.send(CAdmin(ADeathDrop, 0, "1"));
+		}
+		until(() -> false, 0.4);
+		check("opciones (Eternaltwin): nombre, contrasena, red local y deposito fijos, sin aviso", same() && !server.files.hasPassword()
+			&& noticeCount(mo, "mp.admin.adminonly") == n && noticeCount(ow, "mp.admin.done") == done, haxe.Json.stringify(server.files.options));
+		check("opciones (Eternaltwin): un moderador no cambia la inactividad", newNotice(mo, "mp.admin.adminonly", () -> mo.client.send(CAdmin(AIdle, 0, "5")))
+			&& server.files.options.idleMinutes == 30);
+		ow.client.send(CAdmin(AIdle, 0, "45"));
+		check("opciones (Eternaltwin): un administrador si", until(() -> server.files.options.idleMinutes == 45));
 		server.stop();
 		clients = [];
 	}

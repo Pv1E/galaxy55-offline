@@ -1252,6 +1252,10 @@ class GameServer {
 			// el mundo de Eternaltwin: el tiempo de inactividad lo cambian los administradores (los moderadores echan, prohiben y readmiten)
 			s.send(SNotice("mp.admin.adminonly", []));
 			return;
+		case APassword, AServerName, ALanVisible, ADeathDrop, AIdle if( s.role != Owner ):
+			// un servidor del PC: sus opciones solo las cambia el propietario (Owner); un moderador echa, prohibe y readmite
+			s.send(SNotice("mp.admin.adminonly", []));
+			return;
 		case AIdle:
 			var n = Std.parseInt(arg);
 			if( n == null || n < 0 || n > Msg.IDLE_MAX ) return;
@@ -1307,8 +1311,9 @@ class GameServer {
 
 	/**
 	 * Administracion: op (una AdminOp de jugador) sobre el jugador uid, conectado o no. Los administradores (Owner: el propietario y
-	 * los operadores) lo hacen todo; los moderadores (Manager) solo expulsan, prohiben y readmiten. A un administrador no lo toca
-	 * nadie (el operador desconectado se sabe porque entro como tal: ServerStats.wasOperator), ni uno mismo se toca
+	 * los operadores) lo hacen todo; de lo de un jugador, los moderadores (Manager) solo expulsan, prohiben y readmiten (las opciones
+	 * del servidor, en admin: solo los administradores). A un administrador no lo toca nadie (el operador desconectado se sabe porque
+	 * entro como tal: ServerStats.wasOperator), ni uno mismo se toca
 	 */
 	function adminUid( s : Session, op : Int, uid : String, arg : String ) {
 		if( !s.isManager() ) {

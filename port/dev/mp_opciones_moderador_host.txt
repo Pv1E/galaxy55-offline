@@ -1,0 +1,35 @@
+# multijugador (anadido del port), con port/dev/mp_opciones_moderador_guest.txt: en un servidor del PC las opciones del servidor
+# solo las cambia el propietario (GameServer.admin). El anfitrion nombra moderador al invitado y mira sus opciones (las cambia);
+# el invitado las ve en gris y, si manda un cambio, le llega "Seuls les administrateurs peuvent le faire."
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_opciones_moderador_host.txt,port/dev/mp_opciones_moderador_guest.txt" -Timeout 400
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55330
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+waitfor mpplayers2 30000
+waitfor mpsaidpret 30000
+wait 30
+pause
+wait 5
+mp adminopen mpoptions
+wait 30
+rowact 1 promote
+wait 10
+button 1
+wait 60
+mp adminopen mpoptions
+wait 30
+print menu
+shot mp_opciones_propietario
+close
+waitfor mpsaidfin 60000
+wait 30
+mp leave
+waitfor mpend 600
+quit
