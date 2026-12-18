@@ -39,10 +39,10 @@ class WebAccountStore {
 	 */
 	var blocked = new Map<String, Bool>();
 	var held = new Map<String, Null<Bytes>>();
-	/** lo ultimo que se mando de un archivo sin respuesta (la red): quiza el servidor lo guardo igual */
-	var unanswered = new Map<String, Bytes>();
 	/** la cuenta tenia otra version (conflict, antes de pull): si ya no esta en ella, se borro en otro sitio */
 	var dropped = new Map<String, Bool>();
+	/** lo ultimo que se mando de un archivo sin respuesta (la red): quiza el servidor lo guardo igual */
+	var unanswered = new Map<String, Bytes>();
 	/** un archivo de esta pestana se ha guardado en otro sitio (conflict): la pagina lo dice */
 	public var onConflict : String -> Void;
 	/** la cuenta no acepta un archivo (409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): la pagina lo dice */
