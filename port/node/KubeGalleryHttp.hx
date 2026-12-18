@@ -9,7 +9,8 @@ import WebStore;
  * Las peticiones de la galeria de kubes (anadido del port), en /api/kubes:
  * - GET /api/kubes?view=latest|random|popular&offset=n&q=texto: los kubes validados (pagina /kubes; q: buscar en su nombre y en el del
  *   autor); GET /api/kubes/<id>/image: su imagen;
- *   GET /api/kubes/<id>/model: su forma y sus caras, para la vista 3D de la pagina (kubeview.js); POST y DELETE
+ *   GET /api/kubes/<id>/model: su forma y las caras que dibuja, para la vista 3D de la pagina (kubeview.js; el staff ve las mismas
+ *   en GET /api/kubes/staff/<id>/<cur|old>.model antes de validar); POST y DELETE
  *   /api/kubes/<id>/like: el like de la cuenta (uno por cuenta, no a los suyos).
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
  *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
@@ -120,16 +121,21 @@ class KubeGalleryHttp {
 
 	/**
 	 * Lo que dibuja la vista 3D de la pagina (KubeView, como la vista previa del editor): la forma, el render, la caja, la luz y las
-	 * caras (en base64, como en KubeCore.NetKube). Ni el .kube ni su receta: descargarlo es cosa del staff
+	 * caras (en base64, como en KubeCore.NetKube). Ni el .kube ni su receta: descargarlo es cosa del staff. Solo las caras que la
+	 * forma dibuja (used), las que el staff ha visto al validar (staff: la pagina de moderacion, sin cache); las demas van vacias
 	 */
-	static function sendModel( res : ServerResponse, k : KubeCore.NetKube ) {
+	static function sendModel( res : ServerResponse, k : KubeCore.NetKube, staff = false ) {
+		var used = KubeCore.SHAPES[k.shape].faces;
+		var faces = haxe.io.Bytes.alloc(k.faces.length);
+		for( f in used ) faces.blit(f * KubeCore.FACE_BYTES, k.faces, f * KubeCore.FACE_BYTES, KubeCore.FACE_BYTES);
 		var body = Buffer.from(haxe.Json.stringify({ shape : k.shape, render : k.render, box : k.box, light : k.light, reach : k.reach,
-			faces : haxe.crypto.Base64.encode(k.faces) }));
+			faces : haxe.crypto.Base64.encode(faces), used : used }));
 		res.statusCode = 200;
 		res.setHeader("Content-Type", "application/json; charset=utf-8");
 		res.setHeader("Content-Length", Std.string(body.length));
-		// como la imagen: la direccion lleva la version (?v=)
-		res.setHeader("Cache-Control", "public, max-age=3600");
+		// como la imagen: la direccion lleva la version (?v=). La del staff no se guarda
+		if( staff ) NodeHttp.noStore(res);
+		else res.setHeader("Cache-Control", "public, max-age=3600");
 		res.end(body);
 	}
 
@@ -276,7 +282,11 @@ class KubeGalleryHttp {
 		});
 	}
 
-	static var VERSION_FILE = ~/^(cur|old)(\.kube|\.png|-back\.png)$/;
+	/**
+	 * las imagenes de una version las hace el editor del jugador, aparte del .kube: .model son las caras del propio .kube (lo que
+	 * ensenan la vista 3D de la pagina y el juego), que el staff ve antes de validar
+	 */
+	static var VERSION_FILE = ~/^(cur|old)(\.kube|\.png|-back\.png|\.model)$/;
 
 	function staff( req : IncomingMessage, res : ServerResponse, method : String, parts : Array<String>, q : Map<String, String> ) : Null<Promise<Dynamic>> {
 		if( parts.length == 1 ) {
@@ -306,6 +316,12 @@ class KubeGalleryHttp {
 				if( ext == "-back.png" ) {
 					if( v.back == null ) sendError(res, 404, "not_found", "no back view for this version");
 					else sendImage(res, v.back, true);
+					return null;
+				}
+				if( ext == ".model" ) {
+					var k = readKube(v.data, v.file);
+					if( k == null ) sendError(res, 404, "not_found", "this version is not a readable kube");
+					else sendModel(res, k, true);
 					return null;
 				}
 				res.statusCode = 200;

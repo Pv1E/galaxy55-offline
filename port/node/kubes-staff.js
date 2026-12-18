@@ -11,6 +11,7 @@
 			"empty": "Rien ici.",
 			"approve": "Valider", "refuse": "Refuser", "unrefuse": "Annuler le refus", "takedown": "Retirer de la page",
 			"download": "Télécharger",
+			"faces": "Faces du kube",
 			"state.pending": "En attente", "state.approved": "Validé", "state.refused": "Refusé", "state.previous": "Version précédente",
 			"online.version": "En ligne",
 			"modified": "Modifié",
@@ -29,6 +30,7 @@
 			"empty": "Nothing here.",
 			"approve": "Approve", "refuse": "Refuse", "unrefuse": "Undo refusal", "takedown": "Take off the page",
 			"download": "Download",
+			"faces": "Kube faces",
 			"state.pending": "Pending", "state.approved": "Approved", "state.refused": "Refused", "state.previous": "Previous version",
 			"online.version": "Online",
 			"modified": "Modified",
@@ -47,6 +49,7 @@
 			"empty": "Nada por aquí.",
 			"approve": "Validar", "refuse": "Rechazar", "unrefuse": "Anular el rechazo", "takedown": "Quitar de la página",
 			"download": "Descargar",
+			"faces": "Caras del kube",
 			"state.pending": "Pendiente", "state.approved": "Validado", "state.refused": "Rechazado", "state.previous": "Versión anterior",
 			"online.version": "Publicado",
 			"modified": "Modificado",
@@ -84,6 +87,10 @@
 		".staffKube .ver .smallButton { margin-top: 4px; }",
 		".staffKube .ver .desc { margin: 4px 2px; font-style: italic; color: #fff; overflow-wrap: anywhere; }",
 		".staffKube .ver .desc.none { color: inherit; opacity: 0.6; }",
+		".staffKube .ver .faces { margin: 4px 0; }",
+		".staffKube .ver .faces .row { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; min-height: 40px; }",
+		".staffKube .ver .faces canvas { width: 40px; height: 40px; image-rendering: pixelated;",
+		"	background: repeating-conic-gradient(#3d4448 0% 25%, #24282b 0% 50%) 0 0 / 10px 10px; }",
 		".staffKube .info { margin: 6px 0; font-size: 11px; }",
 		".staffKube .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }",
 		".staffKube .acts .bigButton { width: auto; display: inline-block; }",
@@ -179,6 +186,7 @@
 			views.appendChild(fig);
 		}
 		box.appendChild(views);
+		box.appendChild(faces(k, v, which));
 		box.appendChild(el("div", null, v.name));
 		box.appendChild(el("div", "desc" + (v.desc ? "" : " none"), v.desc || t("nodesc")));
 		box.appendChild(el("div", null, t("sent") + " " + day(v.sent) + " · " + Math.ceil(v.size / 1024) + " Ko"));
@@ -186,6 +194,39 @@
 		dl.href = "/api/kubes/staff/" + k.id + "/" + which + ".kube";
 		dl.setAttribute("download", "");
 		box.appendChild(dl);
+		return box;
+	}
+
+	// las caras del propio .kube, leidas por el servidor (.model): las que ensenan la vista 3D de la pagina y el juego. Las imagenes
+	// de encima las hace el editor del jugador, aparte del .kube: no dicen lo que hay dentro
+	function faces( k, v, which ) {
+		var box = el("div", "faces");
+		box.appendChild(el("div", null, t("faces")));
+		var row = el("div", "row");
+		box.appendChild(row);
+		fetch("/api/kubes/staff/" + k.id + "/" + which + ".model?v=" + v.version, { credentials: "same-origin", cache: "no-store" }).then(function( r ) {
+			if( !r.ok ) throw r.status;
+			return r.json();
+		}).then(function( m ) {
+			var bytes = atob(m.faces), S = 32, FB = S * S * 4;
+			m.used.forEach(function( f ) {
+				var c = document.createElement("canvas");
+				c.width = c.height = S;
+				var cx = c.getContext("2d"), img = cx.createImageData(S, S);
+				// cada pixel en ARGB de 32 bits (KubeCore), en little endian: b, g, r, a
+				for( var i = 0; i < S * S; i++ ) {
+					var o = f * FB + i * 4;
+					img.data[i * 4] = bytes.charCodeAt(o + 2);
+					img.data[i * 4 + 1] = bytes.charCodeAt(o + 1);
+					img.data[i * 4 + 2] = bytes.charCodeAt(o);
+					img.data[i * 4 + 3] = bytes.charCodeAt(o + 3);
+				}
+				cx.putImageData(img, 0, 0);
+				row.appendChild(c);
+			});
+		}).catch(function() {
+			row.appendChild(el("span", null, t("error")));
+		});
 		return box;
 	}
 
