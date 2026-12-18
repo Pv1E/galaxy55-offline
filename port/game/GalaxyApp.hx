@@ -594,6 +594,8 @@ class GalaxyApp extends hxd.App {
 		// Base de datos ESCorp: lo nuevo se avisa arriba a la derecha, con un aviso ligero
 		kubNotify = new KubNotify(s2d, atlas);
 		Kubindex.onNews = function(n) if( state == Playing ) kubNotify.push(n);
+		// multijugador: lo que el servidor no ve de la Base de datos (CKub: lo visto, lo mirado y, en el hangar, lo puesto y roto)
+		Kubindex.onOp = function( op, key ) if( mp != null ) mp.kub(op, key, game != null && game.hangar != null);
 		giftNotify = new KubNotify(s2d, atlas);
 		// contrato especial cobrado (desde el panel de contratos): para que sirve el conteneur, al volver al juego
 		Contracts.onSpecial = function() kubNotify.later(Contracts.specialNews());
@@ -3834,6 +3836,8 @@ class GalaxyApp extends hxd.App {
 	function mpWhere() {
 		var w : ClientPlace = game == null ? WNone : game.info.mothership == true ? WMother : game.info.hangar == true ? WHangar : WNone;
 		if( w == mp.whereSent ) return;
+		// lo puesto y roto en el hangar, antes de salir de el: despues el servidor ya no lo toma
+		if( mp.whereSent == WHangar ) mp.kubFlush();
 		mp.whereSent = w;
 		mp.client.send(CWhere(w));
 	}

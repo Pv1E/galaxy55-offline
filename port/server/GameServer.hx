@@ -41,6 +41,13 @@ class Session {
 	public var heavyRate = new TokenBucket(2, 8);
 	/** CSaveRecord: una cada 2 s como mucho; la que llega antes espera en pendingRecord y la siguiente la sustituye */
 	public var recordRate = new TokenBucket(0.5, 4);
+	/**
+	 * CKub (Base de datos ESCorp, ServerKub): el juego manda como mucho MultiSession.KUB_RATE por segundo, y al salir del hangar lo
+	 * puesto y roto alli de una vez (una por ficha). Los de mas se ignoran. Lejos de msgRate
+	 */
+	public var kubRate = new TokenBucket(5, 64);
+	/** la ultima vez que se miraron las anomalias cerca de el para su Base de datos (ServerKub.near, MonoClock) */
+	public var kubNearAt = -1e9;
 	public var pendingRecord : Bytes;
 	/** mensaje ya leido que espera su turno (GameServer.admit): lo que llega detras espera con el, en orden */
 	public var held : ClientMsg;

@@ -79,12 +79,14 @@ class ServerShip {
 				var get = cur.getDrop();
 				if( get != null && !s.creative ) for( i in 0...get.count ) spawn(get.b, 1, x + 0.5, y + 0.5, z + 0.5);
 				if( cur.hasProp(PContainer) ) spillChest(x, y, z);
+				worlds.kub.broke(s, cur);
 				ok = true;
 			} else if( gi > 0 && cur == null ) {
 				var b = Block.all[gi];
 				if( b.type != BTWater && worlds.items.consumeForPlace(s, slot, gi) ) {
 					world.setBlock(x, y, z, b);
 					c.engine.add(b, x - c.x, y - c.y, z - c.z);
+					worlds.kub.placed(s, b);
 					ok = true;
 				}
 			}
@@ -187,7 +189,10 @@ class ServerShip {
 		var got = 0;
 		for( l in loot ) got += give(i, l);
 		loot = new Map();
-		if( got > 0 ) worlds.markRecord(s);
+		if( got > 0 ) {
+			worlds.markRecord(s);
+			worlds.kub.inventory(s);
+		}
 	}
 
 	/** al inventario i lo que quepa del suelto l (pick); cuanto */
@@ -311,6 +316,8 @@ class ServerShip {
 			for( i in 0...cur.t.length ) cur.t[i] = ni.t[i] == null ? null : { k : ni.t[i].k, n : ni.t[i].n };
 			s.ship = null;
 			worlds.markRecord(s);
+			// Base de datos ESCorp: los kubes de la nave nueva se conocen (en el juego, al volver del hangar)
+			worlds.kub.shipChanged(s);
 			worlds.server.files.log(s.display + " stores a new ship in the hangar");
 		} else {
 			worlds.server.files.log("hangar ship refused from " + s.display + ": " + why);

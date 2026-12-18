@@ -84,8 +84,11 @@ class ServerItems {
 		return { t : [for( s in i.t ) s == null || s.n <= 0 ? null : { k : s.k, n : s.n }], charges : [for( c in i.charges ) if( c.n > 0 ) { c : c.c, n : c.n }] };
 	}
 
+	/** el inventario de s, que acaba de cambiar (o de volver a ser el del servidor): todo cambio pasa por aqui */
 	public function sendInv( s : Session ) {
 		if( s.record == null || s.record.inv == null ) return;
+		// Base de datos ESCorp: lo que hay en el queda recuperado (en el juego, en cada cambio del inventario)
+		worlds.kub.inventory(s);
 		s.send(SInventory(s.ack, netInv(s.record.inv)));
 	}
 

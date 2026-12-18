@@ -5,6 +5,7 @@ import Transport;
 import EscorpUpgrades;
 import Common;
 import DeathCause;
+import Kubindex.KubOp;
 
 /** Rejoindre: el sitio a pie que le llega al que va (SJoinSpot) */
 typedef JoinSpotSeen = { x : Float, y : Float, z : Float, yaw : Float };
@@ -214,7 +215,15 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
-		// lo fabricado en multijugador se queda en la partida (ServerWorlds.withServerCrafts): hl port/out/net_test.hl --crafts
+		// la Base de datos ESCorp en el servidor (ServerKub, CKub): hl port/out/net_test.hl --base
+		if( Sys.args().indexOf("--base") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			kubBaseTest("port/out/net_test_base");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// lo fabricado en multijugador se queda en la partida (la Base la lleva el servidor, ServerKub): hl port/out/net_test.hl --crafts
 		if( Sys.args().indexOf("--crafts") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
 			craftsKeptTest("port/out/net_test_crafts");
@@ -287,6 +296,8 @@ class NetTest {
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
 		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
+		craftsKeptTest(Sys.args().length > 0 ? Sys.args()[0] + "_crafts" : "port/out/net_test_crafts");
+		kubBaseTest(Sys.args().length > 0 ? Sys.args()[0] + "_base" : "port/out/net_test_base");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
@@ -3069,17 +3080,17 @@ class NetTest {
 		act(EscorpUpgrades.BUOY, UBuy);
 		check("mejoras: tres bouees seguidas", EscorpUpgrades.buoys(info) == 4 && hex() == 19630, EscorpUpgrades.buoys(info) + " " + hex());
 		// el detector de anomalias (interruptor de 600; Kubindex.approach) y las anomalias cerca de las que se ha pasado (Kubindex
-		// near), que llegan con la partida que manda el juego (CSaveRecord) y se quedan en la del servidor
+		// near): las apunta el servidor (ServerKub.near), no llegan con la partida que manda el juego (CSaveRecord)
 		var hexBefore = hex();
 		setHex(600);
 		act(EscorpUpgrades.ANOMALY_DETECTOR, UBuy);
 		check("mejoras: el detector de anomalias cuesta 600 y queda encendido", EscorpUpgrades.isOn(info, EscorpUpgrades.ANOMALY_DETECTOR) && hex() == 0, hex() + "");
 		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(info));
 		Kubindex.ensure(fake).near = ["0/26:8", "3/29:1"];
+		var mark = fake.life = 41;
 		u.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
-		act(EscorpUpgrades.BUOY, UBuy);
-		check("mejoras: las anomalias vistas llegan con la partida del juego", info.kub != null && info.kub.near.join(",") == "0/26:8,3/29:1",
-			info.kub == null ? "-" : info.kub.near.join(","));
+		check("mejoras: las anomalias cerca de las que se ha pasado no llegan con la partida del juego", until(() -> info.life == mark, 6)
+			&& (info.kub == null || info.kub.near.indexOf("0/26:8") < 0), info.kub == null ? "-" : info.kub.near.join(","));
 		var ctx = { creative : true, freeLicenses : false };
 		check("mejoras: el detector no sale en creativo", !EscorpUpgrades.shown(info, EscorpUpgrades.get(EscorpUpgrades.ANOMALY_DETECTOR), ctx));
 		var old : Dynamic = haxe.Json.parse(haxe.Json.stringify(info));
@@ -3871,9 +3882,9 @@ class NetTest {
 
 	/**
 	 * La partida que manda el juego (CSaveRecord, anadido del port): lo que el servidor toma sin que de nada se queda en lo que deja
-	 * una partida. Una Base de datos ESCorp, una version o un sitio en el mapa de mas de 1 MiB no se guardan (se queda lo de antes),
-	 * un planeta repetido miles de veces queda una vez, y los sitios del tutorial son siempre los del servidor, que sigue poniendo
-	 * sus bloques; la Base de datos de una partida muy larga, con todos los kubes y muchos del editor, si se toma.
+	 * una partida. Una version o un sitio en el mapa de mas de 1 MiB no se guardan (se queda lo de antes), un planeta repetido miles
+	 * de veces queda una vez, y los sitios del tutorial son siempre los del servidor, que sigue poniendo sus bloques. La Base de datos
+	 * ESCorp no se toma (la lleva el servidor, ServerKub): ni la de una partida muy larga ni una inflada.
 	 */
 	static function recordLimitsTest( dir : String ) {
 		deleteDir(dir);
@@ -3911,20 +3922,17 @@ class NetTest {
 		// 1) una partida muy larga: todos los kubes y 300 del editor vistos, recuperados y con estadisticas, 300 planetas, 300
 		// cometas, 3000 anomalias cruzadas
 		var names = Type.getEnumConstructs(BlockKind).concat([for( i in 0...300 ) "editor:kube_de_la_galeria_numero_" + i + ".kube#0"]);
+		var kub0 = haxe.Json.stringify(sa.record.kub);
 		sendRecord(ana, sa, f -> f.kub = { seen : names.copy(), got : names.copy(), fresh : names.copy(), stats : [for( n in names ) { k : n, p : 9999, b : 9999 }],
 			planets : [for( i in 0...300 ) { id : i, b : "BIAutumn" }], comets : [for( i in 0...300 ) { sys : i, slot : 2, b : "BIIceComet" }],
 			crafts : [for( i in 0...200 ) { id : i, n : 500 }], anomalies : [for( i in 0...80 ) "anomalia_" + i], near : [for( i in 0...3000 ) i + "/123456789:" + (i % 9)] });
-		var honest = haxe.Json.stringify(sa.record.kub).length;
-		check("partida: la Base de datos de una partida muy larga se toma", sa.record.kub.seen.length == names.length && sa.record.kub.near.length == 3000,
-			honest + " caracteres");
+		check("partida: la Base de datos del juego no se toma, la lleva el servidor", haxe.Json.stringify(sa.record.kub) == kub0,
+			sa.record.kub.seen.length + " vistos");
 
-		// 2) lo mismo inflado a mas de 1 MiB: no se guarda, se queda lo de antes. Despues de cada uno la partida vuelve a ser la de
-		// antes en el servidor (si se hubiera tomado, la siguiente pasaria del limite del mensaje y no se veria nada)
-		var kub = sa.record.kub;
+		// 2) lo mismo inflado a mas de 1 MiB: tampoco. Despues de cada uno la partida vuelve a ser la de antes en el servidor (si se
+		// hubiera tomado, la siguiente pasaria del limite del mensaje y no se veria nada)
 		var zip = sendRecord(ana, sa, f -> f.kub.seen = [for( i in 0...190000 ) "BRock"]);
-		check("partida: una Base de datos inflada no se guarda", sa.record.kub.seen.length == names.length && logLines("not taken (too big)").length == 1,
-			sa.record.kub.seen.length + " vistos (" + zip + " bytes comprimidos)");
-		sa.record.kub = kub;
+		check("partida: una Base de datos inflada tampoco", haxe.Json.stringify(sa.record.kub) == kub0, sa.record.kub.seen.length + " vistos (" + zip + " bytes comprimidos)");
 		var before = sa.record.savedWith;
 		sendRecord(ana, sa, f -> f.savedWith = "1.1" + StringTools.lpad("", "x", 1500000));
 		check("partida: una version de mas de 1 MiB no se guarda", sa.record.savedWith == before, sa.record.savedWith == null ? "null" : sa.record.savedWith.length + " caracteres");
@@ -4052,9 +4060,230 @@ class NetTest {
 	}
 
 	/**
-	 * Lo fabricado en multijugador se queda (ServerWorlds.withServerCrafts): fabrica el servidor (ServerShip.craft:
-	 * Kubindex.crafted) y el juego no lo apunta. Un cofre de kubes (receta al azar: crafts y stats.r), dos partidas del juego sin
-	 * ello (una sin la ficha del kube que ha salido, otra con ella y sus puestos), sale y vuelve: la partida en la base lo tiene.
+	 * La Base de datos ESCorp en el servidor (ServerKub): romper y poner en el planeta (tambien en modo creativo de una partida de
+	 * aventura) y en las zonas del sintetizador, lo recuperado por el inventario, lo fabricado, el planeta al aterrizar, una anomalia
+	 * del mundo de semilla fija (con la misma clave que en el juego), lo visto y mirado (CKub), lo del hangar solo en el hangar, lo que
+	 * no vale y el ritmo, una partida del juego con la Base vacia que no cambia nada, y tras salir y volver la partida en la base lo
+	 * tiene todo. Sin los avisos del juego (el del anfitrion va en el mismo proceso) y sin guardar la partida si nada cambia.
+	 */
+	static function kubBaseTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55211);
+		clients = [];
+		// el juego del anfitrion en el mismo proceso: lo que hace el servidor no debe salir en sus avisos ni volver como suyo (CKub)
+		var hooked = 0;
+		Kubindex.onOp = (op, k) -> hooked++;
+		Kubindex.onNews = n -> hooked++;
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function join() : { c : TestClient, rec : Dynamic, s : GameServer.Session } {
+			var c = add(new TestClient("Kim", secret(420)));
+			c.tcp(55211);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) {
+				// el primero es el propietario y empieza en creativo: a aventura
+				c.client.send(CSetMode(false));
+				c.client.send(CNewGame(false));
+			}
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null && lastInv(c) != null; }, 30);
+			return { c : c, rec : rec, s : @:privateAccess server.sessionById(c.id) };
+		}
+		var j = join();
+		var s = j.s, uid = s.uid, c = j.c;
+		function kub() : Kubindex.KubInfo return s.record.kub;
+		function stat( k : String ) : Kubindex.KubStat {
+			for( x in kub().stats ) if( x.k == k ) return x;
+			return null;
+		}
+		function p( k : String ) return stat(k) == null ? 0 : stat(k).p;
+		function b( k : String ) return stat(k) == null ? 0 : stat(k).b;
+		function slotOf( gi : Int ) {
+			var li = lastInv(c);
+			for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == gi ) return i + 1;
+			return -1;
+		}
+		function give( bl : Block, n : Int ) {
+			var had = count(lastInv(c), bl.index);
+			server.worlds.items.devGive(s, bl, n);
+			until(() -> count(lastInv(c), bl.index) == had + n);
+		}
+		function keyOf( bl : Block ) return Kubindex.key(KubData.get().entryOrCharge(bl));
+		// lo que se mira al final, en la partida en memoria, en la base y en la que recibe el juego al volver
+		function summary( k : Dynamic ) : String {
+			function sp( n : String ) {
+				for( x in (k.stats : Array<Dynamic>) ) if( x.k == n ) return Std.string(x.p) + "/" + Std.string(x.b);
+				return "-";
+			}
+			var l : Array<String> = [Std.string(k.seen.length), Std.string(k.got.length), Std.string(k.fresh.length), Std.string(k.planets.length),
+				k.anomalies.join(","), k.near.join(","), [for( x in (k.crafts : Array<Dynamic>) ) Std.string(x.id) + "x" + Std.string(x.n)].join(","), sp("BRock"), sp("BWood")];
+			return l.join(" | ");
+		}
+
+		// 1) aterriza: el planeta queda explorado, con el bioma de su linea, y los kubes de su nave se conocen
+		var lic = TutoSetup.PLANET;
+		c.client.send(CLand("", lic));
+		check("base: aterriza", until(() -> s.instance != null && s.instance.ready(), 30));
+		var inst = s.instance, row = inst.row, w = inst.world;
+		check("base: el planeta, explorado con el bioma de su linea", Lambda.exists(kub().planets, x -> x.id == lic && x.b == row.biome), haxe.Json.stringify(kub().planets));
+		var shipKey : String = null;
+		for( cell in ShipData.load(ShipData.current(s.record)).cells ) {
+			var e = KubData.get().entryOf(Block.all[cell.id]);
+			if( shipKey == null && e != null ) shipKey = Kubindex.key(e);
+		}
+		check("base: los kubes de su nave, recuperados", shipKey != null && kub().got.indexOf(shipKey) >= 0, shipKey);
+
+		// 2) rompe: cuenta, y lo que suelta, recogido, queda recuperado
+		var sp = dryPoint(w);
+		c.client.send(CState(st(sp.x, sp.y, sp.z)));
+		var bx = Std.int(sp.x), by = Std.int(sp.y), bz = Std.int(sp.z) - 1;
+		var ground = w.block(bx, by, bz);
+		var gk = Kubindex.key(KubData.get().entryOf(ground)), gb = b(gk);
+		c.client.send(CBreak(1, bx, by, bz, ground.index));
+		check("base: romper cuenta (" + gk + ")", until(() -> b(gk) == gb + 1) && (kub().seen.indexOf(gk) >= 0 || kub().got.indexOf(gk) >= 0));
+		var lid = -1, lgi = -1;
+		until(() -> { for( l in loots(c) ) { lid = l.id; lgi = l.gi; } lid >= 0; });
+		var dk = lgi < 0 ? "-" : keyOf(Block.all[lgi]);
+		// para que se vea que es al recogerlo: fuera de lo recuperado hasta entonces
+		kub().got.remove(dk);
+		c.client.send(CPick(2, lid));
+		check("base: recoger lo suelto lo recupera (" + dk + ")", lid >= 0 && until(() -> kub().got.indexOf(dk) >= 0) && kub().seen.indexOf(dk) < 0);
+
+		// 3) pone (con lo dado, ya recuperado), y en modo creativo de su partida de aventura tambien cuenta, como en el juego
+		var rock = Block.get(BRock);
+		kub().got.remove("BRock");
+		give(rock, 2);
+		check("base: lo que entra en el inventario, recuperado", kub().got.indexOf("BRock") >= 0);
+		var p0 = p("BRock");
+		c.client.send(CPlace(3, bx, by, bz, rock.index, 0, slotOf(rock.index)));
+		check("base: poner cuenta", until(() -> p("BRock") == p0 + 1));
+		c.client.send(CSetMode(true));
+		until(() -> s.creative);
+		c.client.send(CPlace(4, bx, by, bz + 1, rock.index, 0, slotOf(rock.index)));
+		check("base: en modo creativo de una partida de aventura, tambien", until(() -> p("BRock") == p0 + 2) && !Kubindex.full(s.record));
+		c.client.send(CSetMode(false));
+		until(() -> !s.creative);
+
+		// 4) en la zona del sintetizador: poner y quitar cuentan; fabricar (ServerShip.craft)
+		var ship = server.worlds.shipOf(s);
+		var a = ship.crafts[0];
+		var wood = Block.get(BWood);
+		give(wood, 1);
+		var wp = p("BWood"), wb = b("BWood");
+		var here = ship.world.block(a.x, a.y, a.z);
+		c.client.send(CShipSet(5, a.x, a.y, a.z, here == null ? 0 : here.index, wood.index, slotOf(wood.index)));
+		check("base: poner en la nave cuenta", until(() -> c.has(m -> m.match(SSetResult(5, true, _))) && p("BWood") == wp + 1));
+		c.client.send(CShipSet(6, a.x, a.y, a.z, wood.index, 0, 0));
+		check("base: quitar en la nave cuenta", until(() -> c.has(m -> m.match(SSetResult(6, true, _))) && b("BWood") == wb + 1));
+		give(wood, 1);
+		c.client.send(CShipSet(7, a.x, a.y, a.z, 0, wood.index, slotOf(wood.index)));
+		var rule : CraftRule = null;
+		until(() -> c.has(m -> m.match(SSetResult(7, true, _))) && (rule = a.engine.checkAll()) != null);
+		c.client.send(CShipCraft(a.out.x, a.out.y, a.out.z));
+		check("base: fabricado", rule != null && until(() -> Lambda.exists(kub().crafts, x -> x.id == rule.id && x.n == 1)));
+
+		// 5) una anomalia del mundo de semilla fija: identificada y apuntada, con la clave del juego (Kubindex.approach)
+		var list = w.anomalies();
+		check("base: el planeta tiene anomalias", list.length > 0);
+		var nearKey = "-", an = "-";
+		if( list.length > 0 ) {
+			var an0 = list[0], bx0 = an0.box;
+			an = an0.n;
+			var game : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+			game.kub = Kubindex.empty();
+			game.uni.planetId = lic;
+			game.seed = row.seed;
+			// la del juego (sus avisos no cuentan: no son del servidor)
+			var h = hooked;
+			Kubindex.approach(game, 0, an);
+			hooked = h;
+			nearKey = game.kub.near[0];
+			// cada 0,5 s como mucho, como el juego
+			until(() -> false, 0.6);
+			c.client.send(CState(st(an0.x + 0.5, an0.y + 0.5, (bx0[2] + bx0[5]) * 0.5)));
+			check("base: en una anomalia: identificada y apuntada como en el juego (" + nearKey + ")",
+				until(() -> kub().anomalies.indexOf(an) >= 0 && kub().near.indexOf(nearKey) >= 0) && nearKey == Kubindex.nearKey(row.pid, row.seed, 0),
+				kub().near.join(","));
+		}
+
+		// 6) visto y mirado (CKub)
+		var fresh = [for( e in KubData.get().entries ) if( kub().seen.indexOf(Kubindex.key(e)) < 0 && kub().got.indexOf(Kubindex.key(e)) < 0 ) Kubindex.key(e)];
+		var kk = fresh[0];
+		c.client.send(CKub(KSeen, kk, 1));
+		check("base: visto (" + kk + "): en vistos y nuevos", until(() -> kub().seen.indexOf(kk) >= 0 && kub().fresh.indexOf(kk) >= 0));
+		c.client.send(CKub(KViewed, kk, 1));
+		check("base: mirado: ya no es nuevo", until(() -> kub().fresh.indexOf(kk) < 0) && kub().seen.indexOf(kk) >= 0);
+
+		// 7) lo que no vale: claves que no son fichas, vistos de mas, lo del hangar fuera de el. El ultimo, valido, dice que ya han pasado
+		var seen0 = kub().seen.length, rp = p("BRock"), rb = b("BRock");
+		for( m in [CKub(KSeen, "BNoExiste", 1), CKub(KSeen, "editor:nada.kube#0", 1), CKub(KSeen, fresh[1], 2), CKub(KPlaced, "BRock", 5),
+				CKub(KBroke, "BRock", 5), CKub(KSeen, fresh[2], 1)] )
+			c.client.send(m);
+		check("base: lo que no vale no cambia nada", until(() -> kub().seen.indexOf(fresh[2]) >= 0) && kub().seen.length == seen0 + 1
+			&& kub().seen.indexOf("BNoExiste") < 0 && kub().seen.indexOf(fresh[1]) < 0 && p("BRock") == rp && b("BRock") == rb);
+
+		// 8) en el hangar, lo puesto y roto alli si
+		c.client.send(CWhere(WHangar));
+		until(() -> s.clientPlace == WHangar);
+		c.client.send(CKub(KPlaced, "BRock", 3));
+		c.client.send(CKub(KBroke, "BRock", 2));
+		check("base: en el hangar, lo puesto y roto se toma", until(() -> p("BRock") == rp + 3 && b("BRock") == rb + 2));
+		c.client.send(CWhere(WNone));
+		until(() -> s.clientPlace == WNone);
+
+		// 9) el ritmo: muchos de golpe, solo los que caben (Session.kubRate), sin echarle ni contar como actividad
+		until(() -> false, 1);
+		var many = fresh.slice(3, 83), seen1 = kub().seen.length;
+		for( k in many ) c.client.send(CKub(KSeen, k, 1));
+		until(() -> false, 1);
+		var took = kub().seen.length - seen1;
+		check("base: muchos de golpe: solo unos pocos, sin echarle", took >= 40 && took < many.length && s.state != SClosed, took + " de " + many.length);
+		check("base: CKub no cuenta como actividad", !@:privateAccess ServerIdle.counts(CKub(KSeen, "BRock", 1)));
+
+		// 10) sin cambios no se guarda la partida (commit la reescribe entera); con uno, si
+		@:privateAccess server.worlds.dirtyRecords.remove(uid);
+		server.worlds.kub.inventory(s);
+		check("base: sin cambios, la partida no se marca", !@:privateAccess server.worlds.dirtyRecords.exists(uid));
+		kub().got.remove("BRock");
+		server.worlds.kub.inventory(s);
+		check("base: con uno, si", @:privateAccess server.worlds.dirtyRecords.exists(uid) && kub().got.indexOf("BRock") >= 0);
+		check("base: sin avisos del juego", hooked == 0, hooked + " avisos");
+
+		// 11) la partida del juego con la Base vacia: nada cambia
+		until(() -> false, 1);
+		var before = summary(kub());
+		var game : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+		game.kub = Kubindex.empty();
+		game.life = 33;
+		c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(game)))));
+		check("base: partida del juego tomada", until(() -> s.record.life == 33, 6));
+		check("base: con la Base vacia no cambia nada", summary(kub()) == before, summary(kub()));
+
+		// 12) sale y vuelve: todo en la base y en la partida que recibe el juego
+		c.client.close();
+		until(() -> s.state == SClosed);
+		var mem = summary(kub());
+		var saved = SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
+		check("base: en la base tras salir, todo", saved != null && summary(saved.kub) == mem, saved == null ? "sin partida" : summary(saved.kub) + " / " + mem);
+		check("base: con lo de cada paso", saved != null && saved.kub.planets.length > 0 && saved.kub.got.indexOf(dk) >= 0 && saved.kub.seen.indexOf(kk) >= 0
+			&& saved.kub.fresh.indexOf(kk) < 0 && saved.kub.anomalies.indexOf(an) >= 0 && saved.kub.near.indexOf(nearKey) >= 0
+			&& Lambda.exists(saved.kub.crafts, x -> rule != null && x.id == rule.id));
+		j = join();
+		check("base: al volver, el juego la recibe", summary(j.rec.kub) == mem, summary(j.rec.kub));
+		Kubindex.onOp = null;
+		Kubindex.onNews = null;
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Lo fabricado en multijugador se queda: fabrica el servidor (ServerShip.craft: Kubindex.crafted) y la Base de datos de la partida
+	 * del juego, que no sabe lo que sale de una receta al azar, ya no se toma (ServerKub). Un cofre de kubes (receta al azar: crafts y
+	 * stats.r), dos partidas del juego sin ello (una sin la ficha del kube que ha salido, otra con ella y sus puestos), sale y vuelve:
+	 * la partida en la base lo tiene.
 	 */
 	static function craftsKeptTest( dir : String ) {
 		deleteDir(dir);
@@ -4120,17 +4349,14 @@ class NetTest {
 		function stat( k : Dynamic, n : String ) : Dynamic return Lambda.find((k.stats : Array<Dynamic>), (st : Dynamic) -> st.k == n);
 		check("crafts: partida del juego sin la ficha del kube salido, tomada", send(37, [{ k : "BRock", p : 4, b : 7 }]));
 		var rock = stat(s.record.kub, "BRock");
-		check("crafts: se queda lo fabricado, y los puestos y rotos del juego", kept(s.record.kub) && rock != null && rock.p == 4 && rock.b == 7 && rock.r == null,
-			show(s.record.kub));
+		check("crafts: se queda lo fabricado (la Base del juego no se toma)", kept(s.record.kub) && (rock == null || rock.p != 4), show(s.record.kub));
 		check("crafts: partida del juego con la ficha del kube salido, tomada", send(38, [{ k : "BRock", p : 5, b : 7 }, { k : key, p : 2, b : 0 }]));
-		var own = stat(s.record.kub, key);
-		check("crafts: su ficha, con lo puesto del juego y lo salido del servidor", kept(s.record.kub) && own.p == 2 && stat(s.record.kub, "BRock").p == 5,
-			show(s.record.kub));
+		check("crafts: con la ficha del kube salido en la del juego, tambien", kept(s.record.kub) && stat(s.record.kub, key).p != 2, show(s.record.kub));
 		// sale (sin otra partida del juego) y vuelve
 		j.c.client.close();
 		until(() -> s.state == SClosed);
 		var saved = SaveData.parse(haxe.Json.parse(server.db.getPlayer(uid).record), uid);
-		check("crafts: en la base, tras salir", saved != null && kept(saved.kub) && stat(saved.kub, key).p == 2, saved == null ? "sin partida" : show(saved.kub));
+		check("crafts: en la base, tras salir", saved != null && kept(saved.kub), saved == null ? "sin partida" : show(saved.kub));
 		j = join();
 		check("crafts: al volver, el juego lo recibe", kept(j.rec.kub), show(j.rec.kub));
 		server.stop();
@@ -9164,7 +9390,7 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
-			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15")];
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CKub(KViewed, "editor:kube_de_la_galeria_numero_1.kube#3", 4096), CAdmin(AIdle, 0, "15")];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
@@ -9257,6 +9483,8 @@ class NetTest {
 		}
 		check("3000 mensajes al azar: solo NetError", crashes == 0, crashes + " otras excepciones");
 		// un regalo tiene siempre Msg.GIFT_SLOTS casillas, ni mas ni menos
+		check("CKub con un op que no existe, sin veces o con demasiadas: rechazado al leer", rejects(() -> Msg.decodeClient(Msg.encodeClient(CKub(KubOp.MAX + 1, "BRock", 1))))
+			&& rejects(() -> Msg.decodeClient(Msg.encodeClient(CKub(KSeen, "BRock", 0)))) && rejects(() -> Msg.decodeClient(Msg.encodeClient(CKub(KPlaced, "BRock", Msg.KUB_COUNT_MAX + 1)))));
 		check("CGiftSend con 5 casillas rechazado al leer", rejects(() -> Msg.decodeClient(Msg.encodeClient(CGiftSend("ab", [null, null, null, null, { k : 5, n : 1 }], [])))));
 		check("SCorrect con un tipo que no existe rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SCorrect(CorrectKind.MAX + 1, 0, 0, 0)))));
 		check("SGifts con 3 casillas rechazado al leer", rejects(() -> Msg.decodeServer(Msg.encodeServer(SGifts([{ id : 1, from : "Ada", t : 0, items : [null, null, { k : 5, n : 1 }] }])))));
