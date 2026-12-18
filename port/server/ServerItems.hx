@@ -439,13 +439,16 @@ class ServerItems {
 			exempt : s.creative || !server.files.options.deathDrop || s.rights & RVisitor != 0,
 			// su planeta principal es de su galaxia: en el de otro jugador con el mismo numero no vale
 			planet : inst.row.galaxy == s.uid ? inst.row.pid : null,
+			// el principal de otro jugador con su sauvegarde encendida
+			shared : inst.row.galaxy != s.uid && worlds.sharedKeep(inst.row),
 		};
 		var fate = DeathDrops.decide(info, info.inv, spot);
 		if( fate != GNothing ) {
 			if( fate != GDropped ) {
 				worlds.markRecord(s);
 				server.files.log(s.display + (manual ? " goes back to the ship" : " dies") + " and keeps their gear ("
-					+ (fate == GKeptComet ? "comet backup" : fate == GKeptMain ? "main planet backup" : "life buoy, " + EscorpUpgrades.buoys(info) + " left") + ")");
+					+ (fate == GKeptComet ? "comet backup" : fate == GKeptMain ? "main planet backup"
+					: fate == GKeptShared ? "main planet backup of " + db.displayOf(inst.row.owner) : "life buoy, " + EscorpUpgrades.buoys(info) + " left") + ")");
 			} else dropAll(s, inst, p, manual);
 		}
 		sendInv(s);

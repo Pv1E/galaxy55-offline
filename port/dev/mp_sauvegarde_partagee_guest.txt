@@ -1,0 +1,33 @@
+# multijugador (anadido del port): la invitada de port/dev/mp_sauvegarde_partagee_host.txt. En el planeta principal del
+# anfitrion, con su sauvegarde encendida, muere y se queda las rocas (Equipement conserve); apagada, muere y las deja en el suelo
+setlang fr
+waitfor planet
+wait 300
+mp join 55232
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+# en creativo no se pierde nada
+mp mode 0
+waitfor mpremotes1 6000
+wait 200
+# a pie en el suelo: a bordo de la nave no se pierde nada
+tp 64 64 top 0 -1.5
+wait 5
+print inv
+die lava
+wait 10
+print toast
+wait 120
+print inv
+wait 500
+tp 64 64 top 0 -1.5
+wait 5
+die lava
+wait 10
+print toast
+wait 120
+print inv
+waitfor mpend 6000

@@ -2298,6 +2298,8 @@ class GalaxyApp extends hxd.App {
 
 	/** derechos en el planeta en el que se juega (SPlanetData, SRights): con ROwner, Acceso al planeta en el ordenador de a bordo */
 	var mpRights = 0;
+	/** en el planeta en el que se juega no se pierde el equipo: el principal de otro jugador con su sauvegarde encendida (SSharedKeep) */
+	var mpSharedKeep = false;
 	/** accesos del planeta propio que se esta mirando (SAccess) */
 	var accessState : { pid : Int, serverVisit : Bool, guests : Array<NetGuest> };
 	var accessPid = -1;
@@ -2465,6 +2467,7 @@ class GalaxyApp extends hxd.App {
 	function mpCleanup() {
 		mpHeld = [];
 		mpRights = 0;
+		mpSharedKeep = false;
 		foreignStale = false;
 		EditorKubes.useLocal();
 		closeWaiting();
@@ -4709,6 +4712,7 @@ class GalaxyApp extends hxd.App {
 			if( mp != null ) mp.client.send(CTakeoff);
 			mpHeld = [];
 			mpRights = 0;
+			mpSharedKeep = false;
 			tutorial.takeoff();
 			// se guarda en cuanto el mapa se ha dibujado (para la miniatura); si antes se cierra la ventana, se guarda igual
 			takeoffSave = 1.0;
@@ -4913,6 +4917,7 @@ class GalaxyApp extends hxd.App {
 		}
 		takeoffSave = 0;
 		mpRights = 0;
+		mpSharedKeep = false;
 		dim.visible = true;
 		hud.visible = false;
 		msgText.visible = false;
@@ -5393,6 +5398,7 @@ class GalaxyApp extends hxd.App {
 			game.netSetMode(mp.creative);
 			game.netOwner = mpRights & (ROwner : Int) != 0;
 			game.netVisitor = mpRights & (RVisitor : Int) != 0;
+			game.netSharedKeep = mpSharedKeep;
 			net.onToast = function(s) showToast(s);
 			net.onCloseChest = closeChest;
 			net.onOpenChest = function( box ) openNetChest(box, net.chests);
@@ -5489,7 +5495,7 @@ class GalaxyApp extends hxd.App {
 			// una mejora de la ESCorp lo ha guardado: el aviso dice cual (con la bouee, cuantas quedan) y la barra las cuenta
 			var msg = switch( fate ) {
 			case GKeptComet: Lang.t("deathdrop.kept.comet");
-			case GKeptMain: Lang.t("deathdrop.kept.main");
+			case GKeptMain | GKeptShared: Lang.t("deathdrop.kept.main");
 			default: Lang.t("deathdrop.kept.buoy").split("%n%").join("" + EscorpUpgrades.buoys(game.info));
 			}
 			showToast(msg, 4);
@@ -6208,6 +6214,8 @@ class GalaxyApp extends hxd.App {
 			startGame(info);
 		case SPlanetData(key, seed, biome, size, gv, events, shipAt, edits, _, rights):
 			mpRights = rights;
+			// SSharedKeep llega detras si en este planeta no se pierde el equipo
+			mpSharedKeep = false;
 			var old = pendingLand;
 			if( old == null ) return;
 			// un bioma que este juego no tiene (servidor roto u hostil): WorldData lanzaba al crear el mundo. Como un planeta perdido
@@ -6292,6 +6300,9 @@ class GalaxyApp extends hxd.App {
 				game.netOwner = r & (ROwner : Int) != 0;
 				game.netVisitor = r & (RVisitor : Int) != 0;
 			}
+		case SSharedKeep(on):
+			mpSharedKeep = on;
+			if( game != null && game.net != null ) game.netSharedKeep = on;
 		case SAccess(pid, serverV, guests):
 			// solo el del planeta que se mira: tambien llega uno de otro (un invitado que renuncia, CLeaveAccess) y dejaba la pantalla
 			// esperando

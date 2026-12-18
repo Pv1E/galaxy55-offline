@@ -162,6 +162,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la sauvegarde d'equipement del planeta principal, que vale para los invitados: hl port/out/net_test.hl --sauvegarde
+		if( Sys.args().indexOf("--sauvegarde") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			sharedKeepTest("port/out/net_test_sauvegarde");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo las cesiones de planetas (una al dia por jugador que la recibe): hl port/out/net_test.hl --cesiones
 		if( Sys.args().indexOf("--cesiones") >= 0 ) {
 			PortRules.apply();
@@ -257,6 +264,7 @@ class NetTest {
 		shipChestsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cantinas" : "port/out/net_test_cantinas");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
 		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
+		sharedKeepTest(Sys.args().length > 0 ? Sys.args()[0] + "_sauvegarde" : "port/out/net_test_sauvegarde");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
@@ -3179,6 +3187,122 @@ class NetTest {
 		die(ground3);
 		check("mejoras: sin la opcion, morir no gasta la bouee ni deja nada", rocks() == 5 && EscorpUpgrades.buoys(info) == 1 && containers() == 0);
 		own.client.send(CAdmin(ADeathDrop, 0, "1"));
+		server.stop();
+		clients = [];
+	}
+
+	/** lo ultimo que el servidor le ha dicho a c de la sauvegarde compartida del planeta (SSharedKeep); null si nada */
+	static function sharedKeepOf( c : TestClient ) : Null<Bool> {
+		var r : Null<Bool> = null;
+		for( m in c.msgs ) switch( m ) { case SSharedKeep(on): r = on; default: }
+		return r;
+	}
+
+	/**
+	 * La sauvegarde d'equipement del planeta principal vale para todos los que estan en el (ServerWorlds.sharedKeep,
+	 * DeathDrops.GearSpot.shared): una invitada en el principal de otro jugador que la tiene encendida no deja nada al morir ni
+	 * gasta su bouee, y el servidor se lo dice al llegar (SSharedKeep); el propietario la apaga: se lo dice, y la invitada gasta su
+	 * bouee y despues deja el contenedor; encendida otra vez y con el propietario desconectado, vale lo de su partida (recien
+	 * desconectado y ya guardada en la base); en otro planeta del propietario, no.
+	 */
+	static function sharedKeepTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55182);
+		clients = [];
+		// el primero es el propietario del servidor (gestionnaire); las pruebas van con los otros dos
+		var own = add(new TestClient("Olga", secret(80)));
+		own.tcp(55182);
+		until(() -> own.welcome != null);
+		var u = add(new TestClient("Uma", secret(81)));
+		u.tcp(55182);
+		until(() -> u.welcome != null);
+		u.client.send(CNewGame(false));
+		until(() -> u.has(m -> m.match(SRecord(_))) && lastInv(u) != null);
+		var v = add(new TestClient("Vera", secret(82)));
+		v.tcp(55182);
+		until(() -> v.welcome != null);
+		v.client.send(CNewGame(false));
+		until(() -> v.has(m -> m.match(SRecord(_))) && lastInv(v) != null);
+		var us = @:privateAccess server.sessionById(u.id), vs = @:privateAccess server.sessionById(v.id);
+		var info = us.record, vinfo = vs.record;
+		var seq = 0;
+		// una accion de Uma sobre una mejora, como el boton de su pantalla; espera a que el servidor la haya hecho (su SInventory)
+		function act( id : String, a : EscorpUpgrades.UpgradeAction ) {
+			var q = ++seq;
+			u.client.send(CEcon(q, EUpgrade, id, a));
+			until(() -> u.has(m -> switch( m ) { case SInventory(ack, _): ack == q; default: false; }));
+		}
+		// Uma en su planeta principal (el primero en el que aterriza), con la sauvegarde comprada
+		var pid = TutoSetup.PLANET;
+		u.client.send(CLand("", pid));
+		until(() -> us.instance != null && us.instance.ready(), 30);
+		var inst = us.instance;
+		var ground = dryPoint(inst.world);
+		check("sauvegarde compartida: el primer planeta es el principal", info.uni.main == pid);
+		info.inv.charges.push({ c : Type.enumIndex(Common.ChargeKind.CBonus), n : 1000 });
+		act(EscorpUpgrades.KEEP_MAIN, UBuy);
+		check("sauvegarde compartida: comprada y encendida", EscorpUpgrades.isOn(info, EscorpUpgrades.KEEP_MAIN));
+		// Vera, invitada (exploradora), llega: el servidor le dice que alli no se pierde el equipo
+		u.client.send(CInvite(pid, v.id));
+		until(() -> v.notice("mp.invited"));
+		v.client.send(CLand(server.db.pubOf(us.uid), pid));
+		check("sauvegarde compartida: la invitada llega y lo sabe (SSharedKeep)", until(() -> vs.instance == inst && sharedKeepOf(v) == true)
+			&& vs.rights & (RVisitor : Int) == 0, Std.string(sharedKeepOf(v)));
+		var rock = Block.get(BRock).index;
+		if( vinfo.upgradeLevels == null ) vinfo.upgradeLevels = new haxe.DynamicAccess<Int>();
+		vinfo.upgradeLevels.set(EscorpUpgrades.BUOY, 1);
+		// muertes de Vera: rocas en el inventario; cada CDeath termina con su SPatch "escorp"
+		function give() {
+			for( i in 0...vinfo.inv.t.length ) vinfo.inv.t[i] = null;
+			vinfo.inv.t[0] = { k : rock, n : 5 };
+			server.worlds.items.sendInv(vs);
+		}
+		function rocks() {
+			var n = 0;
+			for( s in vinfo.inv.t ) if( s != null && s.k == rock ) n += s.n;
+			return n;
+		}
+		function die() {
+			v.client.send(CState({ id : 0, x : ground.x, y : ground.y, z : ground.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+			var n = patchCount(v, "escorp");
+			v.client.send(CDeath(false));
+			until(() -> patchCount(v, "escorp") > n);
+		}
+		function containers() return Lambda.count(inst.items.drops, d -> d.loot != null);
+		give();
+		die();
+		check("sauvegarde compartida: la invitada se queda el equipo sin gastar su bouee", rocks() == 5 && EscorpUpgrades.buoys(vinfo) == 1 && containers() == 0);
+		// el propietario la apaga: la invitada lo sabe y pierde como en cualquier otro planeta (su bouee, despues el contenedor)
+		act(EscorpUpgrades.KEEP_MAIN, UOff);
+		check("sauvegarde compartida: apagada, la invitada lo sabe", until(() -> sharedKeepOf(v) == false));
+		die();
+		check("sauvegarde compartida: apagada, la invitada gasta su bouee", rocks() == 5 && EscorpUpgrades.buoys(vinfo) == 0 && containers() == 0);
+		die();
+		check("sauvegarde compartida: apagada y sin bouee, el contenedor", rocks() == 0 && until(() -> containers() == 1));
+		// encendida otra vez, con el propietario desconectado: recien desconectado (su partida aun por guardar) y ya en la base
+		act(EscorpUpgrades.KEEP_MAIN, UOn);
+		check("sauvegarde compartida: encendida otra vez, la invitada lo sabe", until(() -> sharedKeepOf(v) == true));
+		u.client.close();
+		until(() -> !Lambda.exists(server.playing(), p -> p.uid == us.uid));
+		give();
+		die();
+		check("sauvegarde compartida: con el propietario recien desconectado, vale", rocks() == 5 && containers() == 1);
+		server.worlds.commit();
+		give();
+		die();
+		check("sauvegarde compartida: con su partida ya en la base, vale", rocks() == 5 && containers() == 1);
+		check("sauvegarde compartida: la invitada sigue en el planeta", vs.instance == inst);
+		// en el mismo planeta, si; en otro planeta de Uma que no es el principal o en una cometa suya, no
+		var row : ServerDb.PlanetRow = Reflect.copy(inst.row);
+		check("sauvegarde compartida: el principal, si", server.worlds.sharedKeep(row));
+		row.pid = pid + 1;
+		check("sauvegarde compartida: no en otro planeta del propietario", !server.worlds.sharedKeep(row));
+		row.pid = pid;
+		row.biome = CometRules.KINDS[0];
+		check("sauvegarde compartida: ni en una cometa", !server.worlds.sharedKeep(row));
 		server.stop();
 		clients = [];
 	}
@@ -8720,7 +8844,7 @@ class NetTest {
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
 			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
 			SCorrect(0, 12.5, 300.25, 57.5), SCorrect(3, 2, 0, 0), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
-				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25), SJoinGo(9)];
+				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25), SJoinGo(9), SSharedKeep(true)];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];

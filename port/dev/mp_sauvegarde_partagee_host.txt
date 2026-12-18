@@ -1,0 +1,33 @@
+# multijugador (anadido del port), con port/dev/mp_sauvegarde_partagee_guest.txt: la sauvegarde d'equipement del planeta
+# principal vale tambien para los demas jugadores (ServerWorlds.sharedKeep, SSharedKeep). El anfitrion, en su principal, la
+# compra e invita a la otra; ella muere alli y se queda el equipo. Despues la apaga: ella muere otra vez y lo deja en el suelo.
+# port/dev/multirun.ps1 -ScriptList port/dev/mp_sauvegarde_partagee_host.txt,port/dev/mp_sauvegarde_partagee_guest.txt -Timeout 900
+setlang fr
+waitfor planet
+mp host 55232
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+waitfor mpplayers2 9000
+wait 60
+mp invite 0 2
+mp give 1 BBonusCharge 1000
+mp give 2 BRock 5
+wait 30
+upgrade buy keep_main
+wait 30
+print upgrades
+waitfor mpremotes1 9000
+# ella muere hacia 200; se apaga hacia 400 y vuelve a morir hacia 840
+wait 400
+upgrade off keep_main
+wait 30
+print upgrades
+wait 700
+mp leave
+waitfor mpend 600

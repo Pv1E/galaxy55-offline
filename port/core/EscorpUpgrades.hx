@@ -65,7 +65,8 @@ typedef UpgradeCtx = { creative : Bool, freeLicenses : Bool };
  *     todo y no apunta nada
  *   - KEEP_COMET (interruptor, 250): al morir o con Mayus+K en una cometa no se pierde el equipo (DeathDrops.fate)
  *   - KEEP_MAIN (interruptor, 500): lo mismo en el planeta principal, pero solo el que lo era al comprarla (keepMainPlanet): al
- *     cambiar de principal (Licenses.setMain) se pierde y hay que volver a comprarla. Sin principal no se puede comprar
+ *     cambiar de principal (Licenses.setMain) se pierde y hay que volver a comprarla. Sin principal no se puede comprar. En
+ *     multijugador vale para todos los que esten en el (ServerWorlds.sharedKeep)
  *   - BUOY (contador, 30): cada muerte o Mayus+K que habria dejado el equipo gasta una bouee y el equipo se queda. Se compran
  *     varias de una vez (COUNTER_BATCH)
  * Las tres ultimas no salen (ni se venden) sin la opcion de perder el equipo (SaveInfo.dropOnDeath, ServerOptions.deathDrop) ni

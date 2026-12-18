@@ -558,6 +558,11 @@ enum ServerMsg {
 	SJoinSpot( x : Float, y : Float, z : Float, yaw : Float );
 	/** /join (CJoinByName): el jugador target esta en otro planeta; el cliente va con Rejoindre (CStaffJoin), como desde la Administracion */
 	SJoinGo( target : Int );
+	/**
+	 * en este planeta no se pierde el equipo (on): es el principal de su propietario, con su sauvegarde d'equipement encendida
+	 * (ServerWorlds.sharedKeep). Llega detras de SPlanetData si es asi, que la quita, y al cambiarla el propietario
+	 */
+	SSharedKeep( on : Bool );
 }
 
 /**
@@ -567,7 +572,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 28;
+	public static inline var PROTOCOL = 29;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -1123,6 +1128,8 @@ class Msg {
 			w.float(x); w.float(y); w.float(z); w.float(yaw);
 		case SJoinGo(target):
 			w.uint(target);
+		case SSharedKeep(on):
+			w.bool(on);
 		}
 		return w.getBytes();
 	}
@@ -1299,6 +1306,7 @@ class Msg {
 			var x = r.floatIn(0, COORD_MAX); var y = r.floatIn(0, COORD_MAX); var z = r.floatIn(0, Z_MAX); var yaw = wrapAngle(r.float());
 			SJoinSpot(x, y, z, yaw);
 		case 47: SJoinGo(r.uint());
+		case 48: SSharedKeep(r.bool());
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

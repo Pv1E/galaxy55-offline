@@ -55,6 +55,8 @@ class ServerEcon {
 		if( ok ) {
 			worlds.markRecord(s);
 			server.files.log(s.display + " " + opName(op) + " " + a + " " + n);
+			// los que estan en su planeta principal pierden o recuperan su sauvegarde d'equipement (ServerWorlds.sharedKeep)
+			if( op == EUpgrade || op == EMainPlanet ) worlds.sharedKeepChanged(s.uid);
 		}
 		s.ack = seq;
 		sendFields(s, op);
