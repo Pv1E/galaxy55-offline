@@ -332,7 +332,8 @@ class KubeData {
 		add("datagen.txt", haxe.io.Bytes.ofString(dataGen()));
 		var out = new haxe.io.BytesOutput();
 		new haxe.zip.Writer(out).write(files);
-		sys.io.File.saveBytes(path, out.getBytes());
+		// sin perder el de antes si se corta a mitad
+		AtomicFile.write(path, out.getBytes());
 		file = path;
 		return path;
 	}
@@ -435,6 +436,11 @@ class KubeData {
 	/** los .kube de la carpeta, el ultimo cambiado primero */
 	public static function list() : Array<String> {
 		var d = dir();
+		// uno que se guardaba cuando se corto (AtomicFile) vuelve a su sitio
+		for( f in sys.FileSystem.readDirectory(d) ) {
+			var l = f.toLowerCase();
+			if( StringTools.endsWith(l, ".kube.tmp") || StringTools.endsWith(l, ".kube.bak") ) AtomicFile.restore(d + "/" + f.substr(0, f.length - 4));
+		}
 		var out = [for( f in sys.FileSystem.readDirectory(d) ) if( StringTools.endsWith(f.toLowerCase(), ".kube") ) d + "/" + f];
 		out.sort(function(a, b) return Reflect.compare(sys.FileSystem.stat(b).mtime.getTime(), sys.FileSystem.stat(a).mtime.getTime()));
 		return out;

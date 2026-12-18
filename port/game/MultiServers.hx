@@ -21,7 +21,9 @@ class MultiServers {
 
 	public static function load() : Array<SavedServer> {
 		var out : Array<SavedServer> = [];
-		var o : Dynamic = try haxe.Json.parse(sys.io.File.getContent(path())) catch( e : Dynamic ) null;
+		// o lo que dejo un guardado cortado (AtomicFile)
+		var p = AtomicFile.found(path());
+		var o : Dynamic = p == null ? null : try haxe.Json.parse(sys.io.File.getContent(p)) catch( e : Dynamic ) null;
 		var l : Array<Dynamic> = o == null || !Std.isOfType(o.servers, Array) ? [] : o.servers;
 		for( e in l ) {
 			if( e == null || !Std.isOfType(e.host, String) || !Std.isOfType(e.port, Int) ) continue;
@@ -35,7 +37,7 @@ class MultiServers {
 	public static function save( l : Array<SavedServer> ) {
 		try {
 			sys.FileSystem.createDirectory(Settings.dir());
-			sys.io.File.saveContent(path(), haxe.Json.stringify({ servers : l }, "\t"));
+			AtomicFile.writeText(path(), haxe.Json.stringify({ servers : l }, "\t"));
 		} catch( e : Dynamic ) Sys.stderr().writeString("multijoueur.json: " + e + "\n");
 	}
 
