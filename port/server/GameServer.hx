@@ -925,6 +925,8 @@ class GameServer {
 			setHidden(s, on);
 		case [SPlay, CWhere(w)]:
 			if( w == s.clientPlace ) return;
+			// al hangar o a la nodriza: el sitio de su partida, el ultimo en el planeta (despues ya no llegan estados, away)
+			if( worlds.keepPlace(s) ) worlds.markRecord(s);
 			s.clientPlace = w;
 			whereChanged(s);
 			// el hangar se juega en el cliente: sus cantinas de la nave como estan aqui (las de a bordo, que mandan), para que no
