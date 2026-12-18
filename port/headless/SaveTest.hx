@@ -613,6 +613,53 @@ class SaveTest {
 		var low = true;
 		for( s in d.systems ) if( ForeignMap.isForeign(s.id) && s.id < ForeignMap.BASE + 1000 ) low = false;
 		check("mapa ajeno: los ids nuevos no se cruzan con los de antes", low);
+		lanReplies();
+	}
+
+	/**
+	 * Respuestas a la sonda de la red local (ServerProbe.pump) de alguien que contesta lo que quiere: un puerto en el que no se puede
+	 * entrar no cuenta, como mucho LAN_MAX partidas (las que ya no contestan dejan su sitio) y el nombre sin invisibles ni cambios
+	 * de sentido (SafeText.clean). Antes cada puerto era una partida mas, sin limite
+	 */
+	static function lanReplies() {
+		var fake = new sys.net.UdpSocket();
+		fake.bind(new sys.net.Host("127.0.0.1"), 0);
+		fake.setBlocking(false);
+		var probe = new MultiServers.ServerProbe();
+		probe.probe("127.0.0.1", fake.host().port);
+		var from = new sys.net.Address(), buf = haxe.io.Bytes.alloc(64), n = -1, t0 = haxe.Timer.stamp();
+		while( n < 0 && haxe.Timer.stamp() - t0 < 3 ) {
+			n = try fake.readFrom(buf, 0, buf.length, from) catch( e : Dynamic ) -1;
+			if( n < 0 ) Sys.sleep(0.01);
+		}
+		check("red local: la sonda llega", n == 4 && buf.getString(0, 4) == "G55?");
+		function reply( port : Int, name : String ) {
+			var b = haxe.io.Bytes.ofString("G55!" + haxe.Json.stringify({ port : port, name : name, version : GameVersion.VERSION, players : 1 }));
+			fake.sendTo(b, 0, b.length, from);
+		}
+		function pump() for( _ in 0...30 ) {
+			probe.pump();
+			Sys.sleep(0.005);
+		}
+		for( p in [0, -1, 65536, 100000] ) reply(p, "Puerto " + p);
+		reply(39999, "‮etirepmi​ Partida⁦");
+		for( i in 0...60 ) reply(40000 + i, "Partida " + i);
+		pump();
+		var keys = [for( k in probe.lan.keys() ) k];
+		var bad = [for( k in keys ) { var p = Std.parseInt(k.substr(k.lastIndexOf(":") + 1)); if( p < 1 || p > 65535 ) k; }].filter(k -> k != null);
+		check("red local: sin puertos en los que no se puede entrar", bad.length == 0 && probe.results.get("127.0.0.1:0") == null, bad.join(" "));
+		check("red local: como mucho " + MultiServers.ServerProbe.LAN_MAX + " partidas", keys.length == MultiServers.ServerProbe.LAN_MAX, "" + keys.length);
+		var odd = probe.results.get("127.0.0.1:39999");
+		check("red local: el nombre sin invisibles ni cambios de sentido", odd != null && odd.name.indexOf("‮") < 0 && odd.name.indexOf("​") < 0
+			&& odd.name.indexOf("⁦") < 0 && odd.name.indexOf("Partida") >= 0, odd == null ? "-" : odd.name);
+		// las que ya no contestan dejan su sitio a una nueva
+		for( k in keys ) probe.results.get(k).seen -= 60;
+		reply(41000, "Nueva");
+		pump();
+		check("red local: una nueva entra en lugar de las que ya no contestan", probe.lan.exists("127.0.0.1:41000") && Lambda.count(probe.lan) <= MultiServers.ServerProbe.LAN_MAX,
+			"" + Lambda.count(probe.lan));
+		probe.dispose();
+		fake.close();
 	}
 
 	/** la partida que manda el servidor (SRecord) con bloques y cargas que este juego no tiene: NetSanitize.sanitizeRecord */

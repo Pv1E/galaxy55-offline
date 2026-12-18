@@ -167,6 +167,18 @@ class ServerProbe {
 		return s != null && haxe.Timer.stamp() - s.seen < 8 ? s : null;
 	}
 
+	/** partidas de la red local que se recuerdan a la vez (lan) */
+	public static inline var LAN_MAX = 20;
+
+	/** fuera las partidas de la red local que ya no contestan */
+	function forgetStale() {
+		for( k in [for( k in lan.keys() ) k] )
+			if( fresh(k) == null ) {
+				lan.remove(k);
+				results.remove(k);
+			}
+	}
+
 	public function pump() {
 		if( udp == null ) return;
 		var from = new sys.net.Address();
@@ -181,17 +193,26 @@ class ServerProbe {
 			if( o == null ) continue;
 			var host = from.getHost().toString();
 			var port : Int = Std.isOfType(o.port, Int) ? o.port : from.port;
+			// un puerto en el que no se puede entrar: no es una partida
+			if( port < 1 || port > 65535 ) continue;
 			var k = MultiServers.key(host, port);
 			// la de un servidor guardado por su nombre va con su clave (antes no se veia su estado y salia como de la red local)
 			var named = alias.get(MultiServers.key(host, from.port));
 			if( named != null && port == from.port ) k = named;
 			var t0 = sent.exists(k) ? sent.get(k) : sent.exists("*") ? sent.get("*") : haxe.Timer.stamp();
-			if( !sent.exists(k) ) lan.set(k, true);
+			if( !sent.exists(k) && !lan.exists(k) ) {
+				// como mucho LAN_MAX de la red local: cualquiera en ella contesta lo que quiere, con tantos puertos como quiera (antes
+				// cada uno era una fila mas, sin limite). Las que ya no contestan dejan su sitio
+				if( Lambda.count(lan) >= LAN_MAX ) forgetStale();
+				if( Lambda.count(lan) >= LAN_MAX ) continue;
+				lan.set(k, true);
+			}
+			var name = Std.isOfType(o.name, String) ? SafeText.clean(o.name, 48) : "";
 			results.set(k, {
-				// por caracteres y sin medio emoji (SafeText): lo contesta cualquiera en la red local
-				name : Std.isOfType(o.name, String) ? SafeText.cut(o.name, 48) : host,
-				version : Std.isOfType(o.version, String) ? SafeText.cut(o.version, 16) : "?",
-				content : Std.isOfType(o.content, String) ? SafeText.cut(o.content, 64) : "",
+				// por caracteres, sin medio emoji, invisibles ni cambios de sentido (SafeText.clean): lo contesta cualquiera en la red local
+				name : name != "" ? name : host,
+				version : Std.isOfType(o.version, String) ? SafeText.clean(o.version, 16) : "?",
+				content : Std.isOfType(o.content, String) ? SafeText.clean(o.content, 64) : "",
 				players : Std.isOfType(o.players, Int) ? o.players : 0,
 				port : port,
 				password : o.password == true,
