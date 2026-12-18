@@ -2166,9 +2166,9 @@ class Dev {
 	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
 	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
 	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor), mp
-	 * servertuto ID (anfitrion: el paso del tutorial del jugador ID en su servidor), mp servership ID (anfitrion: celdas del plano
-	 * de la nave del jugador ID en su servidor; print shipsig, lo de este juego), mp lag MS (anfitrion: cada mensaje con su servidor
-	 * tarda MS en cada sentido, como un servidor de verdad)
+	 * servermap ID, serverlife ID y servertuto ID (anfitrion: el mapa de estrellas, la vida y el paso del tutorial del jugador ID en
+	 * su servidor), mp servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este
+	 * juego), mp lag MS (anfitrion: cada mensaje con su servidor tarda MS en cada sentido, como un servidor de verdad)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -2277,6 +2277,24 @@ class Dev {
 			if( s == null ) Sys.println("mp serverinv: no hospeda o no hay jugador " + a[2]);
 			else Sys.println("servidor, jugador " + a[2] + ": " + (s.creative ? "creativo" : "supervivencia") + " inv: "
 				+ [for( x in s.record.inv.t ) x == null ? "-" : Block.all[x.k].k + "x" + x.n].join(" ") + " creditos: " + s.record.credits);
+		case "servermap":
+			// mp servermap ID: solo el anfitrion, el mapa de estrellas del jugador ID como lo tiene su servidor (CMap) y si esta escrito en
+			// su base (sin escribir: aun en ServerWorlds.lazyRecord)
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null || s.record == null || s.record.uni == null ) Sys.println("mp servermap: no hospeda o no hay jugador " + a[2]);
+			else {
+				var u = s.record.uni;
+				var lazy = @:privateAccess app.mp.server.worlds.lazyRecords.exists(s.uid);
+				Sys.println("servidor, mapa del jugador " + a[2] + ": pos " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y)
+					+ (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : " sin nave") + (u.robot != null ? " robot " + Std.int(u.robot.x) + ","
+					+ Std.int(u.robot.y) : " sin robot") + " recorrido " + Std.int(u.traveled == null ? 0 : u.traveled) + (lazy ? " (sin escribir)" : ""));
+			}
+		case "serverlife":
+			// mp serverlife ID: solo el anfitrion, la vida del jugador ID como la tiene su servidor (CLife) y si esta escrita en su base
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null || s.record == null ) Sys.println("mp serverlife: no hospeda o no hay jugador " + a[2]);
+			else Sys.println("servidor, vida del jugador " + a[2] + ": " + s.record.life
+				+ (@:privateAccess app.mp.server.worlds.lazyRecords.exists(s.uid) ? " (sin escribir)" : ""));
 		case "servertuto":
 			// mp servertuto ID: solo el anfitrion, el paso del tutorial del jugador ID como lo tiene su servidor (CTuto)
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
@@ -2551,7 +2569,8 @@ class Dev {
 		if( g == null ) {
 			// en el mapa de estrellas
 			var u = app.curInfo().uni;
-			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "") + " recorrido " + Std.int(u.traveled));
+			Sys.println("pos: espacio " + u.pos + (u.ship != null ? " nave " + Std.int(u.ship.x) + "," + Std.int(u.ship.y) + (u.ship.sys != null ? " en el sistema " + u.ship.sys : "") : "")
+				+ (u.robot != null ? " robot " + Std.int(u.robot.x) + "," + Std.int(u.robot.y) : "") + " recorrido " + Std.int(u.traveled));
 			return;
 		}
 		var w = g.world;

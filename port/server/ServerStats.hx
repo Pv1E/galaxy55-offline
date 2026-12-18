@@ -124,28 +124,37 @@ class ServerStats {
 	}
 
 	/**
-	 * uid esta en (x, y, z) del planeta gkey (de tamano size, que da la vuelta): la primera vez que entra en una de sus anomalias
-	 * se anota y se devuelve, con first si es el primero que entra en ella
+	 * las anomalias de list (WorldData.anomalies) en las que se esta en (x, y, z) de un planeta de tamano size (que da la vuelta): su
+	 * caja con MARGIN bloques alrededor, como GameView.updateAnomalies. Un solo calculo para los descubrimientos (check) y la Base de
+	 * datos ESCorp (ServerKub.near)
 	 */
-	public function check( uid : String, gkey : String, biome : String, size : Int, list : Array<{ x : Int, y : Int, z : Int, n : String, box : Array<Int> }>,
-			x : Float, y : Float, z : Float ) : StatFind {
-		var m = MARGIN;
+	public static function inside( list : Array<{ x : Int, y : Int, z : Int, n : String, box : Array<Int> }>, size : Int, x : Float, y : Float, z : Float ) : Array<Int> {
+		var m = MARGIN, out = [];
 		for( i in 0...list.length ) {
+			var a = list[i], b = a.box, dx = wrap(x - a.x, size), dy = wrap(y - a.y, size);
+			if( dx >= b[0] - m && dx <= b[3] + 1 + m && dy >= b[1] - m && dy <= b[4] + 1 + m && z >= b[2] - m && z <= b[5] + 1 + m ) out.push(i);
+		}
+		return out;
+	}
+
+	/**
+	 * uid esta en las anomalias hits (inside) de list, las del planeta gkey: la primera vez que entra en una se anota y se devuelve,
+	 * con first si es el primero que entra en ella
+	 */
+	public function check( uid : String, gkey : String, biome : String, list : Array<{ x : Int, y : Int, z : Int, n : String, box : Array<Int> }>, hits : Array<Int> ) : StatFind {
+		for( i in hits ) {
 			var a = list[i];
 			var key = uid + "|" + gkey + "|" + i;
 			if( seen.exists(key) ) continue;
-			var b = a.box, dx = wrap(x - a.x, size), dy = wrap(y - a.y, size);
-			if( dx >= b[0] - m && dx <= b[3] + 1 + m && dy >= b[1] - m && dy <= b[4] + 1 + m && z >= b[2] - m && z <= b[5] + 1 + m ) {
-				seen.set(key, true);
-				var first = !found.exists(gkey + "|" + i);
-				found.set(gkey + "|" + i, true);
-				var f : StatFind = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome, first : first };
-				var l = finds.get(uid);
-				if( l == null ) finds.set(uid, l = []);
-				l.push(f);
-				dirty.set("finds:" + uid, true);
-				return f;
-			}
+			seen.set(key, true);
+			var first = !found.exists(gkey + "|" + i);
+			found.set(gkey + "|" + i, true);
+			var f : StatFind = { t : Sys.time(), uid : uid, gkey : gkey, i : i, a : a.n, b : biome, first : first };
+			var l = finds.get(uid);
+			if( l == null ) finds.set(uid, l = []);
+			l.push(f);
+			dirty.set("finds:" + uid, true);
+			return f;
 		}
 		return null;
 	}

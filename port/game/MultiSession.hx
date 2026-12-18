@@ -55,6 +55,22 @@ class MultiSession {
 	/** lo ultimo que ha mandado el servidor de cada cantina de tu nave en esta conexion (NetChest, clave "x,y,z" con z + SHIP_Z):
 	    la ventana en espera la ensena mientras llega su SChest, a bordo y en la nodriza */
 	public var shipChests = new Map<String, Protocol.BlockInventory>();
+	/**
+	 * el mapa de estrellas dicho al servidor con CMap (GalaxyApp.mpMap): lo ultimo mandado ("" en una conexion nueva: lo dice una vez al
+	 * abrir el mapa), cuando (haxe.Timer.stamp) y si la nave iba en marcha (al pararse lo dice ya). Mientras cambia, uno cada MAP_EVERY s
+	 * como mucho: el servidor ignora los de mas de unos pocos por segundo (ServerMap)
+	 */
+	public var mapSent = "";
+	public var mapAt = -1e9;
+	public var mapMoving = false;
+	public static inline var MAP_EVERY = 5.;
+	/**
+	 * la vida dicha al servidor con CLife (GalaxyApp.mpLife): la ultima mandada (-1 en una conexion nueva: la dice una vez en el planeta) y
+	 * cuando. Una cada LIFE_EVERY s como mucho; la que cuenta es la ultima, que se dice al cabo de ese tiempo
+	 */
+	public var lifeSent = -1;
+	public var lifeAt = -1e9;
+	public static inline var LIFE_EVERY = 0.5;
 	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
 	public var hidden(default, null) = false;
 	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */
@@ -88,7 +104,63 @@ class MultiSession {
 	var activeSent = -1e9;
 	public static inline var ACTIVE_EVERY = 5.;
 
+	/**
+	 * Base de datos ESCorp: lo que el servidor no ve (CKub, ServerKub.message). Lo visto y lo mirado, en orden y como mucho KUB_RATE
+	 * por segundo (el servidor ignora lo que pase de su limite); lo puesto y roto en el hangar, junto por ficha (kubHangar) y mandado
+	 * cada KUB_FLUSH s y al salir del hangar (kubFlush, antes de CWhere: fuera del hangar ya no se toma)
+	 */
+	var kubQueue = new Array<{ op : Kubindex.KubOp, key : String }>();
+	var kubHangar = new Map<String, Int>();
+	var kubSent = 0.;
+	var kubFlushed = 0.;
+	static inline var KUB_RATE = 4;
+	static inline var KUB_FLUSH = 10.;
+
 	function new() {}
+
+	/**
+	 * la Base de datos de aqui ha cambiado (Kubindex.onOp); hangar: se juega en el hangar. Lo puesto y roto fuera del hangar lo
+	 * cuenta el servidor
+	 */
+	public function kub( op : Kubindex.KubOp, key : String, hangar : Bool ) {
+		if( !isPlaying() || key.length > Msg.KUB_KEY_MAX ) return;
+		switch( op ) {
+		case KPlaced, KBroke:
+			if( !hangar ) return;
+			var k = (op : Int) + ":" + key;
+			kubHangar.set(k, (kubHangar.exists(k) ? kubHangar.get(k) : 0) + 1);
+		case KSeen, KViewed:
+			kubQueue.push({ op : op, key : key });
+		}
+	}
+
+	/** lo puesto y roto en el hangar, ya (al salir de el: GalaxyApp.mpWhere) */
+	public function kubFlush() {
+		kubFlushed = haxe.Timer.stamp();
+		if( !isPlaying() ) {
+			kubHangar = new Map();
+			return;
+		}
+		for( k => n in kubHangar ) {
+			var i = k.indexOf(":");
+			var left = n;
+			while( left > 0 ) {
+				var m = left < Msg.KUB_COUNT_MAX ? left : Msg.KUB_COUNT_MAX;
+				client.send(CKub(Std.parseInt(k.substr(0, i)), k.substr(i + 1), m));
+				left -= m;
+			}
+		}
+		kubHangar = new Map();
+	}
+
+	function kubPump() {
+		var now = haxe.Timer.stamp();
+		if( kubHangar.keys().hasNext() && now - kubFlushed >= KUB_FLUSH ) kubFlush();
+		if( kubQueue.length == 0 || now - kubSent < 1 / KUB_RATE ) return;
+		kubSent = now;
+		var q = kubQueue.shift();
+		client.send(CKub(q.op, q.key, 1));
+	}
 
 	/** el jugador ha hecho algo con el teclado, el raton o la pantalla (pump lo dice al servidor) */
 	public inline function noteInput() inputSeen = true;
@@ -163,6 +235,7 @@ class MultiSession {
 			activeSent = haxe.Timer.stamp();
 			client.send(CActive);
 		}
+		if( client.isPlaying() ) kubPump();
 		while( client.events.length > 0 ) {
 			var e = client.events.shift();
 			var t1 = haxe.Timer.stamp();

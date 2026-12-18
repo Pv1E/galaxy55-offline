@@ -84,8 +84,11 @@ class ServerItems {
 		return { t : [for( s in i.t ) s == null || s.n <= 0 ? null : { k : s.k, n : s.n }], charges : [for( c in i.charges ) if( c.n > 0 ) { c : c.c, n : c.n }] };
 	}
 
+	/** el inventario de s, que acaba de cambiar (o de volver a ser el del servidor): todo cambio pasa por aqui */
 	public function sendInv( s : Session ) {
 		if( s.record == null || s.record.inv == null ) return;
+		// Base de datos ESCorp: lo que hay en el queda recuperado (en el juego, en cada cambio del inventario)
+		worlds.kub.inventory(s);
 		s.send(SInventory(s.ack, netInv(s.record.inv)));
 	}
 
@@ -428,6 +431,8 @@ class ServerItems {
 	public function forceDeath( s : Session, cause : DeathCause ) {
 		death(s, false);
 		died(s, cause);
+		// vuelve a su nave con la vida llena (GameView.returnToShip)
+		worlds.life.full(s);
 	}
 
 	function death( s : Session, manual : Bool ) {
@@ -668,6 +673,8 @@ class ServerItems {
 			if( dmg > 0 ) {
 				p.send(SHit(dmg));
 				server.cheat.onHurt(p, dmg, DBomb);
+				// lo que le quita a su vida (el juego lo dira con CLife; si se corta antes, ya esta)
+				worlds.life.hurt(p, dmg);
 			}
 		}
 		for( dx in -ray...ray )
@@ -736,10 +743,13 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
+			// al volver a su nave, con la vida llena, como el juego (GameView.returnToShip)
+			worlds.life.full(s);
 			// false: ya le ha matado el servidor (anti-triche), no otra vez
 			if( worlds.server.cheat.onDeath(s) ) death(s, manual);
 			sendInv(s);
 		case CDied(cause):
+			worlds.life.full(s);
 			if( worlds.server.cheat.onDeath(s) ) died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;

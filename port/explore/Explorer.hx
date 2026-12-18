@@ -584,13 +584,8 @@ class Explorer extends h2d.Object {
 	/** nave de la partida (la editada en el hangar); null = la de serie */
 	public static var shipBytes : haxe.io.Bytes;
 
-	/** Const.shipSpeed(motores, peso): motores y bloques de la nave de la partida */
-	function shipSpeed() : Float {
-		var data = ShipData.load(shipBytes != null ? shipBytes : Common.Const.DEFAULT_SHIP);
-		var engines = 0;
-		for( c in data.cells ) if( c.id == Type.enumIndex(Common.BlockKind.BShipEngine) ) engines++;
-		return Common.Const.shipSpeed(engines, data.cells.length);
-	}
+	/** Const.shipSpeed(motores, peso): motores y bloques de la nave de la partida (Hangar.mapSpeed, que el servidor usa tambien) */
+	function shipSpeed() : Float return Hangar.mapSpeed(shipBytes);
 
 	// ---------------------------------------------------------------- imagenes y fondo
 
@@ -891,6 +886,9 @@ class Explorer extends h2d.Object {
 
 	/** la nave esta dentro de un sistema (no en el sector) */
 	public function inSystem() return inSolar;
+
+	/** la nave va a algun sitio o aun se mueve (multijugador: al pararse se dice donde esta, GalaxyApp.mpMap) */
+	public function shipMoving() return ship.target != null || ship.dx != 0 || ship.dy != 0;
 
 	/** viaja de un sistema abierto a otro y se para un rato en cada uno; parado si lo estas siguiendo */
 	function updateRobot( tmod : Float, dt : Float ) {

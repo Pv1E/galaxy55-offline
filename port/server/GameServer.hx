@@ -41,6 +41,13 @@ class Session {
 	public var heavyRate = new TokenBucket(2, 8);
 	/** CSaveRecord: una cada 2 s como mucho; la que llega antes espera en pendingRecord y la siguiente la sustituye */
 	public var recordRate = new TokenBucket(0.5, 4);
+	/**
+	 * CKub (Base de datos ESCorp, ServerKub): el juego manda como mucho MultiSession.KUB_RATE por segundo, y al salir del hangar lo
+	 * puesto y roto alli de una vez (una por ficha). Los de mas se ignoran. Lejos de msgRate
+	 */
+	public var kubRate = new TokenBucket(5, 64);
+	/** la ultima vez que se miraron las anomalias cerca de el para su Base de datos (ServerKub.near, MonoClock) */
+	public var kubNearAt = -1e9;
 	public var pendingRecord : Bytes;
 	/** CTuto: unos pocos por segundo como mucho; los de mas se ignoran (ServerWorlds.tutoStep), no esperan */
 	public var tutoRate = new TokenBucket(4, 8);
@@ -91,6 +98,10 @@ class Session {
 	public var cheat : ServerAnticheat.CheatTrack;
 	/** cuando hizo algo por ultima vez (ServerIdle: los inactivos salen) */
 	public var idle : ServerIdle.IdleTrack;
+	/** su mapa de estrellas en esta conexion (ServerMap): lo que ha dicho de lo recorrido y lo que aun puede recorrer */
+	public var map : ServerMap.MapTrack;
+	/** CLife: unas pocas por segundo como mucho (el juego manda 2); las de mas se ignoran (ServerLife.said) */
+	public var lifeRate = new TokenBucket(4, 8);
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -916,6 +927,8 @@ class GameServer {
 			adminQuery(s, q, arg);
 		case [SPlay, CSetMode(creative)]:
 			if( !s.has(GCreative) ) return;
+			// a supervivencia: con la vida llena, como el juego (GameView.netSetMode); si ya lo estaba, nada
+			if( s.creative && !creative ) worlds.life.full(s);
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
@@ -930,6 +943,8 @@ class GameServer {
 			// al hangar o a la nodriza: el sitio de su partida, el ultimo en el planeta (despues ya no llegan estados, away)
 			if( worlds.keepPlace(s) ) worlds.markRecord(s);
 			s.clientPlace = w;
+			// en la nodriza llegando del mapa: al volver, dentro (SaveInfo.inMother); al salir de ella, ya no
+			worlds.keepMother(s);
 			whereChanged(s);
 			// el hangar se juega en el cliente: sus cantinas de la nave como estan aqui (las de a bordo, que mandan), para que no
 			// deje quitar una con algo dentro (ShipChests)
