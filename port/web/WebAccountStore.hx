@@ -41,6 +41,8 @@ class WebAccountStore {
 	var held = new Map<String, Null<Bytes>>();
 	/** lo ultimo que se mando de un archivo sin respuesta (la red): quiza el servidor lo guardo igual */
 	var unanswered = new Map<String, Bytes>();
+	/** otra pestana juega ahora (WebTabLock): esta ya no sube nada */
+	var stopped = false;
 	/** un archivo de esta pestana se ha guardado en otro sitio (conflict): la pagina lo dice */
 	public var onConflict : String -> Void;
 	/** la cuenta no acepta un archivo (409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): la pagina lo dice */
@@ -159,7 +161,7 @@ class WebAccountStore {
 	}
 
 	function changed( c : WebFsChange ) {
-		if( applying ) return;
+		if( applying || stopped ) return;
 		var p = switch( c ) { case FWrite(p), FDelete(p): p; };
 		var rel = accountPath(p);
 		if( rel == null ) return;
@@ -178,8 +180,17 @@ class WebAccountStore {
 		else if( WebFs.isFile(p) ) apply(() -> WebFs.deleteFile(p));
 	}
 
+	/** otra pestana juega ahora (WebTabLock, tras flush): nada mas sube desde esta; lo pendiente sigue en la copia del navegador */
+	public function stop() {
+		stopped = true;
+		if( timer != null ) {
+			timer.stop();
+			timer = null;
+		}
+	}
+
 	function schedule( ms : Int ) {
-		if( unauthorized ) return;
+		if( unauthorized || stopped ) return;
 		if( onBusy != null ) onBusy(true);
 		if( timer != null || uploading ) return;
 		timer = haxe.Timer.delay(function() {
