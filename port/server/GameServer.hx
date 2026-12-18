@@ -42,6 +42,8 @@ class Session {
 	/** CSaveRecord: una cada 2 s como mucho; la que llega antes espera en pendingRecord y la siguiente la sustituye */
 	public var recordRate = new TokenBucket(0.5, 4);
 	public var pendingRecord : Bytes;
+	/** CTuto: unos pocos por segundo como mucho; los de mas se ignoran (ServerWorlds.tutoStep), no esperan */
+	public var tutoRate = new TokenBucket(4, 8);
 	/** mensaje ya leido que espera su turno (GameServer.admit): lo que llega detras espera con el, en orden */
 	public var held : ClientMsg;
 	/** un mensaje que no se ha podido mandar (mas grande que su limite): GameServer corta la conexion */

@@ -36,7 +36,8 @@ class Tutorial {
 	public static inline var LEAVE = 11;
 	public static inline var DONE = 12;
 	public static inline var DATABASE = 13;
-	public static inline var CONTRACTS = 14;
+	/** el ultimo paso: su numero es el tope que acepta el servidor (TutoSetup.STEP_MAX). Un paso nuevo se numera despues: este vuelve a su 14 (las partidas lo guardan) y sube el tope */
+	public static inline var CONTRACTS = TutoSetup.STEP_MAX;
 
 	static inline var NEED_CITRONOX = 3;
 	static inline var NEED_ETHERIUM = 2;

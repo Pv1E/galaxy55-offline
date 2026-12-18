@@ -331,7 +331,7 @@ class ServerWorlds {
 	 * Lo demas es del servidor, que lo cambia con sus reglas: inventario y contenedores (ServerItems), creditos, mercado,
 	 * contratos y planeta principal (ServerEcon), licencias (land, CAbandon), terreno (planet_edits), modo y tiempo de juego.
 	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip. Provisional hasta que el servidor lleve
-	 * Las cometas las lleva el servidor (cometLand). Provisional hasta que lleve tambien el tutorial: eso aun se toma del cliente.
+	 * Las cometas las lleva el servidor (cometLand). El paso del tutorial tambien: llega con CTuto (tutoStep), no con esta partida.
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
@@ -370,13 +370,8 @@ class ServerWorlds {
 		r.hangar = info.hangar;
 		r.mothership = info.mothership;
 		r.inMother = info.inMother;
-		// el tutorial: sus pasos los lleva el cliente (no dan nada); se acaba o se pasa solo con CEcon (el envio lo da el servidor),
-		// no se vuelve a el, y donde estan sus bloques (spots) los pone el servidor (seedTutorial). Antes, mientras no los tenia, se
-		// tomaban los del juego: cualquier lista de enteros, y el servidor ya no ponia los bloques
-		if( r.tuto != null && info.tuto != null ) {
-			info.tuto.spots = r.tuto.spots;
-			r.tuto = info.tuto;
-		}
+		// el tutorial: su paso llega con CTuto (tutoStep), se acaba o se pasa solo con CEcon (el envio lo da el servidor) y donde estan
+		// sus bloques (spots) los pone el servidor (seedTutorial): de esta partida no se toma nada de r.tuto
 		r.tutorial = info.tutorial;
 		var u = info.uni, ru = r.uni;
 		if( u != null && ru != null ) {
@@ -917,6 +912,20 @@ class ServerWorlds {
 			s.send(SPatch("tuto", haxe.Json.stringify(info.tuto)));
 			server.files.log(s.display + "'s tutorial set up in " + inst.key);
 		}
+	}
+
+	/**
+	 * El paso del tutorial que juega el cliente (CTuto, Tutorial.update: avanza, y en el hangar vuelve atras): se guarda tal cual en su
+	 * partida. Solo con el tutorial en curso (r.tuto) y un paso que existe (0..TutoSetup.STEP_MAX); un jugador sin tutorial, o uno que
+	 * ya lo ha acabado o pasado, no lo vuelve a empezar, y de mas de unos pocos por segundo (Session.tutoRate: el juego manda uno por
+	 * cambio, y pocos) los demas se ignoran. Nunca lo acaba (es de CEcon, que da el envio de la ESCorp) y los sitios (spots) quedan
+	 * como estaban. El paso no condiciona nada aqui: solo para volver a donde iba. La partida se marca si el paso cambia
+	 */
+	function tutoStep( s : Session, step : Int ) {
+		var t = s.record == null ? null : s.record.tuto;
+		if( t == null || step < 0 || step > TutoSetup.STEP_MAX || !s.tutoRate.take() || t.step == step ) return;
+		t.step = step;
+		saveRecord(s);
 	}
 
 	/** pasar el tutorial (CEcon ESkipTutorial): la partida como si hubiera empezado sin el; su planeta vuelve a estar sin explorar */
@@ -1555,6 +1564,8 @@ class ServerWorlds {
 			if( s.record != null ) clientRecord(s, data);
 		case CEcon(seq, op, a, n):
 			if( s.record != null ) econ.handle(s, seq, op, a, n);
+		case CTuto(step):
+			tutoStep(s, step);
 		case CShipMove(x, y):
 			// el punto de aterrizaje del planeta lo mueve solo su propietario (pilotando); los demas llevan alli su nave
 			var inst = s.instance;

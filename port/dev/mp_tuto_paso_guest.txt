@@ -1,0 +1,33 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_tuto_paso_host.txt. Entra con el tutorial, aterriza (los pasos avanzan
+# solos) y cambia el paso a mano; el anfitrion mira cada vez el que tiene su servidor (mp servertuto 2). Cada paso, mas de 0,3 s
+# despues del anterior, sin partida guardada de por medio
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp jointuto 55273
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 120
+print tuto
+mp say aterriza
+waitfor mpsaidlu1 40000
+tuto step 3
+wait 60
+print tuto
+mp say paso3
+waitfor mpsaidlu2 40000
+tuto step 9
+wait 60
+print tuto
+mp say paso9
+waitfor mpsaidlu3 40000
+mp say sinpartida
+wait 60
+# el anfitrion cierra el servidor al irse
+waitfor mpend 9000

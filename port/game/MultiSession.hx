@@ -44,6 +44,14 @@ class MultiSession {
 	public var kubes = new Array<KubeCore.NetKube>();
 	/** lo ultimo dicho al servidor con CWhere (GalaxyApp.mpWhere): en una conexion nueva, nada */
 	public var whereSent : ClientPlace = WNone;
+	/**
+	 * el ultimo paso del tutorial dicho al servidor con CTuto (GalaxyApp.mpTuto), -1 si aun ninguno (una conexion nueva dice el de su
+	 * partida una vez) y de nuevo -1 sin tutorial; y cuando (haxe.Timer.stamp). Entre dos CTuto pasan TUTO_EVERY s como poco: el
+	 * servidor ignora los de mas (Session.tutoRate), y el paso que cuenta es siempre el ultimo, que se dice al cabo de ese tiempo
+	 */
+	public var tutoSent = -1;
+	public var tutoAt = -1e9;
+	public static inline var TUTO_EVERY = 0.3;
 	/** lo ultimo que ha mandado el servidor de cada cantina de tu nave en esta conexion (NetChest, clave "x,y,z" con z + SHIP_Z):
 	    la ventana en espera la ensena mientras llega su SChest, a bordo y en la nodriza */
 	public var shipChests = new Map<String, Protocol.BlockInventory>();

@@ -459,6 +459,11 @@ enum ClientMsg {
 	 * (ServerIdle), tambien en lo que el servidor no ve (el hangar, el mapa, los menus)
 	 */
 	CActive;
+	/**
+	 * el paso del tutorial que juega su cliente (0..TutoSetup.STEP_MAX, Tutorial): lo manda en cada cambio, nada mas. El servidor lo
+	 * guarda en su partida (ServerWorlds.tutoStep) si aun hay tutorial; acabarlo o pasarlo sigue siendo de CEcon
+	 */
+	CTuto( step : Int );
 }
 
 enum ServerMsg {
@@ -572,7 +577,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 29;
+	public static inline var PROTOCOL = 31;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -848,6 +853,8 @@ class Msg {
 		case CJoinByName(name):
 			text(w, name, NAME_MAX + 8);
 		case CActive:
+		case CTuto(step):
+			w.uint(step);
 		}
 		return w.getBytes();
 	}
@@ -969,6 +976,7 @@ class Msg {
 		case 45: CGiftClaim(r.uint());
 		case 46: CJoinByName(r.string(NAME_MAX + 8));
 		case 47: CActive;
+		case 48: CTuto(r.uintIn(0, TutoSetup.STEP_MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

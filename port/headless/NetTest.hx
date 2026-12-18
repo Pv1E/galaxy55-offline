@@ -208,6 +208,12 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// el paso del tutorial (CTuto): hl port/out/net_test.hl --tuto
+		if( Sys.args().indexOf("--tuto") >= 0 ) {
+			tutoStepTest("port/out/net_test_tuto_paso");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// el sitio al volver, el ultimo que ha visto el servidor (ServerWorlds.keepPlace): hl port/out/net_test.hl --sitio
 		if( Sys.args().indexOf("--sitio") >= 0 ) {
 			placeTest("port/out/net_test_sitio");
@@ -278,6 +284,7 @@ class NetTest {
 		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
 		sharedKeepTest(Sys.args().length > 0 ? Sys.args()[0] + "_sauvegarde" : "port/out/net_test_sauvegarde");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
+		tutoStepTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto_paso" : "port/out/net_test_tuto_paso");
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
 		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
@@ -4079,7 +4086,8 @@ class NetTest {
 		t.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
 		t.client.send(CEcon(1, EDeliver, "", 0));
 		until(() -> t.has(m -> m.match(SInventory(1, _))));
-		check("tutorial: la partida del cliente lleva el paso pero no borra los sitios", ts.record.tuto.step == 3 && ts.record.tuto.spots != null);
+		// el paso lo lleva CTuto (tutoStepTest), no la partida del cliente
+		check("tutorial: la partida del cliente ni cambia el paso ni borra los sitios", ts.record.tuto.step == 0 && ts.record.tuto.spots != null);
 		var c0 = ts.record.credits == null ? 0 : ts.record.credits;
 		t.client.send(CEcon(2, EEndTutorial, "", 0));
 		until(() -> t.has(m -> m.match(SInventory(2, _))));
@@ -4103,6 +4111,157 @@ class NetTest {
 		check("tutorial: pasarlo deja la partida como sin el (y se manda de nuevo)", until(() -> Lambda.count(u.msgs, m -> m.match(SRecord(_))) > records)
 			&& us.record.tuto == null && us.record.credits == Market.START_CREDITS && us.record.uni.space == true);
 		server.stop();
+	}
+
+	/**
+	 * El paso del tutorial en el servidor (CTuto, ServerWorlds.tutoStep): el que dice el juego se guarda en la partida, la partida del
+	 * juego (CSaveRecord) ya no lo cambia, con y sin tutorial solo se toma lo que cabe, sin cambio no se marca la partida, no acaba el
+	 * tutorial ni toca sus sitios, y de mas de unos pocos por segundo se ignoran. Cortada la conexion, el paso queda en la base.
+	 */
+	static function tutoStepTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55190);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function marked( s : GameServer.Session ) return @:privateAccess server.worlds.dirtyRecords.exists(s.uid);
+		function unmark() @:privateAccess server.worlds.dirtyRecords = new Map();
+		// todo lo mandado hasta aqui ya se ha tratado: el servidor contesta al ping despues de lo anterior
+		var pings = 0;
+		function sync( c : TestClient ) {
+			var t = 1000 + ++pings;
+			c.client.send(CPing(t));
+			until(() -> c.has(m -> switch( m ) { case SPong(x, _): x == t; default: false; }));
+		}
+		function join( name : String, n : Int, tuto : Bool ) : { c : TestClient, s : GameServer.Session, rec : Dynamic } {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(55190);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) c.client.send(CNewGame(tuto));
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null; }, 30);
+			return { c : c, s : sess(c), rec : rec };
+		}
+		function step( rec : Dynamic ) : Dynamic return rec == null || rec.tuto == null ? null : rec.tuto.step;
+
+		// el paso del hangar (Tutorial.HANGAR; Tutorial no esta en el programa de pruebas)
+		var hangar = 10;
+
+		// 1) con tutorial, aterrizado: el paso que dice el juego se guarda, y sus sitios quedan
+		var t = join("Teo", 520, true);
+		check("paso del tutorial: partida nueva, en el paso 0", t.s.record.tuto != null && t.s.record.tuto.step == 0 && step(t.rec) == 0);
+		t.c.client.send(CLand("", TutoSetup.PLANET));
+		check("paso del tutorial: aterriza y el servidor pone sus bloques", until(() -> t.c.has(m -> m.match(SPatch("tuto", _))), 30) && t.s.record.tuto.spots != null);
+		var spots = t.s.record.tuto.spots.join(",");
+		t.c.client.send(CTuto(3));
+		check("paso del tutorial: CTuto(3), el paso 3", until(() -> t.s.record.tuto.step == 3), "" + t.s.record.tuto.step);
+		check("paso del tutorial: sus sitios, intactos", t.s.record.tuto.spots.join(",") == spots);
+
+		// 2) la partida del juego, con otro paso (y otros sitios): no cambia nada de eso, solo lo demas (la vida lo prueba)
+		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(t.s.record));
+		fake.tuto.step = 1;
+		fake.tuto.spots = [0, 0, 0, 1];
+		fake.life = 41;
+		t.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		check("paso del tutorial: la partida del juego se toma", until(() -> t.s.record.life == 41, 6));
+		check("paso del tutorial: pero no cambia el paso ni los sitios", t.s.record.tuto.step == 3 && t.s.record.tuto.spots.join(",") == spots,
+			t.s.record.tuto.step + " " + t.s.record.tuto.spots.join(","));
+
+		// 3) la partida se marca solo si el paso cambia (commit la reescribe entera)
+		sync(t.c);
+		unmark();
+		t.c.client.send(CTuto(3));
+		sync(t.c);
+		check("paso del tutorial: el mismo paso, la partida sin marcar", !marked(t.s) && t.s.record.tuto.step == 3);
+		t.c.client.send(CTuto(4));
+		check("paso del tutorial: otro paso, la partida marcada", until(() -> t.s.record.tuto.step == 4) && marked(t.s));
+
+		// 4) hacia atras tambien (el hangar: COMPUTER, HANGAR, LEAVE y vuelta), y en el limite
+		t.c.client.send(CTuto(hangar));
+		check("paso del tutorial: el hangar, el paso " + hangar, until(() -> t.s.record.tuto.step == hangar));
+		t.c.client.send(CTuto(2));
+		check("paso del tutorial: hacia atras", until(() -> t.s.record.tuto.step == 2));
+		t.c.client.send(CTuto(TutoSetup.STEP_MAX));
+		check("paso del tutorial: el ultimo paso, " + TutoSetup.STEP_MAX, until(() -> t.s.record.tuto.step == TutoSetup.STEP_MAX));
+
+		// 5) un paso que no existe: fuera de limites al leerlo (la conexion se corta, como con cualquier campo) y, si llegara, ignorado
+		var bad = 0;
+		for( v in [-1, TutoSetup.STEP_MAX + 1, 1 << 20] ) {
+			t.s.tutoRate = new Handshake.TokenBucket(100, 100);
+			@:privateAccess server.worlds.handle(t.s, CTuto(v));
+			if( t.s.record.tuto.step != TutoSetup.STEP_MAX ) bad++;
+		}
+		check("paso del tutorial: uno fuera de limites, ignorado", bad == 0 && t.s.record.tuto != null, "" + t.s.record.tuto.step);
+		var cut = false;
+		try Msg.decodeClient(Msg.encodeClient(CTuto(TutoSetup.STEP_MAX + 1))) catch( e : NetReader.NetError ) cut = true;
+		var ok = false;
+		try ok = Msg.decodeClient(Msg.encodeClient(CTuto(TutoSetup.STEP_MAX))).match(CTuto(TutoSetup.STEP_MAX)) catch( e : Dynamic ) {}
+		check("paso del tutorial: al leerlo, 0..STEP_MAX", cut && ok);
+		check("paso del tutorial: no cuenta como actividad (ServerIdle)", !@:privateAccess ServerIdle.counts(CTuto(3)));
+
+		// 6) cortada la conexion: el paso queda en la base y en la partida que se manda de nuevo
+		t.c.client.send(CTuto(7));
+		until(() -> t.s.record.tuto.step == 7);
+		var uid = t.s.uid;
+		@:privateAccess t.c.client.channel.transport.close("cable cut");
+		until(() -> t.s.state == SClosed);
+		function inBase() : Dynamic {
+			var row = server.db.getPlayer(uid);
+			var o : Dynamic = row == null || row.record == "" ? null : haxe.Json.parse(row.record);
+			return step(o);
+		}
+		check("paso del tutorial: cortada la conexion, el paso 7 en la base", until(() -> inBase() == 7, 6), "" + inBase());
+		var t2 = join("Teo", 520, true);
+		check("paso del tutorial: de vuelta, el paso 7 en su partida", step(t2.rec) == 7 && t2.s.record.tuto.step == 7 && t2.s.record.tuto.spots != null, "" + step(t2.rec));
+		t2.c.client.send(CTuto(9));
+		until(() -> t2.s.record.tuto.step == 9);
+		t2.c.client.close();
+		until(() -> t2.s.state == SClosed);
+		check("paso del tutorial: salida normal, el paso 9 en la base", until(() -> inBase() == 9, 6), "" + inBase());
+
+		// 7) de mas de unos pocos por segundo, los demas se ignoran (no esperan)
+		var r = join("Teo", 520, true);
+		for( i in 1...13 ) r.c.client.send(CTuto(i));
+		sync(r.c);
+		var got = r.s.record.tuto.step;
+		check("paso del tutorial: una rafaga, los de mas se ignoran", got >= 8 && got < 12, "" + got);
+		var held = r.s.record.tuto.step;
+		r.s.tutoRate = new Handshake.TokenBucket(4, 8);
+		r.c.client.send(CTuto(13));
+		check("paso del tutorial: con fichas, vuelve a tomarse", until(() -> r.s.record.tuto.step == 13) && held != 13);
+
+		// 8) acabar el tutorial es de CEcon, y despues CTuto no lo vuelve a empezar
+		var spotsEnd = r.s.record.tuto.spots.join(",");
+		r.c.client.send(CTuto(2));
+		sync(r.c);
+		check("paso del tutorial: no lo acaba (con el, otro paso)", r.s.record.tuto != null && r.s.record.tuto.spots.join(",") == spotsEnd);
+		r.c.client.send(CEcon(1, EEndTutorial, "", 0));
+		check("paso del tutorial: CEcon lo acaba", until(() -> r.c.has(m -> m.match(SInventory(1, _)))) && r.s.record.tuto == null);
+		unmark();
+		r.s.tutoRate = new Handshake.TokenBucket(4, 8);
+		r.c.client.send(CTuto(3));
+		sync(r.c);
+		check("paso del tutorial: acabado, CTuto no lo vuelve a empezar ni marca la partida", r.s.record.tuto == null && !marked(r.s));
+
+		// 9) sin tutorial desde el principio: ignorado
+		var u = join("Uma", 521, false);
+		check("paso del tutorial: partida sin tutorial", u.s.record.tuto == null);
+		unmark();
+		u.c.client.send(CTuto(5));
+		sync(u.c);
+		check("paso del tutorial: sin tutorial, CTuto no hace nada", u.s.record.tuto == null && !marked(u.s) && u.s.state == SPlay);
+
+		// 10) un paso fuera de limites de un cliente de verdad: se le corta la conexion (RProtocol), sin tocar a los demas
+		var w = join("Walt", 522, true);
+		var raw = Msg.encodeClient(CTuto(TutoSetup.STEP_MAX));
+		raw.set(raw.length - 1, 0x7F);
+		@:privateAccess w.c.client.channel.send(raw);
+		check("paso del tutorial: un paso que no existe, la conexion cortada", until(() -> w.c.kicked == RProtocol || w.s.state == SClosed, 6), w.c.lastEvent());
+		check("paso del tutorial: los demas siguen", t2.s.state == SClosed && r.s.state == SPlay && u.s.state == SPlay);
+		server.stop();
+		clients = [];
 	}
 
 	/**
@@ -9071,7 +9230,7 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
-			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15")];
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15"), CTuto(TutoSetup.STEP_MAX)];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),
