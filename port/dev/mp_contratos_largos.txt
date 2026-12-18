@@ -1,0 +1,28 @@
+# multijugador (anadido del port): contratos en curso de un servidor roto u hostil. El servidor del anfitrion le manda 12000
+# (mp fakecontracts, SPatch "contracts"): el juego toma como mucho los de un tablero (NetSanitize.contracts) y el panel de los
+# contratos se abre enseguida. Antes hacia una linea por cada uno y se quedaba parado al abrirlo y con cada SPatch.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/mp_contratos_largos.txt -Timeout 300
+waitfor planet
+mp host 55205
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp fakecontracts 1 12000
+wait 30
+contracts
+wait 10
+# otro SPatch con el panel abierto: se rehace (GalaxyApp.onMpMessage, contracts.serverChanged)
+mp fakecontracts 1 12000
+wait 30
+contracts close
+wait 10
+contracts
+wait 10
+contracts close
+mp leave
+waitfor mpend 600
+quit

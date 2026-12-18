@@ -4073,7 +4073,7 @@ class NetTest {
 		check("parches: partida nueva", ps != null && ps.record != null && ps.record.uni != null);
 		var readers : Map<String, Dynamic -> Dynamic> = [
 			"chests" => NetSanitize.chests, "storage" => NetSanitize.storage, "market" => NetSanitize.market, "special" => NetSanitize.special,
-			"escorp" => NetSanitize.escorp, "main" => NetSanitize.mainPlanet, "licenses" => NetSanitize.licenses,
+			"escorp" => NetSanitize.escorp, "main" => NetSanitize.mainPlanet, "licenses" => NetSanitize.licenses, "contracts" => NetSanitize.contracts,
 		];
 		// los que llegan desde n0, como los lee el juego: [clave, json, leido o null, excepcion]
 		function taken( n0 : Int ) : Array<{ key : String, json : String, got : Dynamic, error : String }> {
@@ -4092,6 +4092,8 @@ class NetTest {
 		var r = ps.record, u = r.uni;
 		r.market = { time : 5, items : [{ key : "b" + Block.get(BRock).index, bought : 1.5, sold : 0. }] };
 		r.special = { given : 3, done : false };
+		var cslot = Contracts.slot();
+		r.contracts = { slot : cslot, done : [1], abandoned : [], active : [{ block : "BRock", n : 50, reward : 20, given : 4, slot : cslot, index : 0 }] };
 		r.upgrades = [EscorpUpgrades.ANOMALY_DETECTOR];
 		r.upgradeLevels = new haxe.DynamicAccess<Int>();
 		r.upgradeLevels.set(EscorpUpgrades.STORAGE_SLOTS, 2);
@@ -4105,18 +4107,18 @@ class NetTest {
 		if( u.abandoned == null ) u.abandoned = [];
 		if( u.gone == null ) u.gone = [];
 		var n0 = p.msgs.length;
-		for( op in [EBuy, EGiveSpecial, EUpgrade, EEndTutorial, EMainPlanet] ) @:privateAccess server.worlds.econ.sendFields(ps, op);
+		for( op in [EBuy, EDeliver, EGiveSpecial, EUpgrade, EEndTutorial, EMainPlanet] ) @:privateAccess server.worlds.econ.sendFields(ps, op);
 		ps.send(SPatch("chests", ShipChests.toJson(r.chests)));
 		ps.send(SPatch("storage", haxe.Json.stringify(StorageData.ensure(r))));
 		ps.send(SPatch("licenses", haxe.Json.stringify({ licenses : u.licenses, main : u.main, abandoned : u.abandoned, gone : u.gone })));
-		var real = 9;
+		var real = 10;
 		until(() -> taken(n0).length >= real);
 		var got = taken(n0);
 		var keys = [for( g in got ) g.key];
 		var differ = [for( g in got ) if( g.error != null || g.got == null || canon(haxe.Json.parse(g.json)) != canon(haxe.Json.parse(haxe.Json.stringify(g.got))) ) g.key + " " + g.json];
 		check("parches: los del servidor de verdad se toman tal cual", got.length == real && differ.length == 0 && keys.indexOf("chests") >= 0
 			&& keys.indexOf("storage") >= 0 && keys.indexOf("market") >= 0 && keys.indexOf("special") >= 0 && keys.indexOf("escorp") >= 0
-			&& keys.indexOf("main") >= 0 && keys.indexOf("licenses") >= 0, got.length + " " + keys.join(",") + " " + differ.join(" | "));
+			&& keys.indexOf("main") >= 0 && keys.indexOf("licenses") >= 0 && keys.indexOf("contracts") >= 0, got.length + " " + keys.join(",") + " " + differ.join(" | "));
 
 		// 2) los de un servidor hostil: nada (las cantinas: ninguna) y sin lanzar
 		var ship = ShipChests.key(1, 2, 3);
@@ -4126,7 +4128,7 @@ class NetTest {
 			["storage", '5'], ["storage", '{"t":"abc","charges":[]}'], ["storage", '{"t":[5],"charges":[]}'], ["storage", '{"t":[],"charges":[5]}'],
 			["storage", '{"t":[],"charges":{"length":2000000000}}'],
 			["market", '5'], ["market", '{"time":"x","items":[]}'], ["market", '{"time":0,"items":"x"}'], ["market", '{"time":0,"items":[5]}'],
-			["special", '5'], ["special", '{"given":"x","done":false}'],
+			["special", '5'], ["special", '{"given":"x","done":false}'], ["contracts", '5'], ["contracts", '{"slot":"x","done":[]}'],
 			["escorp", '{"upgrades":"x"}'], ["escorp", '{"levels":{"storage_slots":"x"}}'], ["escorp", '{"keepMain":"x"}'], ["escorp", '7'],
 			["main", '5'], ["main", '{"main":"x"}'], ["main", '{"main":0,"mainTime":"x"}'], ["main", '{"main":-3}'],
 			["licenses", '5'], ["licenses", '{"licenses":"x"}'], ["licenses", '{"licenses":["x"]}'], ["licenses", '{"abandoned":"x"}'],
@@ -4142,11 +4144,15 @@ class NetTest {
 		n0 = p.msgs.length;
 		ps.send(SPatch("escorp", '{"upgrades":[],"levels":{"storage_slots":30000000,"buoy":4},"off":[],"keepMain":null}'));
 		ps.send(SPatch("licenses", '{"licenses":[0],"main":0,"abandoned":[' + far + '],"gone":[]}'));
-		until(() -> taken(n0).length >= 2);
+		// contratos en curso: como mucho los de un tablero (el panel hacia una linea por cada uno y se quedaba parado)
+		ps.send(SPatch("contracts", '{"slot":' + cslot + ',"done":[],"abandoned":[],"active":['
+			+ [for( i in 0...12000 ) '{"block":"BRock","n":50,"reward":20,"given":1,"slot":' + cslot + ',"index":' + (i % 3) + '}'].join(",") + ']}'));
+		until(() -> taken(n0).length >= 3);
 		got = taken(n0);
-		check("parches: mejora por encima de su tope a 0, los demas niveles y abandonos se leen", got.length == 2 && got[0].got != null
+		check("parches: mejora por encima de su tope a 0, los demas niveles, abandonos y contratos en curso de un tablero", got.length == 3 && got[0].got != null
 			&& !(got[0].got.levels : haxe.DynamicAccess<Int>).exists("storage_slots") && (got[0].got.levels : haxe.DynamicAccess<Int>).get("buoy") == 4
-			&& got[1].got != null && (got[1].got.abandoned : Array<Int>).length == 140000);
+			&& got[1].got != null && (got[1].got.abandoned : Array<Int>).length == 140000
+			&& got[2].got != null && (got[2].got.active : Array<Dynamic>).length == Contracts.config.count);
 
 		// 3) una partida entera de un servidor hostil (SRecord), como la lee el juego: sin lo que no cabe en sus mensajes
 		var fake : Dynamic = haxe.Json.parse(haxe.Json.stringify(r));

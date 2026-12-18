@@ -193,6 +193,8 @@ import EscorpUpgrades;
  *   mouse X Y [click|down|up] llevar el raton a ese punto de la zona 1280x720 (y hacer clic, o solo apretar o soltar: arrastrar)
  *   print menu|saves        pantalla de menu abierta y su foco / partidas guardadas (waitfor menu: el menu y su fondo listos)
  *   mp fakeplayers N        multijugador: N jugadores inventados en la lista del cliente (Tab) para probar listas largas
+ *   mp fakecontracts ID N   multijugador, solo el anfitrion: su servidor le pone al jugador ID N contratos en curso y se los manda
+ *                           (SPatch "contracts"), como un servidor roto u hostil; el juego toma como mucho los de un tablero
  *   print players           multijugador: la lista de jugadores (Tab), donde esta cada uno y el codigo del servidor
  *   print join              multijugador, Rejoindre: derechos en el planeta, donde sale la nave al despegar y planeta de la partida
  *   print mouse             donde cree el juego que esta el puntero (pixeles de la ventana, zona 1280x720) y el cursor del sistema
@@ -1881,7 +1883,11 @@ class Dev {
 				case "shopclose": if( app.shop != null ) @:privateAccess app.closeShop();
 				case "contracts":
 					switch( a[1] ) {
-					case null: app.openContracts();
+					case null:
+						// lo que tarda en abrirse (una linea por contrato en curso: mp fakecontracts)
+						var t0 = haxe.Timer.stamp();
+						app.openContracts();
+						Sys.println("contratos: panel abierto en " + Std.int((haxe.Timer.stamp() - t0) * 1000) + " ms, " + Contracts.active(g.info).length + " en curso");
 					case "close": app.closeContracts();
 					case "slot":
 						var s = Std.parseInt(a[2]);
@@ -2210,6 +2216,19 @@ class Dev {
 		case "adminopen":
 			// mp adminopen PANTALLA: una pantalla de la Administracion pidiendo lo suyo al servidor (adminrights, adminstats...)
 			@:privateAccess app.openAdmin(a[2]);
+		case "fakecontracts":
+			// mp fakecontracts ID N: el servidor del anfitrion le pone al jugador ID N contratos en curso del periodo actual y se los
+			// manda, como uno roto u hostil (si caben en un SPatch, Msg.PATCH_MAX; si no, solo en su partida: llegan al volver a entrar)
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null ) Sys.println("mp fakecontracts: no hospeda o no hay jugador " + a[2]);
+			else {
+				var slot = Contracts.slot();
+				s.record.contracts = { slot : slot, done : [], abandoned : [],
+					active : [for( i in 0...Std.parseInt(a[3]) ) { block : "BRock", n : 50, reward : 20, given : 1, slot : slot, index : i % 3 }] };
+				var json = haxe.Json.stringify(s.record.contracts);
+				if( json.length <= Msg.PATCH_MAX ) s.send(SPatch("contracts", json));
+				Sys.println("mp fakecontracts: " + s.record.contracts.active.length + " en curso" + (json.length <= Msg.PATCH_MAX ? ", mandados" : ", solo en la partida"));
+			}
 		case "fakeplayers":
 			// mp fakeplayers N: N jugadores inventados en la lista del cliente (Tab, Acceso...) para probar listas largas; ya no se
 			// quitan hasta salir de la sesion (solo los ve este cliente)
