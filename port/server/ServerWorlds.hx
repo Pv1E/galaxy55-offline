@@ -30,6 +30,8 @@ class ServerWorlds {
 	public var map(default, null) : ServerMap;
 	/** la vida de cada uno (SaveInfo.life: CLife) */
 	public var life(default, null) : ServerLife;
+	/** la Base de datos ESCorp de cada uno (SaveInfo.kub) */
+	public var kub(default, null) : ServerKub;
 	/** pruebas (port/headless/NetTest.hx): semilla de todas las partidas nuevas, para tener siempre el mismo terreno */
 	public static var fixedSeed : Null<Int> = null;
 	var tickAcc = 0.;
@@ -47,11 +49,6 @@ class ServerWorlds {
 	/** distancia maxima (bloques) entre un jugador y la celda que rompe o pone */
 	static inline var REACH = 10.;
 	/**
-	 * lo que se toma de la partida del juego sin que de nada (clientRecord), como mucho: la Base de datos ESCorp en JSON (una
-	 * partida muy larga, con muchos kubes del editor, se queda en unas decenas de KiB)
-	 */
-	static inline var KUB_MAX = 256 << 10;
-	/**
 	 * el sitio dentro de la nave nodriza que manda el juego (SaveInfo.inMother), como mucho (x e y): la Hades (mothership.bin, 347
 	 * bloques de largo) ocupa 3 trozos, la generada 1. El servidor no carga la nave: el juego vuelve a mirar su mundo exacto
 	 * (GameView) y fuera de el aparece en el teletransportador
@@ -65,6 +62,7 @@ class ServerWorlds {
 		econ = new ServerEcon(this, server);
 		map = new ServerMap(this);
 		life = new ServerLife(this);
+		kub = new ServerKub(this);
 	}
 
 	// ---------------------------------------------------------------- partidas de los jugadores
@@ -437,7 +435,7 @@ class ServerWorlds {
 	 * lleva el servidor, ya no se toma: en el espacio o en un planeta (uni.space: takeoff, land), los planetas visitados
 	 * (uni.planets: planetLeft), el sitio en el mapa al aterrizar (land), el hangar y la nodriza (CWhere: s.clientPlace, keepMother),
 	 * el tutorial (TutoSetup.newGame), cuando se guardo (persist), el mapa de estrellas (CMap: ServerMap) y la vida (CLife:
-	 * ServerLife). Aun del cliente: la Base de datos ESCorp y el paso del tutorial.
+	 * ServerLife) y la Base de datos ESCorp (ServerKub; lo que solo ve el juego, CKub). Aun del cliente: el paso del tutorial.
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
@@ -468,10 +466,8 @@ class ServerWorlds {
 		}
 		// la vida ya no: la dice el juego con CLife (ServerLife), y la pone el servidor al morir. Antes se tomaba de aqui (cada 2 minutos):
 		// con la conexion cortada se volvia con la vida de entonces
-		// lo que no da nada pero se guarda: con mas de lo que deja una partida, se queda lo de antes. Antes se tomaba tal cual, hasta
-		// 2 MiB (Msg.RECORD_MAX) en cada partida guardada
-		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = withServerCrafts(info.kub, r.kub);
-		else server.files.log("ESCorp database sent by " + s.display + " not taken (too big)");
+		// la Base de datos ESCorp no: la lleva el servidor (ServerKub). Antes se tomaba la del juego, que no ve lo fabricado ni lo de
+		// los planetas que no ha cargado; la que estaba en la partida sigue alli
 		// el tutorial: sus pasos los lleva el cliente (no dan nada); se acaba o se pasa solo con CEcon (el envio lo da el servidor),
 		// no se vuelve a el, y donde estan sus bloques (spots) los pone el servidor (seedTutorial). Antes, mientras no los tenia, se
 		// tomaban los del juego: cualquier lista de enteros, y el servidor ya no ponia los bloques
@@ -487,38 +483,6 @@ class ServerWorlds {
 		// el mapa (pos, ship, robot, traveled) ya no: lo dice el juego con CMap (ServerMap) y lo pone el servidor al aterrizar y con
 		// Rejoindre. Antes se tomaba de aqui (cada 2 minutos): con la conexion cortada en el mapa se volvia a un sitio viejo
 		saveRecord(s);
-	}
-
-	/**
-	 * La Base de datos ESCorp del juego con lo fabricado que lleva el servidor. En multijugador fabrica el servidor (CShipCraft:
-	 * ServerShip.craft apunta Kubindex.crafted) y el juego no apunta nada: las veces de cada receta (crafts) y lo que han dado las
-	 * recetas al azar (stats.r) son las del servidor (las de una partida solo traida ya estan en ellas). Antes se tomaban las del
-	 * juego, las de su entrada: lo fabricado desde entonces se perdia en cada partida mandada
-	 */
-	static function withServerCrafts( kub : Kubindex.KubInfo, old : Kubindex.KubInfo ) : Kubindex.KubInfo {
-		if( old == null ) return kub;
-		var rolled = new Map<String, Int>();
-		for( st in old.stats ) if( st.r != null ) rolled.set(st.k, st.r);
-		if( kub == null ) {
-			if( old.crafts.length == 0 && !rolled.iterator().hasNext() ) return null;
-			kub = Kubindex.empty();
-		}
-		kub.crafts = old.crafts;
-		// puestos y rotos (p, b), los del juego; r, el del servidor
-		var stats : Array<Kubindex.KubStat> = [];
-		for( st in kub.stats ) {
-			var n : Kubindex.KubStat = { k : st.k, p : st.p, b : st.b };
-			if( rolled.exists(st.k) ) n.r = rolled.get(st.k);
-			rolled.remove(st.k);
-			stats.push(n);
-		}
-		// las que el juego no tiene: solo salidas de una receta al azar
-		for( st in old.stats ) if( rolled.exists(st.k) ) {
-			stats.push({ k : st.k, p : st.p, b : st.b, r : rolled.get(st.k) });
-			rolled.remove(st.k);
-		}
-		kub.stats = stats;
-		return kub;
 	}
 
 	/**
@@ -669,6 +633,8 @@ class ServerWorlds {
 		s.rights = rightsIn(s, inst.row);
 		server.whereChanged(s);
 		server.planetReplay(s, row.gkey);
+		// Base de datos ESCorp: el planeta queda explorado (una cometa, en cometLand: con su sistema y su franja)
+		if( !CometRules.isComet(row.biome) ) kub.visit(s, row);
 		return inst;
 	}
 
@@ -1015,6 +981,7 @@ class ServerWorlds {
 		uni.pos = [2, p.id];
 		uni.ship = null;
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info))) };
+		kub.visit(s, row, { sys : sys, slot : p.comet });
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
 		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
@@ -1642,6 +1609,7 @@ class ServerWorlds {
 			inst.process.onSet(x, y, z, cur, null);
 			s.send(SSetResult(seq, true, 0));
 			server.stats.add("break", 1);
+			kub.broke(s, cur);
 		case CPlace(seq, x, y, z, gi, _, slot):
 			if( z >= WorldData.SHIP_Z ) { s.send(SSetResult(seq, true, gi)); return; }
 			var w = inst.world;
@@ -1672,6 +1640,7 @@ class ServerWorlds {
 			s.ack = seq;
 			if( !s.creative ) items.sendInv(s);
 			server.stats.add("place", 1);
+			kub.placed(s, b);
 		default:
 		}
 	}
@@ -1724,6 +1693,8 @@ class ServerWorlds {
 			if( s.record != null ) accessMessage(s, m);
 		case CSaveRecord(data):
 			if( s.record != null ) clientRecord(s, data);
+		case CKub(op, key, n):
+			kub.message(s, op, key, n);
 		case CEcon(seq, op, a, n):
 			if( s.record != null ) econ.handle(s, seq, op, a, n);
 		case CShipMove(x, y):
@@ -1872,11 +1843,18 @@ class ServerWorlds {
 	 */
 	function moved( s : Session, old : NetState, p : NetState ) {
 		var inst = s.instance;
-		if( inst == null || !inst.ready() || isComet(inst) || p.flags & (FInShip : Int) != 0 || p.z >= WorldData.SHIP_Z ) return;
-		var size = inst.world.size;
-		if( old != null && old.flags & (FInShip : Int) == 0 && old.z < WorldData.SHIP_Z ) server.stats.walked(old.x, old.y, old.z, p.x, p.y, p.z, size);
-		if( s.creative ) return;
-		var f = server.stats.check(s.uid, inst.key, inst.row.biome, size, inst.world.anomalies(), p.x, p.y, p.z);
+		if( inst == null || !inst.ready() || p.flags & (FInShip : Int) != 0 || p.z >= WorldData.SHIP_Z ) return;
+		var size = inst.world.size, comet = isComet(inst);
+		if( !comet && old != null && old.flags & (FInShip : Int) == 0 && old.z < WorldData.SHIP_Z ) server.stats.walked(old.x, old.y, old.z, p.x, p.y, p.z, size);
+		// en la caja de que anomalias esta: un solo calculo para su Base de datos ESCorp (cada 0,5 s, tambien en creativo y en una
+		// cometa, como el juego) y los descubrimientos
+		var stats = !comet && !s.creative, due = kub.nearDue(s);
+		if( !stats && !due ) return;
+		var list = inst.world.anomalies();
+		var hits = ServerStats.inside(list, size, p.x, p.y, p.z);
+		if( due ) kub.near(s, inst.row, list, hits);
+		if( !stats ) return;
+		var f = server.stats.check(s.uid, inst.key, inst.row.biome, list, hits);
 		if( f == null ) return;
 		server.files.log(s.display + " discovers the anomaly " + f.a + " (planet " + inst.key + ")");
 		if( f.first && RareFind.isRare(f.a) ) server.rareFind(s, f.a);

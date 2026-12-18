@@ -481,19 +481,30 @@ class Ship {
 		return null;
 	}
 
-	/** ordenador del sintetizador: fabrica la receta con los bloques del inventario o, si faltan, con los puestos en la zona */
-	public function activateCraft( wx : Int, wy : Int, wz : Int, g : GameView ) {
+	/** la zona del sintetizador cuyo ordenador esta en (wx, wy, wz) del planeta; null si no hay */
+	function craftArea( wx : Int, wy : Int, wz : Int ) : ShipData.CraftArea {
 		var s = planet.size;
 		var lx = (wx - planet.shipDX) % s, ly = (wy - planet.shipDY) % s;
 		if( lx < 0 ) lx += s;
 		if( ly < 0 ) ly += s;
 		var lz = wz - World.SHIP_Z;
-		var c : ShipData.CraftArea = null;
-		for( cc in crafts )
-			if( cc.out != null && cc.out.x == lx && cc.out.y == ly && cc.out.z == lz ) {
-				c = cc;
-				break;
-			}
+		for( cc in crafts ) if( cc.out != null && cc.out.x == lx && cc.out.y == ly && cc.out.z == lz ) return cc;
+		return null;
+	}
+
+	/**
+	 * multijugador: la receta que fabrica el servidor (CShipCraft, ServerShip.craft: las mismas reglas) con el ordenador de (wx, wy, wz),
+	 * para la Base de datos de aqui; null si ninguna
+	 */
+	public function craftRule( wx : Int, wy : Int, wz : Int, g : GameView ) : CraftRule {
+		var c = craftArea(wx, wy, wz);
+		var r = c == null ? null : c.engine.checkAll();
+		return r != null && Tutorial.craftAllowed(g.info, r) ? r : null;
+	}
+
+	/** ordenador del sintetizador: fabrica la receta con los bloques del inventario o, si faltan, con los puestos en la zona */
+	public function activateCraft( wx : Int, wy : Int, wz : Int, g : GameView ) {
+		var c = craftArea(wx, wy, wz);
 		if( c == null ) return;
 		// lo puesto en la zona se mira otra vez: el tutorial puede haber acabado con una receta rechazada en ella
 		checkCraft(c, g);

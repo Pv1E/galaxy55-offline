@@ -478,6 +478,12 @@ enum ClientMsg {
 	 * acotada a su cuerpo (ServerLife.said)
 	 */
 	CLife( v : Int );
+	/**
+	 * Base de datos ESCorp, lo que el servidor no ve (anadido del port, ServerKub.message): op (Kubindex.KubOp) en la ficha de clave
+	 * key (Kubindex.key), n veces. Vista (el laser la toca por primera vez) y mirada (ya no es nueva), una vez; puesta y rota en el
+	 * hangar, juntas por ficha (MultiSession.kub). No da nada: el servidor solo cuenta lo que vale, unos pocos por segundo
+	 */
+	CKub( op : Int, key : String, n : Int );
 }
 
 enum ServerMsg {
@@ -591,7 +597,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 33;
+	public static inline var PROTOCOL = 34;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -667,6 +673,10 @@ class Msg {
 		var place = r.string(32); var to = r.string(NAME_MAX + 8); var toRole = r.uintIn(0, Role.MAX); var msg = r.string(CHAT_MAX);
 		return { t : t, chan : chan, name : name, role : role, place : place, to : to, toRole : toRole, msg : msg };
 	}
+
+	/** CKub: clave de una ficha (un kube del editor: "editor:" + KubeCore.ID_MAX + variante) y veces juntas como mucho */
+	public static inline var KUB_KEY_MAX = 64;
+	public static inline var KUB_COUNT_MAX = 4096;
 
 	/** casillas de un regalo (CGiftSend) y regalos que pueden esperar a un jugador (ServerGifts) */
 	public static inline var GIFT_SLOTS = 4;
@@ -883,6 +893,8 @@ class Msg {
 			w.double(m.traveled);
 		case CLife(v):
 			w.uint(v);
+		case CKub(op, key, n):
+			w.uint(op); text(w, key, KUB_KEY_MAX); w.uint(n);
 		}
 		return w.getBytes();
 	}
@@ -1022,6 +1034,9 @@ class Msg {
 			CMap({ pos : pos, ship : ship, robot : robot, traveled : traveled });
 		// la que cabe en el cuerpo del jugador la mira el servidor (ServerLife)
 		case 49: CLife(r.uintIn(0, LIFE_MAX));
+		case 50:
+			var op = r.uintIn(0, Kubindex.KubOp.MAX); var key = r.string(KUB_KEY_MAX); var n = r.uintIn(1, KUB_COUNT_MAX);
+			CKub(op, key, n);
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

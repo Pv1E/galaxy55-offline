@@ -54,6 +54,19 @@ typedef KubNews = {
 	@:optional var frame : Int;
 }
 
+/**
+ * Lo que el juego apunta en la Base de datos y el servidor no ve (multijugador, CKub; anadido del port): el laser toca por primera
+ * vez un kube (see), una ficha nueva se mira en la base de datos (viewed) y lo puesto y roto en el hangar, que se juega en el juego
+ * (en el planeta y en la nave lo cuenta el servidor). Kubindex.onOp
+ */
+enum abstract KubOp(Int) to Int from Int {
+	var KSeen = 0;
+	var KViewed = 1;
+	var KPlaced = 2;
+	var KBroke = 3;
+	public static inline var MAX = 3;
+}
+
 /** Estado de una ficha para el jugador. */
 enum abstract KubState(Int) to Int {
 	var Unknown = 0;
@@ -80,6 +93,11 @@ class Kubindex {
 
 	/** aviso al jugador al repertoriar algo nuevo (GalaxyApp: KubNotify, arriba a la derecha) */
 	public static var onNews : KubNews -> Void;
+	/**
+	 * multijugador: algo de KubOp ha cambiado la Base de datos de aqui (la ficha por su clave), para el servidor (GalaxyApp:
+	 * MultiSession.kub). El servidor llama a lo mismo sin estos avisos (ServerKub.change)
+	 */
+	public static var onOp : KubOp -> String -> Void;
 	/** el naranja de la interfaz, el de los avisos de anomalia: Theme.ACCENT es este (core tambien va en el servidor, sin Theme) */
 	public static inline var ACCENT = 0xFF9A1F;
 
@@ -98,8 +116,16 @@ class Kubindex {
 	/** creativo: todo se sabe */
 	public static inline function full( info : SaveInfo ) return info.creative == true;
 
-	/** un kube del editor (todos son BKubeEditor) por su archivo: "editor:<archivo>#0" (SaveNames) */
-	static function key( e : Block ) return e.k == BKubeEditor ? SaveNames.nameOf(e) : Type.enumConstructor(e.k);
+	/** clave de una ficha: el constructor de BlockKind; un kube del editor (todos son BKubeEditor) por su archivo: "editor:<archivo>#0" (SaveNames) */
+	public static function key( e : Block ) return e.k == BKubeEditor ? SaveNames.nameOf(e) : Type.enumConstructor(e.k);
+
+	/** la ficha (o la carga con ficha) de una clave (key); null si no es ninguna: el servidor mira asi las que manda el juego (CKub) */
+	public static function entryOfKey( k : String ) : Block {
+		var d = KubData.get();
+		for( e in d.entries ) if( key(e) == k ) return e;
+		for( c in d.charges ) if( key(c) == k ) return c;
+		return null;
+	}
 
 	// ---------------------------------------------------------------- consultas
 
@@ -154,10 +180,18 @@ class Kubindex {
 	 * identificar su tipo. Se apunta tambien sin el detector (al comprarlo, las ya vistas no avisan)
 	 */
 	public static function approach( info : SaveInfo, i : Int, id : String ) {
+		approachAt(info, info.uni != null ? info.uni.planetId : 0, info.seed, i, id);
+	}
+
+	/**
+	 * approach en la anomalia numero i del planeta pid (su numero en la galaxia) de semilla seed: el servidor, con los de la linea del
+	 * planeta (ServerKub.near), porque los de su partida no son los del planeta donde esta
+	 */
+	public static function approachAt( info : SaveInfo, pid : Int, seed : Int, i : Int, id : String ) {
 		if( full(info) ) return;
 		var k = ensure(info), known = k.anomalies.indexOf(id) >= 0;
 		encounter(info, id);
-		var key = nearKey(info, i);
+		var key = nearKey(pid, seed, i);
 		if( k.near.indexOf(key) >= 0 ) return;
 		k.near.push(key);
 		if( known && EscorpUpgrades.isOn(info, EscorpUpgrades.ANOMALY_DETECTOR) && onNews != null )
@@ -168,8 +202,8 @@ class Kubindex {
 	 * la anomalia numero i del planeta donde se juega: su numero en la galaxia (uni.planetId) y su semilla, que lo distingue de un
 	 * planeta de otro jugador con el mismo numero (en una galaxia, las semillas se repiten: la del sistema mas el numero del planeta)
 	 */
-	static function nearKey( info : SaveInfo, i : Int ) : String {
-		return (info.uni != null ? info.uni.planetId : 0) + "/" + info.seed + ":" + i;
+	public static function nearKey( pid : Int, seed : Int, i : Int ) : String {
+		return pid + "/" + seed + ":" + i;
 	}
 
 	/** se ha pasado cerca de una anomalia de ese tipo (approach) */
@@ -207,7 +241,9 @@ class Kubindex {
 	public static function isFresh( info : SaveInfo, e : Block ) return !full(info) && ensure(info).fresh.indexOf(key(e)) >= 0;
 
 	/** la ficha se ha mirado en la base de datos */
-	public static function viewed( info : SaveInfo, e : Block ) if( e != null ) ensure(info).fresh.remove(key(e));
+	public static function viewed( info : SaveInfo, e : Block ) {
+		if( e != null && ensure(info).fresh.remove(key(e)) && onOp != null ) onOp(KViewed, key(e));
+	}
 
 	/** cambia en cuanto cambia algo de lo que se ve en la base de datos (DatabasePanel: una pestana guardada se rehace) */
 	public static function version( info : SaveInfo ) : String {
@@ -226,11 +262,18 @@ class Kubindex {
 		var k = ensure(info);
 		if( lastSeen != null && lastSeen.kub == k && lastSeen.index == b.index ) return;
 		lastSeen = { kub : k, index : b.index };
-		var e = KubData.get().entryOrCharge(b);
-		if( e == null || k.seen.indexOf(key(e)) >= 0 || k.got.indexOf(key(e)) >= 0 ) return;
-		k.seen.push(key(e));
-		k.fresh.push(key(e));
+		seeEntry(info, KubData.get().entryOrCharge(b));
+	}
+
+	/** la ficha (o carga) e queda vista si aun no lo estaba (see; el servidor, con la clave que manda el juego: ServerKub) */
+	public static function seeEntry( info : SaveInfo, e : Block ) {
+		if( full(info) || e == null ) return;
+		var k = ensure(info), n = key(e);
+		if( k.seen.indexOf(n) >= 0 || k.got.indexOf(n) >= 0 ) return;
+		k.seen.push(n);
+		k.fresh.push(n);
 		news("kub.seen", e, Seen);
+		if( onOp != null ) onOp(KSeen, n);
 	}
 
 	/** un kube llega al inventario (o se rompe uno que no suelta nunca nada) */
@@ -268,22 +311,29 @@ class Kubindex {
 		}
 	}
 
-	/** el jugador ha roto b con el laser: cuenta en sus estadisticas y, si no suelta nunca nada de lo suyo, queda recuperado */
-	public static function broke( info : SaveInfo, b : Block ) {
+	/**
+	 * el jugador ha roto b con el laser (n veces: lo roto en el hangar, que el juego cuenta y manda junto, ServerKub): cuenta en sus
+	 * estadisticas y, si no suelta nunca nada de lo suyo, queda recuperado
+	 */
+	public static function broke( info : SaveInfo, b : Block, n = 1 ) {
 		if( full(info) ) return;
 		var d = KubData.get();
 		var e = d.entryOf(b);
 		if( e == null ) return;
 		see(info, b);
-		stat(info, e).b++;
+		stat(info, e).b += n;
 		// solo el propio kube (no la nieve que esconde una planta ni la roca rota, que llevan la ficha de otro)
 		if( b.getMain() == e && d.dropChance(b) == 0 ) gain(info, b);
+		if( onOp != null ) onOp(KBroke, key(e));
 	}
 
-	public static function placed( info : SaveInfo, b : Block ) {
+	/** el jugador ha puesto b (n veces, como broke) */
+	public static function placed( info : SaveInfo, b : Block, n = 1 ) {
 		if( full(info) ) return;
 		var e = KubData.get().entryOf(b);
-		if( e != null ) stat(info, e).p++;
+		if( e == null ) return;
+		stat(info, e).p += n;
+		if( onOp != null ) onOp(KPlaced, key(e));
 	}
 
 	/** se ha fabricado la receta r y han salido outs (Data.craftRoll): en una al azar se apunta lo que ha salido */
@@ -306,20 +356,28 @@ class Kubindex {
 
 	/** se juega en un planeta o una cometa: queda explorado (y su tipo descubierto) */
 	public static function visit( info : SaveInfo ) {
-		if( full(info) || info.hangar == true || info.mothership == true ) return;
+		if( info.hangar == true || info.mothership == true ) return;
+		visitAt(info, info.biome, info.uni != null ? info.uni.planetId : 0, info.comet);
+	}
+
+	/**
+	 * visit en el planeta id (su numero en la galaxia) o la cometa comet (su sistema y su franja) de bioma biome: el servidor, con los
+	 * de la linea del planeta (ServerKub.visit), porque el bioma de su partida es el del ultimo planeta que el juego cargo
+	 */
+	public static function visitAt( info : SaveInfo, biome : String, id : Int, comet : Null<{ sys : Int, slot : Int }> ) {
+		if( full(info) ) return;
 		var k = ensure(info);
-		var isNew = explored(info, info.biome) == 0;
-		if( info.comet != null ) {
-			for( c in k.comets ) if( c.sys == info.comet.sys && c.slot == info.comet.slot ) return;
-			k.comets.push({ sys : info.comet.sys, slot : info.comet.slot, b : info.biome });
+		var isNew = explored(info, biome) == 0;
+		if( comet != null ) {
+			for( c in k.comets ) if( c.sys == comet.sys && c.slot == comet.slot ) return;
+			k.comets.push({ sys : comet.sys, slot : comet.slot, b : biome });
 		} else {
-			var id = info.uni != null ? info.uni.planetId : 0;
 			for( p in k.planets ) if( p.id == id ) return;
-			k.planets.push({ id : id, b : info.biome });
+			k.planets.push({ id : id, b : biome });
 		}
 		if( isNew && onNews != null )
-			onNews({ title : KubText.get(info.comet != null ? "kub.newcomet" : "kub.newbiome"), name : ExpData.ExpOffline.biomeName(info.biome),
-				colors : Data.getBiome(Type.createEnum(BiomeKind, info.biome)).exploreColors });
+			onNews({ title : KubText.get(comet != null ? "kub.newcomet" : "kub.newbiome"), name : ExpData.ExpOffline.biomeName(biome),
+				colors : Data.getBiome(Type.createEnum(BiomeKind, biome)).exploreColors });
 	}
 
 	static function news( what : String, e : Block, st : KubState ) {

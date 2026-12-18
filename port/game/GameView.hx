@@ -1650,8 +1650,15 @@ class GameView {
 			if( !ok ) return;
 			switch( b.k ) {
 			case BShipComputer: lastComputer = { x : x, y : y, z : z }; onComputer();
-			// multijugador: fabrica el servidor (ServerShip.craft); el resultado llega como sueltos de la nave
-			case BCrafterComputer: if( ship != null ) { if( net != null ) net.sentShipCraft(x, y, z) else ship.activateCraft(x, y, z, this); }
+			// multijugador: fabrica el servidor (ServerShip.craft); el resultado llega como sueltos de la nave. La Base de datos de aqui
+			// lo cuenta tambien, para verlo ya (sin lo que da una receta al azar: lo sabe el servidor, que manda la suya al volver a entrar)
+			case BCrafterComputer:
+				if( ship != null ) {
+					if( net != null ) {
+						Kubindex.crafted(info, ship.craftRule(x, y, z, this));
+						net.sentShipCraft(x, y, z);
+					} else ship.activateCraft(x, y, z, this);
+				}
 			// cambio del port: en el hangar (EditShip) y en la nave nodriza no explota, para no romper la nave
 			case BArtiBomb: if( net != null && z < World.SHIP_Z ) net.sentActivate(x, y, z) else if( hangar == null && info.mothership != true ) explodeBomb(x, y, z);
 			default:
@@ -2286,9 +2293,11 @@ class GameView {
 		// si era el ultimo bloque, hay que soltar el boton antes de seguir (evita excavar sin querer)
 		if( inv.getCurrentBlock() == null ) actionWait = true;
 		if( Dev.trace ) Sys.println("place en " + x + "," + y + "," + z + " sobre " + s.b.k + "@" + s.x + "," + s.y + "," + s.z + " antes=" + world.block(x, y, z));
-		// la hierba alta pisada (PortRules.placeOver) se rompe antes y suelta lo suyo; las hierbas de Block.canOverride desaparecen
+		// la hierba alta pisada (PortRules.placeOver) se rompe antes y suelta lo suyo; las hierbas de Block.canOverride desaparecen.
+		// Cuenta como rota en la Base de datos, como en el servidor (CBreak)
 		if( here != null && !here.canOverride() ) {
 			breakBlock(x, y, z, here);
+			Kubindex.broke(info, here);
 			here = null;
 		}
 		// el agua puesta por el jugador se extiende como la cascada (si no, inundaria como el mar)
