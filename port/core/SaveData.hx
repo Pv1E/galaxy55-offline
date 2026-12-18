@@ -323,6 +323,18 @@ class SaveData {
 		return (v : Float);
 	}
 
+	/**
+	 * tamano de un planeta en trozos de 128: de 1 a 8, como en la red (Msg, SPlanetData). Antes se tomaba cualquiera: con uno
+	 * enorme, WorldData reservaba un mundo de ese lado al cargar la partida (o al hospedarla) y el juego se quedaba sin memoria
+	 */
+	public static inline var CHUNKS_MAX = 8;
+
+	static function chunks( v : Dynamic ) : Int {
+		var n = int(v);
+		if( n < 1 || n > CHUNKS_MAX ) throw "tamano " + n + " fuera de 1 a " + CHUNKS_MAX;
+		return n;
+	}
+
 	static inline function arr( v : Dynamic ) : Array<Dynamic> {
 		if( !Std.isOfType(v, Array) ) throw "lista esperada";
 		return v;
@@ -338,10 +350,10 @@ class SaveData {
 		if( o.seed == null || o.planetId == null || o.pos == null || o.start == null || o.planets == null ) throw "faltan seed, planetId, pos, start o planets";
 		return {
 			seed : int(o.seed), planetId : int(o.planetId), pos : ints(o.pos),
-			start : { seed : int(o.start.seed), biome : SaveNames.biome(Std.string(o.start.biome)), size : int(o.start.size) },
+			start : { seed : int(o.start.seed), biome : SaveNames.biome(Std.string(o.start.biome)), size : chunks(o.start.size) },
 			planets : [for( p in arr(o.planets) ) {
 				id : int(p.id), edits : ints(p.edits), shipAt : readSpot(p.shipAt), genVersion : genVersion(p.genVersion), events : strs(p.events),
-				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? SaveNames.biome(Std.string(p.biome)) : null, size : p.size != null ? int(p.size) : null,
+				seed : p.seed != null ? int(p.seed) : null, biome : p.biome != null ? SaveNames.biome(Std.string(p.biome)) : null, size : p.size != null ? chunks(p.size) : null,
 			}],
 			robot : o.robot != null ? { x : num(o.robot.x), y : num(o.robot.y) } : null,
 			space : o.space == true ? true : null,
@@ -515,7 +527,7 @@ class SaveData {
 		if( uni != null ) Licenses.migrate(uni, tuto != null);
 		return field("partida", function() : SaveInfo return {
 			version : int(o.version), id : id, name : o.name != null ? Std.string(o.name) : id, seed : int(o.seed), biome : SaveNames.biome(Std.string(o.biome)),
-			sizeChunks : o.sizeChunks != null ? int(o.sizeChunks) : 1,
+			sizeChunks : o.sizeChunks != null ? chunks(o.sizeChunks) : 1,
 			created : o.created != null ? num(o.created) : 0, saved : o.saved != null ? num(o.saved) : 0,
 			createdWith : o.createdWith != null ? Std.string(o.createdWith) : null, savedWith : o.savedWith != null ? Std.string(o.savedWith) : null,
 			playSeconds : o.playSeconds != null ? num(o.playSeconds) : 0,
@@ -565,7 +577,7 @@ class SaveData {
 	/** una fila de la lista desde meta.json (SaveArchive.meta) */
 	static function fromMeta( m : Dynamic, id : String ) : SaveInfo {
 		return {
-			version : VERSION, id : id, name : Std.string(m.name), seed : int(m.seed), biome : SaveNames.biome(Std.string(m.biome)), sizeChunks : int(m.sizeChunks),
+			version : VERSION, id : id, name : Std.string(m.name), seed : int(m.seed), biome : SaveNames.biome(Std.string(m.biome)), sizeChunks : chunks(m.sizeChunks),
 			created : num(m.created), saved : num(m.saved), createdWith : m.createdWith, savedWith : m.savedWith,
 			playSeconds : num(m.playSeconds), px : -1, py : -1, pz : -1, yaw : 0, pitch : 0, fly : false,
 			creative : m.creative == true, survival : m.survival == true ? true : null, dropOnDeath : m.dropOnDeath != false,
