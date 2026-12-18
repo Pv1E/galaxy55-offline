@@ -855,6 +855,8 @@ class GalaxyApp extends hxd.App {
 
 	var probe : ServerProbe;
 	var probeAcc = 0.;
+	/** cuando se hizo la pantalla de Multijugador por ultima vez (haxe.Timer.stamp) */
+	var multiBuilt = 0.;
 	/** servidor al que se esta entrando (su huella se guarda al entrar; con contrasena se vuelve a intentar) */
 	var joining : SavedServer;
 	var tutoAsked = false;
@@ -865,6 +867,7 @@ class GalaxyApp extends hxd.App {
 
 	/** Multijugador: servidores guardados y partidas de la red local, con su estado; anadir, crear, pseudo */
 	function buildMulti() : Screen {
+		multiBuilt = haxe.Timer.stamp();
 		var s = new ServerListScreen(ui);
 		var bg = new h2d.Graphics(s);
 		Theme.fullRect(bg, 0x000000, 0.4);
@@ -944,11 +947,14 @@ class GalaxyApp extends hxd.App {
 		s.onTick = function( dt ) {
 			probe.pump();
 			for( r in shown ) r.row.setStatus(probe.results.get(r.key), haxe.Timer.stamp() - opened > 2);
-			for( k in probe.lan.keys() )
-				if( !savedKeys.exists(k) && lanKeys.indexOf(k) < 0 && probe.fresh(k) != null && current == s && s.active ) {
-					reopenMulti();
-					return;
-				}
+			// una vez por segundo como mucho: cada respuesta nueva de la red local la rehacia entera, y alguien en ella que contesta
+			// con un puerto distinto cada vez la rehacia en cada imagen
+			if( haxe.Timer.stamp() - multiBuilt >= 1 )
+				for( k in probe.lan.keys() )
+					if( !savedKeys.exists(k) && lanKeys.indexOf(k) < 0 && probe.fresh(k) != null && current == s && s.active ) {
+						reopenMulti();
+						return;
+					}
 			probeAcc += dt;
 			if( probeAcc > 3 ) {
 				probeAcc = 0;
