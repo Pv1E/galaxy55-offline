@@ -3676,6 +3676,7 @@ class NetTest {
 		t.client.send(CLand("", TutoSetup.PLANET));
 		check("tutorial: el servidor pone sus bloques y dice donde", until(() -> t.has(m -> m.match(SPatch("tuto", _))), 30) && ts.record.tuto.spots != null
 			&& ts.instance.world.block(ts.record.tuto.spots[0], ts.record.tuto.spots[1], ts.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
+		hostileTutoSpots(t, ts);
 		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(ts.record));
 		fake.tuto.spots = null;
 		fake.tuto.step = 3;
@@ -3706,6 +3707,43 @@ class NetTest {
 		check("tutorial: pasarlo deja la partida como sin el (y se manda de nuevo)", until(() -> Lambda.count(u.msgs, m -> m.match(SRecord(_))) > records)
 			&& us.record.tuto == null && us.record.credits == Market.START_CREDITS && us.record.uni.space == true);
 		server.stop();
+	}
+
+	/**
+	 * Los sitios del tutorial que manda un servidor (SPatch "tuto") como los toma el juego (GalaxyApp.applyPatch con el tamano de
+	 * SPlanetData: NetSanitize.tutoSpots). Los del servidor de verdad, tal cual; los de uno hostil (celdas fuera del mundo, un
+	 * texto, una lista cortada, un bloque que no existe), nada: antes el juego los leia fuera de su mundo en cada imagen
+	 */
+	static function hostileTutoSpots( t : TestClient, ts : GameServer.Session ) {
+		var biome = null, size = 0;
+		for( m in t.msgs ) switch( m ) { case SPlanetData(_, _, b, sz, _, _, _, _, _, _): biome = b; size = sz; default: }
+		var side = NetSanitize.worldCells(size, biome);
+		function taken( json : String ) : Null<Array<Int>> {
+			var v : Dynamic = try haxe.Json.parse(json) catch( e : Dynamic ) null;
+			var spots : Dynamic = Reflect.isObject(v) ? Reflect.field(v, "spots") : null;
+			return spots == null ? null : NetSanitize.tutoSpots(spots, side);
+		}
+		var real = null;
+		for( m in t.msgs ) switch( m ) { case SPatch("tuto", j): real = taken(j); default: }
+		check("tutorial: el juego toma los sitios que pone el servidor", real != null && real.join(",") == ts.record.tuto.spots.join(","));
+		var yellow = Type.enumIndex(BYellowCrystalLight), n0 = patchCount(t, "tuto");
+		var hostile = [
+			'{"step":3,"spots":[100000,0,5,' + yellow + ']}',
+			'{"step":3,"spots":[0,' + side + ',5,' + yellow + ']}',
+			'{"step":3,"spots":[-3,4,5,' + yellow + ']}',
+			'{"step":3,"spots":[3,4,' + WorldData.HEIGHT + ',' + yellow + ']}',
+			'{"step":3,"spots":"' + side + '"}',
+			'{"step":3,"spots":{"x":3}}',
+			'{"step":3,"spots":[3,4,5]}',
+			'{"step":3,"spots":[3,4,5,' + (1 << 20) + ']}',
+			'{"step":3,"spots":[3.5,4,5,' + yellow + ']}',
+			'{"step":3,"spots":[' + ts.record.tuto.spots.join(",") + ',' + side + ',0,5,' + yellow + ']}',
+		];
+		for( h in hostile ) ts.send(SPatch("tuto", h));
+		until(() -> patchCount(t, "tuto") >= n0 + hostile.length);
+		var got = [for( m in t.msgs ) switch( m ) { case SPatch("tuto", j): j; default: null; }].filter(j -> j != null).slice(n0);
+		var bad = [for( i in 0...hostile.length ) if( i >= got.length || taken(got[i]) != null ) hostile[i]];
+		check("tutorial: los sitios de un servidor hostil no se toman", got.length == hostile.length && bad.length == 0, bad.join(" "));
 	}
 
 	static function lastChest( c : TestClient ) : { ver : Int, t : Array<Null<{ k : Int, n : Int }>> } {

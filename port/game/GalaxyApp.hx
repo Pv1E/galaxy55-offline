@@ -6398,8 +6398,10 @@ class GalaxyApp extends hxd.App {
 				showToast(Lang.t("mp.ship.refused"), 5);
 			}
 		case "tuto":
-			// donde puso el servidor los bloques del tutorial (ServerWorlds.seedTutorial); el paso lo lleva el juego
-			if( info.tuto != null && v != null && v.spots != null ) info.tuto.spots = v.spots;
+			// donde puso el servidor los bloques del tutorial (ServerWorlds.seedTutorial); el paso lo lleva el juego. Solo una lista
+			// que cabe en este mundo, con bloques que existen (NetSanitize.tutoSpots): si no, sin ellos
+			var spots : Dynamic = Reflect.isObject(v) ? Reflect.field(v, "spots") : null;
+			if( info.tuto != null && spots != null ) info.tuto.spots = NetSanitize.tutoSpots(spots, NetSanitize.worldCells(info.sizeChunks, info.biome));
 		case "chests":
 			// las cantinas de la nave como las tiene el servidor (al entrar en el hangar, ShipChests: cuales estan llenas); las del
 			// planeta no se tocan. Sin bloques que no existan aqui (NetSanitize.netSlot)
