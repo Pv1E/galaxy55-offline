@@ -542,6 +542,27 @@ class SaveTest {
 		var e2 = w.editsFlat();
 		check("remplazo puesto otra vez: se guarda el suyo", editAt(e2, cell(12, 10, 100)) == r.index && editAt(e2, cell(13, 10, 100)) == idx(BKubeMystery),
 			editAt(e2, cell(12, 10, 100)) + " " + editAt(e2, cell(13, 10, 100)));
+		savedEditsOutside();
+	}
+
+	/**
+	 * Cambios guardados fuera del mundo (una partida rota o hecha a mano): no se ponen, como los del servidor (NetSanitize.netEdits),
+	 * y los de dentro si. Antes una clave de mas de size * size columnas escribia fuera de WorldData.cells (el juego se cerraba al
+	 * cargar la partida)
+	 */
+	static function savedEditsOutside() {
+		var size = Const.SIZE, lamp = idx(BLamp), far = 0xFFFE;
+		var w = try generate(new WorldData(5, "BIAutumn", 1, [cell(10, 10, 100), lamp, size * size << World.ZBITS, lamp, (size * size + 7) << World.ZBITS | 3, lamp,
+			0x7FFFFFF0, lamp, cell(11, 10, 100), far, cell(12, 10, 100), lamp | (3 << 16), -1, 40], null, gen.Generator.VERSION)) catch( e : Dynamic ) {
+			check("cambios guardados fuera del mundo: sin excepciones", false, Std.string(e));
+			null;
+		}
+		if( w == null ) return;
+		var e = w.editsFlat();
+		var outside = [for( i in 0...e.length >> 1 ) if( e[i * 2] >= 0 && e[i * 2] >> World.ZBITS >= size * size ) e[i * 2]];
+		check("cambios guardados fuera del mundo: no se ponen", outside.length == 0, outside.join(","));
+		check("cambios guardados fuera del mundo: los de dentro si", w.block(10, 10, 100) == Block.get(BLamp) && editAt(e, cell(12, 10, 100)) == lamp | (3 << 16));
+		check("cambios guardados con un bloque que no existe: aire", w.block(11, 10, 100) == null && editAt(e, cell(11, 10, 100)) != far);
 	}
 
 	// ---------------------------------------------------------------- recuperacion

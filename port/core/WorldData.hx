@@ -618,6 +618,9 @@ class WorldData {
 		var t1 = haxe.Timer.stamp();
 		load.sea += t1 - t0;
 		if( savedEdits == null ) return;
+		// como lo que llega del servidor (NetSanitize.netEdits): sin celdas fuera de este mundo y con aire en vez de un bloque que no
+		// existe. Los de una partida guardada se ponian tal cual: una clave de mas de size * size columnas escribia fuera de cells
+		savedEdits = NetSanitize.netEdits(savedEdits, size);
 		var i = 0;
 		while( i + 1 < savedEdits.length ) {
 			var key = savedEdits[i], gi = savedEdits[i + 1];
