@@ -43,13 +43,18 @@ class TutoTargets {
 
 	public static inline function isHull( b : Block ) return b != null && b.k == BShipHull;
 
-	/** bloques de ese tipo puestos por el tutorial en el planeta (TutoSetup.seedPlanet) */
+	/**
+	 * bloques de ese tipo puestos por el tutorial en el planeta (TutoSetup.seedPlanet), dentro del mundo cargado: los que no
+	 * caben (una partida rota, otro mundo) se leian fuera de sus celdas en cada imagen
+	 */
 	public static function spots( g : GameView, k : BlockKind ) : Array<TutoTarget> {
 		var a = g.info.tuto.spots, out = [];
 		if( a == null ) return out;
+		var size = g.world.size;
 		var i = 0;
 		while( i + 3 < a.length ) {
-			if( a[i + 3] == Type.enumIndex(k) ) out.push({ x : a[i], y : a[i + 1], z : a[i + 2] });
+			var x = a[i], y = a[i + 1], z = a[i + 2];
+			if( a[i + 3] == Type.enumIndex(k) && x >= 0 && y >= 0 && x < size && y < size && z >= 0 && z < WorldData.HEIGHT ) out.push({ x : x, y : y, z : z });
 			i += 4;
 		}
 		return out;

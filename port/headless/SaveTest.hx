@@ -925,6 +925,17 @@ class SaveTest {
 		var rs = SaveData.create("Servidor", 1, "BIAutumn", 1);
 		rs.shipData = ship(2, 1, 2, [rock, rock, rock, rock]);
 		check("servidor: partida con una nave sin entrada: la de serie", NetSanitize.sanitizeRecord(rs) && rs.shipData == null);
+		// los bloques del tutorial (tuto.spots): dentro de su mundo y con bloques que existen; si no, sin ellos
+		var yellow = Block.get(BYellowCrystalLight).index, side = 1 << Const.BITS;
+		var tg = SaveData.create("Servidor", 1, "BIAutumn", 1);
+		tg.tuto = { step : 3, spots : [5, 6, 7, yellow, side - 1, 0, WorldData.HEIGHT - 1, yellow] };
+		check("servidor: tutorial con sus bloques en su mundo: igual", NetSanitize.sanitizeRecord(tg) && tg.tuto.spots.join(",") == [5, 6, 7, yellow, side - 1, 0, WorldData.HEIGHT - 1, yellow].join(","));
+		for( bad in [[100000, 0, 5, yellow], [side, 0, 5, yellow], [-1, 0, 5, yellow], [0, 0, WorldData.HEIGHT, yellow], [0, 0, 5, far], [0, 0, 5]] ) {
+			tg.tuto = { step : 3, spots : bad };
+			check("servidor: tutorial con " + bad.join(",") + ": sin sus bloques", NetSanitize.sanitizeRecord(tg) && tg.tuto.spots == null);
+		}
+		check("servidor: los sitios del tutorial que no son una lista de enteros: no", NetSanitize.tutoSpots("[1,2,3,4]", side) == null
+			&& NetSanitize.tutoSpots([1.5, 2, 3, yellow], side) == null && NetSanitize.tutoSpots({ x : 1 }, side) == null && NetSanitize.tutoSpots([], side).length == 0);
 
 		// contratos (SPatch "contracts")
 		var c = SaveData.parseContracts(haxe.Json.parse('{"slot":3,"done":[1],"active":[{"block":"BRock","n":5,"reward":20,"slot":3,"index":2},{"block":"BNoSuchBlock","n":1,"reward":1}]}'));

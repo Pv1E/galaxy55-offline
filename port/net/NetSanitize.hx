@@ -77,14 +77,43 @@ class NetSanitize {
 	}
 
 	/**
+	 * Donde puso el servidor los bloques del tutorial (SPatch "tuto", SRecord; TutoSetup.seedPlanet): grupos de 4 enteros
+	 * [x, y, z, bloque] con x e y dentro de un mundo de side de lado, z entre 0 y HEIGHT y un bloque de este juego. Si no, null:
+	 * el tutorial sigue sin marcarlos. Antes se tomaba cualquier cosa: una celda fuera del mundo se leia en cada imagen
+	 * (TutoTargets, Tutorial.broken) fuera de WorldData.cells, porque voxel solo da una vuelta (en el navegador el juego se
+	 * paraba), y un texto en vez de la lista lanzaba al tomarlo
+	 */
+	public static function tutoSpots( v : Dynamic, side : Int ) : Null<Array<Int>> {
+		if( v == null || !Std.isOfType(v, Array) ) return null;
+		var a : Array<Dynamic> = v;
+		if( a.length % 4 != 0 ) return null;
+		var out = [];
+		for( i in 0...a.length ) {
+			var n : Dynamic = a[i];
+			if( !Std.isOfType(n, Int) ) return null;
+			var x : Int = n;
+			var ok = switch( i & 3 ) {
+				case 0, 1: x >= 0 && x < side;
+				case 2: x >= 0 && x < WorldData.HEIGHT;
+				default: knownBlock(x);
+			}
+			if( !ok ) return null;
+			out.push(x);
+		}
+		return out;
+	}
+
+	/**
 	 * La partida del servidor (SRecord, SaveData.parse: numeros de bloque tal cual) con lo que este juego puede usar: bloques que
-	 * existen (casillas: Kube misterioso; celdas: aire), cambios dentro de su mundo, una nave valida (si no, la de serie) y cargas
-	 * de ChargeKind. false si no se puede jugar: un bioma que no existe o un tamano que no es de planeta (como en Msg, 1 a 8)
+	 * existen (casillas: Kube misterioso; celdas: aire), cambios dentro de su mundo, una nave valida (si no, la de serie), los
+	 * bloques del tutorial en su mundo (tutoSpots) y cargas de ChargeKind. false si no se puede jugar: un bioma que no existe o un
+	 * tamano que no es de planeta (como en Msg, 1 a 8)
 	 */
 	public static function sanitizeRecord( info : SaveData.SaveInfo ) : Bool {
 		if( !knownBiome(info.biome) || info.sizeChunks < 1 || info.sizeChunks > 8 ) return false;
 		if( info.shipData != null ) info.shipData = netShipData(info.shipData);
 		info.edits = netEdits(info.edits, worldCells(info.sizeChunks, info.biome));
+		if( info.tuto != null && info.tuto.spots != null ) info.tuto.spots = tutoSpots(info.tuto.spots, worldCells(info.sizeChunks, info.biome));
 		info.shipEdits = netEdits(info.shipEdits, 1 << Const.BITS);
 		// los de los planetas visitados no se usan en multijugador (llegan en SPlanetData) y el servidor los manda vacios
 		if( info.uni != null && info.uni.planets != null ) for( p in info.uni.planets ) p.edits = [];
