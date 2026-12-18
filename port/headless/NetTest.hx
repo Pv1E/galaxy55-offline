@@ -668,6 +668,11 @@ class NetTest {
 			case SForeign(l): Lambda.exists(l, f -> f.pub == wpub && f.owner == "Wanda" && Lambda.exists(f.planets, p -> p.pid == pid && p.status == Type.enumIndex(ExpData.ExpPlanetStatus.PInvited)));
 			default: false;
 		})));
+		// la lista de un servidor de verdad pasa entera por lo que hace el cliente al recibirla (MultiSession)
+		var foreign = null;
+		for( m in x.msgs ) switch( m ) { case SForeign(l): foreign = l; default: }
+		check("acceso: su mapa de otros jugadores pasa entero por NetSanitize.foreign",
+			foreign != null && foreign.length > 0 && haxe.Json.stringify(NetSanitize.foreign(foreign)) == haxe.Json.stringify(foreign));
 		x.msgs = [];
 		x.client.send(CLand(wpub, pid));
 		var rights = -1;

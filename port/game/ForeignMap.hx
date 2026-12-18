@@ -71,13 +71,29 @@ class ForeignMap {
 		return (h * 31 + sys) % SLOTS;
 	}
 
+	/**
+	 * el primer hueco libre desde slot, el mismo que mirandolos uno tras otro; next lleva, de cada hueco ocupado, por donde seguir
+	 * buscando, y los ocupados que cruza una busqueda quedan apuntando al libre. Antes se miraban uno a uno: con muchos sistemas
+	 * en los mismos huecos (la misma galaxia muchas veces, o galaxias con el mismo hash) el mapa tardaba segundos en hacerse
+	 */
+	static function freeSlot( next : Map<Int, Int>, slot : Int ) : Int {
+		var free = slot;
+		while( next.exists(free) ) free = next.get(free);
+		while( slot != free ) {
+			var n = next.get(slot);
+			next.set(slot, free);
+			slot = n;
+		}
+		return free;
+	}
+
 	public static function inject( d : ExpInfos, list : Array<NetForeign> ) {
 		targets = new Map();
 		if( list == null ) return;
 		// por su galaxia: el mismo orden, y el mismo sitio en el sector, con la lista en cualquier orden
 		var sorted = list.copy();
 		sorted.sort((a, b) -> a.pub < b.pub ? -1 : (a.pub > b.pub ? 1 : 0));
-		var used = new Map<Int, Bool>();
+		var next = new Map<Int, Int>();
 		var k = 0;
 		for( f in sorted ) {
 			var start = f.startSize == 0 ? null : { seed : f.startSeed, biome : f.startBiome, size : f.startSize };
@@ -89,9 +105,11 @@ class ForeignMap {
 			}
 			for( fs in fd.systems ) {
 				if( !systems.exists(fs.id) ) continue;
-				var slot = slotOf(f.pub, fs.id);
-				while( used.exists(slot) ) slot = (slot + 1) % SLOTS;
-				used.set(slot, true);
+				// todos los huecos ocupados: los demas sistemas se quedan fuera. Antes se buscaba un hueco libre sin fin (mas de
+				// SLOTS sistemas: no caben en un SForeign, NetSanitize.foreign los acota antes, pero inject acaba con cualquier lista)
+				if( k >= SLOTS ) return;
+				var slot = freeSlot(next, slotOf(f.pub, fs.id));
+				next.set(slot, (slot + 1) % SLOTS);
 				var sid = FIRST + slot;
 				var copy : ExpSystem = {
 					id : sid, seed : fs.seed, name : Lang.t("mp.system.of").split("%n%").join(f.owner),

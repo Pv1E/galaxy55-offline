@@ -222,7 +222,8 @@ class MultiSession {
 			case SNotice(key, args):
 				notices.push({ key : key, args : args });
 			case SForeign(l):
-				foreign = l;
+				// las galaxias que el mapa puede hacer (NetSanitize.foreign: un servidor roto u hostil)
+				foreign = NetSanitize.foreign(l);
 			case SMode(c):
 				creative = c;
 			case SKubeDef(i, k):

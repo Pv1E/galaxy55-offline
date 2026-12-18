@@ -47,7 +47,7 @@ class SaveTest {
 		for( f in [{ n : "tablas", f : tables }, { n : "ida y vuelta", f : roundTrip }, { n : "desconocidos", f : unknownNames },
 			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }, { n : "mejoras", f : upgrades },
 			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "bioma desconocido", f : unknownBiome },
-			{ n : "servidor", f : serverRecord }, { n : "mapa de otros jugadores", f : foreignMapIds },
+			{ n : "servidor", f : serverRecord }, { n : "mapa de otros jugadores", f : foreignMapIds }, { n : "mapa ajeno hostil", f : foreignHostile },
 			{ n : "ajustes", f : settingsBounds }] ) {
 			var t = haxe.Timer.stamp();
 			try f.f() catch( e : Dynamic ) check(f.n + ": sin excepciones", false, Std.string(e) + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
@@ -722,6 +722,77 @@ class SaveTest {
 		for( s in d.systems ) if( ForeignMap.isForeign(s.id) && s.id < ForeignMap.BASE + 1000 ) low = false;
 		check("mapa ajeno: los ids nuevos no se cruzan con los de antes", low);
 		lanReplies();
+	}
+
+	/**
+	 * Multijugador: el mapa de otros jugadores con lo que manda un servidor roto u hostil. NetSanitize.foreign deja igual la lista
+	 * de un servidor de verdad y quita lo que no manda ninguno: la misma galaxia dos veces, mas planetas de los que tiene y
+	 * galaxias mas alla de FOREIGN_SYSTEMS (2000 galaxias de 1000 sistemas desaparecidos caben en una trama y el mapa tardaba
+	 * minutos). ForeignMap.inject da los huecos de siempre, sin mirar cada vez todos los ocupados, y acaba con todos ocupados
+	 * (antes buscaba un hueco libre sin fin)
+	 */
+	static function foreignHostile() {
+		var visit = Type.enumIndex(ExpData.ExpPlanetStatus.PVisit);
+		function galaxy( pub : String, seed : Int, gone : Int, planets : Int ) : Msg.NetForeign {
+			return { pub : pub, owner : "P" + seed, seed : seed, startSeed : 0, startBiome : "", startSize : 0,
+				gone : [for( i in 0...gone ) i == 0 ? 0 : ExpData.ExpOffline.SYSTEMS + i - 1],
+				planets : [for( i in 0...planets ) { pid : (i >> 2) * 10 + (i & 3), status : visit, guest : false }] };
+		}
+		function pubs( l : Array<Msg.NetForeign> ) return [for( f in l ) f.pub].join(",");
+		var real = [galaxy("ffee000011112222", 2, 3, 12), galaxy("a1b2c3d4e5f60718", 1, 0, NetSanitize.FOREIGN_PLANETS), galaxy("0000aaaa0000bbbb", 3, 0, 4)];
+		var out = NetSanitize.foreign(real);
+		check("mapa ajeno hostil: la lista de un servidor de verdad queda igual", out.length == 3 && out[0] == real[0] && out[1] == real[1] && out[2] == real[2], pubs(out));
+		out = NetSanitize.foreign([real[1], galaxy(real[1].pub, 9, 0, 4), galaxy("bbbb", 4, 0, 1024)]);
+		check("mapa ajeno hostil: cada galaxia una vez (la primera) y con " + NetSanitize.FOREIGN_PLANETS + " planetas como mucho",
+			out.length == 2 && out[0] == real[1] && out[1].pub == "bbbb" && out[1].planets.length == NetSanitize.FOREIGN_PLANETS, pubs(out));
+		var nulls = galaxy("dddd", 6, 0, 1);
+		nulls.planets = null;
+		check("mapa ajeno hostil: sin mas desaparecidos de los que caben en Msg ni listas nulas",
+			NetSanitize.foreign([galaxy("cccc", 5, NetSanitize.GONE_MAX + 1, 1), nulls, null]).length == 0 && NetSanitize.foreign(null).length == 0);
+		var big = [for( i in 0...Msg.PLAYERS_MAX ) galaxy(StringTools.hex(i, 16), i, 0, 4)];
+		check("mapa ajeno hostil: la lista mas larga sin desaparecidos que cabe en Msg, entera", NetSanitize.foreign(big).length == big.length);
+		// 2000 galaxias de 1000 desaparecidos, en otro orden (7919 es primo): las que caben, por orden de id publico
+		var heavy = [for( i in 0...2000 ) galaxy(StringTools.hex((i * 7919) % 2000, 16), i, 1000, 4)];
+		var kept = NetSanitize.foreign(heavy);
+		heavy.reverse();
+		var kept2 = NetSanitize.foreign(heavy);
+		var total = 0;
+		for( f in kept ) total += ExpData.ExpOffline.SYSTEMS + f.gone.length;
+		var names = [for( f in kept ) f.pub], names2 = [for( f in kept2 ) f.pub];
+		names.sort(Reflect.compare);
+		names2.sort(Reflect.compare);
+		var fit = Std.int(NetSanitize.FOREIGN_SYSTEMS / (ExpData.ExpOffline.SYSTEMS + 1000));
+		check("mapa ajeno hostil: con muchos desaparecidos, las galaxias que caben en " + NetSanitize.FOREIGN_SYSTEMS + " sistemas, las mismas en cualquier orden",
+			kept.length == fit && total <= NetSanitize.FOREIGN_SYSTEMS && names.join(",") == names2.join(",")
+			&& names.join(",") == [for( i in 0...fit ) StringTools.hex(i, 16)].join(","), kept.length + " " + total + " " + names.slice(0, 3));
+		@:privateAccess {
+			// la misma galaxia muchas veces (inject no la quita, solo acaba), con sus huecos al final: los que da mirarlos uno tras otro
+			var pub = null, k = 0;
+			while( pub == null ) {
+				var p = StringTools.hex(k++, 16);
+				if( ForeignMap.slotOf(p, 0) >= ForeignMap.SLOTS - 25 ) pub = p;
+			}
+			var g = galaxy(pub, 77, 0, NetSanitize.FOREIGN_PLANETS), copies = 300;
+			var d = ExpData.ExpOffline.make(1);
+			ForeignMap.inject(d, [for( _ in 0...copies ) g]);
+			var used = new Map<Int, Bool>(), want = [];
+			var fd = ExpData.ExpOffline.make(g.seed);
+			for( _ in 0...copies ) for( s in fd.systems ) {
+				var slot = ForeignMap.slotOf(pub, s.id);
+				while( used.exists(slot) ) slot = (slot + 1) % ForeignMap.SLOTS;
+				used.set(slot, true);
+				want.push(ForeignMap.FIRST + slot);
+			}
+			var got = [for( s in d.systems ) if( ForeignMap.isForeign(s.id) ) s.id];
+			check("mapa ajeno hostil: la misma galaxia " + copies + " veces, los huecos de siempre (dando la vuelta al final)",
+				got.length == want.length && got.join(",") == want.join(","), got.length + " / " + want.length);
+			// mas sistemas que huecos: todos ocupados y el resto fuera
+			d = ExpData.ExpOffline.make(1);
+			ForeignMap.inject(d, [for( _ in 0...Std.int(ForeignMap.SLOTS / ExpData.ExpOffline.SYSTEMS) + 1 ) g]);
+			var n = 0;
+			for( s in d.systems ) if( ForeignMap.isForeign(s.id) ) n++;
+			check("mapa ajeno hostil: con mas sistemas que huecos, inject acaba con todos ocupados", n == ForeignMap.SLOTS, "" + n);
+		}
 	}
 
 	/**
