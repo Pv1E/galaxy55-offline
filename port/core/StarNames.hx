@@ -142,6 +142,8 @@ class StarNames {
 	var home : Int;
 	/** estrellas de los sistemas 0, 1, 2...: indice en STARS o, desde STARS.length, constelacion * 24 + letra (ver starText) */
 	var stars : Array<Int> = [];
+	/** los codigos que ya estan en stars (letter y properStar los miran por cada letra y cada estrella) */
+	var taken = new Map<Int, Bool>();
 	/** nombre propio (indice en MYTHS) de cada hueco de planeta, sistema * SLOTS + orbita; -1 = lleva su estrella y su orbita */
 	var myths : Array<Int> = [];
 	var mythUsed : Array<Bool>;
@@ -192,16 +194,25 @@ class StarNames {
 	 * Estrella del sistema id, igual: en orden desde el sistema 0 y sin repetir. Los sistemas que sustituyen a otros (ids desde
 	 * ExpOffline.SYSTEMS) siguen la serie, asi que el nombre de cada id no depende de cuales hayan desaparecido. Si se acaban las
 	 * letras de la constelacion del sector o las estrellas, lo otro; si se acaba todo (mas de 80 sistemas), otras constelaciones.
+	 * Y cuando ya no queda ninguna (mas de 1900 sistemas, a fuerza de abandonarlos: Licenses), la serie vuelve a empezar
 	 */
 	function starCode( id : Int ) : Int {
+		var codes = STARS.length + CONSTELLATIONS.length * GREEK.length;
 		while( stars.length <= id ) {
 			var k = stars.length;
+			// todas las estrellas y todas las letras ya llevan nombre: el mismo que el sistema de codes antes. Antes se seguia
+			// buscando una letra libre en las constelaciones sin fin y el mapa no se acababa de hacer (con menos, siempre queda una)
+			if( k >= codes ) {
+				stars.push(stars[k - codes]);
+				continue;
+			}
 			var bayer = roll(SALT_KIND + k, 0) % 100 < BAYER;
 			var code = bayer ? letter(k, home) : properStar(k);
 			if( code < 0 ) code = bayer ? properStar(k) : letter(k, home);
 			var c = 0;
 			while( code < 0 ) code = letter(k, (home + ++c) % CONSTELLATIONS.length);
 			stars.push(code);
+			taken.set(code, true);
 		}
 		return stars[id];
 	}
@@ -212,7 +223,7 @@ class StarNames {
 		for( l in 0...GREEK.length ) {
 			var code = STARS.length + c * GREEK.length + l;
 			var r = fmix(base ^ l) & 0x7FFFFFFF;
-			if( r > top && stars.indexOf(code) < 0 ) {
+			if( r > top && !taken.exists(code) ) {
 				top = r;
 				out = code;
 			}
@@ -220,7 +231,7 @@ class StarNames {
 		return out;
 	}
 
-	function properStar( k : Int ) : Int return best(SALT_STAR + k, STARS, [for( i in 0...STARS.length ) stars.indexOf(i) >= 0]);
+	function properStar( k : Int ) : Int return best(SALT_STAR + k, STARS, [for( i in 0...STARS.length ) taken.exists(i)]);
 
 	static function starText( code : Int ) : String {
 		if( code < STARS.length ) return STARS[code];

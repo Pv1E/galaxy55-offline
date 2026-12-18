@@ -85,10 +85,34 @@ class NameTest {
 		variety(seeds);
 		retouch();
 		reference();
+		exhausted();
 		Sys.println("mas largos (los tres idiomas): sistema " + longest[0] + " (" + long[0] + "), planeta " + longest[1] + " (" + long[1] + "), sector " + longest[2] + " (" + long[2] + ")");
 		for( s in [1, 2, 3, 1040] ) show(s, 2);
 		Sys.println("NameTest: " + checks + " comprobaciones, " + fails + " fallos");
 		Sys.exit(fails > 0 ? 1 : 0);
+	}
+
+	/**
+	 * Mas sistemas que estrellas y letras (unos 2000, a fuerza de abandonar sistemas enteros: Licenses): la serie vuelve a empezar.
+	 * Antes StarNames.starCode buscaba sin fin una letra libre y ExpOffline.make no acababa (el mapa, el servidor)
+	 */
+	static function exhausted() {
+		var codes = StarNames.STARS.length + StarNames.CONSTELLATIONS.length * StarNames.GREEK.length;
+		Lang.cur = 2;
+		for( seed in [1, 2, 777, 999998] ) {
+			var n = new StarNames(seed), t0 = haxe.Timer.stamp();
+			var first = [for( id in 0...codes ) n.star(id)];
+			var again = [for( id in codes...codes * 2 + 5 ) n.star(id)];
+			var ms = Std.int((haxe.Timer.stamp() - t0) * 1000);
+			check("estrellas: las " + codes + " una vez " + seed, distinct(first));
+			check("estrellas: luego la serie otra vez " + seed, again.join("|") == first.concat(first.slice(0, 5)).join("|"));
+			check("estrellas: " + (codes * 2 + 5) + " sistemas deprisa " + seed, ms < 5000, ms + " ms");
+		}
+		var gone = [for( i in 0...codes + 100 ) i == 0 ? 0 : ExpOffline.SYSTEMS + i - 1];
+		var t0 = haxe.Timer.stamp();
+		var d = ExpOffline.make(5, null, null, null, null, gone);
+		var ms = Std.int((haxe.Timer.stamp() - t0) * 1000);
+		check("mapa con " + gone.length + " sistemas desaparecidos: se acaba", d.systems.length == ExpOffline.SYSTEMS && ms < 10000, ms + " ms");
 	}
 
 	/** las tablas se pueden retocar a mano: lo que no deben tener */
