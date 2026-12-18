@@ -58,6 +58,17 @@ class NetClient {
 	public var ping(default, null) = 0.;
 	var pingTime = 0.;
 	static inline var CONNECT_TIMEOUT = 15.;
+	/**
+	 * jugando, un ping sin nada del servidor despues durante este tiempo (s): la conexion esta muerta (red cortada, equipo del
+	 * servidor parado, wifi perdido) sin que nadie haya cerrado el socket, y el juego seguia esperando. El servidor corta a los
+	 * 30 s a quien no dice nada (GameServer.TIMEOUT): aqui algo mas, para no cortar antes que el
+	 */
+	static inline var DEAD_AFTER = 45.;
+	/** dos vueltas (pump) separadas por mas que esto: este lado estaba parado (pestana oculta, suspension, una carga larga) */
+	static inline var STALL = 5.;
+	/** desde cuando se espera al servidor: el primer ping sin nada recibido despues (0: nada pendiente) */
+	var waitingSince = 0.;
+	var lastPump = 0.;
 
 	/** expectedFp: clave recordada de ese servidor, o su huella corta de antes (Handshake.pinMatches; null = primera vez); tuto: -1
 	    preguntar, 0 no, 1 si */
@@ -157,10 +168,15 @@ class NetClient {
 			start(new Transport.TcpTransport(r));
 			#end
 		}
+		var now = haxe.Timer.stamp();
+		// este lado ha estado parado: el silencio no es del servidor (sus respuestas esperan en el socket), se cuenta de nuevo
+		if( now - lastPump > STALL ) waitingSince = 0;
+		lastPump = now;
 		var n = 0;
 		while( state != CDone && n++ < 500 ) {
 			var b = channel.receive();
 			if( b == null ) break;
+			waitingSince = 0;
 			var m : ServerMsg;
 			try m = Msg.decodeServer(b) catch( e : Dynamic ) {
 				finish("invalid server message: " + e);
@@ -169,8 +185,14 @@ class NetClient {
 			handle(m);
 		}
 		if( state != CDone && channel.transport.closed ) finish(channel.transport.closeReason);
-		if( state == CPlaying && haxe.Timer.stamp() - pingTime > 2 ) {
-			pingTime = haxe.Timer.stamp();
+		// el servidor del anfitrion (en memoria) va en el mismo hilo: no hay red que se pueda cortar
+		if( state == CPlaying && waitingSince > 0 && now - waitingSince > DEAD_AFTER && !Std.isOfType(channel.transport, Transport.LocalTransport) ) {
+			finish("no answer from the server");
+			return;
+		}
+		if( state == CPlaying && now - pingTime > 2 ) {
+			pingTime = now;
+			if( waitingSince == 0 ) waitingSince = now;
 			send(CPing(pingTime));
 		}
 		if( channel != null ) channel.flush();
