@@ -19,6 +19,11 @@ class TutoSetup {
 	public static var HOLES = [[4, 7, 4], [5, 7, 4]];
 	/** cargas azules y amarillas que envia la ESCorp al acabar o pasar el tutorial */
 	public static inline var GIFT = 30;
+	/**
+	 * el ultimo paso del tutorial (Tutorial.CONTRACTS; los pasos son 0..STEP_MAX): el protocolo solo lee pasos de esos numeros
+	 * (CTuto, Msg) y el servidor solo guarda esos (ServerWorlds.tutoStep). Con un paso nuevo sube, y Tutorial.CONTRACTS se queda en 14
+	 */
+	public static inline var STEP_MAX = 14;
 
 	public static function newGame( name : String, seed : Int, tutorial : Bool ) : SaveInfo {
 		var start = tutorial ? { seed : seed, biome : "BIAutumn", size : 1 } : null;

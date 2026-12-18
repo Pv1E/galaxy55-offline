@@ -49,6 +49,8 @@ class Session {
 	/** la ultima vez que se miraron las anomalias cerca de el para su Base de datos (ServerKub.near, MonoClock) */
 	public var kubNearAt = -1e9;
 	public var pendingRecord : Bytes;
+	/** CTuto: unos pocos por segundo como mucho; los de mas se ignoran (ServerWorlds.tutoStep), no esperan */
+	public var tutoRate = new TokenBucket(4, 8);
 	/** mensaje ya leido que espera su turno (GameServer.admit): lo que llega detras espera con el, en orden */
 	public var held : ClientMsg;
 	/** un mensaje que no se ha podido mandar (mas grande que su limite): GameServer corta la conexion */

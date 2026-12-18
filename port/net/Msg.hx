@@ -484,6 +484,11 @@ enum ClientMsg {
 	 * hangar, juntas por ficha (MultiSession.kub). No da nada: el servidor solo cuenta lo que vale, unos pocos por segundo
 	 */
 	CKub( op : Int, key : String, n : Int );
+	/**
+	 * el paso del tutorial que juega su cliente (0..TutoSetup.STEP_MAX, Tutorial): lo manda en cada cambio, nada mas. El servidor lo
+	 * guarda en su partida (ServerWorlds.tutoStep) si aun hay tutorial; acabarlo o pasarlo sigue siendo de CEcon
+	 */
+	CTuto( step : Int );
 }
 
 enum ServerMsg {
@@ -597,7 +602,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 34;
+	public static inline var PROTOCOL = 35;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -895,6 +900,8 @@ class Msg {
 			w.uint(v);
 		case CKub(op, key, n):
 			w.uint(op); text(w, key, KUB_KEY_MAX); w.uint(n);
+		case CTuto(step):
+			w.uint(step);
 		}
 		return w.getBytes();
 	}
@@ -1037,6 +1044,7 @@ class Msg {
 		case 50:
 			var op = r.uintIn(0, Kubindex.KubOp.MAX); var key = r.string(KUB_KEY_MAX); var n = r.uintIn(1, KUB_COUNT_MAX);
 			CKub(op, key, n);
+		case 51: CTuto(r.uintIn(0, TutoSetup.STEP_MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

@@ -2166,9 +2166,9 @@ class Dev {
 	 * (invisible para los demas; con la paleta abierta, hidebutton pulsa su boton), mp giftsend (Envoyer en la pantalla de un
 	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
 	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor), mp
-	 * servermap ID y serverlife ID (anfitrion: el mapa de estrellas y la vida del jugador ID en su servidor), mp servership ID
-	 * (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este juego), mp lag MS (anfitrion:
-	 * cada mensaje con su servidor tarda MS en cada sentido, como un servidor de verdad)
+	 * servermap ID, serverlife ID y servertuto ID (anfitrion: el mapa de estrellas, la vida y el paso del tutorial del jugador ID en
+	 * su servidor), mp servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este
+	 * juego), mp lag MS (anfitrion: cada mensaje con su servidor tarda MS en cada sentido, como un servidor de verdad)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
 		var rest = a.slice(2).join(" ");
@@ -2295,6 +2295,11 @@ class Dev {
 			if( s == null || s.record == null ) Sys.println("mp serverlife: no hospeda o no hay jugador " + a[2]);
 			else Sys.println("servidor, vida del jugador " + a[2] + ": " + s.record.life
 				+ (@:privateAccess app.mp.server.worlds.lazyRecords.exists(s.uid) ? " (sin escribir)" : ""));
+		case "servertuto":
+			// mp servertuto ID: solo el anfitrion, el paso del tutorial del jugador ID como lo tiene su servidor (CTuto)
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null || s.record == null ) Sys.println("mp servertuto: no hospeda o no hay jugador " + a[2]);
+			else Sys.println("servidor, tutorial del jugador " + a[2] + ": " + (s.record.tuto == null ? "no" : "paso " + s.record.tuto.step));
 		case "sync":
 			// mp sync ID: solo el anfitrion jugando con el jugador ID (el suyo, 1): el inventario (casillas y cargas) y los creditos del
 			// juego son los de su servidor? "mp sync: coinciden" o "mp sync: NO coinciden" con los dos

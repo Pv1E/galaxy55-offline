@@ -1,0 +1,34 @@
+# multijugador (anadido del port), con port/dev/mp_tuto_paso_guest.txt: el paso del tutorial del invitado llega al servidor del
+# anfitrion con CTuto (no con la partida guardada): mp servertuto 2 dice el paso que tiene el servidor, el de print tuto del invitado
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_tuto_paso_host.txt,port/dev/mp_tuto_paso_guest.txt" -Timeout 600
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55273
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+waitfor mpplayers2 30000
+# el invitado aterriza: el tutorial avanza solo (print tuto), y el servidor lo sabe
+waitfor mpsaidaterriza 40000
+wait 60
+mp servertuto 2
+mp say lu1
+# y lo que pone a mano (tuto step N) tambien
+waitfor mpsaidpaso3 40000
+wait 60
+mp servertuto 2
+mp say lu2
+waitfor mpsaidpaso9 40000
+wait 60
+mp servertuto 2
+mp say lu3
+waitfor mpsaidsinpartida 40000
+mp servertuto 2
+wait 10
+print mp
+mp leave

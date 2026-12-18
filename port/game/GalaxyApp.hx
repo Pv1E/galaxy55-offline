@@ -1100,6 +1100,7 @@ class GalaxyApp extends hxd.App {
 		}
 		if( !mp.isPlaying() ) return;
 		mpWhere();
+		mpTuto();
 		// el mando: un boton o una palanca que cambia (ServerIdle: los inactivos salen)
 		if( pad != null && pad.connected )
 			for( i in 0...pad.values.length )
@@ -3893,6 +3894,27 @@ class GalaxyApp extends hxd.App {
 		mp.lifeAt = now;
 	}
 
+	/**
+	 * Multijugador: el paso del tutorial de la partida que se juega (CTuto) cuando cambia. Lo cambian Tutorial.update y sus ayudas
+	 * (databaseOpened, contractsOpened, repaired, leftHangar), en el planeta, en la copia del hangar y en la partida a la que se vuelve
+	 * de el: mirado en cada imagen, como mpWhere, vale para todos. Sin tutorial, o sin partida, nada. force: sin esperar los
+	 * MultiSession.TUTO_EVERY s de entre dos (al guardar la partida: el ultimo paso llega con ella)
+	 */
+	function mpTuto( force = false ) {
+		if( game == null ) return;
+		var t = game.info.tuto;
+		if( t == null ) {
+			mp.tutoSent = -1;
+			return;
+		}
+		if( t.step == mp.tutoSent ) return;
+		var now = haxe.Timer.stamp();
+		if( !force && now - mp.tutoAt < MultiSession.TUTO_EVERY ) return;
+		if( !mp.client.send(CTuto(t.step)) ) return;
+		mp.tutoSent = t.step;
+		mp.tutoAt = now;
+	}
+
 	/** con otros jugadores en el planeta pid no se libera su licencia (el servidor tampoco lo deja): el aviso dice quienes */
 	function occupiedToast( pid : Int ) : Bool {
 		var who = playersOn(pid);
@@ -6533,6 +6555,8 @@ class GalaxyApp extends hxd.App {
 			// el mapa de estrellas y la vida ya no van en la partida (CMap, CLife): lo ultimo, antes de ella (al salir, con F5)
 			mpMap(true);
 			mpLife(true);
+			// el paso del tutorial ya no va en la partida (el servidor lo lleva con CTuto): el ultimo, antes de ella
+			mpTuto(true);
 			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
 			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
 			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));
