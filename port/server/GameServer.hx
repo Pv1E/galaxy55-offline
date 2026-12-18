@@ -572,7 +572,8 @@ class GameServer {
 				}
 				return;
 			}
-			files.log("connection " + s.id + " from " + t.peerName());
+			// una linea por conexion, con un limite (ServerFiles.logConnection): un bucle de conexiones no llena el disco
+			files.logConnection("connection " + s.id + " from " + t.peerName(), s.ip);
 		}
 	}
 
@@ -884,8 +885,8 @@ class GameServer {
 			if( proto != Msg.PROTOCOL || version != GameVersion.VERSION || content != GameVersion.contentHash() ) {
 				s.send(SRefuse(RVersion, GameVersion.VERSION));
 				// lo que manda un cliente antes de entrar, sin saltos de linea (no puede escribir lineas falsas en serveur.log)
-				files.log("connection " + s.id + " refused: version " + SafeText.clean(version, 32) + " (protocol " + proto + ", content "
-					+ SafeText.clean(content, 64) + ")");
+				files.logConnection("connection " + s.id + " refused: version " + SafeText.clean(version, 32) + " (protocol " + proto + ", content "
+					+ SafeText.clean(content, 64) + ")", s.ip);
 				close(s);
 				return;
 			}
@@ -1520,7 +1521,7 @@ class GameServer {
 
 	function refuse( s : Session, r : RefuseReason, detail : String ) {
 		s.send(SRefuse(r, detail));
-		files.log("connection " + s.id + " refused (" + reasonName(r) + ")" + (detail == "" ? "" : " " + detail));
+		files.logConnection("connection " + s.id + " refused (" + reasonName(r) + ")" + (detail == "" ? "" : " " + detail), s.ip);
 		close(s);
 	}
 
