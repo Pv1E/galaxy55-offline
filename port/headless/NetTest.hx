@@ -6271,6 +6271,23 @@ class NetTest {
 		db.close();
 		var rec : Dynamic = row == null || row.record == "" ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
 		check("puerto libre: la partida guardada pasa al servidor", rec != null && rec.credits == 4321, rec == null ? "sin partida" : "creditos " + Std.string(rec.credits));
+
+		// con contrasena: el anfitrion entra en su propia partida sin darla (MultiSession.host no la tiene); los demas la necesitan
+		deleteDir(dir);
+		new ServerFiles(dir).setPassword("secreto");
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", port);
+		var owner = add(new TestClient("Hugo", secret(63)));
+		owner.local(server.connectLocal());
+		check("con contrasena: el anfitrion entra en su partida", until(() -> owner.welcome != null), owner.lastEvent());
+		var guest = add(new TestClient("Ines", secret(64)));
+		guest.tcp(port);
+		check("con contrasena: sin ella los demas no entran", until(() -> guest.refused == RPassword), guest.lastEvent());
+		var guest2 = add(new TestClient("Ines", secret(64), "secreto"));
+		guest2.tcp(port);
+		check("con contrasena: con ella si", until(() -> guest2.welcome != null), guest2.lastEvent());
+		server.stop();
+		clients = [];
 	}
 
 	/**

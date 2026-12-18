@@ -959,7 +959,8 @@ class GameServer {
 			refuse(s, RBanned, "");
 			return;
 		}
-		if( !files.checkPassword(password) ) {
+		// el anfitrion en su propio juego (LocalTransport) no da contrasena (MultiSession.host): la pone el, no se le pide
+		if( !s.local && !files.checkPassword(password) ) {
 			refuse(s, RPassword, "");
 			return;
 		}
