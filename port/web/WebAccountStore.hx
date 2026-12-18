@@ -30,6 +30,10 @@ class WebAccountStore {
 	var uploading = false;
 	/** la subida en curso (flush la espera) */
 	var current : Promise<Dynamic> = Promise.resolve(null);
+	/** el PUT en curso (pushOne): sin keepalive, se corta al cerrarse la pagina y sendOnClose lo vuelve a mandar */
+	var inflight : Null<{ rel : String, size : Int, abort : Null<js.html.AbortController> }>;
+	/** la pagina se cierra (sendOnClose ya lo ha mandado todo): no sube nada mas */
+	var closed = false;
 	/** escribiendo en WebFs lo que viene de la cuenta: no es un cambio que subir */
 	var applying = false;
 	/** la sesion ya no vale (401): no se reintenta, lo pendiente sube en la siguiente visita */
@@ -44,10 +48,6 @@ class WebAccountStore {
 	var held = new Map<String, Null<Bytes>>();
 	/** lo ultimo que se mando de un archivo sin respuesta (la red): quiza el servidor lo guardo igual */
 	var unanswered = new Map<String, Bytes>();
-	/** el PUT en curso (pushOne): sin keepalive, se corta al cerrarse la pagina y sendOnClose lo vuelve a mandar */
-	var inflight : Null<{ rel : String, size : Int, abort : Null<js.html.AbortController> }>;
-	/** la pagina se cierra (sendOnClose ya lo ha mandado todo): no sube nada mas */
-	var closed = false;
 	/** un archivo de esta pestana se ha guardado en otro sitio (conflict): la pagina lo dice */
 	public var onConflict : String -> Void;
 	/** la cuenta no acepta un archivo (409 demasiadas partidas, 507 cuenta llena, 413 demasiado grande): la pagina lo dice */
@@ -197,7 +197,7 @@ class WebAccountStore {
 	}
 
 	function schedule( ms : Int ) {
-		if( unauthorized || closed ) return;
+		if( unauthorized ) return;
 		if( onBusy != null ) onBusy(true);
 		if( timer != null || uploading ) return;
 		timer = haxe.Timer.delay(function() {
@@ -263,7 +263,8 @@ class WebAccountStore {
 
 	/** sube o borra en la cuenta cada archivo pendiente, uno tras otro; lo que falla por la red sigue pendiente */
 	function pushPending( keepalive = false ) : Promise<Dynamic> {
-		if( uploading ) return Promise.resolve(null);
+		// la pagina se cierra: sendOnClose ya lo ha mandado todo
+		if( uploading || closed ) return Promise.resolve(null);
 		var rels = [for( k in pending.keys() ) k];
 		if( rels.length == 0 ) return Promise.resolve(null);
 		uploading = true;
