@@ -365,7 +365,7 @@ class ServerWorlds {
 		// lo que no da nada pero se guarda: con mas de lo que deja una partida, se queda lo de antes. Antes se tomaba tal cual, hasta
 		// 2 MiB (Msg.RECORD_MAX) en cada partida guardada
 		if( info.savedWith == null || info.savedWith.length <= VERSION_MAX ) r.savedWith = info.savedWith;
-		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = info.kub;
+		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = withServerCrafts(info.kub, r.kub);
 		else server.files.log("ESCorp database sent by " + s.display + " not taken (too big)");
 		r.hangar = info.hangar;
 		r.mothership = info.mothership;
@@ -404,6 +404,38 @@ class ServerWorlds {
 			ru.planets = planets;
 		}
 		saveRecord(s);
+	}
+
+	/**
+	 * La Base de datos ESCorp del juego con lo fabricado que lleva el servidor. En multijugador fabrica el servidor (CShipCraft:
+	 * ServerShip.craft apunta Kubindex.crafted) y el juego no apunta nada: las veces de cada receta (crafts) y lo que han dado las
+	 * recetas al azar (stats.r) son las del servidor (las de una partida solo traida ya estan en ellas). Antes se tomaban las del
+	 * juego, las de su entrada: lo fabricado desde entonces se perdia en cada partida mandada
+	 */
+	static function withServerCrafts( kub : Kubindex.KubInfo, old : Kubindex.KubInfo ) : Kubindex.KubInfo {
+		if( old == null ) return kub;
+		var rolled = new Map<String, Int>();
+		for( st in old.stats ) if( st.r != null ) rolled.set(st.k, st.r);
+		if( kub == null ) {
+			if( old.crafts.length == 0 && !rolled.iterator().hasNext() ) return null;
+			kub = Kubindex.empty();
+		}
+		kub.crafts = old.crafts;
+		// puestos y rotos (p, b), los del juego; r, el del servidor
+		var stats : Array<Kubindex.KubStat> = [];
+		for( st in kub.stats ) {
+			var n : Kubindex.KubStat = { k : st.k, p : st.p, b : st.b };
+			if( rolled.exists(st.k) ) n.r = rolled.get(st.k);
+			rolled.remove(st.k);
+			stats.push(n);
+		}
+		// las que el juego no tiene: solo salidas de una receta al azar
+		for( st in old.stats ) if( rolled.exists(st.k) ) {
+			stats.push({ k : st.k, p : st.p, b : st.b, r : rolled.get(st.k) });
+			rolled.remove(st.k);
+		}
+		kub.stats = stats;
+		return kub;
 	}
 
 	/** los eventos del calendario de un planeta de la partida del juego que existen (CalendarEvents.ALL), una vez cada uno */
