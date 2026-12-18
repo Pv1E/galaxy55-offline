@@ -188,6 +188,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo lo que el servidor toma de la partida que manda el juego (CSaveRecord): hl port/out/net_test.hl --partida
+		if( Sys.args().indexOf("--partida") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			recordLimitsTest("port/out/net_test_partida");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo la contrasena del servidor (PBKDF2, la de antes que pasa a PBKDF2, una comprobacion por segundo): --contrasena
 		if( Sys.args().indexOf("--contrasena") >= 0 ) {
 			passwordTest("port/out/net_test_contrasena");
@@ -239,6 +246,7 @@ class NetTest {
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
 		upgradesTest(Sys.args().length > 0 ? Sys.args()[0] + "_ameliorations" : "port/out/net_test_ameliorations");
 		tutoTest(Sys.args().length > 0 ? Sys.args()[0] + "_tuto" : "port/out/net_test_tuto");
+		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		kubeFormatTest();
@@ -3646,6 +3654,92 @@ class NetTest {
 			&& hs.record.comet == null && !@:privateAccess server.worlds.instances.exists(key3) && hs.record.uni.comets.indexOf(sys3) >= 0);
 		Comets.devForce = -1;
 		server.stop();
+	}
+
+	/**
+	 * La partida que manda el juego (CSaveRecord, anadido del port): lo que el servidor toma sin que de nada se queda en lo que deja
+	 * una partida. Una Base de datos ESCorp, una version o un sitio en el mapa de mas de 1 MiB no se guardan (se queda lo de antes),
+	 * un planeta repetido miles de veces queda una vez, y los sitios del tutorial son siempre los del servidor, que sigue poniendo
+	 * sus bloques; la Base de datos de una partida muy larga, con todos los kubes y muchos del editor, si se toma.
+	 */
+	static function recordLimitsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55127);
+		clients = [];
+		var own = add(new TestClient("Olga", secret(205)));
+		own.tcp(55127);
+		until(() -> own.welcome != null);
+		var ana = add(new TestClient("Ana", secret(206)));
+		var ida = add(new TestClient("Ida", secret(207)));
+		for( c in [ana, ida] ) c.tcp(55127);
+		until(() -> ana.welcome != null && ida.welcome != null);
+		ana.client.send(CNewGame(false));
+		ida.client.send(CNewGame(true));
+		until(() -> Lambda.foreach([ana, ida], c -> c.has(m -> m.match(SRecord(_))) && lastInv(c) != null));
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var sa = sess(ana), si = sess(ida);
+		var seq = 100;
+		// manda su partida con f aplicado y espera a que el servidor la haya tomado (una cada 2 s, GameServer.pendingRecord): la vida,
+		// que siempre se toma, lleva la marca. El tamano comprimido
+		function sendRecord( c : TestClient, s : GameServer.Session, f : SaveData.SaveInfo -> Void ) : Int {
+			var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
+			f(fake);
+			var mark = fake.life = 10 + (++seq % 80);
+			var data = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)));
+			c.client.send(CSaveRecord(data));
+			check("partida: tomada (" + seq + ")", until(() -> s.record.life == mark, 6));
+			return data.length;
+		}
+		function logLines( text : String ) return sys.io.File.getContent(dir + "/serveur.log").split("\n").filter(l -> l.indexOf(text) >= 0);
+
+		// 1) una partida muy larga: todos los kubes y 300 del editor vistos, recuperados y con estadisticas, 300 planetas, 300
+		// cometas, 3000 anomalias cruzadas
+		var names = Type.getEnumConstructs(BlockKind).concat([for( i in 0...300 ) "editor:kube_de_la_galeria_numero_" + i + ".kube#0"]);
+		sendRecord(ana, sa, f -> f.kub = { seen : names.copy(), got : names.copy(), fresh : names.copy(), stats : [for( n in names ) { k : n, p : 9999, b : 9999 }],
+			planets : [for( i in 0...300 ) { id : i, b : "BIAutumn" }], comets : [for( i in 0...300 ) { sys : i, slot : 2, b : "BIIceComet" }],
+			crafts : [for( i in 0...200 ) { id : i, n : 500 }], anomalies : [for( i in 0...80 ) "anomalia_" + i], near : [for( i in 0...3000 ) i + "/123456789:" + (i % 9)] });
+		var honest = haxe.Json.stringify(sa.record.kub).length;
+		check("partida: la Base de datos de una partida muy larga se toma", sa.record.kub.seen.length == names.length && sa.record.kub.near.length == 3000,
+			honest + " caracteres");
+
+		// 2) lo mismo inflado a mas de 1 MiB: no se guarda, se queda lo de antes. Despues de cada uno la partida vuelve a ser la de
+		// antes en el servidor (si se hubiera tomado, la siguiente pasaria del limite del mensaje y no se veria nada)
+		var kub = sa.record.kub;
+		var zip = sendRecord(ana, sa, f -> f.kub.seen = [for( i in 0...190000 ) "BRock"]);
+		check("partida: una Base de datos inflada no se guarda", sa.record.kub.seen.length == names.length && logLines("not taken (too big)").length == 1,
+			sa.record.kub.seen.length + " vistos (" + zip + " bytes comprimidos)");
+		sa.record.kub = kub;
+		var before = sa.record.savedWith;
+		sendRecord(ana, sa, f -> f.savedWith = "1.1" + StringTools.lpad("", "x", 1500000));
+		check("partida: una version de mas de 1 MiB no se guarda", sa.record.savedWith == before, sa.record.savedWith == null ? "null" : sa.record.savedWith.length + " caracteres");
+		sa.record.savedWith = before;
+		var pos = sa.record.uni.pos.copy();
+		sendRecord(ana, sa, f -> f.uni.pos = [for( i in 0...500000 ) 1]);
+		check("partida: un sitio en el mapa de medio millon de numeros no se guarda", sa.record.uni.pos.length == pos.length, sa.record.uni.pos.length + " numeros");
+		sa.record.uni.pos = pos;
+		// en su planeta (con su licencia), que manda muchas veces
+		var lic = TutoSetup.PLANET;
+		ana.client.send(CLand("", lic));
+		until(() -> sa.instance != null && Licenses.has(sa.record.uni, lic), 30);
+		sendRecord(ana, sa, f -> f.uni.planets = [for( i in 0...10000 ) { id : lic, edits : [], events : ["christmas", "christmas", StringTools.lpad("", "z", 40)] }]);
+		var mine = sa.record.uni.planets.filter(p -> p.id == lic);
+		check("partida: un planeta una sola vez, con los eventos que existen", Licenses.has(sa.record.uni, lic) && mine.length == 1
+			&& mine[0].events.join(",") == "christmas", mine.length + " " + (mine.length > 0 ? mine[0].events.length + " eventos" : ""));
+
+		// 3) el tutorial: los sitios de sus bloques los pone el servidor al aterrizar; los del juego no cuentan, tampoco antes
+		sendRecord(ida, si, f -> f.tuto.spots = [for( i in 0...100000 ) 5]);
+		check("partida: los sitios del tutorial del juego no se toman", si.record.tuto != null && si.record.tuto.spots == null,
+			si.record.tuto == null || si.record.tuto.spots == null ? "" : si.record.tuto.spots.length + " numeros");
+		ida.client.send(CLand("", TutoSetup.PLANET));
+		check("partida: al aterrizar, el servidor pone los bloques del tutorial y dice donde", until(() -> ida.has(m -> m.match(SPatch("tuto", _))), 30)
+			&& si.record.tuto.spots != null && si.record.tuto.spots.length < 100
+			&& si.instance.world.block(si.record.tuto.spots[0], si.record.tuto.spots[1], si.record.tuto.spots[2]) == Block.get(BYellowCrystalLight));
+		check("partida: todos siguen conectados", Lambda.foreach([own, ana, ida], c -> !c.closed && c.kicked == null), ana.lastEvent());
+		server.stop();
+		clients = [];
 	}
 
 	/**
