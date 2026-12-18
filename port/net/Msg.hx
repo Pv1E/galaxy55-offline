@@ -350,6 +350,13 @@ typedef NetPlayer = { id : Int, name : String, role : Int, grants : Int, bonus :
  */
 typedef NetGift = { id : Int, from : String, t : Float, items : Array<Null<{ k : Int, n : Int }>> };
 
+/**
+ * donde esta en el mapa de estrellas (CMap), como en su partida (SaveData.UniInfo): pos ([0, x, y] en el sector, [1, sistema],
+ * [2, planeta]; vacia, sin decir), la nave (px del sector, o del sistema sys; sys -1 en el sector; null, sin decir), el robot
+ * comerciante (px del sector; null, sin robot) y lo recorrido (Space.travel)
+ */
+typedef NetMap = { pos : Array<Int>, ship : Null<{ x : Float, y : Float, sys : Int }>, robot : Null<{ x : Float, y : Float }>, traveled : Float };
+
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
 	CHello( proto : Int, version : String, content : String, eph : Bytes );
@@ -459,6 +466,18 @@ enum ClientMsg {
 	 * (ServerIdle), tambien en lo que el servidor no ve (el hangar, el mapa, los menus)
 	 */
 	CActive;
+	/**
+	 * donde esta en el mapa de estrellas (Explorer), que solo ve su juego: al entrar en un sistema y al salir al sector, al pararse la
+	 * nave, antes de acoplarse al robot, de aterrizar y de Rejoindre, y cada MultiSession.MAP_EVERY s como mucho mientras cambia
+	 * (GalaxyApp.mpMap). El servidor lo guarda en su partida si esta en el espacio, mirado (ServerMap.moved)
+	 */
+	CMap( m : NetMap );
+	/**
+	 * la vida que le queda en su juego (GameView.life, entera hacia arriba): al cambiar, 2 por segundo como mucho, en un planeta (ni en
+	 * el hangar, donde no se recibe dano, ni en la nave nodriza) y no mientras vuelve a su nave (GalaxyApp.mpLife). El servidor la guarda
+	 * acotada a su cuerpo (ServerLife.said)
+	 */
+	CLife( v : Int );
 }
 
 enum ServerMsg {
@@ -572,7 +591,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 29;
+	public static inline var PROTOCOL = 33;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -594,6 +613,8 @@ class Msg {
 	public static inline var PATCH_MAX = 1 << 20;
 	/** minutos sin hacer nada antes de echar a un jugador (AIdle, SServerInfo): como mucho un dia */
 	public static inline var IDLE_MAX = 1440;
+	/** CLife: la vida mas alta que se lee (la de un cuerpo es 100: HeroStats.lifeMax) */
+	public static inline var LIFE_MAX = 1 << 16;
 	/** caracteres de un mensaje del chat (protocolo 24: antes 200; un cliente de antes no lee uno mas largo) */
 	public static inline var CHAT_MAX = 255;
 	/** un argumento de SNotice y el motivo de SRefuse y SKicked */
@@ -848,6 +869,20 @@ class Msg {
 		case CJoinByName(name):
 			text(w, name, NAME_MAX + 8);
 		case CActive:
+		case CMap(m):
+			w.uint(m.pos.length);
+			for( v in m.pos ) w.int(v);
+			w.bool(m.ship != null);
+			if( m.ship != null ) {
+				w.float(m.ship.x); w.float(m.ship.y); w.int(m.ship.sys);
+			}
+			w.bool(m.robot != null);
+			if( m.robot != null ) {
+				w.float(m.robot.x); w.float(m.robot.y);
+			}
+			w.double(m.traveled);
+		case CLife(v):
+			w.uint(v);
 		}
 		return w.getBytes();
 	}
@@ -969,6 +1004,24 @@ class Msg {
 		case 45: CGiftClaim(r.uint());
 		case 46: CJoinByName(r.string(NAME_MAX + 8));
 		case 47: CActive;
+		case 48:
+			// numeros finitos (float, double); que sean de su mapa lo mira el servidor (ServerMap)
+			var n = r.uintIn(0, 3);
+			var pos = [for( _ in 0...n ) r.int()];
+			var ship : { x : Float, y : Float, sys : Int } = null;
+			if( r.bool() ) {
+				var x = r.float(); var y = r.float(); var sys = r.intIn(-1, 1 << 30);
+				ship = { x : x, y : y, sys : sys };
+			}
+			var robot : { x : Float, y : Float } = null;
+			if( r.bool() ) {
+				var x = r.float(); var y = r.float();
+				robot = { x : x, y : y };
+			}
+			var traveled = r.double();
+			CMap({ pos : pos, ship : ship, robot : robot, traveled : traveled });
+		// la que cabe en el cuerpo del jugador la mira el servidor (ServerLife)
+		case 49: CLife(r.uintIn(0, LIFE_MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

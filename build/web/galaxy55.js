@@ -37788,6 +37788,19 @@ Dev.prototype = {
 		case "leave":
 			app.mp.close();
 			break;
+		case "loose":
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if(s == null || s.instance == null || s.pos == null) {
+				Sys.println("mp loose: no hospeda o el jugador " + a[2] + " no esta en un planeta");
+			} else {
+				var _g = 0;
+				var _g1 = Std.parseInt(a[4]);
+				while(_g < _g1) {
+					++_g;
+					app.mp.server.worlds.items.spawn(s.instance,s.pos.x,s.pos.y,s.pos.z + 0.5,Dev.bk(a[3]));
+				}
+			}
+			break;
 		case "mode":
 			app.mp.client.send(ClientMsg.CSetMode(a[2] == "1"));
 			break;
@@ -39398,6 +39411,7 @@ Dev.prototype = {
 var Drop = function(x,y,z,b) {
 	this.refusedTime = 0.;
 	this.container = false;
+	this.pendingTime = 0.;
 	this.pending = false;
 	this.netId = -1;
 	this.light = 0.;
@@ -39746,6 +39760,17 @@ Drops.prototype = {
 				++i;
 				continue;
 			}
+			if(d.pending) {
+				d.pendingTime += tmod;
+				if(d.pendingTime < 160.) {
+					if(d.obj != null) {
+						d.obj.flags &= -3;
+					}
+					++i;
+					continue;
+				}
+				d.pending = false;
+			}
 			if(d.obj != null) {
 				d.obj.flags |= 2;
 			}
@@ -39821,10 +39846,6 @@ Drops.prototype = {
 			var picked = false;
 			var got = false;
 			var net = g.net != null && d.netId >= 0;
-			if(net && d.pending) {
-				++i;
-				continue;
-			}
 			if(net && d.refused != null) {
 				d.refusedTime += tmod;
 				if(dd >= 1.5 || d.refusedTime >= 96. || Drops.invKey(g.inv) != d.refused) {
@@ -39840,11 +39861,14 @@ Drops.prototype = {
 				d.y += dy * s3;
 				d.z += dz * s3;
 				if(dd < 0.4 && net) {
-					d.pending = true;
-					if(d.obj != null) {
-						d.obj.flags &= -3;
+					if(g.net.canPick()) {
+						d.pending = true;
+						d.pendingTime = 0;
+						if(d.obj != null) {
+							d.obj.flags &= -3;
+						}
+						g.net.sentPick(d.netId);
 					}
-					g.net.sentPick(d.netId);
 				} else if(dd < 0.4) {
 					if(d.loot != null) {
 						got = DeathDrops.take(g.inv,d.loot);
@@ -60240,6 +60264,9 @@ GameServer.prototype = {
 				var _g = m.w;
 				if(_g == s.clientPlace) {
 					return;
+				}
+				if(this.worlds.keepPlace(s)) {
+					this.worlds.saveRecord(s);
 				}
 				s.clientPlace = _g;
 				this.whereChanged(s);
@@ -87592,6 +87619,7 @@ var NetGame = function(mp,g,root3d,s2d) {
 	this.stateAcc = 0.;
 	this.loots = new haxe_ds_IntMap();
 	this.predicted = [];
+	this.pickRate = new TokenBucket(30.,30.);
 	this.picks = 0;
 	this.refused = 0;
 	this.accepted = 0;
@@ -87751,6 +87779,9 @@ NetGame.prototype = {
 	}
 	,sentCharge: function(c) {
 		this.mp.client.send(ClientMsg.CCharge(c._hx_index));
+	}
+	,canPick: function() {
+		return this.pickRate.take();
 	}
 	,sentPick: function(id) {
 		this.picks++;
@@ -103049,6 +103080,11 @@ ServerWorlds.keptMainOf = function(info) {
 		return null;
 	}
 };
+ServerWorlds.placeAboard = function(r) {
+	r.px = r.py = r.pz = -1;
+	r.yaw = r.pitch = 0;
+	r.fly = false;
+};
 ServerWorlds.knownEvents = function(l) {
 	if(l == null) {
 		return null;
@@ -103421,6 +103457,20 @@ ServerWorlds.prototype = {
 		}
 		this.dirtyRecords.h[s.uid] = s;
 	}
+	,keepPlace: function(s) {
+		var r = s.record;
+		var p = s.pos;
+		if(r == null || p == null || s.instance == null || s.clientPlace != 0 || this.elsewhere(s) || s.cheat != null && s.cheat.dead) {
+			return false;
+		}
+		r.px = p.x;
+		r.py = p.y;
+		r.pz = p.z;
+		r.yaw = p.yaw;
+		r.pitch = p.pitch;
+		r.fly = false;
+		return true;
+	}
 	,recordChanged: function(s) {
 		this.saveRecord(s);
 	}
@@ -103439,9 +103489,9 @@ ServerWorlds.prototype = {
 		if(info == null || r == null) {
 			return;
 		}
-		this.server.cheat.recordPlace(s,info,r);
 		var foreign = this.elsewhere(s);
-		if(!foreign) {
+		if(!foreign && !this.keepPlace(s)) {
+			this.server.cheat.recordPlace(s,info,r);
 			r.px = info.px;
 			r.py = info.py;
 			r.pz = info.pz;
@@ -103762,6 +103812,7 @@ ServerWorlds.prototype = {
 		if(s.ship != null) {
 			s.ship.clearLoot();
 		}
+		ServerWorlds.placeAboard(s.record);
 		if(galaxy == "") {
 			var uni = s.record.uni;
 			uni.planetId = pid;
@@ -103982,6 +104033,9 @@ ServerWorlds.prototype = {
 		}
 	}
 	,onLeave: function(s) {
+		if(this.keepPlace(s)) {
+			this.saveRecord(s);
+		}
 		if(s.ship != null && s.record != null) {
 			s.ship.keepLoot();
 		}
@@ -104018,6 +104072,7 @@ ServerWorlds.prototype = {
 		if(s.ship != null) {
 			s.ship.clearLoot();
 		}
+		ServerWorlds.placeAboard(info);
 		uni.planetId = p.id;
 		uni.space = null;
 		uni.visit = null;
@@ -105221,6 +105276,11 @@ ServerWorlds.prototype = {
 	,commit: function() {
 		var records = this.dirtyRecords;
 		this.dirtyRecords = new haxe_ds_StringMap();
+		var h = records.h;
+		var s_keys = Object.keys(h);
+		var s_length = s_keys.length;
+		var s_current = 0;
+		while(s_current < s_length) this.keepPlace(h[s_keys[s_current++]]);
 		var _g = [];
 		var h = this.instances.h;
 		var inst_keys = Object.keys(h);
@@ -254989,6 +255049,7 @@ Dev.SHOTS = (function($this) {
 }(this));
 Drops.SCALE = 0.3;
 Drops.NET_RETRY = 96.;
+Drops.NET_ANSWER = 160.;
 EditorKubes.MAX = 128;
 EditorKubes.PER = 4;
 EditorKubes.slots = [];
@@ -256992,6 +257053,7 @@ NetClient.CONNECT_TIMEOUT = 15.;
 NetClient.DEAD_AFTER = 45.;
 NetClient.STALL = 5.;
 NetClient.CLOSE_WAIT = 1.5;
+NetGame.PICK_RATE = 30.;
 NetGame.STATE_RATE = 0.05;
 NetGame.OFFSET_RATE = 0.1;
 NetSanitize.SLOTS_MAX = 256;

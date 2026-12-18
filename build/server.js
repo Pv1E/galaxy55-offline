@@ -32463,6 +32463,9 @@ GameServer.prototype = {
 				if(_g == s.clientPlace) {
 					return;
 				}
+				if(this.worlds.keepPlace(s)) {
+					this.worlds.saveRecord(s);
+				}
 				s.clientPlace = _g;
 				this.whereChanged(s);
 				if(_g == 1 && s.record != null) {
@@ -60226,6 +60229,11 @@ ServerWorlds.keptMainOf = function(info) {
 		return null;
 	}
 };
+ServerWorlds.placeAboard = function(r) {
+	r.px = r.py = r.pz = -1;
+	r.yaw = r.pitch = 0;
+	r.fly = false;
+};
 ServerWorlds.knownEvents = function(l) {
 	if(l == null) {
 		return null;
@@ -60598,6 +60606,20 @@ ServerWorlds.prototype = {
 		}
 		this.dirtyRecords.h[s.uid] = s;
 	}
+	,keepPlace: function(s) {
+		var r = s.record;
+		var p = s.pos;
+		if(r == null || p == null || s.instance == null || s.clientPlace != 0 || this.elsewhere(s) || s.cheat != null && s.cheat.dead) {
+			return false;
+		}
+		r.px = p.x;
+		r.py = p.y;
+		r.pz = p.z;
+		r.yaw = p.yaw;
+		r.pitch = p.pitch;
+		r.fly = false;
+		return true;
+	}
 	,recordChanged: function(s) {
 		this.saveRecord(s);
 	}
@@ -60616,9 +60638,9 @@ ServerWorlds.prototype = {
 		if(info == null || r == null) {
 			return;
 		}
-		this.server.cheat.recordPlace(s,info,r);
 		var foreign = this.elsewhere(s);
-		if(!foreign) {
+		if(!foreign && !this.keepPlace(s)) {
+			this.server.cheat.recordPlace(s,info,r);
 			r.px = info.px;
 			r.py = info.py;
 			r.pz = info.pz;
@@ -60941,6 +60963,7 @@ ServerWorlds.prototype = {
 		if(s.ship != null) {
 			s.ship.clearLoot();
 		}
+		ServerWorlds.placeAboard(s.record);
 		if(galaxy == "") {
 			var uni = s.record.uni;
 			uni.planetId = pid;
@@ -61161,6 +61184,9 @@ ServerWorlds.prototype = {
 		}
 	}
 	,onLeave: function(s) {
+		if(this.keepPlace(s)) {
+			this.saveRecord(s);
+		}
 		if(s.ship != null && s.record != null) {
 			s.ship.keepLoot();
 		}
@@ -61197,6 +61223,7 @@ ServerWorlds.prototype = {
 		if(s.ship != null) {
 			s.ship.clearLoot();
 		}
+		ServerWorlds.placeAboard(info);
 		uni.planetId = p.id;
 		uni.space = null;
 		uni.visit = null;
@@ -62437,6 +62464,11 @@ ServerWorlds.prototype = {
 	,commit: function() {
 		var records = this.dirtyRecords;
 		this.dirtyRecords = new haxe_ds_StringMap();
+		var h = records.h;
+		var s_keys = Object.keys(h);
+		var s_length = s_keys.length;
+		var s_current = 0;
+		while(s_current < s_length) this.keepPlace(h[s_keys[s_current++]]);
 		var _g = [];
 		var h = this.instances.h;
 		var inst_keys = Object.keys(h);

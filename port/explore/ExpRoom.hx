@@ -166,7 +166,7 @@ class ExpRoom {
 	public static var STAR_COLORS = [0xE1BD7B, 0xF1B49E, 0xFFFFBB, 0xFFB0B0];
 	public static var BG_COLORS = [0x368189, 0x326C89, 0x3D4285, 0xC16233, 0x77559F, 0xAB6FAC, 0x8B3F3F, 0x916339];
 	public static var GALAXY_COLORS = [0xAB7154, 0xAA0000, 0xCC6133, 0xAD942C, 0x8A56A9, 0xBE4183, 0x314E79, 0x6480CA, 0x2D99AC];
-	public static var GRID_WID = 32;
+	public static var GRID_WID = ExpOffline.CELL;
 
 	public var seed : Int;
 	public var rseed : mt.Rand;
@@ -205,7 +205,7 @@ class ExpRoom {
 		rseed = new mt.Rand(seed);
 		rseed.initSeed(seed);
 		pt0 = new Point(0, 0);
-		setSize(2200, 2200);
+		setSize(ExpOffline.SOLAR_SIZE, ExpOffline.SOLAR_SIZE);
 		starColor = STAR_COLORS[rseed.random(STAR_COLORS.length)];
 		bgColor = BG_COLORS[rseed.random(BG_COLORS.length)];
 		initRandom();

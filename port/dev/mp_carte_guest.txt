@@ -1,0 +1,31 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_carte_host.txt. Sale de su sistema al sector y se para (print pos: lo
+# que tiene su juego), luego cruza el sector; el anfitrion le echa en pleno vuelo, vuelve a entrar y su nave sale donde la tenia el
+# servidor (mp servermap del anfitrion justo antes de echarle: lo dicho como mucho 5 s antes, MultiSession.MAP_EVERY)
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55333
+waitfor mapready 9000
+wait 60
+print pos
+expgor 260 140
+wait 400
+print pos
+mp say arret
+waitfor mpsaidlu1 40000
+# un vuelo largo de un extremo a otro del sector: echado a medio camino
+expgo 100 100
+wait 200
+print pos
+expangle
+mp say envol
+waitfor mpend 9000
+wait 120
+mp join 55333
+waitfor mapready 9000
+print pos
+mp say vuelta
+waitfor mpsaidlu3 40000
+mp say fin
+waitfor mpend 9000

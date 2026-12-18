@@ -14,9 +14,9 @@ class ForeignMap {
 
 	public static inline var BASE = ExpOffline.FOREIGN;
 	/** el primer id: los de antes (BASE + el orden de la lista), que guardan aun unas partidas, no caen en ningun sistema */
-	static inline var FIRST = BASE + 1000;
+	static inline var FIRST = ExpOffline.FOREIGN_FIRST;
 	/** huecos para los sistemas (un primo) */
-	static inline var SLOTS = 99991;
+	static inline var SLOTS = ExpOffline.FOREIGN_SLOTS;
 	static var targets = new Map<Int, { pub : String, pid : Int, owner : String, mine : Bool, sector : Int }>();
 	static var STATUSES = Type.getEnumConstructs(ExpPlanetStatus).length;
 
@@ -111,9 +111,10 @@ class ForeignMap {
 				var slot = freeSlot(next, slotOf(f.pub, fs.id));
 				next.set(slot, (slot + 1) % SLOTS);
 				var sid = FIRST + slot;
+				var spot = ExpOffline.foreignSpot(k);
 				var copy : ExpSystem = {
 					id : sid, seed : fs.seed, name : Lang.t("mp.system.of").split("%n%").join(f.owner),
-					x : 4 + (k % 6) * 4, y : 4 + Std.int(k / 6) * 5, status : SOpen, planets : [],
+					x : spot.x, y : spot.y, status : SOpen, planets : [],
 				};
 				k++;
 				for( i in 0...fs.planets.length ) {
