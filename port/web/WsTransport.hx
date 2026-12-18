@@ -18,6 +18,14 @@ class WsTransport implements Transport {
 	var url : String;
 	/** bytes que se juntan como mucho en un read */
 	public var readMax = 1 << 22;
+	/**
+	 * lo que se guarda sin leer como mucho. Con la pestana oculta el juego no corre (no hay imagenes) y nada lee lo que llega: la
+	 * cola crecia sin fin (un servidor que no para de mandar, horas oculta sin el aviso de inactividad). Por encima se corta la
+	 * conexion (el juego dice al volver que se ha cerrado). Cabe un SPlanetData de los grandes (Msg.PLANET_FRAME) y mucho mas
+	 */
+	static inline var INBOX_MAX = 2 * Msg.PLANET_FRAME;
+	/** mensajes sin leer como mucho (muchos pequenos pesan poco pero cada uno es un objeto): unos 40 minutos de un servidor muy activo */
+	static inline var INBOX_MSGS = 1 << 18;
 
 	public function new( url : String ) {
 		this.url = url;
@@ -38,6 +46,7 @@ class WsTransport implements Transport {
 			var b = Bytes.ofData(e.data);
 			inbox.push(b);
 			inboxBytes += b.length;
+			if( inboxBytes > INBOX_MAX || inbox.length > INBOX_MSGS ) close("too much data waiting");
 		};
 		ws.onerror = function( _ ) if( reason == null ) reason = opened ? "connection lost" : "cannot connect";
 		ws.onclose = function( e : js.html.CloseEvent ) {
