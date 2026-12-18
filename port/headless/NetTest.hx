@@ -4109,20 +4109,19 @@ class NetTest {
 		function show( k : Dynamic ) return k == null ? "sin Base" : haxe.Json.stringify({ crafts : k.crafts, stats : k.stats });
 		check("crafts: el servidor lo apunta", kept(s.record.kub), show(s.record.kub));
 		// la partida del juego, como la tiene: sin lo fabricado; con sus propias estadisticas (puestos y rotos)
-		function send( life : Int, stats : Array<Kubindex.KubStat> ) {
+		function send( stats : Array<Kubindex.KubStat> ) {
 			var game : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(s.record));
 			game.kub.crafts = [];
 			game.kub.stats = stats;
-			game.life = life;
 			j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(game)))));
-			return until(() -> s.record.life == life, 6);
+			return recordTaken(j.c, s);
 		}
 		function stat( k : Dynamic, n : String ) : Dynamic return Lambda.find((k.stats : Array<Dynamic>), (st : Dynamic) -> st.k == n);
-		check("crafts: partida del juego sin la ficha del kube salido, tomada", send(37, [{ k : "BRock", p : 4, b : 7 }]));
+		check("crafts: partida del juego sin la ficha del kube salido, tomada", send([{ k : "BRock", p : 4, b : 7 }]));
 		var rock = stat(s.record.kub, "BRock");
 		check("crafts: se queda lo fabricado, y los puestos y rotos del juego", kept(s.record.kub) && rock != null && rock.p == 4 && rock.b == 7 && rock.r == null,
 			show(s.record.kub));
-		check("crafts: partida del juego con la ficha del kube salido, tomada", send(38, [{ k : "BRock", p : 5, b : 7 }, { k : key, p : 2, b : 0 }]));
+		check("crafts: partida del juego con la ficha del kube salido, tomada", send([{ k : "BRock", p : 5, b : 7 }, { k : key, p : 2, b : 0 }]));
 		var own = stat(s.record.kub, key);
 		check("crafts: su ficha, con lo puesto del juego y lo salido del servidor", kept(s.record.kub) && own.p == 2 && stat(s.record.kub, "BRock").p == 5,
 			show(s.record.kub));
@@ -9116,6 +9115,30 @@ class NetTest {
 	static function add( c : TestClient ) {
 		clients.push(c);
 		return c;
+	}
+
+	static var syncPings = 0;
+
+	/**
+	 * todo lo que c ha mandado hasta aqui ya lo ha tratado el servidor: contesta a un ping mandado detras. NetClient se queda los SPong
+	 * (mide su ping, no llegan a msgs): este lleva una hora de hace mucho, distinta cada vez, y se ve en lo que mide (client.ping). Otro
+	 * suyo (uno cada 2 s) puede taparlo en la misma vuelta: entonces se manda otro
+	 */
+	static function synced( c : TestClient ) : Bool {
+		for( _ in 0...5 ) {
+			var back = 100000. * ++syncPings;
+			c.client.send(CPing(haxe.Timer.stamp() - back));
+			if( until(() -> c.client.ping >= back && c.client.ping < back + 60, 1) ) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * la partida que c acaba de mandar (CSaveRecord) ya la ha tratado el servidor: ha leido lo mandado antes (synced) y no espera
+	 * ninguna (GameServer.pendingRecord, una cada 2 s). Sin mirar lo que toma de ella, que cada vez es menos
+	 */
+	static function recordTaken( c : TestClient, s : GameServer.Session ) : Bool {
+		return synced(c) && until(() -> s.pendingRecord == null, 6);
 	}
 
 	/** identite.g55 (Identity.load): rota (leida pero no es una identidad) se aparta y se crea otra; ilegible no se toca */
