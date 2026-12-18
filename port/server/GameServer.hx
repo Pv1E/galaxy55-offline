@@ -928,6 +928,8 @@ class GameServer {
 			// al hangar o a la nodriza: el sitio de su partida, el ultimo en el planeta (despues ya no llegan estados, away)
 			if( worlds.keepPlace(s) ) worlds.markRecord(s);
 			s.clientPlace = w;
+			// en la nodriza llegando del mapa: al volver, dentro (SaveInfo.inMother); al salir de ella, ya no
+			worlds.keepMother(s);
 			whereChanged(s);
 			// el hangar se juega en el cliente: sus cantinas de la nave como estan aqui (las de a bordo, que mandan), para que no
 			// deje quitar una con algo dentro (ShipChests)

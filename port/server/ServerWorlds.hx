@@ -44,10 +44,15 @@ class ServerWorlds {
 	static inline var REACH = 10.;
 	/**
 	 * lo que se toma de la partida del juego sin que de nada (clientRecord), como mucho: la Base de datos ESCorp en JSON (una
-	 * partida muy larga, con muchos kubes del editor, se queda en unas decenas de KiB) y la version del juego que la guardo
+	 * partida muy larga, con muchos kubes del editor, se queda en unas decenas de KiB)
 	 */
 	static inline var KUB_MAX = 256 << 10;
-	static inline var VERSION_MAX = 32;
+	/**
+	 * el sitio dentro de la nave nodriza que manda el juego (SaveInfo.inMother), como mucho (x e y): la Hades (mothership.bin, 347
+	 * bloques de largo) ocupa 3 trozos, la generada 1. El servidor no carga la nave: el juego vuelve a mirar su mundo exacto
+	 * (GameView) y fuera de el aparece en el teletransportador
+	 */
+	static inline var MOTHER_MAX = 4 << Const.BITS;
 
 	public function new( server : GameServer, db : ServerDb ) {
 		this.server = server;
@@ -146,9 +151,18 @@ class ServerWorlds {
 			if( info.uni != null ) info.uni.space = true;
 			saveRecord(s);
 		}
+		// el hangar y la nodriza los dice el cliente al entrar y al salir (CWhere: s.clientPlace) y su partida nunca empieza dentro (el
+		// juego guarda la de antes de entrar, sin la marca). Antes se tomaban de la partida del juego: una que las traia (un juego
+		// cambiado) se queda fuera, como la dejaba la siguiente partida que mandaba el juego
+		if( info.hangar == true || info.mothership == true ) {
+			info.hangar = null;
+			info.mothership = null;
+			saveRecord(s);
+		}
+		if( settlePlanets(s) ) saveRecord(s);
 		var inst : PlanetInstance = null;
 		var visit = info.uni != null ? info.uni.visit : null;
-		if( info.uni != null && info.uni.space != true && info.hangar != true && info.mothership != true ) {
+		if( info.uni != null && info.uni.space != true ) {
 			// en el planeta de otro jugador (uni.visit): se vuelve a el como a uno suyo
 			inst = visit != null ? enterVisit(s, visit) : enter(s, ownKey(s, info.uni.planetId), info.uni.planetId);
 			if( inst != null ) s.send(SRights(s.rights));
@@ -275,6 +289,63 @@ class ServerWorlds {
 		if( changed && info == s.record ) saveRecord(s);
 	}
 
+	/**
+	 * Los planetas visitados de su galaxia (uni.planets) con lo de su fila, que hace fe: la version del generador, los eventos del
+	 * calendario y el sitio de la nave. Antes se tomaban de la partida del juego, que no manda los eventos (SaveData.forServer): cada
+	 * partida guardada los borraba, y tras volver a entrar sus kubes de evento ya no salian en la Base de datos ESCorp. Los que aun no
+	 * tienen fila (de una partida solo, sin pisar desde entonces) se quedan como estan. true si ha cambiado algo
+	 */
+	function settlePlanets( s : Session ) : Bool {
+		var uni = s.record.uni;
+		if( uni == null ) return false;
+		var changed = false;
+		for( p in uni.planets ) {
+			var row = db.getPlanet(ownKey(s, p.id));
+			if( row != null && fromRow(p, row) ) changed = true;
+		}
+		return changed;
+	}
+
+	/** lo de su fila (settlePlanets) en el planeta visitado p; el bioma con el que se genero, si no lo tenia. true si ha cambiado */
+	static function fromRow( p : SaveData.UniPlanet, row : ServerDb.PlanetRow ) : Bool {
+		var at = readShipAt(row.shipAt), events = CalendarEvents.decode(row.events);
+		var same = p.genVersion == row.gen && (p.shipAt == null ? at == null : at != null && p.shipAt.x == at.x && p.shipAt.y == at.y)
+			&& p.events != null && p.events.join(",") == events.join(",") && p.seed != null;
+		if( same ) return false;
+		p.genVersion = row.gen;
+		p.shipAt = at;
+		p.events = events;
+		if( p.seed == null ) {
+			p.seed = row.seed;
+			p.biome = row.biome;
+			p.size = row.size;
+		}
+		return true;
+	}
+
+	/**
+	 * s llega al planeta arrive de su galaxia (land, cometLand, Rejoindre): como hace el juego (GalaxyApp.landOnPlanet), el que deja
+	 * (uni.planetId, con licencia; una cometa no la tiene) pasa a los visitados (uni.planets) con lo de su fila, y arrive sale de ellos
+	 * (lo de una partida solo ya esta en su fila: planetRow). Sin fila (el planeta actual de una partida solo, aun sin pisar en el
+	 * servidor) entra con lo de la partida, que aun es el suyo: se generara como entonces. Nunca se tiran cambios que aun no estan en
+	 * el servidor. Antes la lista se tomaba del juego, sin los eventos
+	 */
+	function planetLeft( s : Session, arrive : Int ) {
+		var info = s.record, uni = s.record.uni;
+		var left = uni.planetId;
+		if( left != arrive && left % 10 != Comets.ID && Licenses.has(uni, left) ) {
+			var row = db.getPlanet(ownKey(s, left));
+			var p = Lambda.find(uni.planets, q -> q.id == left);
+			if( p == null ) {
+				p = row != null ? { id : left, edits : [] } : { id : left, edits : [], shipAt : info.shipAt, genVersion : SaveData.genVersion(info.genVersion),
+					events : info.events, seed : info.seed, biome : info.biome, size : info.sizeChunks };
+				uni.planets.push(p);
+			}
+			if( row != null ) fromRow(p, row);
+		}
+		uni.planets = uni.planets.filter(p -> p.id != arrive || (p.edits != null && p.edits.length > 0));
+	}
+
 	/** la partida de s ha cambiado: se guarda en el siguiente commit */
 	public inline function markRecord( s : Session ) saveRecord(s);
 
@@ -330,8 +401,11 @@ class ServerWorlds {
 	 * La partida que manda el cliente (al guardar, al despegar): solo se toma lo que no da nada, donde esta y lo que ha visto.
 	 * Lo demas es del servidor, que lo cambia con sus reglas: inventario y contenedores (ServerItems), creditos, mercado,
 	 * contratos y planeta principal (ServerEcon), licencias (land, CAbandon), terreno (planet_edits), modo y tiempo de juego.
-	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip. Provisional hasta que el servidor lleve
-	 * Las cometas las lleva el servidor (cometLand). Provisional hasta que lleve tambien el tutorial: eso aun se toma del cliente.
+	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip; las cometas, de cometLand. Tambien lo
+	 * lleva el servidor, ya no se toma: en el espacio o en un planeta (uni.space: takeoff, land), los planetas visitados
+	 * (uni.planets: planetLeft), el sitio en el mapa al aterrizar (land), el hangar y la nodriza (CWhere: s.clientPlace, keepMother),
+	 * el tutorial (TutoSetup.newGame) y cuando se guardo (persist). Aun del cliente: la vida, la Base de datos ESCorp, el paso del
+	 * tutorial y el mapa en el espacio.
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
@@ -361,15 +435,10 @@ class ServerWorlds {
 			r.fly = info.fly;
 		}
 		r.life = info.life;
-		r.saved = info.saved;
 		// lo que no da nada pero se guarda: con mas de lo que deja una partida, se queda lo de antes. Antes se tomaba tal cual, hasta
 		// 2 MiB (Msg.RECORD_MAX) en cada partida guardada
-		if( info.savedWith == null || info.savedWith.length <= VERSION_MAX ) r.savedWith = info.savedWith;
 		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = info.kub;
 		else server.files.log("ESCorp database sent by " + s.display + " not taken (too big)");
-		r.hangar = info.hangar;
-		r.mothership = info.mothership;
-		r.inMother = info.inMother;
 		// el tutorial: sus pasos los lleva el cliente (no dan nada); se acaba o se pasa solo con CEcon (el envio lo da el servidor),
 		// no se vuelve a el, y donde estan sus bloques (spots) los pone el servidor (seedTutorial). Antes, mientras no los tenia, se
 		// tomaban los del juego: cualquier lista de enteros, y el servidor ya no ponia los bloques
@@ -377,41 +446,52 @@ class ServerWorlds {
 			info.tuto.spots = r.tuto.spots;
 			r.tuto = info.tuto;
 		}
-		r.tutorial = info.tutorial;
 		var u = info.uni, ru = r.uni;
+		// dentro de la nodriza llegando del mapa (keepMother): el sitio exacto que guarda el juego, si puede ser de su mundo; si no, el
+		// que ya tenia (al entrar, el teletransportador de su nave)
+		if( s.clientPlace == WMother && ru != null && ru.space == true && motherSpot(info.inMother) )
+			r.inMother = { x : info.inMother.x, y : info.inMother.y, z : info.inMother.z, yaw : info.inMother.yaw, pitch : info.inMother.pitch };
 		if( u != null && ru != null ) {
-			// [tipo, x, y] como mucho (UniInfo.pos)
-			if( u.pos != null && u.pos.length <= 3 ) ru.pos = u.pos;
+			// en el mapa: en un planeta o una cometa de su galaxia lo ha puesto el servidor al aterrizar (land, cometLand, como el
+			// juego); en el espacio (tambien en la nodriza llegando del mapa), en el de otro jugador o con Rejoindre, aun el del juego
+			if( ru.space == true || ru.visit != null || s.staffJoin != null || foreign ) {
+				// [tipo, x, y] como mucho (UniInfo.pos)
+				if( u.pos != null && u.pos.length <= 3 ) ru.pos = u.pos;
+				ru.ship = u.ship;
+			}
 			ru.robot = u.robot;
-			ru.ship = u.ship;
 			// Administracion: lo recorrido en el espacio desde la ultima partida mandada
 			var dt = (u.traveled == null ? 0. : u.traveled) - (ru.traveled == null ? 0. : ru.traveled);
 			if( dt < 1e6 ) server.stats.add("ship", dt);
 			ru.traveled = u.traveled;
-			// en un planeta de otro jugador: su partida sigue en su galaxia (al volver, en el espacio)
-			ru.space = foreign ? true : u.space;
-			// los planetas visitados sin sus cambios (estan en planet_edits), y solo los de su galaxia que tiene. Los de una partida
-			// solo que aun no han pasado al servidor (planetRow) son del servidor, no del cliente: se quedan (antes se perdian aqui)
-			var kept = new Map<Int, Array<Int>>();
-			for( p in ru.planets ) if( p.edits != null && p.edits.length > 0 ) kept.set(p.id, p.edits);
-			// cada uno una vez, con los eventos del calendario que existen (CalendarEvents.ALL): antes cabian repetidos y con cualquier texto
-			var planets : Array<SaveData.UniPlanet> = [], taken = new Map<Int, Bool>();
-			for( p in u.planets ) {
-				if( !Licenses.has(ru, p.id) || taken.exists(p.id) ) continue;
-				taken.set(p.id, true);
-				planets.push({ id : p.id, edits : kept.exists(p.id) ? kept.get(p.id) : [], shipAt : p.shipAt, genVersion : p.genVersion, events : knownEvents(p.events) });
-			}
-			ru.planets = planets;
 		}
 		saveRecord(s);
 	}
 
-	/** los eventos del calendario de un planeta de la partida del juego que existen (CalendarEvents.ALL), una vez cada uno */
-	static function knownEvents( l : Array<String> ) : Array<String> {
-		if( l == null ) return null;
-		var out = [];
-		for( e in l ) if( out.indexOf(e) < 0 && Lambda.exists(CalendarEvents.ALL, c -> c.id == e) ) out.push(e);
-		return out;
+	/**
+	 * un sitio dentro de la nodriza que puede ser de su mundo: numeros finitos, x e y hasta MOTHER_MAX, z hasta la altura de un
+	 * mundo. Que caiga dentro de la de su juego lo vuelve a mirar el juego (GameView)
+	 */
+	static function motherSpot( p : SaveData.MotherPos ) : Bool {
+		if( p == null ) return false;
+		for( v in [p.x, p.y, p.z, p.yaw, p.pitch] ) if( !Math.isFinite(v) ) return false;
+		return p.x >= 0 && p.x < MOTHER_MAX && p.y >= 0 && p.y < MOTHER_MAX && p.z >= 0 && p.z < WorldData.HEIGHT;
+	}
+
+	/**
+	 * Dentro de la nave nodriza (SaveInfo.inMother), segun lo que dice el cliente (CWhere: s.clientPlace): llegando del mapa
+	 * (uni.space), al volver a entrar se aparece en ella, en el teletransportador de su nave (-1: fuera de su mundo, GameView), o donde
+	 * estaba si su juego ya lo ha guardado (clientRecord); en cualquier otro sitio, no. Se quita tambien al aterrizar y al despegar.
+	 * Antes se tomaba de la partida del juego (cada 2 minutos, F5): echado o con la conexion cortada al poco de acoplarse, volvia al
+	 * mapa. Solo se guarda si cambia
+	 */
+	public function keepMother( s : Session ) {
+		var r = s.record;
+		if( r == null ) return;
+		var inside = s.clientPlace == WMother && r.uni != null && r.uni.space == true;
+		if( inside == (r.inMother != null) ) return;
+		r.inMother = inside ? { x : -1, y : -1, z : -1, yaw : 0, pitch : 0 } : null;
+		saveRecord(s);
 	}
 
 	// ---------------------------------------------------------------- planetas
@@ -617,11 +697,16 @@ class ServerWorlds {
 		var inst = enterRow(s, row);
 		if( s.ship != null ) s.ship.clearLoot();
 		placeAboard(s.record);
+		s.record.inMother = null;
 		if( galaxy == "" ) {
 			var uni = s.record.uni;
+			planetLeft(s, pid);
 			uni.planetId = pid;
 			uni.space = null;
 			uni.visit = null;
+			// en el mapa, en ese planeta (como el juego al aterrizar)
+			uni.pos = [2, pid];
+			uni.ship = null;
 			// escanear gasta una licencia (GalaxyApp.landOnPlanet hace lo mismo en su copia); planetRow ya ha mirado que quede. Uno de
 			// su galaxia que cedio (CTransfer) es del otro: entra de explorador y no recupera la licencia (el SPatch quita la de su copia)
 			if( row.owner == s.uid ) Licenses.claim(s.record, pid);
@@ -652,6 +737,7 @@ class ServerWorlds {
 		if( s.record != null && s.record.uni != null ) {
 			s.record.uni.space = true;
 			s.record.uni.visit = null;
+			s.record.inMother = null;
 			saveRecord(s);
 		}
 	}
@@ -687,6 +773,7 @@ class ServerWorlds {
 		if( uni != null ) {
 			// de su galaxia: como aterrizar en el (sin escanear: ya tiene su fila)
 			if( row.galaxy == s.uid ) {
+				planetLeft(s, row.pid);
 				uni.planetId = row.pid;
 				uni.space = null;
 			} else uni.space = true;
@@ -859,9 +946,13 @@ class ServerWorlds {
 		var inst = enterRow(s, row);
 		if( s.ship != null ) s.ship.clearLoot();
 		placeAboard(info);
+		info.inMother = null;
+		planetLeft(s, p.id);
 		uni.planetId = p.id;
 		uni.space = null;
 		uni.visit = null;
+		uni.pos = [2, p.id];
+		uni.ship = null;
 		info.comet = { sys : sys, slot : p.comet, left : Comets.dockTime(Hangar.speedOf(ShipData.current(info))) };
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
@@ -1354,7 +1445,13 @@ class ServerWorlds {
 			a.guests.push(s.uid);
 			var before : ServerDb.PlanetRow = Reflect.copy(row);
 			row.owner = t.uid;
-			if( s.record.uni != null && row.galaxy == s.uid ) s.record.uni.licenses = s.record.uni.licenses.filter(l -> l != pid);
+			if( s.record.uni != null && row.galaxy == s.uid ) {
+				var uni = s.record.uni;
+				uni.licenses = uni.licenses.filter(l -> l != pid);
+				// ni en sus visitados (solo estan los que tiene, como en el juego): antes lo quitaba la siguiente partida que mandaba el
+				// juego. Lo suyo ya esta en la fila, que se queda
+				uni.planets = uni.planets.filter(p -> p.id != pid || (p.edits != null && p.edits.length > 0));
+			}
 			saveRecord(s);
 			// el dia, en la misma transaccion que el dueno nuevo (saveAccess la cierra)
 			db.begin();
@@ -1753,7 +1850,14 @@ class ServerWorlds {
 		try {
 			db.begin();
 			for( inst in insts ) saveInstance(inst);
-			for( uid => s in records ) if( s.record != null ) db.setRecord(uid, haxe.Json.stringify(s.record));
+			// cuando se guardo y con que version, como al escribir su archivo en solo (SaveData.write): el juego en multijugador no los
+			// cambia (antes se tomaban de su partida y se quedaban como al entrar)
+			var now = Date.now().getTime();
+			for( uid => s in records ) if( s.record != null ) {
+				s.record.saved = now;
+				s.record.savedWith = GameVersion.VERSION;
+				db.setRecord(uid, haxe.Json.stringify(s.record));
+			}
 			db.commit();
 		} catch( e : Dynamic ) {
 			db.rollback();
