@@ -1375,16 +1375,19 @@ class GalaxyApp extends hxd.App {
 		if( manager ) {
 			#if !web
 			// navegador: el mundo de Eternaltwin tiene su nombre, su deposito a la muerte y su entrada (la cuenta) fijos
-			// (GameServer.fixedOptions): no hay opciones del servidor
-			var info = mp.serverInfo;
+			// (GameServer.fixedOptions): no hay opciones del servidor. En el PC las cambia solo el propietario (GameServer.admin):
+			// un moderador las ve en gris
+			var info = mp.serverInfo, owner = mp.role == Owner;
 			var name = new TextField(s, Lang.t("mp.create.name"), info != null ? info.name : mp.serverName, 680, wh, 320);
 			name.maxLen = Msg.SERVER_NAME_MAX;
+			name.enabled = owner;
 			s.add(name, 490, y);
 			name.onEnter = function() if( mp != null ) mp.client.send(CAdmin(AServerName, 0, StringTools.trim(name.text)));
 			// el anfitrion (su servidor esta en este juego) cambia tambien el puerto: Intro y se escucha en el nuevo
 			var host = mp.server;
 			var pw = new TextField(s, Lang.t(info != null && info.password ? "mp.password.change" : "mp.password.set"), "", host != null ? 680 : 1040, wh, 300);
 			pw.maxLen = 64;
+			pw.enabled = owner;
 			s.add(pw, 130, y + step);
 			pw.onEnter = function() if( mp != null ) mp.client.send(CAdmin(APassword, 0, pw.text));
 			if( host != null ) {
@@ -1394,14 +1397,16 @@ class GalaxyApp extends hxd.App {
 				port.onEnter = function() changeHostPort(port.text);
 			}
 			var lan = new CheckBox(s, Lang.t("mp.create.lan"), info == null || info.lan, 510, wh);
+			lan.enabled = owner;
 			s.add(lan, 130, y + step * 2);
 			lan.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ALanVisible, 0, v ? "1" : "0"));
 			var drop = new CheckBox(s, Lang.t("deathdrop.option"), info == null || info.deathDrop, 510, wh);
+			drop.enabled = owner;
 			s.add(drop, 660, y + step * 2);
 			drop.onChange = function( v ) if( mp != null ) mp.client.send(CAdmin(ADeathDrop, 0, v ? "1" : "0"));
 			#end
-			// los minutos sin hacer nada antes de salir del servidor (ServerIdle); en el mundo de Eternaltwin los cambian los
-			// administradores, los moderadores los ven
+			// los minutos sin hacer nada antes de salir del servidor (ServerIdle): los cambian los administradores (en el PC, el
+			// propietario), los moderadores los ven
 			var cur = mp.serverInfo != null ? mp.serverInfo.idle : ServerIdle.MINUTES;
 			var vals = IDLE_CHOICES.copy();
 			if( vals.indexOf(cur) < 0 ) {
@@ -1410,7 +1415,7 @@ class GalaxyApp extends hxd.App {
 			}
 			var idle = new Selector(s, Lang.t("mp.idle.option"), [for( v in vals ) v == 0 ? Lang.t("mp.idle.never") : Lang.t("adm.minutes").split("%n%").join("" + v)], 510, wh);
 			idle.index = vals.indexOf(cur);
-			idle.enabled = #if web mp.role == Owner #else true #end;
+			idle.enabled = mp.role == Owner;
 			s.add(idle, 130, y + step * #if web 1 #else 3 #end);
 			idle.onChange = function( j ) if( mp != null && mp.isPlaying() ) mp.client.send(CAdmin(AIdle, 0, "" + vals[j]));
 		}

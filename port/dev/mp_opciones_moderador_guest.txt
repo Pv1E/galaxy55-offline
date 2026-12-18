@@ -1,0 +1,34 @@
+# el invitado de port/dev/mp_opciones_moderador_host.txt: nombrado moderador, abre las opciones del servidor (en gris) y manda
+# un cambio de nombre a mano (el aviso de abajo)
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55330
+waitfor map 9000
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 30
+mp say pret
+waitfor mprole1 30000
+wait 60
+pause
+wait 5
+mp adminopen mpoptions
+wait 40
+print menu
+shot mp_opciones_moderador
+mp admin 5 0 Pirate
+wait 10
+shot mp_opciones_moderador_aviso
+close
+wait 10
+mp say fin
+wait 30
+mp leave
+waitfor mpend 600
+quit
