@@ -209,6 +209,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// el mapa de estrellas en el servidor (CMap, ServerMap): hl port/out/net_test.hl --carte
+		if( Sys.args().indexOf("--carte") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			mapTest("port/out/net_test_carte");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// el sitio al volver, el ultimo que ha visto el servidor (ServerWorlds.keepPlace): hl port/out/net_test.hl --sitio
 		if( Sys.args().indexOf("--sitio") >= 0 ) {
 			placeTest("port/out/net_test_sitio");
@@ -282,6 +289,7 @@ class NetTest {
 		recordLimitsTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida" : "port/out/net_test_partida");
 		serverRecordTest(Sys.args().length > 0 ? Sys.args()[0] + "_partida_servidor" : "port/out/net_test_partida_servidor");
 		placeTest(Sys.args().length > 0 ? Sys.args()[0] + "_sitio" : "port/out/net_test_sitio");
+		mapTest(Sys.args().length > 0 ? Sys.args()[0] + "_carte" : "port/out/net_test_carte");
 		hostilePatchTest(Sys.args().length > 0 ? Sys.args()[0] + "_parches" : "port/out/net_test_parches");
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
@@ -4031,10 +4039,13 @@ class NetTest {
 			row != null && row.shipAt != "" && row.events == "christmas" && row.gen == oldGen;
 		}));
 
-		// 2) en el espacio el mapa aun es el del juego
+		// 2) en el espacio el mapa lo dice el juego con CMap (mapTest), no con su partida
 		check("partida del servidor: despega", takeoff());
-		check("partida del servidor: en el espacio, el mapa del juego se toma", sendRec(f -> { f.uni.pos = [0, 12, 34]; f.uni.ship = { x : 12.5, y : 34.5 }; })
-			&& mapPos() == "0,12,34 nave 12.5", mapPos());
+		var inSpace = mapPos();
+		check("partida del servidor: en el espacio, el mapa de la partida del juego no se toma", sendRec(f -> { f.uni.pos = [0, 12, 34]; f.uni.ship = { x : 12.5, y : 34.5 }; })
+			&& mapPos() == inSpace, mapPos());
+		j.c.client.send(CMap({ pos : [0, 12, 34], ship : { x : 12.5, y : 34.5, sys : -1 }, robot : null, traveled : 0 }));
+		check("partida del servidor: el de CMap, si", until(() -> mapPos() == "0,12,34 nave 12.5"), mapPos());
 
 		// 3) aterriza en B: A pasa a los visitados con lo de su fila (como hace el juego, landOnPlanet); en el mapa en B
 		check("partida del servidor: aterriza en B", landOn(b));
@@ -4250,6 +4261,239 @@ class NetTest {
 		until(() -> j.s.state == SClosed);
 		j = join();
 		check("sitio: salida normal: vuelve donde estaba", placeIs(j.rec, 40.5, 45.5, 45, 0.75), place(j.rec));
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * El mapa de estrellas en el servidor (CMap, ServerMap): lo que dice el juego en el espacio va a su partida (sistemas y planetas de
+	 * su mapa, dentro del sector o del sistema, lo recorrido sin saltos, unos pocos por segundo); en un planeta o en el hangar, nada; la
+	 * partida del juego (CSaveRecord) ya no lo cambia. No se escribe en la base con cada CMap (lazyRecord): si al cabo de LAZY_SAVE s, al
+	 * salir y con la conexion cortada, y al volver esta donde estaba. Rejoindre lo pone el servidor (ExpOffline.joinSector)
+	 */
+	static function mapTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55220);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function marked( s : GameServer.Session ) return @:privateAccess server.worlds.dirtyRecords.exists(s.uid);
+		function lazy( s : GameServer.Session ) return @:privateAccess server.worlds.lazyRecords.exists(s.uid);
+		function unmark() @:privateAccess server.worlds.dirtyRecords = new Map();
+		// todo lo mandado hasta aqui ya se ha tratado
+		function sync( c : TestClient ) if( !synced(c) ) check("mapa: el servidor contesta", false);
+		function join( name : String, n : Int ) : { c : TestClient, s : GameServer.Session, rec : Dynamic } {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(55220);
+			until(() -> c.welcome != null);
+			if( c.firstTime == true ) c.client.send(CNewGame(false));
+			var rec : Dynamic = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SRecord(d): rec = haxe.Json.parse(NetZip.unpackString(d, 1 << 24)); default: } rec != null; }, 30);
+			return { c : c, s : sess(c), rec : rec };
+		}
+		function cut( j : { c : TestClient, s : GameServer.Session, rec : Dynamic } ) {
+			@:privateAccess j.c.client.channel.transport.close("cable cut");
+			until(() -> j.s.state == SClosed);
+		}
+		// el mapa de una partida (en memoria, la recibida o la de la base) y el de un CMap, para compararlos
+		function mapStr( u : Dynamic ) : String {
+			if( u == null ) return "sin partida";
+			var sh : Dynamic = u.ship, ro : Dynamic = u.robot, pos : Array<Int> = u.pos;
+			return "pos " + (pos == null ? "-" : pos.join(",")) + " nave " + (sh == null ? "-" : sh.x + "," + sh.y + (sh.sys == null ? "" : "@" + sh.sys))
+				+ " robot " + (ro == null ? "-" : ro.x + "," + ro.y) + " recorrido " + (u.traveled == null ? 0. : u.traveled);
+		}
+		function said( m : NetMap ) : String
+			return mapStr({ pos : m.pos, ship : m.ship == null ? null : { x : m.ship.x, y : m.ship.y, sys : m.ship.sys < 0 ? null : m.ship.sys }, robot : m.robot, traveled : m.traveled });
+		function savedMap( uid : String ) : String {
+			var row = server.db.getPlayer(uid);
+			return row == null || row.record == "" ? "sin partida" : mapStr(haxe.Json.parse(row.record).uni);
+		}
+		function cmap( pos : Array<Int>, sx : Float, sy : Float, sys : Int, rx : Float, ry : Float, traveled : Float ) : NetMap
+			return { pos : pos, ship : { x : sx, y : sy, sys : sys }, robot : { x : rx, y : ry }, traveled : traveled };
+		// lo que la nave de s puede recorrer de una vez como mucho (ServerMap.travel, con TRAVEL_HOLD s acumulados)
+		function holdOf( s : GameServer.Session ) : Float
+			return @:privateAccess (ServerMap.MAP_PX * ServerMap.TRAVEL_MARGIN * Hangar.mapSpeed(Hangar.currentShip(s.record)) * ServerMap.TRAVEL_HOLD + ServerMap.TRAVEL_SLACK);
+		// como si hubiera pasado mucho tiempo desde su ultimo CMap: lo que puede recorrer, a tope
+		function longAgo( s : GameServer.Session ) ServerMap.track(s).at -= 1000;
+
+		// 1) partida nueva, en el espacio: lo que dice el juego va a su partida, sin escribirla aun en la base
+		var j = join("Mia", 600);
+		check("mapa: partida nueva en el espacio", j.rec != null && j.rec.uni.space == true, mapStr(j.rec == null ? null : j.rec.uni));
+		var uid = j.s.uid, uni = j.s.record.uni;
+		var d = ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone);
+		var s0 = ExpData.ExpOffline.system(d, 0), s2 = ExpData.ExpOffline.system(d, 2);
+		var t0 = uni.traveled == null ? 0. : uni.traveled, stat0 = server.stats.count("ship");
+		sync(j.c);
+		@:privateAccess server.worlds.commit();
+		unmark();
+		var before = savedMap(uid);
+		var m = cmap([1, 2], 1150.5, 1020.25, 2, 700.5, 820.75, t0 + 300);
+		longAgo(j.s);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		check("mapa: en el sistema 2, con la nave y el robot donde dice", mapStr(j.s.record.uni) == said(m), mapStr(j.s.record.uni) + " / " + said(m));
+		check("mapa: lo recorrido, tambien en la Administracion", server.stats.count("ship") == stat0 + 300, "" + (server.stats.count("ship") - stat0));
+		until(() -> false, 1.2);
+		check("mapa: la partida no se marca con cada CMap (espera: lazyRecord)", !marked(j.s) && lazy(j.s));
+		check("mapa: ni se escribe aun en la base", savedMap(uid) == before, savedMap(uid));
+
+		// 2) sale al sector y entra en otro sistema: lo ultimo
+		m = cmap([0, s0.x, s0.y], 700.5, 820.5, -1, 702.5, 818.5, t0 + 450);
+		longAgo(j.s);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		check("mapa: en el sector, junto al sistema 0", mapStr(j.s.record.uni) == said(m), mapStr(j.s.record.uni));
+		var good = cmap([1, 2], 1100.5, 1300.5, 2, 690.5, 810.5, t0 + 600);
+		longAgo(j.s);
+		j.c.client.send(CMap(good));
+		sync(j.c);
+		check("mapa: de nuevo en el sistema 2", mapStr(j.s.record.uni) == said(good), mapStr(j.s.record.uni));
+
+		// 3) lo que no es de su mapa: el mensaje entero se ignora
+		var t = t0 + 600;
+		var bad : Array<{ why : String, m : NetMap }> = [
+			{ why : "un sistema que no existe", m : cmap([1, 999], 1100.5, 1300.5, 2, 690.5, 810.5, t + 10) },
+			{ why : "una casilla fuera del sector", m : cmap([0, d.sector.width, 10], 1100.5, 1300.5, -1, 690.5, 810.5, t + 10) },
+			{ why : "un planeta que no existe", m : cmap([2, 99999], 1100.5, 1300.5, 2, 690.5, 810.5, t + 10) },
+			{ why : "una posicion de otro tipo", m : cmap([3, 1], 1100.5, 1300.5, 2, 690.5, 810.5, t + 10) },
+			{ why : "la nave lejos del sector", m : cmap([0, s0.x, s0.y], 1e6, 300.5, -1, 690.5, 810.5, t + 10) },
+			{ why : "la nave en un sistema que no existe", m : cmap([1, 2], 1100.5, 1300.5, 77, 690.5, 810.5, t + 10) },
+			{ why : "la nave lejos del sistema", m : cmap([1, 2], 1100.5, 9000.5, 2, 690.5, 810.5, t + 10) },
+			{ why : "el robot fuera del sector", m : cmap([1, 2], 1100.5, 1300.5, 2, 690.5, -5000, t + 10) },
+			{ why : "un sistema de otro jugador sin ninguno en su mapa", m : cmap([1, ExpData.ExpOffline.FOREIGN_FIRST + 5], 1100.5, 1300.5, ExpData.ExpOffline.FOREIGN_FIRST + 5, 690.5, 810.5, t + 10) },
+		];
+		for( b in bad ) {
+			until(() -> false, 0.3);
+			j.c.client.send(CMap(b.m));
+			sync(j.c);
+			check("mapa: " + b.why + ", ignorado", mapStr(j.s.record.uni) == said(good), mapStr(j.s.record.uni));
+		}
+
+		// 4) lo recorrido: solo sube, y como mucho lo que su nave puede recorrer
+		var hold = holdOf(j.s), stat1 = server.stats.count("ship");
+		longAgo(j.s);
+		m = cmap([1, 2], 1100.5, 1300.5, 2, 690.5, 810.5, t + 1e9);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		var got = j.s.record.uni.traveled - t;
+		check("mapa: un salto enorme de lo recorrido cuenta solo lo que la nave puede recorrer", Math.abs(got - hold) < 0.01
+			&& Math.abs(server.stats.count("ship") - stat1 - hold) < 0.01, got + " / " + hold);
+		var t1 = j.s.record.uni.traveled;
+		m = cmap([1, 2], 1100.5, 1300.5, 2, 690.5, 810.5, 5);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		check("mapa: lo recorrido no baja", j.s.record.uni.traveled == t1, "" + j.s.record.uni.traveled);
+		longAgo(j.s);
+		m = cmap([1, 2], 1100.5, 1300.5, 2, 690.5, 810.5, 125);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		check("mapa: y sigue desde lo ultimo que dijo el juego", j.s.record.uni.traveled == t1 + 120, "" + (j.s.record.uni.traveled - t1));
+
+		// 5) unos pocos por segundo: los demas se ignoran
+		until(() -> false, 2.5);
+		longAgo(j.s);
+		var t2 = j.s.record.uni.traveled;
+		for( i in 0...20 ) j.c.client.send(CMap(cmap([1, 2], 1100.5, 1300.5, 2, 690.5, 810.5, 125 + i + 1)));
+		sync(j.c);
+		var n = j.s.record.uni.traveled - t2;
+		check("mapa: de 20 seguidos, solo unos pocos", n >= 8 && n <= 10 && !j.c.closed, "" + n);
+		// lo que se puede mandar vuelve con el tiempo
+		until(() -> false, 2.5);
+
+		// 6) la partida del juego con otro mapa no cambia nada
+		var kept = mapStr(j.s.record.uni);
+		var fake : SaveData.SaveInfo = haxe.Json.parse(haxe.Json.stringify(j.s.record));
+		fake.uni.pos = [1, 5];
+		fake.uni.ship = { x : 10.5, y : 20.5, sys : 5 };
+		fake.uni.robot = { x : 30.5, y : 40.5 };
+		fake.uni.traveled = j.s.record.uni.traveled + 5000;
+		j.c.client.send(CSaveRecord(NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(fake)))));
+		check("mapa: la partida del juego, tomada", recordTaken(j.c, j.s));
+		check("mapa: con otro mapa no cambia nada", mapStr(j.s.record.uni) == kept, mapStr(j.s.record.uni) + " / " + kept);
+
+		// 7) en la nodriza llegando del mapa, si; en el hangar, no
+		j.c.client.send(CWhere(WMother));
+		m = cmap([1, 3], 1000.5, 1000.5, 3, 650.5, 790.5, 125 + n + 50);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		var inMother = mapStr(j.s.record.uni);
+		check("mapa: CMap antes de acoplarse, en la nodriza", inMother.indexOf("pos 1,3 nave 1000.5,1000.5@3") == 0, inMother);
+		j.c.client.send(CWhere(WHangar));
+		j.c.client.send(CMap(cmap([1, 4], 1000.5, 1000.5, 4, 650.5, 790.5, 125 + n + 60)));
+		sync(j.c);
+		check("mapa: en el hangar, ignorado", mapStr(j.s.record.uni) == inMother, mapStr(j.s.record.uni));
+		j.c.client.send(CWhere(WNone));
+		sync(j.c);
+
+		// 8) al cabo de LAZY_SAVE s se escribe en la base
+		var l = @:privateAccess server.worlds.lazyRecords.get(uid);
+		if( l != null ) l.since -= 31;
+		check("mapa: al cabo de un rato, en la base", until(() -> savedMap(uid) == mapStr(j.s.record.uni), 3), savedMap(uid) + " / " + mapStr(j.s.record.uni));
+
+		// 9) cortada la conexion: al volver, el mismo sitio en el mapa
+		m = cmap([1, 4], 1050.5, 980.5, 4, 640.5, 780.5, 125 + n + 80);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		var last = mapStr(j.s.record.uni);
+		check("mapa: en el sistema 4", last.indexOf("pos 1,4 nave 1050.5,980.5@4") == 0, last);
+		check("mapa: aun sin escribir", savedMap(uid) != last, savedMap(uid));
+		cut(j);
+		check("mapa: cortada la conexion, en la base", savedMap(uid) == last, savedMap(uid));
+		j = join("Mia", 600);
+		check("mapa: al volver, el mismo sitio en el mapa", mapStr(j.rec.uni) == last, mapStr(j.rec.uni) + " / " + last);
+
+		// 10) en un planeta: lo pone el servidor al aterrizar, y un CMap no lo cambia
+		check("mapa: aterriza en su planeta", lands(j.c) == true);
+		var landed = mapStr(j.s.record.uni);
+		check("mapa: al aterrizar, junto a su planeta y sin nave en el mapa", landed.indexOf("pos 2," + TutoSetup.PLANET + " nave - ") == 0, landed);
+		j.c.client.send(CMap(cmap([1, 4], 1050.5, 980.5, 4, 640.5, 780.5, j.s.record.uni.traveled + 10)));
+		sync(j.c);
+		check("mapa: en un planeta, ignorado", mapStr(j.s.record.uni) == landed, mapStr(j.s.record.uni));
+
+		// 11) los sistemas de otros jugadores de su mapa: con uno abierto para ella, se puede estar en el
+		var p = join("Pia", 601);
+		check("mapa: Pia aterriza en su planeta", lands(p.c) == true);
+		p.c.client.send(CInvite(TutoSetup.PLANET, j.c.id));
+		check("mapa: Mia ve el sistema de Pia en su mapa", until(() -> ServerMap.track(j.s).foreign == 1), "" + ServerMap.track(j.s).foreign);
+		j.c.client.send(CTakeoff);
+		until(() -> j.s.instance == null);
+		var fsys = ExpData.ExpOffline.FOREIGN_FIRST + 17;
+		m = cmap([1, fsys], 1000.5, 1000.5, fsys, 640.5, 780.5, j.s.record.uni.traveled + 10);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		check("mapa: en el sistema de otro jugador", mapStr(j.s.record.uni).indexOf("pos 1," + fsys + " nave 1000.5,1000.5@" + fsys) == 0, mapStr(j.s.record.uni));
+
+		// 12) Rejoindre: el servidor la pone en el sector de su galaxia, como el juego (dentro de un sistema: junto a el, sin la nave)
+		m = cmap([1, 2], 1100.5, 1300.5, 2, 640.5, 780.5, j.s.record.uni.traveled + 10);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		var r = staffJoins(j.c, p.c.id);
+		check("mapa: Rejoindre a Pia", r.ok == true, Std.string(r));
+		check("mapa: desde un sistema, en el sector junto a el y sin la nave", mapStr(j.s.record.uni).indexOf("pos 0," + s2.x + "," + s2.y + " nave - ") == 0, mapStr(j.s.record.uni));
+		j.c.client.send(CMap(cmap([1, 3], 1100.5, 1300.5, 3, 640.5, 780.5, j.s.record.uni.traveled + 10)));
+		sync(j.c);
+		check("mapa: en el planeta de Pia, un CMap ignorado", mapStr(j.s.record.uni).indexOf("pos 0," + s2.x + "," + s2.y + " nave - ") == 0, mapStr(j.s.record.uni));
+		j.c.client.send(CTakeoff);
+		until(() -> j.s.instance == null);
+		m = cmap([0, 12, 13], 400.5, 430.5, -1, 640.5, 780.5, j.s.record.uni.traveled + 10);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		r = staffJoins(j.c, p.c.id);
+		check("mapa: desde el sector, alli mismo y con su nave", r.ok == true && mapStr(j.s.record.uni).indexOf("pos 0,12,13 nave 400.5,430.5 ") == 0, mapStr(j.s.record.uni));
+		j.c.client.send(CTakeoff);
+		until(() -> j.s.instance == null);
+
+		// 13) un numero que no es finito: el protocolo lo rechaza (fuera), y al volver, lo de antes
+		m = cmap([0, 12, 13], 410.5, 440.5, -1, 640.5, 780.5, j.s.record.uni.traveled + 10);
+		j.c.client.send(CMap(m));
+		sync(j.c);
+		last = mapStr(j.s.record.uni);
+		j.c.client.send(CMap(cmap([0, 12, 13], Math.NaN, 440.5, -1, 640.5, 780.5, j.s.record.uni.traveled + 20)));
+		check("mapa: NaN, fuera", until(() -> j.s.state == SClosed), j.c.lastEvent());
+		j = join("Mia", 600);
+		check("mapa: NaN no se ha tomado, y lo de antes sigue", mapStr(j.rec.uni) == last, mapStr(j.rec.uni) + " / " + last);
 		server.stop();
 		clients = [];
 	}
@@ -9235,6 +9479,30 @@ class NetTest {
 		return c;
 	}
 
+	static var syncPings = 0;
+
+	/**
+	 * todo lo que c ha mandado hasta aqui ya lo ha tratado el servidor: contesta a un ping mandado detras. NetClient se queda los SPong
+	 * (mide su ping, no llegan a msgs): este lleva una hora de hace mucho, distinta cada vez, y se ve en lo que mide (client.ping). Otro
+	 * suyo (uno cada 2 s) puede taparlo en la misma vuelta: entonces se manda otro
+	 */
+	static function synced( c : TestClient ) : Bool {
+		for( _ in 0...5 ) {
+			var back = 100000. * ++syncPings;
+			c.client.send(CPing(haxe.Timer.stamp() - back));
+			if( until(() -> c.client.ping >= back && c.client.ping < back + 60, 1) ) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * la partida que c acaba de mandar (CSaveRecord) ya la ha tratado el servidor: ha leido lo mandado antes (synced) y no espera
+	 * ninguna (GameServer.pendingRecord, una cada 2 s). Sin mirar lo que toma de ella, que cada vez es menos
+	 */
+	static function recordTaken( c : TestClient, s : GameServer.Session ) : Bool {
+		return synced(c) && until(() -> s.pendingRecord == null, 6);
+	}
+
 	/** identite.g55 (Identity.load): rota (leida pero no es una identidad) se aparta y se crea otra; ilegible no se toca */
 	static function identityTest( dir : String ) {
 		deleteDir(dir);
@@ -9281,7 +9549,9 @@ class NetTest {
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
 			CAdminUid(AUnban, "0123456789abcdef", ""), CAdminQuery(QPlayers, "f=r|s=bo"), CAdminQuery(QChat, "c=v|p=ana|s=a|b"), CAdmin(AChatRule, 0, "deathgap=10"), CDied(DLava), CLeaveAccess("ab12cd34", 31), CWhere(WMother), CStaffJoin(7), CHide(true),
-			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15")];
+			CGiftSend("0123456789abcdef", [{ k : 5, n : 20 }, null, { k : 7, n : 1 }, null], [null, { k : 3, n : 2 }]), CGiftClaim(12), CJoinByName("Éloïse#2"), CActive, CAdmin(AIdle, 0, "15"),
+			CMap({ pos : [1, 3], ship : { x : 812.5, y : 64.25, sys : 3 }, robot : { x : 100.5, y : -20.75 }, traveled : 123456.125 }),
+			CMap({ pos : [], ship : null, robot : null, traveled : 0. })];
 		var ss : Array<ServerMsg> = [SServerHello("srv", b32, b32, b64, true), SWelcome(3, "Bob#2", Manager, true, 123.5, false),
 			SRefuse(RBanned, "x"), SPong(1.25, 2.5), SPlayers([{ id : 1, name : "a", role : 2, grants : 3, bonus : 0, place : "" }]),
 			SUserJoin({ id : 2, name : "b", role : 0, grants : 1, bonus : 10, place : "BIMars|3" }), SUserLeave(9), STalk(-1, "srv", CServer, "m"),

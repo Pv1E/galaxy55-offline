@@ -47,6 +47,15 @@ class MultiSession {
 	/** lo ultimo que ha mandado el servidor de cada cantina de tu nave en esta conexion (NetChest, clave "x,y,z" con z + SHIP_Z):
 	    la ventana en espera la ensena mientras llega su SChest, a bordo y en la nodriza */
 	public var shipChests = new Map<String, Protocol.BlockInventory>();
+	/**
+	 * el mapa de estrellas dicho al servidor con CMap (GalaxyApp.mpMap): lo ultimo mandado ("" en una conexion nueva: lo dice una vez al
+	 * abrir el mapa), cuando (haxe.Timer.stamp) y si la nave iba en marcha (al pararse lo dice ya). Mientras cambia, uno cada MAP_EVERY s
+	 * como mucho: el servidor ignora los de mas de unos pocos por segundo (ServerMap)
+	 */
+	public var mapSent = "";
+	public var mapAt = -1e9;
+	public var mapMoving = false;
+	public static inline var MAP_EVERY = 5.;
 	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
 	public var hidden(default, null) = false;
 	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */
