@@ -45483,6 +45483,14 @@ NodeHttp.prototype = {
 			return null;
 		}
 	}
+	,sessionKey: function(req) {
+		var t = this.sessionToken(req);
+		if(t == null) {
+			return null;
+		} else {
+			return WebStore.hashToken(t).toString("hex");
+		}
+	}
 	,sessionOf: function(req) {
 		var t = this.sessionToken(req);
 		if(t == null) {
@@ -45567,10 +45575,10 @@ NodeHttp.prototype = {
 		this.busyLogged = now;
 	}
 	,sameOrigin: function(req) {
-		var origin = req.headers["origin"];
-		if(origin == null || this.selfOrigin == null) {
+		if(this.selfOrigin == null) {
 			return true;
 		}
+		var origin = req.headers["origin"];
 		return origin == this.selfOrigin;
 	}
 	,route: function(req,res,method,path,query) {
@@ -45596,6 +45604,11 @@ NodeHttp.prototype = {
 			var t = this.sessionToken(req);
 			var p = t == null ? Promise.resolve(null) : this.store.deleteSession(t);
 			return p.then(function(_) {
+				if(t != null && _gthis.config.sessionEnded != null) {
+					var _gthis1 = _gthis.config;
+					var tmp = WebStore.hashToken(t).toString("hex");
+					_gthis1.sessionEnded(tmp);
+				}
 				res.setHeader("Set-Cookie",_gthis.cookie(_gthis.sessionName,"","/",0));
 				res.statusCode = 204;
 				NodeHttp.noStore(res);
@@ -45664,6 +45677,10 @@ NodeHttp.prototype = {
 		return this.sessionOf(req).then(function(s) {
 			if(s == null) {
 				NodeHttp.sendError(res,401,"no_session","not logged in");
+				return Promise.resolve(null);
+			}
+			if(_gthis.config.banned != null && _gthis.config.banned(s.etwinId)) {
+				NodeHttp.sendError(res,403,"banned","this account is banned from the server");
 				return Promise.resolve(null);
 			}
 			if(!_gthis.isOperator(s.etwinId) && (!_gthis.within(res,_gthis.accountLimit,s.etwinId) || write && !_gthis.within(res,_gthis.writeLimit,s.etwinId))) {
@@ -46254,6 +46271,12 @@ NodeServer.run = function(host,port,webPort) {
 	NodeServer.server.adventureGrants = true;
 	var tmp = NodeServer.env("GALAXY55_REQUIRE_ETWIN");
 	NodeServer.server.requireAccount = tmp != "0";
+	if(!NodeServer.server.requireAccount) {
+		files.log("WARNING: GALAXY55_REQUIRE_ETWIN=0, players can join without an Eternaltwin account (tests only)");
+	}
+	if(port != null) {
+		files.log("WARNING: GALAXY55_PORT is set, the TCP port of the PC game is open on " + host + ":" + port + " (tests only)");
+	}
 	NodeServer.server.officialKubesOnly();
 	NodeServer.server.loadKubes(null);
 	var tmp = NodeServer.env("GALAXY55_ANTICHEAT");
@@ -46346,6 +46369,10 @@ NodeServer.openHttp = function(port) {
 		}
 	}, isOperator : function(id) {
 		return Object.prototype.hasOwnProperty.call(NodeServer.server.operators.h,id);
+	}, banned : NodeServer.banned, sessionEnded : function(key) {
+		NodeServer.closeSockets(function(k,_) {
+			return k == key;
+		},"logged out");
 	}, gallery : new KubeGalleryStore(webDb), serverKubes : function() {
 		return NodeServer.server.kubes.list;
 	}, log : function(s) {
@@ -46394,12 +46421,14 @@ NodeServer.openWebSocket = function() {
 		NodeServer.server.files.log("web: SELF_URL is not set, the WebSocket accepts any Origin (development only)");
 	}
 	NodeServer.ws = NodeWsListener.attach(NodeServer.http.server,origin,function(req) {
+		var key = NodeServer.http.sessionKey(req);
 		return NodeServer.http.socketSession(req).then(function(s) {
 			if(s == null) {
 				return null;
-			} else {
-				return { id : s.etwinId, name : s.name};
 			}
+			var acc = { id : s.etwinId, name : s.name};
+			NodeServer.wsKeys.set(acc,key);
+			return acc;
 		});
 	},function(s) {
 		NodeServer.server.files.log(s);
@@ -46407,13 +46436,78 @@ NodeServer.openWebSocket = function() {
 	if(!NodeServer.wsSource) {
 		NodeServer.wsSource = true;
 		NodeServer.server.addSource(function() {
-			if(NodeServer.ws == null) {
-				return null;
-			} else {
-				return NodeServer.ws.accept();
+			var t = NodeServer.ws == null ? null : NodeServer.ws.accept();
+			if(t != null) {
+				NodeServer.wsLive.push(t);
 			}
+			return t;
 		});
+		NodeServer.revalidateTimer = global.setInterval(NodeServer.revalidate,60000);
+		NodeServer.revalidateTimer.unref();
 	}
+};
+NodeServer.banned = function(etwinId) {
+	if(Object.prototype.hasOwnProperty.call(NodeServer.server.operators.h,etwinId)) {
+		return false;
+	}
+	var uid = NodeServer.server.db.findIdentity("etwin",etwinId);
+	if(uid != null) {
+		return Object.prototype.hasOwnProperty.call(NodeServer.server.files.banned.h,uid);
+	} else {
+		return false;
+	}
+};
+NodeServer.closeSockets = function(cut,why) {
+	var live = [];
+	var _g = 0;
+	var _g1 = NodeServer.wsLive;
+	while(_g < _g1.length) {
+		var t = _g1[_g];
+		++_g;
+		if(t.get_closed()) {
+			continue;
+		}
+		var acc = t.account();
+		if(acc != null && cut(NodeServer.wsKeys.get(acc),acc)) {
+			t.close(why);
+		} else {
+			live.push(t);
+		}
+	}
+	NodeServer.wsLive = live;
+};
+NodeServer.revalidate = function() {
+	NodeServer.closeSockets(function(_,acc) {
+		return NodeServer.banned(acc.id);
+	},"banned");
+	var keys = [];
+	var _g = 0;
+	var _g1 = NodeServer.wsLive;
+	while(_g < _g1.length) {
+		var acc = _g1[_g++].account();
+		var k = acc == null ? null : NodeServer.wsKeys.get(acc);
+		if(k != null && keys.indexOf(k) < 0) {
+			keys.push(k);
+		}
+	}
+	if(keys.length == 0) {
+		return;
+	}
+	NodeServer.http.store.liveSessions(keys).then(function(live) {
+		NodeServer.closeSockets(function(k,_) {
+			if(k != null && keys.indexOf(k) >= 0) {
+				return live.indexOf(k) < 0;
+			} else {
+				return false;
+			}
+		},"session ended");
+		return null;
+	},function(e) {
+		if(!PgGate.isBusy(e)) {
+			NodeServer.log("web: cannot check the sessions of the open games (" + NodeServer.errorText(e) + ")");
+		}
+		return null;
+	});
 };
 NodeServer.shutdown = function(code) {
 	if(code > NodeServer.exitCode) {
@@ -46425,6 +46519,9 @@ NodeServer.shutdown = function(code) {
 	NodeServer.stopping = true;
 	if(NodeServer.loop != null) {
 		global.clearInterval(NodeServer.loop);
+	}
+	if(NodeServer.revalidateTimer != null) {
+		global.clearInterval(NodeServer.revalidateTimer);
 	}
 	if(NodeServer.ws != null) {
 		try {
@@ -63959,6 +64056,18 @@ WebStore.prototype = {
 			return { etwinId : o.etwin_id, name : o.display, created : WebStore.time(o.created), expires : WebStore.time(o.expires)};
 		});
 	}
+	,liveSessions: function(keys) {
+		if(keys.length == 0) {
+			return Promise.resolve([]);
+		}
+		return this.pool.query("SELECT encode(token_hash, 'hex') AS k FROM web_sessions WHERE token_hash = ANY(ARRAY(SELECT decode(k, 'hex') FROM unnest($1::text[]) AS k)) AND expires > now()",[keys]).then(function(r) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = r.rows;
+			while(_g1 < _g2.length) _g.push(_g2[_g1++].k);
+			return _g;
+		});
+	}
 	,deleteSession: function(token) {
 		return this.pool.query("DELETE FROM web_sessions WHERE token_hash = $1",[WebStore.hashToken(token)]);
 	}
@@ -74269,6 +74378,9 @@ NodeServer.WEB_DB_QUEUE = 64;
 NodeServer.WEB_DB_WAIT_MS = 10000;
 NodeServer.HTTP_DEFAULT_PORT = 8080;
 NodeServer.wsSource = false;
+NodeServer.wsLive = [];
+NodeServer.wsKeys = new WeakMap();
+NodeServer.REVALIDATE_MS = 60000;
 NodeTransport.INBOX_MAX = 8388608;
 NodeWsListener.WAITING_MAX = 256;
 NodeWsListener.MAX_PAYLOAD = 4194304;
