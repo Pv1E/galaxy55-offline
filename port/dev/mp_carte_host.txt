@@ -1,0 +1,37 @@
+# multijugador (anadido del port), con port/dev/mp_carte_guest.txt: el mapa de estrellas del invitado llega al servidor del anfitrion
+# con CMap (no con la partida guardada). mp servermap 2 dice lo que tiene el servidor al pararse la nave y en pleno vuelo por el
+# sector; alli el anfitrion le echa (como una conexion cortada: el juego no manda nada mas) y al volver (jugador 3) sale donde lo
+# dejo el servidor (print pos del invitado)
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_carte_host.txt,port/dev/mp_carte_guest.txt" -Timeout 600
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55333
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+waitfor mpplayers2 30000
+# la nave del invitado sale al sector y se para
+waitfor mpsaidarret 40000
+wait 30
+mp servermap 2
+mp say lu1
+# vuela por el sector: se le echa en pleno vuelo
+waitfor mpsaidenvol 40000
+wait 20
+mp servermap 2
+mp admin 2 2
+wait 30
+mp servermap 2
+# vuelve: el mismo sitio que tenia el servidor
+waitfor mpsaidvuelta 60000
+wait 10
+mp servermap 3
+mp say lu3
+waitfor mpsaidfin 40000
+wait 10
+mp leave

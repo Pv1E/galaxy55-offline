@@ -96,6 +96,10 @@ class Session {
 	public var cheat : ServerAnticheat.CheatTrack;
 	/** cuando hizo algo por ultima vez (ServerIdle: los inactivos salen) */
 	public var idle : ServerIdle.IdleTrack;
+	/** su mapa de estrellas en esta conexion (ServerMap): lo que ha dicho de lo recorrido y lo que aun puede recorrer */
+	public var map : ServerMap.MapTrack;
+	/** CLife: unas pocas por segundo como mucho (el juego manda 2); las de mas se ignoran (ServerLife.said) */
+	public var lifeRate = new TokenBucket(4, 8);
 
 	public function new( id : Int, t : Transport ) {
 		this.id = id;
@@ -921,6 +925,8 @@ class GameServer {
 			adminQuery(s, q, arg);
 		case [SPlay, CSetMode(creative)]:
 			if( !s.has(GCreative) ) return;
+			// a supervivencia: con la vida llena, como el juego (GameView.netSetMode); si ya lo estaba, nada
+			if( s.creative && !creative ) worlds.life.full(s);
 			s.creative = creative;
 			saveMode(s);
 			s.send(SMode(creative));
@@ -935,6 +941,8 @@ class GameServer {
 			// al hangar o a la nodriza: el sitio de su partida, el ultimo en el planeta (despues ya no llegan estados, away)
 			if( worlds.keepPlace(s) ) worlds.markRecord(s);
 			s.clientPlace = w;
+			// en la nodriza llegando del mapa: al volver, dentro (SaveInfo.inMother); al salir de ella, ya no
+			worlds.keepMother(s);
 			whereChanged(s);
 			// el hangar se juega en el cliente: sus cantinas de la nave como estan aqui (las de a bordo, que mandan), para que no
 			// deje quitar una con algo dentro (ShipChests)
