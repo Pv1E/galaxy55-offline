@@ -1,7 +1,7 @@
 // Seguridad del servidor de Eternaltwin (anadido del port, fix/chat-safety): lo que llega de fuera por HTTP y WebSocket, contra un
 // servidor en marcha (node build/server.js, con su .env). Redirecciones de /oauth/login y /oauth/callback (next= solo una ruta de
 // esta pagina), rutas de /api/files (.., barras, caracteres reservados de Windows, nombres muy largos, NUL), archivos fuera de la
-// carpeta web, peticiones de otro origen y una trama WebSocket de 5 MiB (se corta esa conexion, el servidor sigue). Con la base del
+// carpeta web, peticiones de otro origen o sin Origin y una trama WebSocket de 5 MiB (se corta esa conexion, el servidor sigue). Con la base del
 // .env de la carpeta de trabajo (GALAXY55_DATABASE_URL y GALAXY55_DATABASE_SCHEMA), tambien una sesion cuyo nombre de Eternaltwin
 // lleva una baliza y un U+202E: /api/session lo da sin el U+202E (las paginas lo ponen con textContent).
 // Uso, desde la raiz del repo: node port/dev/web_seguridad.js [http://localhost:50152]
@@ -100,6 +100,9 @@ async function main() {
 	check("web: nada fuera de la carpeta web", blocked === out.length, blocked + "/" + out.length);
 	const xo = await get("/api/logout", { Origin: "https://evil.example" }, "POST");
 	check("web: una peticion que cambia algo desde otra web: rechazada", xo.status === 403, xo.status);
+	// sin Origin tampoco (los navegadores lo mandan siempre con POST, PUT y DELETE)
+	const no = await get("/api/logout", {}, "POST");
+	check("web: una peticion que cambia algo sin Origin: rechazada", no.status === 403, no.status);
 
 	// una trama WebSocket de 5 MiB (mas de maxPayload): se cierra esa conexion (1009), el servidor sigue
 	const code = await new Promise(function( done ) {

@@ -19,6 +19,10 @@ typedef NodeHttpConfig = {
 	var played : Null<String -> Null<Bool>>;
 	/** la cuenta es del staff (GALAXY55_OPERATORS): la moderacion de la galeria de kubes */
 	var isOperator : Null<String -> Bool>;
+	/** la cuenta esta prohibida en el servidor (bannis.txt; nunca un operador): /api le contesta 403 */
+	var banned : Null<String -> Bool>;
+	/** una sesion se ha cerrado (POST /api/logout): el sha-256 de su token en hexadecimal (NodeServer corta su WebSocket) */
+	var sessionEnded : Null<String -> Void>;
 	/** la galeria de kubes (KubeGalleryHttp, /api/kubes); null: sin galeria */
 	var gallery : Null<KubeGalleryStore>;
 	/** los kubes del servidor (la galeria no acepta sus nombres de un jugador); null: ninguno */
@@ -33,7 +37,9 @@ typedef NodeHttpConfig = {
  *   minutos); GET /oauth/callback: solo con ese state, el code por un token (/oauth/token, client_id y secreto en Basic) y el
  *   token por la cuenta (/api/v1/auth/self); se abre la sesion: un token de 32 bytes al azar en la cookie g55_session, su
  *   sha-256 en web_sessions, 30 dias. /oauth/login da AUTH_BURST state por IP y despues AUTH_PER_MINUTE por minuto.
- * - GET /api/session, POST /api/logout, GET /api/status (nombre, version, jugadores conectados).
+ * - GET /api/session, POST /api/logout (borra la sesion; su WebSocket se cierra), GET /api/status (nombre, version, jugadores
+ *   conectados). Lo que pide sesion contesta 403 a una cuenta prohibida en el servidor (bannis.txt).
+ * - Lo que no es GET ni HEAD solo desde la pagina del juego: con Origin, y el de SELF_URL.
  * - /api/files: los archivos de la cuenta (WebStore): GET lista; GET, PUT y DELETE /api/files/<ruta>, con la version en ETag y
  *   If-Match (dos pestanas no se pisan), If-None-Match: * para crear; GET ...?previous: la version anterior.
  * - /api/kubes: la galeria de kubes (KubeGalleryHttp).
@@ -198,6 +204,12 @@ class NodeHttp {
 		return t != null && TOKEN.match(t) ? t : null;
 	}
 
+	/** la sesion de la peticion como la guarda la base (sha-256 del token en hexadecimal); null sin cookie */
+	public function sessionKey( req : IncomingMessage ) : Null<String> {
+		var t = sessionToken(req);
+		return t == null ? null : WebStore.hashToken(t).toString("hex");
+	}
+
 	/** la sesion de la peticion (cookie g55_session); null sin cookie, caducada o desconocida */
 	public function sessionOf( req : IncomingMessage ) : Promise<Null<WebSession>> {
 		var t = sessionToken(req);
@@ -275,9 +287,13 @@ class NodeHttp {
 		busyLogged = now;
 	}
 
+	/**
+	 * la peticion viene de la pagina del juego. Sin Origin no: los navegadores lo mandan siempre con PUT, POST y DELETE (fetch, aun
+	 * con keepalive), y lo que no es un navegador no tiene por que escribir en una cuenta. Sin SELF_URL (desarrollo), todo vale
+	 */
 	function sameOrigin( req : IncomingMessage ) : Bool {
+		if( selfOrigin == null ) return true;
 		var origin : String = req.headers.get("origin");
-		if( origin == null || selfOrigin == null ) return true;
 		return origin == selfOrigin;
 	}
 
@@ -306,6 +322,8 @@ class NodeHttp {
 				var t = sessionToken(req);
 				var p : Promise<Dynamic> = t == null ? Promise.resolve(null) : store.deleteSession(t);
 				return p.then(function(_) {
+					// y su WebSocket, si el juego sigue abierto en otra pestana
+					if( t != null && config.sessionEnded != null ) config.sessionEnded(WebStore.hashToken(t).toString("hex"));
 					res.setHeader("Set-Cookie", cookie(sessionName, "", "/", 0));
 					res.statusCode = 204;
 					noStore(res);
@@ -379,6 +397,11 @@ class NodeHttp {
 		return sessionOf(req).then(function( s : WebSession ) : Promise<Dynamic> {
 			if( s == null ) {
 				sendError(res, 401, "no_session", "not logged in");
+				return Promise.resolve(null);
+			}
+			// prohibida en el servidor: ni sus archivos ni la galeria (el juego ya la rechaza al entrar)
+			if( config.banned != null && config.banned(s.etwinId) ) {
+				sendError(res, 403, "banned", "this account is banned from the server");
 				return Promise.resolve(null);
 			}
 			if( !isOperator(s.etwinId) && (!within(res, accountLimit, s.etwinId) || (write && !within(res, writeLimit, s.etwinId))) )
