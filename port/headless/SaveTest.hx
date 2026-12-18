@@ -47,7 +47,8 @@ class SaveTest {
 		for( f in [{ n : "tablas", f : tables }, { n : "ida y vuelta", f : roundTrip }, { n : "desconocidos", f : unknownNames },
 			{ n : "migracion", f : migration }, { n : "recuperacion", f : recovery }, { n : "mejoras", f : upgrades },
 			{ n : "eventos", f : calendarEvents }, { n : "remplazo en el terreno", f : replacementCells }, { n : "bioma desconocido", f : unknownBiome },
-			{ n : "servidor", f : serverRecord }, { n : "mapa de otros jugadores", f : foreignMapIds }] ) {
+			{ n : "servidor", f : serverRecord }, { n : "mapa de otros jugadores", f : foreignMapIds },
+			{ n : "ajustes", f : settingsBounds }] ) {
 			var t = haxe.Timer.stamp();
 			try f.f() catch( e : Dynamic ) check(f.n + ": sin excepciones", false, Std.string(e) + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
 			times.push(f.n + " " + Std.int((haxe.Timer.stamp() - t) * 1000));
@@ -577,6 +578,37 @@ class SaveTest {
 			check(what + ": se vuelve a leer igual", SaveData.read(id) != null && SaveData.read(id).name == want);
 		}
 		SaveData.delete(id);
+	}
+
+	// ---------------------------------------------------------------- ajustes
+
+	/**
+	 * settings.json roto o editado a mano (Settings.load): sensibilidad, volumen y limite de FPS de los que dejan Opciones, campo de
+	 * vision de 30 a 120; lo que no es un numero deja el de antes
+	 */
+	static function settingsBounds() {
+		var path = Settings.dir() + "/settings.json";
+		var before = exists(path) ? sys.io.File.getContent(path) : null;
+		function load( json : String ) : String {
+			sys.io.File.saveContent(path, json);
+			Settings.fov = 70;
+			Settings.mouseSens = 1;
+			Settings.volume = 80;
+			Settings.maxFps = 0;
+			Settings.load();
+			return "fov=" + Settings.fov + " sens=" + Settings.mouseSens + " vol=" + Settings.volume + " fps=" + Settings.maxFps;
+		}
+		var got = load('{"fov":100000,"mouseSens":-50,"volume":1e9,"maxFps":-5}');
+		check("ajustes muy grandes o negativos: dentro de lo que dejan Opciones", Settings.fov == Settings.FOV_MAX && Settings.mouseSens == Settings.SENS_MIN
+			&& Settings.volume == 100 && Settings.maxFps == 0, got);
+		got = load('{"fov":-3,"mouseSens":1e300,"volume":-20,"maxFps":7}');
+		check("ajustes muy pequenos: dentro de lo que dejan Opciones", Settings.fov == Settings.FOV_MIN && Settings.mouseSens == Settings.SENS_MAX
+			&& Settings.volume == 0 && Settings.maxFps == 0, got);
+		got = load('{"fov":"x","mouseSens":true,"volume":[1],"maxFps":"60"}');
+		check("ajustes que no son numeros: los de antes", Settings.fov == 70 && Settings.mouseSens == 1 && Settings.volume == 80 && Settings.maxFps == 0, got);
+		got = load('{"fov":90,"mouseSens":1.7,"volume":35,"maxFps":144}');
+		check("ajustes de Opciones: tal cual", Settings.fov == 90 && Settings.mouseSens == 1.7 && Settings.volume == 35 && Settings.maxFps == 144, got);
+		if( before == null ) sys.FileSystem.deleteFile(path) else sys.io.File.saveContent(path, before);
 	}
 
 	// ---------------------------------------------------------------- multijugador
