@@ -282,6 +282,9 @@ class WorldData {
 	/** la capa del mar ya esta quitada */
 	function seaDropEnd() {}
 
+	/** anadido del port: la bajada ha dejado en aire la celda key de la capa, un cambio de la partida (en editMap) que era mar */
+	function seaEditCleared( key : Int ) {}
+
 	/** el volumen de la nave unido a este mundo (World.ship); en los datos solos no hay */
 	function shipWorld() : WorldData return null;
 
@@ -477,6 +480,23 @@ class WorldData {
 		return l;
 	}
 
+	/**
+	 * anadido del port: (x, y, z) esta dentro de la nave en su sitio de ahora, en su caja y con algo de ella debajo. Una partida
+	 * guardada dentro cuando la nave estaba en otro sitio (el propietario del planeta la ha movido pilotando) queda fuera
+	 */
+	public function inShip( x : Float, y : Float, z : Float ) : Bool {
+		var ship = shipWorld();
+		if( ship == null || z < SHIP_Z ) return false;
+		var lx = Std.int(shipLocal(x, shipDX)), ly = Std.int(shipLocal(y, shipDY));
+		if( lx >= ship.size || ly >= ship.size ) return false;
+		var lz = Std.int(z) - SHIP_Z;
+		while( lz >= 0 ) {
+			if( ship.block(lx, ly, lz) != null ) return true;
+			lz--;
+		}
+		return false;
+	}
+
 	function shipBlock( x : Int, y : Int, z : Int ) : Block {
 		var ship = shipWorld();
 		if( ship == null ) return null;
@@ -605,6 +625,12 @@ class WorldData {
 			if( key < 0 ) continue;
 			var lvl = gi >> 16;
 			var b = (gi & 0xFFFF) == 0 ? null : Block.all[gi & 0xFFFF];
+			// anadido del port: el mar no sube por encima de su nivel (WorldProcess.updateFlood); uno guardado alli es el de una capa ya
+			// bajada que el servidor no volvia a guardar (seaEditCleared) y que volvia una capa por encima del mar: aire
+			if( lvl == 0 && b != null && b == seaBlock && (key & (HEIGHT - 1)) > seaLevel ) {
+				b = null;
+				gi = 0;
+			}
 			noteGenerated(key);
 			setCell(key, localId(b));
 			editMap.set(key, gi);
@@ -727,6 +753,7 @@ class WorldData {
 		for( k in [for( k in editMap.keys() ) if( (k & (HEIGHT - 1)) == z && cell(k) == seaId ) k] ) {
 			editMap.set(k, 0);
 			waterLvl.remove(k);
+			seaEditCleared(k);
 		}
 		for( col in 0...cols ) {
 			var p = (col << ZBITS) | z;

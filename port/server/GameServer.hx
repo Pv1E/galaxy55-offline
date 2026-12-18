@@ -221,6 +221,8 @@ class GameServer {
 	 * da los tiempos): en total, por IP y en cada vuelta; los de mas esperan su turno
 	 */
 	var helloRate = new TokenBucket(3, 10);
+	/** comprobar una contrasena (ServerFiles.checkPassword) cuesta ~0,1 s en este hilo: una por segundo para todos */
+	var passwordRate = new TokenBucket(1, 2);
 	var helloByIp = new Map<String, TokenBucket>();
 	var helloIps = 0;
 	var hellos = 0;
@@ -697,6 +699,8 @@ class GameServer {
 			if( hellos >= HELLOS_PER_PUMP || !helloAllowed(s.ip) ) return false;
 			hellos++;
 			return true;
+		case CLogin(_, _, _, _, _) if( s.state == SLogin && files.hasPassword() ):
+			return passwordRate.take();
 		case CLand(_, _), CTakeoff, CNewGame(_), CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_),
 			CLeaveAccess(_, _), CSaveShip(_, _, _):
 			return s.heavyRate.take();
@@ -955,7 +959,8 @@ class GameServer {
 			refuse(s, RBanned, "");
 			return;
 		}
-		if( !files.checkPassword(password) ) {
+		// el anfitrion en su propio juego (LocalTransport) no da contrasena (MultiSession.host): la pone el, no se le pide
+		if( !s.local && !files.checkPassword(password) ) {
 			refuse(s, RPassword, "");
 			return;
 		}

@@ -9,7 +9,8 @@ import WebStore;
  * Las peticiones de la galeria de kubes (anadido del port), en /api/kubes:
  * - GET /api/kubes?view=latest|random|popular&offset=n&q=texto: los kubes validados (pagina /kubes; q: buscar en su nombre y en el del
  *   autor); GET /api/kubes/<id>/image: su imagen;
- *   GET /api/kubes/<id>/model: su forma y sus caras, para la vista 3D de la pagina (kubeview.js); POST y DELETE
+ *   GET /api/kubes/<id>/model: su forma y las caras que dibuja, para la vista 3D de la pagina (kubeview.js; el staff ve las mismas
+ *   en GET /api/kubes/staff/<id>/<cur|old>.model antes de validar); POST y DELETE
  *   /api/kubes/<id>/like: el like de la cuenta (uno por cuenta, no a los suyos).
  * - GET /api/kubes/mine: lo que la cuenta ha mandado (el editor ensena su estado); POST /api/kubes/mine/<archivo>: manda un kube
  *   del editor ({ charter: true, desc, kube, image, back }: la descripcion y, en base64, el .kube, su imagen y la del otro lado y
@@ -17,7 +18,8 @@ import WebStore;
  *   tal cual ni un kube con el nombre de algo del juego (KubeOriginality), ni mas de DAILY kubes al dia; el staff si.
  * - Staff (GALAXY55_OPERATORS), comprobado aqui en cada peticion: GET /api/kubes/staff.js, la pagina de moderacion (solo se le
  *   manda a el: no esta entre los archivos del sitio); GET /api/kubes/staff?list=pending|refused|online|withdrawn&q=texto; GET
- *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl }.
+ *   /api/kubes/staff/<id>/<cur|old>.<png|kube> y <cur|old>-back.png (el otro lado y abajo); POST /api/kubes/staff/<id> { action: approve|refuse|unrefuse|impl, version, impl };
+ *   POST /api/kubes/staff/<id> { action: delete, version }: borra de la base un kube retirado o rechazado (nada se borra solo).
  */
 @:access(NodeHttp)
 class KubeGalleryHttp {
@@ -119,16 +121,21 @@ class KubeGalleryHttp {
 
 	/**
 	 * Lo que dibuja la vista 3D de la pagina (KubeView, como la vista previa del editor): la forma, el render, la caja, la luz y las
-	 * caras (en base64, como en KubeCore.NetKube). Ni el .kube ni su receta: descargarlo es cosa del staff
+	 * caras (en base64, como en KubeCore.NetKube). Ni el .kube ni su receta: descargarlo es cosa del staff. Solo las caras que la
+	 * forma dibuja (used), las que el staff ha visto al validar (staff: la pagina de moderacion, sin cache); las demas van vacias
 	 */
-	static function sendModel( res : ServerResponse, k : KubeCore.NetKube ) {
+	static function sendModel( res : ServerResponse, k : KubeCore.NetKube, staff = false ) {
+		var used = KubeCore.SHAPES[k.shape].faces;
+		var faces = haxe.io.Bytes.alloc(k.faces.length);
+		for( f in used ) faces.blit(f * KubeCore.FACE_BYTES, k.faces, f * KubeCore.FACE_BYTES, KubeCore.FACE_BYTES);
 		var body = Buffer.from(haxe.Json.stringify({ shape : k.shape, render : k.render, box : k.box, light : k.light, reach : k.reach,
-			faces : haxe.crypto.Base64.encode(k.faces) }));
+			faces : haxe.crypto.Base64.encode(faces), used : used }));
 		res.statusCode = 200;
 		res.setHeader("Content-Type", "application/json; charset=utf-8");
 		res.setHeader("Content-Length", Std.string(body.length));
-		// como la imagen: la direccion lleva la version (?v=)
-		res.setHeader("Cache-Control", "public, max-age=3600");
+		// como la imagen: la direccion lleva la version (?v=). La del staff no se guarda
+		if( staff ) NodeHttp.noStore(res);
+		else res.setHeader("Cache-Control", "public, max-age=3600");
 		res.end(body);
 	}
 
@@ -275,7 +282,11 @@ class KubeGalleryHttp {
 		});
 	}
 
-	static var VERSION_FILE = ~/^(cur|old)(\.kube|\.png|-back\.png)$/;
+	/**
+	 * las imagenes de una version las hace el editor del jugador, aparte del .kube: .model son las caras del propio .kube (lo que
+	 * ensenan la vista 3D de la pagina y el juego), que el staff ve antes de validar
+	 */
+	static var VERSION_FILE = ~/^(cur|old)(\.kube|\.png|-back\.png|\.model)$/;
 
 	function staff( req : IncomingMessage, res : ServerResponse, method : String, parts : Array<String>, q : Map<String, String> ) : Null<Promise<Dynamic>> {
 		if( parts.length == 1 ) {
@@ -307,6 +318,12 @@ class KubeGalleryHttp {
 					else sendImage(res, v.back, true);
 					return null;
 				}
+				if( ext == ".model" ) {
+					var k = readKube(v.data, v.file);
+					if( k == null ) sendError(res, 404, "not_found", "this version is not a readable kube");
+					else sendModel(res, k, true);
+					return null;
+				}
 				res.statusCode = 200;
 				res.setHeader("Content-Type", "application/zip");
 				res.setHeader("Content-Length", Std.string(v.data.length));
@@ -321,6 +338,7 @@ class KubeGalleryHttp {
 		return withStaff(req, res, s -> NodeHttp.readBody(req, 4096).then(function( body : Null<Buffer> ) : Promise<Dynamic> {
 			var o : Dynamic = body == null ? null : try haxe.Json.parse(body.toString()) catch( e : Dynamic ) null;
 			var action : String = o == null ? null : o.action;
+			if( action == "delete" ) return staffDelete(res, s, id, o);
 			var p : Promise<GalleryActionResult> = null;
 			switch( action ) {
 				case "approve", "refuse", "unrefuse":
@@ -336,7 +354,7 @@ class KubeGalleryHttp {
 					}
 					p = store.setImpl(id, o.impl);
 				default:
-					sendError(res, 400, "bad_request", "action: approve, refuse, unrefuse or impl");
+					sendError(res, 400, "bad_request", "action: approve, refuse, unrefuse, impl or delete");
 					return Promise.resolve(null);
 			}
 			return p.then(function( r : GalleryActionResult ) {
@@ -352,5 +370,32 @@ class KubeGalleryHttp {
 				return null;
 			});
 		}));
+	}
+
+	/**
+	 * { action: delete, version }: el staff borra un kube retirado o rechazado, la version que ha visto (KubeGalleryStore.staffDelete).
+	 * 409 si el kube ha cambiado o esta en la pagina o en espera; 404 si ya no esta
+	 */
+	function staffDelete( res : ServerResponse, s : WebSession, id : Int, o : Dynamic ) : Promise<Dynamic> {
+		if( !Std.isOfType(o.version, Int) ) {
+			sendError(res, 400, "bad_request", "expected { action, version }");
+			return Promise.resolve(null);
+		}
+		return store.staffDelete(id, o.version).then(function( r : GalleryDeleteResult ) {
+			switch( r ) {
+				case Deleted(file, author, name):
+					// lo que era: en la base ya no queda nada
+					http.log("web: " + SafeText.clean(NodeHttp.accountName(s.name), 64) + " (staff) deleted gallery kube " + id + " (" + SafeText.clean(name, 64)
+						+ ", " + file + ".kube of " + SafeText.clean(author, 64) + ")");
+					sendJson(res, 200, { ok : true });
+				case Gone:
+					sendError(res, 404, "not_found", "no such kube");
+				case Moved:
+					sendError(res, 409, "changed", "the kube changed in the meantime: reload the list");
+				case Kept:
+					sendError(res, 409, "not_deletable", "only a withdrawn or refused kube can be deleted");
+			}
+			return null;
+		});
 	}
 }

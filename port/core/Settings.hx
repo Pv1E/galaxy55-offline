@@ -84,8 +84,9 @@ class Settings {
 	}
 
 	public static function load() {
-		var path = dir() + "/settings.json";
-		if( !sys.FileSystem.exists(path) ) {
+		// o lo que dejo un guardado cortado (AtomicFile)
+		var path = AtomicFile.found(dir() + "/settings.json");
+		if( path == null ) {
 			firstRun = true;
 			var l = firstLang != null ? firstLang() : null;
 			if( l != null && Lang.CODES.indexOf(l) >= 0 ) {
@@ -142,12 +143,12 @@ class Settings {
 		return haxe.Json.stringify(o, null, "  ");
 	}
 
-	/** escribe settings.json, solo si algo ha cambiado desde que se leyo o se escribio */
+	/** escribe settings.json (sin perderlo si se corta a mitad, AtomicFile), solo si algo ha cambiado desde que se leyo o se escribio */
 	public static function save() {
 		var s = json();
 		if( s == stored ) return;
 		try {
-			sys.io.File.saveContent(dir() + "/settings.json", s);
+			AtomicFile.writeText(dir() + "/settings.json", s);
 			stored = s;
 		} catch( e : Dynamic ) {}
 	}

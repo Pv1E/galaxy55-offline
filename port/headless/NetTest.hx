@@ -85,6 +85,13 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo lo suelto a bordo y no recogido, que pasa al inventario al desconectarse: hl port/out/net_test.hl --sintetizador
+		if( Sys.args().indexOf("--sintetizador") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			shipLootTest("port/out/net_test_sintetizador");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo Rejoindre (y su sitio a pie): hl port/out/net_test.hl --rejoindre
 		if( Sys.args().indexOf("--rejoindre") >= 0 ) {
 			PortRules.apply();
@@ -99,6 +106,12 @@ class NetTest {
 		if( Sys.args().indexOf("--ajeno") >= 0 ) {
 			ServerWorlds.fixedSeed = 4242;
 			foreignPlaceTest("port/out/net_test_ajeno");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo la bajada del mar guardada por trozos en el servidor: hl port/out/net_test.hl --mar
+		if( Sys.args().indexOf("--mar") >= 0 ) {
+			seaDropSaveTest();
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -148,6 +161,15 @@ class NetTest {
 			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			transferTest("port/out/net_test_cesiones");
+			receivedAbandonTest("port/out/net_test_cesiones_abandono");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo lo que el servidor mira al romper, poner, tirar y en las cantinas: hl port/out/net_test.hl --acciones
+		if( Sys.args().indexOf("--acciones") >= 0 ) {
+			PortRules.apply();
+			ServerWorlds.fixedSeed = 4242;
+			actionsTest("port/out/net_test_acciones");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -173,9 +195,21 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
+		// solo la contrasena del servidor (PBKDF2, la de antes que pasa a PBKDF2, una comprobacion por segundo): --contrasena
+		if( Sys.args().indexOf("--contrasena") >= 0 ) {
+			passwordTest("port/out/net_test_contrasena");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		// solo los limites de una conexion (lo que se descifra, lo que espera por mandar, las conexiones a medias): --limites
 		if( Sys.args().indexOf("--limites") >= 0 ) {
 			limitsTest("port/out/net_test_limites");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo los archivos del jugador escritos sin perderlos si se corta a mitad (AtomicFile): hl port/out/net_test.hl --archivos
+		if( Sys.args().indexOf("--archivos") >= 0 ) {
+			atomicFileTest("port/out/net_test_archivos");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
@@ -202,9 +236,11 @@ class NetTest {
 		ServerWorlds.fixedSeed = 4242;
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
 		itemsTest(Sys.args().length > 0 ? Sys.args()[0] + "_objets" : "port/out/net_test_objets");
+		actionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acciones" : "port/out/net_test_acciones");
 		econTest(Sys.args().length > 0 ? Sys.args()[0] + "_eco" : "port/out/net_test_eco");
 		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
 		shipTest(Sys.args().length > 0 ? Sys.args()[0] + "_nave" : "port/out/net_test_nave");
+		shipLootTest(Sys.args().length > 0 ? Sys.args()[0] + "_sintetizador" : "port/out/net_test_sintetizador");
 		hangarTest(Sys.args().length > 0 ? Sys.args()[0] + "_hangar" : "port/out/net_test_hangar");
 		shipChestsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cantinas" : "port/out/net_test_cantinas");
 		cometTest(Sys.args().length > 0 ? Sys.args()[0] + "_comete" : "port/out/net_test_comete");
@@ -214,6 +250,7 @@ class NetTest {
 		kubeTest(Sys.args().length > 0 ? Sys.args()[0] + "_kubes" : "port/out/net_test_kubes");
 		kubeSlotsTest();
 		kubeFormatTest();
+		atomicFileTest(Sys.args().length > 0 ? Sys.args()[0] + "_archivos" : "port/out/net_test_archivos");
 		kubeBombTest();
 		textTest(Sys.args().length > 0 ? Sys.args()[0] + "_textes" : "port/out/net_test_textes");
 		accentsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acentos" : "port/out/net_test_acentos");
@@ -224,6 +261,7 @@ class NetTest {
 		staffJoinTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre" : "port/out/net_test_rejoindre");
 		staffJoinSpotTest(Sys.args().length > 0 ? Sys.args()[0] + "_rejoindre_sitio" : "port/out/net_test_rejoindre_sitio");
 		foreignPlaceTest(Sys.args().length > 0 ? Sys.args()[0] + "_ajeno" : "port/out/net_test_ajeno");
+		seaDropSaveTest();
 		joinCommandTest(Sys.args().length > 0 ? Sys.args()[0] + "_commandes" : "port/out/net_test_commandes");
 		hiddenTest(Sys.args().length > 0 ? Sys.args()[0] + "_invisible" : "port/out/net_test_invisible");
 		idleTest(Sys.args().length > 0 ? Sys.args()[0] + "_inactividad" : "port/out/net_test_inactividad");
@@ -232,6 +270,7 @@ class NetTest {
 		planetLinesTest(Sys.args().length > 0 ? Sys.args()[0] + "_llegadas" : "port/out/net_test_llegadas");
 		welcomeTest(Sys.args().length > 0 ? Sys.args()[0] + "_bienvenida" : "port/out/net_test_bienvenida");
 		transferTest(Sys.args().length > 0 ? Sys.args()[0] + "_cesiones" : "port/out/net_test_cesiones");
+		receivedAbandonTest(Sys.args().length > 0 ? Sys.args()[0] + "_cesiones_abandono" : "port/out/net_test_cesiones_abandono");
 		rareFindTest(Sys.args().length > 0 ? Sys.args()[0] + "_anomalies" : "port/out/net_test_anomalies");
 		giftsTest(Sys.args().length > 0 ? Sys.args()[0] + "_cadeaux" : "port/out/net_test_cadeaux");
 		sharedWorldTest(Sys.args().length > 0 ? Sys.args()[0] + "_partage" : "port/out/net_test_partage");
@@ -1136,6 +1175,201 @@ class NetTest {
 		var r : Null<Bool> = null;
 		for( m in c.msgs ) switch( m ) { case SSetResult(s, ok, _) if( s == seq ): r = ok; default: }
 		return r;
+	}
+
+	/**
+	 * Lo que el servidor mira al romper, poner, tirar y en las cantinas (anadido del port). El agua puesta lleva el nivel del juego
+	 * (con el del mensaje, 0 era agua del mar, que inunda sin fin); solo se rompe lo que el laser apunta (no el agua) o la hierba
+	 * alta que se pisa al poner; una pose o una rotura rechazadas devuelven la celda y el inventario (quedaba un kube de menos, y
+	 * sin derecho a construir la celda volvia vacia); un visitante no tira nada al planeta; lo tirado a bordo con un estado muy alto
+	 * no corta la conexion; una cantina abierta deja de ser de quien se aleja o no mueve nada en ella, y de lejos no se usa.
+	 */
+	static function actionsTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		// sin el anti-triche (el de PC, por defecto): los estados valen tal cual
+		server.cheat.enabled = false;
+		server.listen("127.0.0.1", 55126);
+		clients = [];
+		// Olga, la primera: propietaria del servidor, en creativo
+		var own = add(new TestClient("Olga", secret(200)));
+		own.tcp(55126);
+		until(() -> own.welcome != null);
+		var pia = add(new TestClient("Pia", secret(201)));
+		var quim = add(new TestClient("Quim", secret(202)));
+		var vic = add(new TestClient("Vic", secret(203)));
+		var all = [pia, quim, vic];
+		for( c in all ) c.tcp(55126);
+		until(() -> Lambda.foreach(all, c -> c.welcome != null));
+		for( c in all ) c.client.send(CNewGame(false));
+		until(() -> Lambda.foreach(all, c -> c.has(m -> m.match(SRecord(_)))));
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		var ps = sess(pia), qs = sess(quim), vs = sess(vic);
+		var pid = TutoSetup.PLANET;
+		pia.client.send(CLand("", pid));
+		check("acciones: el planeta de Pia listo", until(() -> ps.instance != null && ps.instance.ready(), 90));
+		// Quim y Vic, invitados; Vic pasa a visitante (como con la visita de todo el servidor: solo mira)
+		for( c in [quim, vic] ) pia.client.send(CInvite(pid, c.id));
+		until(() -> quim.notice("mp.invited") && vic.notice("mp.invited"));
+		var ppub = server.db.pubOf(ps.uid);
+		for( c in [quim, vic] ) c.client.send(CLand(ppub, pid));
+		check("acciones: Quim y Vic en el planeta de Pia", until(() -> qs.instance == ps.instance && vs.instance == ps.instance, 30),
+			quim.lastEvent() + " " + vic.lastEvent());
+		vs.rights = (REnter : Int) | (RVisitor : Int);
+		var inst = ps.instance, w = inst.world, size = w.size, sp = dryPoint(w);
+		var bx = Std.int(sp.x), by = Std.int(sp.y);
+		function st( x : Float, y : Float, z : Float ) : NetState
+			return { id : 0, x : x, y : y, z : z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. };
+		function at( s : GameServer.Session, x : Float, y : Float, z : Float ) : Bool
+			return s.pos != null && Math.abs(s.pos.x - x) < 0.001 && Math.abs(s.pos.y - y) < 0.001 && Math.abs(s.pos.z - z) < 0.001;
+		function goTo( c : TestClient, s : GameServer.Session, x : Float, y : Float, z : Float ) {
+			c.client.send(CState(st(x, y, z)));
+			return until(() -> at(s, x, y, z));
+		}
+		var rock = Block.get(BRock), water = Block.get(BWater), chest = Block.get(BChest), herb = Block.get(BHighHerb1);
+		function give( c : TestClient, s : GameServer.Session ) {
+			for( i in 0...s.record.inv.t.length ) s.record.inv.t[i] = null;
+			s.record.inv.t[0] = { k : rock.index, n : 10 };
+			s.record.inv.t[1] = { k : water.index, n : 2 };
+			s.record.inv.t[2] = { k : chest.index, n : 1 };
+			server.worlds.items.sendInv(s);
+			until(() -> count(lastInv(c), rock.index) == 10);
+		}
+		for( c in all ) {
+			give(c, sess(c));
+			goTo(c, sess(c), sp.x, sp.y, sp.z);
+		}
+		var seq = 100;
+		function answer( c : TestClient, q : Int ) : Null<Bool> {
+			until(() -> result(c, q) != null, 2);
+			return result(c, q);
+		}
+		// la celda que manda el servidor con su respuesta a la orden q
+		function answerValue( c : TestClient, q : Int ) : Null<Int> {
+			var v : Null<Int> = null;
+			until(() -> { for( m in c.msgs ) switch( m ) { case SSetResult(s, _, cur) if( s == q ): v = cur; default: } v != null; }, 2);
+			return v;
+		}
+		function invAck( c : TestClient, q : Int ) return until(() -> c.has(m -> switch( m ) { case SInventory(a, _): a >= q; default: false; }), 2);
+		function top( x : Int ) return w.topCollide(x % size, by);
+
+		// 1) solo se rompe lo que el laser apunta (el agua no: al final, que corre); si la hierba alta que se pisa al poner, y la tierra
+		var hx = (bx + 5) % size, hz = top(hx);
+		w.setBlock(hx, by, hz, herb);
+		var q = ++seq;
+		pia.client.send(CBreak(q, hx, by, hz, herb.index));
+		var q2 = ++seq;
+		pia.client.send(CPlace(q2, hx, by, hz, rock.index, 0, 1));
+		check("acciones: la hierba alta se rompe para poner encima, como en el juego", answer(pia, q) == true && answer(pia, q2) == true && w.block(hx, by, hz) == rock);
+		var gx = (bx + 1) % size, gz = top(gx) - 1, ground = w.block(gx, by, gz);
+		q = ++seq;
+		pia.client.send(CBreak(q, gx, by, gz, ground.index));
+		check("acciones: la tierra se rompe", answer(pia, q) == true && w.block(gx, by, gz) == null);
+
+		// 2) una pose rechazada (lejos) devuelve el inventario hasta esa orden; sin derecho a construir, la celda es la del servidor
+		var rocks = count(lastInv(pia), rock.index);
+		var fx = (bx + 25) % size, fz = top(fx);
+		q = ++seq;
+		pia.client.send(CPlace(q, fx, by, fz, rock.index, 0, 1));
+		check("acciones: pose rechazada, el inventario vuelve hasta esa orden", answer(pia, q) == false && invAck(pia, q)
+			&& count(lastInv(pia), rock.index) == rocks);
+		var vx = (bx + 2) % size, vz = top(vx) - 1, vb = w.block(vx, by, vz);
+		q = ++seq;
+		vic.client.send(CBreak(q, vx, by, vz, vb.index));
+		var v = answerValue(vic, q);
+		check("acciones: un visitante no rompe, y la celda vuelve a ser la del servidor", result(vic, q) == false && v != null
+			&& v == w.valueAt(((vx + by * size) << WorldData.ZBITS) | vz) && v != 0, "" + v);
+		q = ++seq;
+		vic.client.send(CPlace(q, vx, by, vz + 1, rock.index, 0, 1));
+		check("acciones: un visitante no pone, y su inventario vuelve", answer(vic, q) == false && invAck(vic, q) && count(lastInv(vic), rock.index) == 10);
+
+		// 3) tirar al planeta: un visitante no; un invitado si
+		var drops = Lambda.count(inst.items.drops);
+		q = ++seq;
+		vic.client.send(CThrow(q, 1, 1));
+		check("acciones: un visitante no tira nada al planeta", invAck(vic, q) && count(lastInv(vic), rock.index) == 10
+			&& Lambda.count(inst.items.drops) == drops);
+		q = ++seq;
+		quim.client.send(CThrow(q, 1, 1));
+		check("acciones: un invitado tira", invAck(quim, q) && count(lastInv(quim), rock.index) == 9 && Lambda.count(inst.items.drops) == drops + 1);
+
+		// 4) la cantina abierta por Pia: ocupada para Quim mientras la usa; de Quim si Pia se aleja o no mueve nada en ella
+		var cx = (bx + 2) % size, cy = (by + 2) % size, cz = w.topCollide(cx, cy);
+		q = ++seq;
+		pia.client.send(CPlace(q, cx, cy, cz, chest.index, 0, 3));
+		answer(pia, q);
+		var key = cx + "," + cy + "," + cz;
+		function opened( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, ver, _, ""): if( x == cx && y == cy && z == cz && ver >= 0 ) return true; default: }
+			return false;
+		}
+		function busy( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, -1, _, b): if( x == cx && y == cy && z == cz && b != "" ) return true; default: }
+			return false;
+		}
+		function closed( c : TestClient, from : Int ) : Bool {
+			for( i in from...c.msgs.length ) switch( c.msgs[i] ) { case SChest(x, y, z, -1, _, ""): if( x == cx && y == cy && z == cz ) return true; default: }
+			return false;
+		}
+		function ask( c : TestClient ) : Int {
+			var from = c.msgs.length;
+			c.client.send(CChestOpen(cx, cy, cz));
+			until(() -> opened(c, from) || busy(c, from), 2);
+			return from;
+		}
+		var pf = ask(pia);
+		var qf = ask(quim);
+		check("acciones: abierta por Pia, ocupada para Quim", opened(pia, pf) && busy(quim, qf));
+		pf = pia.msgs.length;
+		goTo(pia, ps, (sp.x + 20) % size, sp.y, sp.z);
+		qf = ask(quim);
+		check("acciones: Pia se aleja sin cerrarla: Quim la abre y a Pia se le cierra", opened(quim, qf) && until(() -> closed(pia, pf), 1));
+		goTo(pia, ps, sp.x, sp.y, sp.z);
+		pf = ask(pia);
+		check("acciones: abierta hace poco por Quim, ocupada para Pia", busy(pia, pf) && inst.items.leases.get(key) == qs);
+		ServerItems.LEASE_IDLE = 0.5;
+		until(() -> false, 0.7);
+		qf = quim.msgs.length;
+		pf = ask(pia);
+		ServerItems.LEASE_IDLE = 120;
+		check("acciones: sin mover nada en ella un rato, Pia la abre y a Quim se le cierra", opened(pia, pf) && until(() -> closed(quim, qf), 1));
+		var inv0 = lastInv(pia), moved = inv0.t.copy();
+		moved[0] = null;
+		goTo(pia, ps, (sp.x + 20) % size, sp.y, sp.z);
+		pf = pia.msgs.length;
+		pia.client.send(CChestMove(cx, cy, cz, inst.items.chestVer.exists(key) ? inst.items.chestVer.get(key) : 0, [inv0.t[0], null, null, null],
+			{ t : moved, charges : inv0.charges }));
+		until(() -> closed(pia, pf), 1);
+		check("acciones: de lejos no se mete nada en ella y se le cierra", closed(pia, pf) && inst.items.chests.get(key).filter(s -> s != null).length == 0
+			&& ps.record.inv.t[0] != null && ps.record.inv.t[0].k == rock.index);
+
+		// 5) el agua puesta: el nivel lo pone el servidor, el del juego (WorldProcess.PLACED), no el del mensaje (0: agua del mar, que
+		// inunda sin fin); y no se rompe. Lo ultimo: el agua puesta corre y rompe las cantinas que alcanza
+		goTo(pia, ps, sp.x, sp.y, sp.z);
+		var wx = (bx + 3) % size, wz = top(wx);
+		q = ++seq;
+		pia.client.send(CPlace(q, wx, by, wz, water.index, 0, 2));
+		check("acciones: el agua puesta con nivel 0 no es agua del mar", answer(pia, q) == true && w.block(wx, by, wz) == water
+			&& w.waterLevelAt(wx, by, wz) == WorldProcess.PLACED, "nivel " + w.waterLevelAt(wx, by, wz));
+		q = ++seq;
+		pia.client.send(CBreak(q, wx, by, wz, water.index));
+		check("acciones: el agua no se rompe", answer(pia, q) == false && w.block(wx, by, wz) == water);
+
+		// 6) a bordo con un estado muy alto (Msg.readState deja hasta 10000): lo tirado queda en la nave y no corta la conexion
+		give(pia, ps);
+		goTo(pia, ps, sp.x, sp.y, 9999.5);
+		var from = pia.msgs.length;
+		q = ++seq;
+		pia.client.send(CThrow(q, 1, 1));
+		var shipLoot : NetLoot = null;
+		until(() -> { for( i in from...pia.msgs.length ) switch( pia.msgs[i] ) { case SAddLoot(l): shipLoot = l; default: } shipLoot != null || pia.closed; }, 2);
+		check("acciones: lo tirado a bordo muy alto queda en la nave y Pia sigue conectada", !pia.closed && shipLoot != null
+			&& shipLoot.z <= WorldData.SHIP_Z + WorldData.HEIGHT + 2, shipLoot == null ? pia.lastEvent() : "z " + shipLoot.z);
+		check("acciones: todos siguen conectados", Lambda.foreach([own, pia, quim, vic], c -> !c.closed && c.kicked == null));
+		server.stop();
+		clients = [];
 	}
 
 	/**
@@ -2462,6 +2696,88 @@ class NetTest {
 	 * suelto de a bordo, fabrica el servidor (con los bloques de la zona o del inventario), el stockage no crea nada y lo que se
 	 * tira a bordo queda en la nave.
 	 */
+	/**
+	 * Lo suelto a bordo (ServerShip.loot) no esta en la partida: al desconectarse pasa al inventario, lo que quepa (keepLoot), y al
+	 * volver lo tiene. Lo fabricado por el sintetizador sin recoger y lo tirado a bordo; despues, al parar el servidor con el dentro.
+	 */
+	static function shipLootTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55171);
+		clients = [];
+		var f = add(new TestClient("Fia", secret(41)));
+		f.tcp(55171);
+		until(() -> f.welcome != null);
+		f.client.send(CSetMode(false));
+		f.client.send(CNewGame(false));
+		until(() -> f.has(m -> m.match(SRecord(_))) && lastInv(f) != null);
+		var wood = Block.get(BWood), rock = Block.get(BRock);
+		// una madera en la zona del sintetizador (sin otra en el inventario: la receta gasta la de la zona) y a fabricar; lo que
+		// sale se queda suelto a bordo. owed: lo que hay suelto, por bloque
+		function craft( c : TestClient, seq : Int ) : Map<Int, Int> {
+			var cs = @:privateAccess server.sessionById(c.id);
+			var ship = server.worlds.shipOf(cs);
+			var a = ship.crafts[0];
+			server.worlds.items.devGive(cs, wood, 1);
+			until(() -> count(lastInv(c), wood.index) == 1);
+			var slot = -1, li = lastInv(c);
+			for( i in 0...li.t.length ) if( li.t[i] != null && li.t[i].k == wood.index ) slot = i + 1;
+			var here = ship.world.block(a.x, a.y, a.z);
+			c.client.send(CShipSet(seq, a.x, a.y, a.z, here == null ? 0 : here.index, wood.index, slot));
+			until(() -> c.has(m -> m.match(SSetResult(_, true, _))) && a.engine.checkAll() != null);
+			var n0 = Lambda.count(ship.loot);
+			c.client.send(CShipCraft(a.out.x, a.out.y, a.out.z));
+			check("sintetizador: lo fabricado queda suelto a bordo", until(() -> Lambda.count(ship.loot) > n0));
+			var owed = new Map<Int, Int>();
+			for( l in ship.loot ) owed.set(l.b.index, (owed.exists(l.b.index) ? owed.get(l.b.index) : 0) + l.n);
+			return owed;
+		}
+		// vuelve a entrar (la misma identidad): el inventario que le manda el servidor
+		function back() : TestClient {
+			var c = add(new TestClient("Fia", secret(41)));
+			c.tcp(55171);
+			until(() -> c.welcome != null && lastInv(c) != null);
+			return c;
+		}
+		// lo que tenia de cada uno al irse (base) y lo suelto (owed): al volver, todo en el inventario
+		function counts( c : TestClient, owed : Map<Int, Int> ) return [for( k in owed.keys() ) k => count(lastInv(c), k)];
+		function has( c : TestClient, owed : Map<Int, Int>, base : Map<Int, Int> ) : Bool {
+			for( k => n in owed ) if( count(lastInv(c), k) != base.get(k) + n ) return false;
+			return true;
+		}
+		function list( c : TestClient, owed : Map<Int, Int>, base : Map<Int, Int> )
+			return [for( k => n in owed ) Block.all[k].k + " " + base.get(k) + "+" + n + " -> " + count(lastInv(c), k)].join(", ");
+		var owed = craft(f, 1);
+		// y tres rocas tiradas a bordo
+		var fs = @:privateAccess server.sessionById(f.id);
+		var a = server.worlds.shipOf(fs).crafts[0];
+		server.worlds.items.devGive(fs, rock, 3);
+		until(() -> count(lastInv(f), rock.index) == 3);
+		f.client.send(CState({ id : 0, x : a.x + 0.5, y : a.y + 0.5, z : a.z + WorldData.SHIP_Z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		var rs = -1, ri = lastInv(f);
+		for( i in 0...ri.t.length ) if( ri.t[i] != null && ri.t[i].k == rock.index ) rs = i + 1;
+		f.client.send(CThrow(2, rs, 3));
+		until(() -> f.has(m -> m.match(SInventory(2, _))) && count(lastInv(f), rock.index) == 0);
+		owed.set(rock.index, 3);
+		var base = counts(f, owed);
+		f.client.close();
+		until(() -> @:privateAccess server.sessionById(f.id) == null);
+		var g = back();
+		check("sintetizador: al desconectarse, lo suelto a bordo pasa al inventario", has(g, owed, base), list(g, owed, base));
+		// parar el servidor con el dentro: tambien
+		var owed2 = craft(g, 3);
+		var base2 = counts(g, owed2);
+		server.stop();
+		clients = [];
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", 55171);
+		var h = back();
+		check("sintetizador: al parar el servidor, tambien", has(h, owed2, base2), list(h, owed2, base2));
+		server.stop();
+		clients = [];
+	}
+
 	static function shipTest( dir : String ) {
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);
@@ -4901,6 +5217,72 @@ class NetTest {
 	}
 
 	/**
+	 * La bajada del mar (WorldData.reduceWater) en el servidor, que guarda por trozos (ServerWorld.takeDirty): las celdas del mar
+	 * cambiadas en la capa que se quita quedan en aire tambien en la base. Antes su trozo no se volvia a guardar y el agua volvia al
+	 * cargar el planeta (reinicio del servidor, planeta vacio descargado), una capa por encima del mar, y corria como el mar al
+	 * romper a su lado. Un planeta guardado asi por el servidor de antes la deja en aire al cargarlo
+	 */
+	static function seaDropSaveTest() {
+		function make( seed : Int, edits : Array<Int> ) {
+			var w = new PlanetInstance.ServerWorld(seed, "BIAutumn", 1, edits, null, gen.Generator.VERSION, []);
+			while( !w.genStep(haxe.Timer.stamp(), 1000) ) {}
+			// como PlanetInstance.finishGen
+			w.indexSaved();
+			w.changed = [];
+			w.dirty = new Map();
+			return w;
+		}
+		// una celda de tierra en el nivel del mar junto al mar, en la que el mar ha entrado (como al cavarla)
+		var seed = 4242, w = null, cx = -1, cy = -1, lvl = 0;
+		while( cx < 0 && seed < 4262 ) {
+			w = make(seed, null);
+			lvl = w.waterLevel();
+			for( y in 0...w.size ) for( x in 0...w.size ) {
+				if( cx >= 0 ) break;
+				var b = w.block(x, y, lvl);
+				if( b != null && b != w.seaBlock && w.solid(x, y, lvl) && w.block((x + 1) % w.size, y, lvl) == w.seaBlock ) {
+					cx = x;
+					cy = y;
+				}
+			}
+			if( cx < 0 ) seed++;
+		}
+		if( cx < 0 ) {
+			check("mar: un planeta con orilla", false);
+			return;
+		}
+		var key = ((cx + cy * w.size) << WorldData.ZBITS) | lvl;
+		w.setWater(cx, cy, lvl, w.seaBlock, 0);
+		// la base: trozo -> pares, como ServerWorlds.saveInstance (vacio = se borra)
+		var db = new Map<Int, Array<Int>>();
+		function save() for( c => pairs in w.takeDirty() ) if( pairs.length == 0 ) db.remove(c) else db.set(c, pairs);
+		save();
+		w.reduceWater();
+		// lo que hace PlanetInstance.tick al cambiar el nivel
+		w.seaDirty();
+		save();
+		var flat = [for( pairs in db ) for( v in pairs ) v];
+		var w2 = make(seed, flat);
+		var got = w2.block(cx, cy, lvl);
+		check("mar: tras la bajada, guardado por trozos, la celda del mar de la capa quitada sigue en aire al cargar",
+			w2.waterLevel() == lvl - 1 && got == null, w2.waterLevel() + " " + (got == null ? "-" : "" + got.k));
+		// la base que dejaba el servidor de antes: esa celda con el agua del mar
+		var old = flat.copy(), i = 0, found = false;
+		while( i + 1 < old.length ) {
+			if( old[i] == key ) {
+				old[i + 1] = w.seaBlock.index;
+				found = true;
+			}
+			i += 2;
+		}
+		if( !found ) old = old.concat([key, w.seaBlock.index]);
+		var w3 = make(seed, old);
+		var got3 = w3.block(cx, cy, lvl);
+		check("mar: el agua del mar guardada por encima de su nivel (servidor de antes) queda en aire al cargar", w3.waterLevel() == lvl - 1 && got3 == null,
+			w3.waterLevel() + " " + (got3 == null ? "-" : "" + got3.k));
+	}
+
+	/**
 	 * El planeta de otro jugador al que se ha ido (CLand con su galaxia) es como uno suyo: la partida lo apunta (uni.visit) con el
 	 * sitio de alli, y al volver se entra en el, en el mismo sitio. Al despegar, o si ya no se puede entrar, en el espacio de su
 	 * galaxia y en su nave (antes el sitio de alli quedaba en su partida en el espacio: al volver, el juego cargaba el planeta de la
@@ -5138,6 +5520,67 @@ class NetTest {
 	 * uno u otros; a otro jugador si se cede. El dia queda en la base (meta ServerDb.TRANSFER_KEY + uid): sigue tras volver a
 	 * arrancar el servidor, y al dia siguiente (aqui, el dia guardado envejecido) se puede otra vez
 	 */
+	/**
+	 * Abandonar un planeta cedido, con su galaxia y su numero (CLeaveAccess de su propietario): aunque su galaxia tenga licencia
+	 * de uno con el mismo numero y otro cedido de otra galaxia lo lleve tambien (CAbandon, solo con el numero, no sabria cual)
+	 */
+	static function receivedAbandonTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var port = 55172;
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", port);
+		clients = [];
+		function sess( c : TestClient ) return @:privateAccess server.sessionById(c.id);
+		function join( name : String, n : Int ) : TestClient {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(port);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+			return c;
+		}
+		// planetas de la galaxia de c que no son el principal, con su fila (planetRow, sin generarlos)
+		function planets( c : TestClient ) : Array<Int> {
+			var s = sess(c), out = [];
+			for( sy in ExpData.ExpOffline.make(s.record.uni.seed, s.record.uni.start).systems ) for( p in sy.planets )
+				if( !Licenses.isMain(s.record.uni, p.id) && @:privateAccess server.worlds.planetRow(s, p.id) != null ) out.push(p.id);
+			return out;
+		}
+		function ownerOf( galaxy : TestClient, pid : Int ) {
+			var r = server.db.getPlanet(sess(galaxy).uid + ":" + pid);
+			return r == null ? null : r.owner;
+		}
+		var ana = join("Ana", 220), ben = join("Ben", 221), cai = join("Cai", 222);
+		var pc = planets(cai), x = -1;
+		for( p in planets(ana) ) if( x < 0 && pc.indexOf(p) >= 0 ) x = p;
+		check("cesiones, abandono: un numero de planeta en las dos galaxias", x >= 0);
+		var bs = sess(ben);
+		// Ben tiene licencia del suyo con ese numero
+		if( !Licenses.has(bs.record.uni, x) ) bs.record.uni.licenses.push(x);
+		ana.client.send(CTransfer(x, ben.id));
+		until(() -> noticeCount(ben, "mp.transfer.got") == 1);
+		// el dia siguiente para Ben (una cesion al dia), y otro con el mismo numero, de Cai
+		server.db.begin();
+		server.db.setMeta(ServerDb.TRANSFER_KEY + bs.uid, ServerStats.dayKey(Sys.time() - 86400));
+		server.db.commit();
+		cai.client.send(CTransfer(x, ben.id));
+		until(() -> noticeCount(ben, "mp.transfer.got") == 2);
+		check("cesiones, abandono: Ben tiene los dos cedidos y la licencia del suyo", ownerOf(ana, x) == bs.uid && ownerOf(cai, x) == bs.uid
+			&& Licenses.has(bs.record.uni, x));
+		ben.client.send(CLeaveAccess(server.db.pubOf(sess(ana).uid), x));
+		check("cesiones, abandono: el de Ana, por su galaxia", until(() -> ben.notice("abandon.freed")) && ownerOf(ana, x) == null
+			&& Licenses.isAbandoned(sess(ana).record.uni, x), ownerOf(ana, x));
+		check("cesiones, abandono: el de Cai y la licencia de Ben siguen", ownerOf(cai, x) == bs.uid && Licenses.has(bs.record.uni, x));
+		ben.client.send(CLeaveAccess(server.db.pubOf(sess(cai).uid), x));
+		check("cesiones, abandono: y el de Cai", until(() -> ownerOf(cai, x) == null) && noticeCount(ben, "abandon.freed") == 2
+			&& Licenses.has(bs.record.uni, x));
+		server.stop();
+		clients = [];
+		deleteDir(dir);
+	}
+
 	static function transferTest( dir : String ) {
 		deleteDir(dir);
 		sys.FileSystem.createDirectory(dir);
@@ -6082,6 +6525,23 @@ class NetTest {
 		db.close();
 		var rec : Dynamic = row == null || row.record == "" ? null : try haxe.Json.parse(row.record) catch( e : Dynamic ) null;
 		check("puerto libre: la partida guardada pasa al servidor", rec != null && rec.credits == 4321, rec == null ? "sin partida" : "creditos " + Std.string(rec.credits));
+
+		// con contrasena: el anfitrion entra en su propia partida sin darla (MultiSession.host no la tiene); los demas la necesitan
+		deleteDir(dir);
+		new ServerFiles(dir).setPassword("secreto");
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", port);
+		var owner = add(new TestClient("Hugo", secret(63)));
+		owner.local(server.connectLocal());
+		check("con contrasena: el anfitrion entra en su partida", until(() -> owner.welcome != null), owner.lastEvent());
+		var guest = add(new TestClient("Ines", secret(64)));
+		guest.tcp(port);
+		check("con contrasena: sin ella los demas no entran", until(() -> guest.refused == RPassword), guest.lastEvent());
+		var guest2 = add(new TestClient("Ines", secret(64), "secreto"));
+		guest2.tcp(port);
+		check("con contrasena: con ella si", until(() -> guest2.welcome != null), guest2.lastEvent());
+		server.stop();
+		clients = [];
 	}
 
 	/**
@@ -6497,6 +6957,76 @@ class NetTest {
 	static function lastSession() : GameServer.Session {
 		var l : Array<GameServer.Session> = @:privateAccess server.sessions;
 		return l[l.length - 1];
+	}
+
+	/**
+	 * La contrasena del servidor (PasswordHash): PBKDF2-HMAC-SHA256 con los vectores de la RFC 7914, el SHA-256 de un serveur.json
+	 * de antes que sigue valiendo y pasa a PBKDF2 en cuanto alguien entra con el, y una comprobacion por segundo para todos
+	 */
+	static function passwordTest( dir : String ) {
+		deleteDir(dir);
+		check("contrasena: PBKDF2-HMAC-SHA256 (RFC 7914, 1 vuelta)", PasswordHash.derive(Bytes.ofString("passwd"), Bytes.ofString("salt"), 1, 64).toHex()
+			== "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783");
+		check("contrasena: PBKDF2-HMAC-SHA256 (RFC 7914, 80 000 vueltas)", PasswordHash.derive(Bytes.ofString("Password"), Bytes.ofString("NaCl"), 80000, 64).toHex()
+			== "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d");
+		// un puerto libre (otra prueba puede tener los de siempre)
+		var probe = new sys.net.Socket();
+		probe.bind(new sys.net.Host("127.0.0.1"), 0);
+		var port = probe.host().port;
+		probe.close();
+		// el serveur.json de un servidor hospedado con una version anterior: SHA-256 de sal + contrasena
+		sys.FileSystem.createDirectory(dir);
+		var salt = "00112233445566778899aabbccddeeff", old = haxe.crypto.Sha256.encode(salt + "secreto");
+		sys.io.File.saveContent(dir + "/serveur.json", haxe.Json.stringify({ name : "Viejo", port : port, passwordHash : old, passwordSalt : salt,
+			lanVisible : false, upnp : false, deathDrop : true, idleMinutes : 0, test : false }));
+		function stored() : Dynamic return haxe.Json.parse(sys.io.File.getContent(dir + "/serveur.json"));
+		server = new GameServer(dir);
+		server.listen("127.0.0.1", port);
+		clients = [];
+		var bad = add(new TestClient("Malo", secret(71), "otra"));
+		bad.tcp(port);
+		check("contrasena de antes: una mala no entra", until(() -> bad.refused == RPassword), bad.lastEvent());
+		check("contrasena de antes: una mala no la cambia", stored().passwordHash == old);
+		var good = add(new TestClient("Bueno", secret(72), "secreto"));
+		good.tcp(port);
+		check("contrasena de antes: la buena entra", until(() -> good.welcome != null), good.lastEvent());
+		var j = stored();
+		check("contrasena de antes: pasa a PBKDF2 con otra sal", StringTools.startsWith(j.passwordHash, PasswordHash.PREFIX + PasswordHash.ITERATIONS + "$")
+			&& j.passwordSalt != salt && j.passwordSalt.length == 32, j.passwordHash);
+		var again = add(new TestClient("Otro", secret(73), "secreto"));
+		again.tcp(port);
+		check("contrasena nueva: la buena entra", until(() -> again.welcome != null), again.lastEvent());
+		var bad2 = add(new TestClient("Malo", secret(74), "secret0"));
+		bad2.tcp(port);
+		check("contrasena nueva: una mala no entra", until(() -> bad2.refused == RPassword), bad2.lastEvent());
+		// una comprobacion por segundo (passwordRate): cuatro malas a la vez tardan; el servidor no se para entre tanto
+		Sys.sleep(2.5);
+		var many = [for( i in 0...4 ) add(new TestClient("Prisa", secret(75 + i), "nada" + i))];
+		for( c in many ) c.tcp(port);
+		var t0 = haxe.Timer.stamp();
+		var done = until(function() {
+			return Lambda.count(many, c -> c.refused == RPassword) == many.length;
+		}, 10);
+		var took = haxe.Timer.stamp() - t0;
+		check("contrasena: una comprobacion por segundo (4 malas: unos 2 s)", done && took >= 1.5, Std.int(took * 1000) + " ms");
+		server.stop();
+		clients = [];
+		// cambiada en el juego (setPassword) y leida otra vez
+		var files = new ServerFiles(dir);
+		files.setPassword("nueva");
+		var reread = new ServerFiles(dir);
+		check("contrasena: setPassword guarda PBKDF2 y se lee igual", PasswordHash.isCurrent(reread.options.passwordHash) && reread.checkPassword("nueva")
+			&& !reread.checkPassword("secreto") && !reread.checkPassword(""));
+		files.setPassword("");
+		check("contrasena: quitada", !new ServerFiles(dir).hasPassword());
+		// un serveur.json tocado a mano: vueltas fuera de lo razonable o hash estropeado, nadie entra (ni se para el servidor)
+		files.setPassword("nueva");
+		var o = stored();
+		o.passwordHash = StringTools.replace(o.passwordHash, "$" + PasswordHash.ITERATIONS + "$", "$9999999$");
+		sys.io.File.saveContent(dir + "/serveur.json", haxe.Json.stringify(o));
+		var t1 = haxe.Timer.stamp();
+		check("contrasena: demasiadas vueltas a mano, no entra nadie (y no tarda)", !new ServerFiles(dir).checkPassword("nueva") && haxe.Timer.stamp() - t1 < 1);
+		deleteDir(dir);
 	}
 
 	/**
@@ -7188,6 +7718,47 @@ class NetTest {
 	 * cube6); al leerlas (KubeCore.fromKubeFile, como el servidor) se les vuelve a dar la vuelta. La 2, un .kube sin "format" (hecho
 	 * a mano), las caras de arriba y abajo y las de un cuadro quedan como estan. Cada cara lleva un pixel marcado en x = 0.
 	 */
+	/**
+	 * AtomicFile (settings.json, multijoueur.json, .kube): lo que queda tras un corte en cada paso de write se lee entero (found) y
+	 * una lista de la carpeta lo vuelve a poner en su sitio (restore); un .tmp cortado la primera vez no cuenta
+	 */
+	static function atomicFileTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		var p = dir + "/settings.json";
+		inline function put( f : String, s : String ) sys.io.File.saveContent(f, s);
+		inline function get( f : String ) return f == null ? null : sys.io.File.getContent(f);
+		inline function has( f : String ) return sys.FileSystem.exists(f);
+		AtomicFile.writeText(p, "uno");
+		check("archivos: escrito, sin .tmp ni .bak", get(p) == "uno" && !has(p + ".tmp") && !has(p + ".bak"));
+		AtomicFile.writeText(p, "dos");
+		check("archivos: reescrito, sin .tmp ni .bak", get(p) == "dos" && !has(p + ".tmp") && !has(p + ".bak"));
+		// cortado mientras se escribia el .tmp: el de antes, en su sitio
+		put(p + ".tmp", "tr");
+		check("archivos: .tmp cortado: el de antes", get(AtomicFile.found(p)) == "dos");
+		AtomicFile.writeText(p, "tres");
+		check("archivos: el siguiente guardado pisa el .tmp cortado", get(p) == "tres" && !has(p + ".tmp") && !has(p + ".bak"));
+		// cortado entre los dos cambios de nombre: el nuevo, entero, en .tmp; el de antes en .bak
+		put(p + ".tmp", "cuatro");
+		sys.FileSystem.rename(p, p + ".bak");
+		check("archivos: cortado entre los cambios de nombre: el nuevo (.tmp)", get(AtomicFile.found(p)) == "cuatro");
+		AtomicFile.restore(p);
+		check("archivos: restore lo vuelve a poner en su sitio", get(p) == "cuatro" && !has(p + ".tmp"));
+		AtomicFile.writeText(p, "cinco");
+		check("archivos: guardar despues quita el .bak", get(p) == "cinco" && !has(p + ".bak"));
+		// solo el .bak (el .tmp ya no esta): el de antes
+		sys.FileSystem.rename(p, p + ".bak");
+		check("archivos: solo el .bak: el de antes", get(AtomicFile.found(p)) == "cinco");
+		sys.FileSystem.rename(p + ".bak", p);
+		// la primera vez, cortado mientras se escribia el .tmp: no hay ninguno
+		var q = dir + "/nuevo.kube";
+		put(q + ".tmp", "cort");
+		check("archivos: un .tmp cortado la primera vez no cuenta", AtomicFile.found(q) == null);
+		AtomicFile.restore(q);
+		check("archivos: ni se pone en su sitio", !has(q));
+		deleteDir(dir);
+	}
+
 	static function kubeFormatTest() {
 		function kube( shape : String, version : Null<Int>, faces : Array<String> ) : Bytes {
 			var o : Dynamic = { name : "t", shape : shape, faces : faces };

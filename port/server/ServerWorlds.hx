@@ -726,6 +726,8 @@ class ServerWorlds {
 	}
 
 	public function onLeave( s : Session ) {
+		// lo que sigue suelto a bordo pasa a su inventario: si no, se perdia con la sesion (ServerShip.keepLoot)
+		if( s.ship != null && s.record != null ) s.ship.keepLoot();
 		if( endComet(s) && s.record != null && s.record.uni != null ) s.record.uni.space = true;
 		// en uno de otra galaxia que no es el de su partida (Rejoindre): al volver, en el espacio. En el de otro jugador al que ha
 		// ido (uni.visit), no: vuelve a el
@@ -1142,6 +1144,62 @@ class ServerWorlds {
 		return g;
 	}
 
+	/**
+	 * Abandonar el planeta pid (CAbandon) o el cedido de fila row (CLeaveAccess de su propietario): row, su fila si la tiene (de su
+	 * galaxia o cedido por otro); sin ella, uno de su galaxia con licencia y aun sin fila
+	 */
+	function abandonPlanet( s : Session, pid : Int, row : ServerDb.PlanetRow ) {
+		var uni = s.record == null ? null : s.record.uni;
+		// de su galaxia: con su fila, o con licencia y aun sin fila (de la partida solo del anfitrion, sin pisar desde entonces)
+		var own = uni != null && (row == null ? Licenses.has(uni, pid) : row.galaxy == s.uid);
+		if( row == null && !own ) return;
+		// el principal no se abandona (el cliente no lo ofrece)
+		if( own && Licenses.isMain(uni, pid) ) return;
+		// ni el planeta en el que esta: como en solo, se abandona desde el mapa, en el espacio (Liberar una licencia tampoco lo
+		// ofrece, Licenses.releasable). Si no, seguia jugando en un planeta que ya no esta
+		if( (row != null && s.instance != null && s.instance.row.gkey == row.gkey) || (own && uni.space != true && uni.planetId == pid) ) {
+			s.send(SNotice("license.keephere", []));
+			return;
+		}
+		var inst = row == null ? null : instances.get(row.gkey);
+		if( inst != null ) {
+			// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa). Un
+			// administrador invisible no cuenta (no se le ve): sale al espacio como si le quitaran el acceso
+			var others = [for( p in inst.players ) if( p != s && !p.hidden ) p.display];
+			if( others.length > 0 ) {
+				others.sort(Reflect.compare);
+				s.send(SNotice("mp.abandon.occupied", [nameList(others)]));
+				return;
+			}
+			for( p in inst.players.copy() ) if( p != s && p.hidden ) expel(p, "mp.planet.removed") else leaveInstance(p);
+			inst.cancel();
+			instances.remove(row.gkey);
+		}
+		if( row != null ) {
+			db.begin();
+			db.deletePlanet(row.gkey);
+			db.commit();
+		}
+		// un planeta de su galaxia: pierde la licencia y, si era el ultimo del sistema, el sistema (Licenses.abandon; el cliente
+		// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro queda abandonado en la galaxia de la que es
+		if( own ) {
+			var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
+			if( f != null ) Licenses.abandon(s.record, f.p, f.s);
+			saveRecord(s);
+			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
+		} else {
+			abandonInGalaxy(row.galaxy, pid);
+			// no tiene licencia en su partida: el aviso (en el mapa, SForeign lo quita) lo da aqui
+			s.send(SNotice("abandon.freed", []));
+		}
+		server.files.log(s.display + " abandons " + (row != null ? row.gkey : ownKey(s, pid)));
+		// el mapa, solo a quienes podian ir a algun planeta de esa galaxia (si se va un sistema, cambian los de alrededor)
+		var galaxy = row != null ? row.galaxy : s.uid;
+		var rows = [for( r in db.allPlanets() ) if( r.galaxy == galaxy ) r];
+		if( row != null ) rows.push(row);
+		for( p in server.playing() ) if( Lambda.exists(rows, r -> rightsFor(p.uid, r) & REnter != 0) ) sendForeign(p);
+	}
+
 	function accessMessage( s : Session, m : ClientMsg ) {
 		switch( m ) {
 		case CGetAccess(pid):
@@ -1214,60 +1272,17 @@ class ServerWorlds {
 			t.send(SNotice("mp.transfer.got", [s.display]));
 			s.send(SNotice("mp.transfer.done", [t.display]));
 		case CAbandon(pid):
-			var row = ownedPlanet(s, pid);
-			var uni = s.record == null ? null : s.record.uni;
-			// de su galaxia: con su fila, o con licencia y aun sin fila (de la partida solo del anfitrion, sin pisar desde entonces)
-			var own = uni != null && (row == null ? Licenses.has(uni, pid) : row.galaxy == s.uid);
-			if( row == null && !own ) return;
-			// el principal no se abandona (el cliente no lo ofrece)
-			if( own && Licenses.isMain(uni, pid) ) return;
-			// ni el planeta en el que esta: como en solo, se abandona desde el mapa, en el espacio (Liberar una licencia tampoco lo
-			// ofrece, Licenses.releasable). Si no, seguia jugando en un planeta que ya no esta
-			if( (row != null && s.instance != null && s.instance.row.gkey == row.gkey) || (own && uni.space != true && uni.planetId == pid) ) {
-				s.send(SNotice("license.keephere", []));
-				return;
-			}
-			var inst = row == null ? null : instances.get(row.gkey);
-			if( inst != null ) {
-				// con otros jugadores dentro no se abandona: el propietario les quita antes el acceso (enforce los expulsa). Un
-				// administrador invisible no cuenta (no se le ve): sale al espacio como si le quitaran el acceso
-				var others = [for( p in inst.players ) if( p != s && !p.hidden ) p.display];
-				if( others.length > 0 ) {
-					others.sort(Reflect.compare);
-					s.send(SNotice("mp.abandon.occupied", [nameList(others)]));
-					return;
-				}
-				for( p in inst.players.copy() ) if( p != s && p.hidden ) expel(p, "mp.planet.removed") else leaveInstance(p);
-				inst.cancel();
-				instances.remove(row.gkey);
-			}
-			if( row != null ) {
-				db.begin();
-				db.deletePlanet(row.gkey);
-				db.commit();
-			}
-			// un planeta de su galaxia: pierde la licencia y, si era el ultimo del sistema, el sistema (Licenses.abandon; el cliente
-			// hace lo mismo en su copia al recibir el SPatch); uno cedido por otro queda abandonado en la galaxia de la que es
-			if( own ) {
-				var f = ExpData.ExpOffline.planet(ExpData.ExpOffline.make(uni.seed, uni.start, null, null, null, uni.gone), pid);
-				if( f != null ) Licenses.abandon(s.record, f.p, f.s);
-				saveRecord(s);
-				s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main, abandoned : uni.abandoned, gone : uni.gone })));
-			} else {
-				abandonInGalaxy(row.galaxy, pid);
-				// no tiene licencia en su partida: el aviso (en el mapa, SForeign lo quita) lo da aqui
-				s.send(SNotice("abandon.freed", []));
-			}
-			server.files.log(s.display + " abandons " + (row != null ? row.gkey : ownKey(s, pid)));
-			// el mapa, solo a quienes podian ir a algun planeta de esa galaxia (si se va un sistema, cambian los de alrededor)
-			var galaxy = row != null ? row.galaxy : s.uid;
-			var rows = [for( r in db.allPlanets() ) if( r.galaxy == galaxy ) r];
-			if( row != null ) rows.push(row);
-			for( p in server.playing() ) if( Lambda.exists(rows, r -> rightsFor(p.uid, r) & REnter != 0) ) sendForeign(p);
+			abandonPlanet(s, pid, ownedPlanet(s, pid));
 		case CLeaveAccess(galaxy, pid):
 			// un invitado renuncia al planeta de otro: sale de la lista de invitados y, si esta en el, vuelve al espacio
 			var g = db.uidOfPub(galaxy);
 			var row = g == null ? null : db.getPlanet(g + ":" + pid);
+			// el que lo tiene porque se lo cedieron (CTransfer): lo abandona. CAbandon solo lleva el numero, que puede ser tambien el de
+			// una licencia de su galaxia o el de otro cedido de otra galaxia (ownedPlanet no sabria cual); este lleva los dos
+			if( row != null && row.owner == s.uid && g != s.uid ) {
+				abandonPlanet(s, pid, row);
+				return;
+			}
 			if( row == null || row.owner == s.uid || !isGuest(s.uid, row) ) return;
 			var a = readAccess(row.access);
 			a.guests.remove(s.uid);
@@ -1322,10 +1337,21 @@ class ServerWorlds {
 	function blockChange( s : Session, m : ClientMsg ) {
 		var inst = s.instance;
 		if( inst == null ) return;
+		// lo que no se hace: la celda vuelve a ser la del servidor y el inventario tambien (el bloque puesto o la carga del laser que
+		// el juego ya ha quitado de su copia). Con ack, lo que el juego adelanto hasta esta orden ya no cuenta (NetGame.applyInv):
+		// antes, tras una pose rechazada, su inventario se quedaba con un kube de menos hasta la siguiente orden aceptada, y sin
+		// derecho a construir la celda volvia vacia
+		function refuse( seq : Int, x : Int, y : Int, z : Int ) {
+			var w = inst.ready() ? inst.world : null;
+			var inside = w != null && x < w.size && y < w.size && z < WorldData.HEIGHT;
+			s.send(SSetResult(seq, false, inside ? w.valueAt(((x + y * w.size) << WorldData.ZBITS) | z) : 0));
+			if( seq > s.ack ) s.ack = seq;
+			items.sendInv(s);
+		}
 		// en una cometa, acabado su tiempo no se toca nada (el cliente ya ha vuelto a la nave)
 		if( s.rights & RBuild == 0 || cometOver(s) ) {
 			switch( m ) {
-			case CBreak(seq, _, _, _, _), CPlace(seq, _, _, _, _, _, _): s.send(SSetResult(seq, false, 0));
+			case CBreak(seq, x, y, z, _), CPlace(seq, x, y, z, _, _, _): refuse(seq, x, y, z);
 			default:
 			}
 			return;
@@ -1343,12 +1369,13 @@ class ServerWorlds {
 			var cur = x < w.size && y < w.size && z < WorldData.HEIGHT ? w.blockAtKey(key) : null;
 			// las reglas del laser al final (mineCharge gasta la carga): la roca madre no se rompe, y lo que pide una carga sin ella tampoco.
 			// Cambio del port: la roca madre puesta por un jugador la rompe un operador en creativo (PortRules.operatorBreaks)
-			// anti-triche: no mas rapido que el laser (antes de gastar la carga)
-			if( cur == null || cur.index != gi || z < 1 || !near(s, inst, x, y, z) || !server.cheat.mine(s, cur, x, y, z)
+			// anti-triche: no mas rapido que el laser (antes de gastar la carga). Solo lo que el laser apunta (PCanPick: ni el agua, ni la
+			// lava, ni la decoracion), o la hierba alta que el juego rompe antes de poner encima (PortRules.placeOver): antes se rompia
+			// cualquier bloque, tambien el mar
+			if( cur == null || cur.index != gi || z < 1 || !(cur.hasProp(PCanPick) || PortRules.placeOver(cur)) || !near(s, inst, x, y, z)
+				|| !server.cheat.mine(s, cur, x, y, z)
 				|| !(PortRules.operatorBreaks(w, x, y, z, cur, s.creative && s.isManager()) || items.mineCharge(s, cur)) ) {
-				s.send(SSetResult(seq, false, x < w.size && y < w.size && z < WorldData.HEIGHT ? w.valueAt(key) : 0));
-				// la carga que el juego ya ha quitado de su copia vuelve a verse
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
 			w.setBlock(x, y, z, null);
@@ -1356,7 +1383,7 @@ class ServerWorlds {
 			inst.process.onSet(x, y, z, cur, null);
 			s.send(SSetResult(seq, true, 0));
 			server.stats.add("break", 1);
-		case CPlace(seq, x, y, z, gi, level, slot):
+		case CPlace(seq, x, y, z, gi, _, slot):
 			if( z >= WorldData.SHIP_Z ) { s.send(SSetResult(seq, true, gi)); return; }
 			var w = inst.world;
 			var b = gi < Block.all.length ? Block.all[gi] : null;
@@ -1364,23 +1391,23 @@ class ServerWorlds {
 			var inside = x < w.size && y < w.size && z >= 1 && z < WorldData.HEIGHT - 1;
 			var cur = inside ? w.blockAtKey(key) : null;
 			if( b == null || !inside || (cur != null && !cur.canOverride() && cur.type != BTWater) || !near(s, inst, x, y, z) ) {
-				s.send(SSetResult(seq, false, inside ? w.valueAt(key) : 0));
+				refuse(seq, x, y, z);
 				return;
 			}
 			// el agua no se pone en la esfera de una braise solidificada (el cliente ya no la manda): no se gasta, y el inventario
 			// del jugador vuelve a ser el del servidor
 			if( WorldProcess.repelled(b) && inst.process.heated(x, y, z) ) {
-				s.send(SSetResult(seq, false, w.valueAt(key)));
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
 			// el bloque sale de su inventario (lo lleva el servidor): si no lo tiene, no se pone
 			if( !items.consumeForPlace(s, slot, gi) ) {
-				s.send(SSetResult(seq, false, w.valueAt(key)));
-				items.sendInv(s);
+				refuse(seq, x, y, z);
 				return;
 			}
-			if( b.type == BTWater ) w.setWater(x, y, z, b, level) else w.setBlock(x, y, z, b);
+			// el agua puesta por un jugador se extiende como la cascada (WorldProcess.PLACED), como en el juego: el nivel lo pone el
+			// servidor. Antes se tomaba el del mensaje, y con 0 era agua del mar, que inunda sin fin
+			if( b.type == BTWater ) w.setWater(x, y, z, b, WorldProcess.PLACED) else w.setBlock(x, y, z, b);
 			inst.process.onSet(x, y, z, cur, b);
 			s.send(SSetResult(seq, true, gi));
 			s.ack = seq;

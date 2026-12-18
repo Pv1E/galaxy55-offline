@@ -5,9 +5,10 @@ import haxe.io.Bytes;
  * y el proceso: se adivina), asi que se mezclan en SHA-512:
  * - una semilla guardada (alea.bin en la carpeta de datos, 64 bytes), que se renueva en cada arranque;
  * - la variacion de los tiempos de la CPU (QueryPerformanceCounter, miles de medidas);
- * - el azar del sistema: /dev/urandom en Linux y macOS, siempre; en Windows (PowerShell, ventana oculta, ~0,5 s) cuando no hay
- *   semilla valida y antes de crear una clave de siempre (keyBytes). Si no se puede, solo lo anterior, y una clave de siempre
- *   creada asi se avisa (takeWeakKey).
+ * - el azar del sistema, siempre: /dev/urandom en Linux y macOS; en Windows el generador de la biblioteca TLS de HashLink (ssl.hdll,
+ *   mbedtls, que lo toma de BCryptGenRandom), leido sin lanzar nada (tlsEntropy). Si falla, PowerShell (ventana oculta, ~0,5 s)
+ *   cuando no hay semilla valida y antes de crear una clave de siempre (keyBytes). Si nada se puede, solo lo anterior, y una
+ *   clave de siempre creada asi se avisa (takeWeakKey).
  * De la mezcla sale un flujo XSalsa20 que cambia de clave tras cada peticion (lo ya dado no se puede recalcular).
  */
 class SecureRandom {
@@ -19,6 +20,8 @@ class SecureRandom {
 	static var osMixed = false;
 	/** de donde salio el azar del sistema ("system", "seed" o "timings only"), para el registro */
 	public static var source(default, null) = "";
+	/** el del sistema, la ultima vez: "urandom", "tls" o "powershell" (Windows), "crypto" (Node, navegador); "" si no lo hubo */
+	public static var osSource(default, null) = "";
 	/** la ultima clave de siempre (keyBytes) se creo sin el azar del sistema */
 	public static var lastKeyWeak(default, null) = false;
 	static var weakPending = false;
@@ -150,24 +153,39 @@ class SecureRandom {
 		return out;
 	}
 
-	/** azar del sistema (64 bytes): siempre en Linux y macOS (/dev/urandom); en Windows solo si force (lanza PowerShell, ~0,5 s) */
+	/**
+	 * azar del sistema (64 bytes), siempre: /dev/urandom en Linux y macOS, mbedtls en Windows (tlsEntropy, unos ms); si falla en
+	 * Windows, PowerShell solo si force (~0,5 s)
+	 */
 	static function osEntropy( force : Bool ) : Null<Bytes> {
 		#if nodejs
+		osSource = "crypto";
 		return js.node.Crypto.randomBytes(SEED).hxToBytes();
 		#elseif web
 		// navegador: el azar del sistema de la Web Crypto API
 		var a = new js.lib.Uint8Array(SEED);
 		js.Lib.global.crypto.getRandomValues(a);
+		osSource = "crypto";
 		return Bytes.ofData(a.buffer);
 		#else
+		osSource = "";
 		if( Sys.systemName() != "Windows" ) {
 			try {
 				var f = sys.io.File.read("/dev/urandom", true);
 				var b = f.read(SEED);
 				f.close();
-				return b.length == SEED ? b : null;
+				if( b.length != SEED ) return null;
+				osSource = "urandom";
+				return b;
 			} catch( e : Dynamic ) return null;
 		}
+		#if hl
+		var tls = tlsEntropy();
+		if( tls != null ) {
+			osSource = "tls";
+			return tls;
+		}
+		#end
 		if( !force ) return null;
 		try {
 			// RandomNumberGenerator; con PowerShell en modo restringido (ConstrainedLanguage, PCs gestionados) no se puede llamar: GUID
@@ -180,8 +198,61 @@ class SecureRandom {
 			var v = s.substr(1);
 			var b = StringTools.startsWith(s, "r") ? haxe.crypto.Base64.decode(v)
 				: StringTools.startsWith(s, "g") && ~/^[0-9a-f]{128}$/.match(v) ? Bytes.ofHex(v) : null;
-			return b != null && b.length == SEED ? b : null;
+			if( b == null || b.length != SEED ) return null;
+			osSource = "powershell";
+			return b;
 		} catch( e : Dynamic ) return null;
 		#end
 	}
+
+	#if (hl && !(nodejs || web))
+	/**
+	 * Windows: el azar del generador de mbedtls (ssl.hdll, que ya va con el juego: haxe.Http), que se siembra con BCryptGenRandom.
+	 * HashLink no lo da directamente, pero va en el saludo TLS: un cliente TLS (en un hilo) se conecta a un puerto de 127.0.0.1 de
+	 * este mismo proceso, que lee su ClientHello (random, session id y clave efimera: unos 96 bytes al azar de 450) y corta sin
+	 * contestar. Nada sale del PC. Su SHA-512; null si algo falla (en 2 s como mucho)
+	 */
+	static function tlsEntropy() : Null<Bytes> {
+		var server : sys.net.Socket = null, conn : sys.net.Socket = null;
+		try {
+			server = new sys.net.Socket();
+			server.bind(new sys.net.Host("127.0.0.1"), 0);
+			server.listen(1);
+			var port = server.host().port;
+			var done = new sys.thread.Lock();
+			sys.thread.Thread.create(function() {
+				var c = new sys.ssl.Socket();
+				try {
+					c.verifyCert = false;
+					c.setTimeout(2);
+					c.connect(new sys.net.Host("127.0.0.1"), port);
+				} catch( e : Dynamic ) {}
+				try c.close() catch( e : Dynamic ) {}
+				done.release();
+			});
+			if( sys.net.Socket.select([server], null, null, 2).read.length == 0 ) throw "no TLS client";
+			conn = server.accept();
+			conn.setTimeout(2);
+			// un registro TLS de handshake (22) con el ClientHello (1)
+			var head = conn.input.read(5);
+			var len = (head.get(3) << 8) | head.get(4);
+			if( head.get(0) != 22 || len < 64 || len > 16384 ) throw "not a ClientHello";
+			var body = conn.input.read(len);
+			if( body.get(0) != 1 ) throw "not a ClientHello";
+			conn.close();
+			conn = null;
+			server.close();
+			server = null;
+			done.wait(2);
+			var all = new haxe.io.BytesBuffer();
+			all.add(head);
+			all.add(body);
+			return Nacl.sha512(all.getBytes());
+		} catch( e : Dynamic ) {
+			if( conn != null ) try conn.close() catch( _ : Dynamic ) {}
+			if( server != null ) try server.close() catch( _ : Dynamic ) {}
+			return null;
+		}
+	}
+	#end
 }

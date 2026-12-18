@@ -4191,12 +4191,19 @@ class GalaxyApp extends hxd.App {
 			showToast(Lang.t("license.keepmain"), 5);
 			return;
 		}
-		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el que lleva CAbandon y el sitio de los que esten en el
+		// uno cedido por otro jugador (ForeignMap): con su id de verdad, el del sitio de los que esten en el
 		var real = ForeignMap.abandonable(p.id, universe());
 		var pid = real >= 0 ? real : p.id;
 		if( occupiedToast(pid) ) return;
 		explorer.paused = true;
-		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() releaseLicense(pid), function() {
+		var t = real >= 0 ? ForeignMap.target(p.id) : null;
+		askConfirm(null, Lang.t("abandon.ask").split("%name%").join(p.name), Lang.t("abandon.warn"), Theme.DANGER, function() {
+			// el cedido, con su galaxia y su numero (CLeaveAccess de su propietario): CAbandon solo lleva el numero, que puede ser
+			// tambien el de una licencia suya o el de otro cedido (el servidor no sabria cual)
+			if( t != null ) {
+				if( mp != null && mp.isPlaying() ) mp.client.send(CLeaveAccess(t.pub, t.pid));
+			} else releaseLicense(pid);
+		}, function() {
 			if( explorer != null ) explorer.paused = false;
 		});
 	}
@@ -5766,6 +5773,10 @@ class GalaxyApp extends hxd.App {
 			if( game.net != null ) game.net.sentThrow(slot + 1, n) else game.throwStack(b, n);
 		};
 		if( game.net != null ) invScreen.onLayout = game.net.sentLayout;
+		// en la nodriza multijugador (sin NetGame) tambien se le manda: el servidor seguia con el orden de antes y lo devolvia con el
+		// siguiente inventario (una compra en la tienda) y al salir
+		else if( mp != null && mp.isPlaying() && game.hangar == null )
+			invScreen.onLayout = function() if( mp != null && mp.isPlaying() && game != null ) mp.client.send(CInvLayout(0, ServerItems.netInv(game.inv.inv)));
 		if( game.canSwitchMode() ) invScreen.addCornerButton(ModeSwitch.button(null, game.creative, switchMode));
 		paletteOpen = true;
 		captureMouse(false);
@@ -6320,6 +6331,8 @@ class GalaxyApp extends hxd.App {
 			// en el mapa (o cargando) y en la nodriza: el inventario de la partida queda como dice el servidor. En el hangar no: se
 			// juega aparte y el servidor mira el resultado al salir (CSaveShip)
 			if( game != null && game.hangar != null ) return;
+			// con cambios de la cantina abierta aun sin contestar es el de antes de ellos (NetChest.moving)
+			if( motherChests != null && motherChests.moving() ) return;
 			var info = game != null ? game.info : spaceInfo != null ? spaceInfo : pendingLand != null ? pendingLand : loadInfo;
 			// en la nodriza, el inventario que se ve y se usa es el del juego (GameView trabaja sobre una copia de la partida): antes se
 			// cambiaba la partida y el juego seguia con el de antes (un regalo recogido alli no aparecia)

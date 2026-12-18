@@ -5,7 +5,10 @@ import Msg.Grant;
 typedef ServerOptions = {
 	var name : String;
 	var port : Int;
-	/** contrasena: SHA-256 de sal + contrasena, en hexadecimal ("" = sin contrasena) */
+	/**
+	 * contrasena ("" = sin contrasena): PBKDF2-HMAC-SHA256 con la sal, "pbkdf2-sha256$<vueltas>$<hex>" (PasswordHash). Un servidor
+	 * de antes guarda el SHA-256 de sal + contrasena en hexadecimal: sigue valiendo, y pasa a PBKDF2 al entrar alguien con ella
+	 */
 	var passwordHash : String;
 	var passwordSalt : String;
 	var lanVisible : Bool;
@@ -119,17 +122,24 @@ class ServerFiles {
 			options.passwordSalt = "";
 		} else {
 			options.passwordSalt = SecureRandom.bytes(16).toHex();
-			options.passwordHash = haxe.crypto.Sha256.encode(options.passwordSalt + pwd);
+			options.passwordHash = PasswordHash.make(pwd, options.passwordSalt);
 		}
 		saveOptions();
 	}
 
 	public inline function hasPassword() return options.passwordHash != "";
 
+	/** lento a proposito (PasswordHash, ~0,1 s): GameServer.admit deja pasar uno por segundo */
 	public function checkPassword( pwd : String ) : Bool {
 		if( !hasPassword() ) return true;
-		var h = haxe.crypto.Sha256.encode(options.passwordSalt + (pwd == null ? "" : pwd));
-		return Nacl.equals(Bytes.ofString(h), 0, Bytes.ofString(options.passwordHash), 0, h.length) && h.length == options.passwordHash.length;
+		if( pwd == null ) pwd = "";
+		if( PasswordHash.isCurrent(options.passwordHash) ) return PasswordHash.check(pwd, options.passwordSalt, options.passwordHash);
+		// el SHA-256 de antes: si acierta, se rehace con PBKDF2 (otra sal) y se guarda
+		var h = haxe.crypto.Sha256.encode(options.passwordSalt + pwd);
+		if( !Nacl.equals(Bytes.ofString(h), 0, Bytes.ofString(options.passwordHash), 0, h.length) || h.length != options.passwordHash.length ) return false;
+		setPassword(pwd);
+		log("server password: old SHA-256 hash replaced by PBKDF2");
+		return true;
 	}
 
 	// ---------------------------------------------------------------- clave del servidor
