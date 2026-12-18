@@ -27,14 +27,12 @@ class ForeignMap {
 
 	/**
 	 * planeta de otra galaxia cedido a este jugador (CTransfer), que se abandona desde el mapa como los suyos: su id de verdad, o
-	 * -1. CAbandon solo lleva el numero: si su galaxia tiene licencia de uno igual u otro cedido lo lleva tambien, el servidor no
-	 * sabria cual (ServerWorlds.ownedPlanet) y no se ofrece
+	 * -1. Se pide con su galaxia y su numero (CLeaveAccess de su propietario, GalaxyApp.askAbandon): antes con CAbandon, que solo
+	 * lleva el numero, y no se ofrecia si su galaxia tenia licencia de uno igual u otro cedido lo llevaba tambien
 	 */
 	public static function abandonable( mapId : Int, uni : SaveData.UniInfo ) : Int {
 		var t = targets.get(mapId);
-		if( t == null || !t.mine || Licenses.has(uni, t.pid) ) return -1;
-		for( id => o in targets ) if( id != mapId && o.mine && o.pid == t.pid ) return -1;
-		return t.pid;
+		return t == null || !t.mine ? -1 : t.pid;
 	}
 
 	/**
