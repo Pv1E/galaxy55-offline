@@ -428,6 +428,8 @@ class ServerItems {
 	public function forceDeath( s : Session, cause : DeathCause ) {
 		death(s, false);
 		died(s, cause);
+		// vuelve a su nave con la vida llena (GameView.returnToShip)
+		worlds.life.full(s);
 	}
 
 	function death( s : Session, manual : Bool ) {
@@ -668,6 +670,8 @@ class ServerItems {
 			if( dmg > 0 ) {
 				p.send(SHit(dmg));
 				server.cheat.onHurt(p, dmg, DBomb);
+				// lo que le quita a su vida (el juego lo dira con CLife; si se corta antes, ya esta)
+				worlds.life.hurt(p, dmg);
 			}
 		}
 		for( dx in -ray...ray )
@@ -736,10 +740,13 @@ class ServerItems {
 			layout(s, ni);
 			sendInv(s);
 		case CDeath(manual):
+			// al volver a su nave, con la vida llena, como el juego (GameView.returnToShip)
+			worlds.life.full(s);
 			// false: ya le ha matado el servidor (anti-triche), no otra vez
 			if( worlds.server.cheat.onDeath(s) ) death(s, manual);
 			sendInv(s);
 		case CDied(cause):
+			worlds.life.full(s);
 			if( worlds.server.cheat.onDeath(s) ) died(s, cause);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;

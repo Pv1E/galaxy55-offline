@@ -56,6 +56,13 @@ class MultiSession {
 	public var mapAt = -1e9;
 	public var mapMoving = false;
 	public static inline var MAP_EVERY = 5.;
+	/**
+	 * la vida dicha al servidor con CLife (GalaxyApp.mpLife): la ultima mandada (-1 en una conexion nueva: la dice una vez en el planeta) y
+	 * cuando. Una cada LIFE_EVERY s como mucho; la que cuenta es la ultima, que se dice al cabo de ese tiempo
+	 */
+	public var lifeSent = -1;
+	public var lifeAt = -1e9;
+	public static inline var LIFE_EVERY = 0.5;
 	/** invisible para los demas (administrador en creativo): lo ultimo que ha dicho el servidor (SHidden) */
 	public var hidden(default, null) = false;
 	/** tu linea de entrada en el chat ya esta puesta (la primera lista de jugadores, SPlayers) */

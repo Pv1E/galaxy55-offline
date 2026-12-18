@@ -472,6 +472,12 @@ enum ClientMsg {
 	 * (GalaxyApp.mpMap). El servidor lo guarda en su partida si esta en el espacio, mirado (ServerMap.moved)
 	 */
 	CMap( m : NetMap );
+	/**
+	 * la vida que le queda en su juego (GameView.life, entera hacia arriba): al cambiar, 2 por segundo como mucho, en un planeta (ni en
+	 * el hangar, donde no se recibe dano, ni en la nave nodriza) y no mientras vuelve a su nave (GalaxyApp.mpLife). El servidor la guarda
+	 * acotada a su cuerpo (ServerLife.said)
+	 */
+	CLife( v : Int );
 }
 
 enum ServerMsg {
@@ -585,7 +591,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 32;
+	public static inline var PROTOCOL = 33;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -607,6 +613,8 @@ class Msg {
 	public static inline var PATCH_MAX = 1 << 20;
 	/** minutos sin hacer nada antes de echar a un jugador (AIdle, SServerInfo): como mucho un dia */
 	public static inline var IDLE_MAX = 1440;
+	/** CLife: la vida mas alta que se lee (la de un cuerpo es 100: HeroStats.lifeMax) */
+	public static inline var LIFE_MAX = 1 << 16;
 	/** caracteres de un mensaje del chat (protocolo 24: antes 200; un cliente de antes no lee uno mas largo) */
 	public static inline var CHAT_MAX = 255;
 	/** un argumento de SNotice y el motivo de SRefuse y SKicked */
@@ -873,6 +881,8 @@ class Msg {
 				w.float(m.robot.x); w.float(m.robot.y);
 			}
 			w.double(m.traveled);
+		case CLife(v):
+			w.uint(v);
 		}
 		return w.getBytes();
 	}
@@ -1010,6 +1020,8 @@ class Msg {
 			}
 			var traveled = r.double();
 			CMap({ pos : pos, ship : ship, robot : robot, traveled : traveled });
+		// la que cabe en el cuerpo del jugador la mira el servidor (ServerLife)
+		case 49: CLife(r.uintIn(0, LIFE_MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();

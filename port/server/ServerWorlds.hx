@@ -28,6 +28,8 @@ class ServerWorlds {
 	public var econ(default, null) : ServerEcon;
 	/** el mapa de estrellas de cada uno (UniInfo.pos, ship, robot, traveled: CMap) */
 	public var map(default, null) : ServerMap;
+	/** la vida de cada uno (SaveInfo.life: CLife) */
+	public var life(default, null) : ServerLife;
 	/** pruebas (port/headless/NetTest.hx): semilla de todas las partidas nuevas, para tener siempre el mismo terreno */
 	public static var fixedSeed : Null<Int> = null;
 	var tickAcc = 0.;
@@ -62,6 +64,7 @@ class ServerWorlds {
 		items = new ServerItems(this, server, db);
 		econ = new ServerEcon(this, server);
 		map = new ServerMap(this);
+		life = new ServerLife(this);
 	}
 
 	// ---------------------------------------------------------------- partidas de los jugadores
@@ -375,10 +378,10 @@ class ServerWorlds {
 	var lazyRecords = new Map<String, { s : Session, since : Float }>();
 
 	/**
-	 * La partida de s ha cambiado en algo que su juego dice a menudo (el mapa de estrellas: CMap, ServerMap): ya esta en s.record, pero
-	 * no se marca cada vez (commit reescribe toda la partida en la base). Va con la siguiente escritura de su partida por otra cosa, como
-	 * mucho LAZY_SAVE s despues (commit) y siempre al salir (onLeave) o al parar el servidor (close). Lo que lee s.record (Rejoindre,
-	 * aterrizar) lo tiene ya
+	 * La partida de s ha cambiado en algo que su juego dice a menudo (el mapa de estrellas: CMap, ServerMap; la vida: CLife, ServerLife,
+	 * y las bombas): ya esta en s.record, pero no se marca cada vez (commit reescribe toda la partida en la base). Va con la siguiente
+	 * escritura de su partida por otra cosa, como mucho LAZY_SAVE s despues (commit) y siempre al salir (onLeave) o al parar el servidor
+	 * (close). Lo que lee s.record (Rejoindre, aterrizar) lo tiene ya
 	 */
 	public function lazyRecord( s : Session ) {
 		if( s.record != null && !lazyRecords.exists(s.uid) ) lazyRecords.set(s.uid, { s : s, since : MonoClock.now() });
@@ -433,8 +436,8 @@ class ServerWorlds {
 	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip; las cometas, de cometLand. Tambien lo
 	 * lleva el servidor, ya no se toma: en el espacio o en un planeta (uni.space: takeoff, land), los planetas visitados
 	 * (uni.planets: planetLeft), el sitio en el mapa al aterrizar (land), el hangar y la nodriza (CWhere: s.clientPlace, keepMother),
-	 * el tutorial (TutoSetup.newGame), cuando se guardo (persist) y el mapa de estrellas (CMap: ServerMap). Aun del cliente: la vida,
-	 * la Base de datos ESCorp y el paso del tutorial.
+	 * el tutorial (TutoSetup.newGame), cuando se guardo (persist), el mapa de estrellas (CMap: ServerMap) y la vida (CLife:
+	 * ServerLife). Aun del cliente: la Base de datos ESCorp y el paso del tutorial.
 	 */
 	function clientRecord( s : Session, data : haxe.io.Bytes ) {
 		var o : Dynamic;
@@ -463,7 +466,8 @@ class ServerWorlds {
 			r.pitch = info.pitch;
 			r.fly = info.fly;
 		}
-		r.life = info.life;
+		// la vida ya no: la dice el juego con CLife (ServerLife), y la pone el servidor al morir. Antes se tomaba de aqui (cada 2 minutos):
+		// con la conexion cortada se volvia con la vida de entonces
 		// lo que no da nada pero se guarda: con mas de lo que deja una partida, se queda lo de antes. Antes se tomaba tal cual, hasta
 		// 2 MiB (Msg.RECORD_MAX) en cada partida guardada
 		if( info.kub == null || haxe.Json.stringify(info.kub).length <= KUB_MAX ) r.kub = info.kub;
@@ -923,7 +927,7 @@ class ServerWorlds {
 		// donde estaba al irse (echado, conexion cortada, pestana cerrada: sin ultima partida del juego), antes de dejar el planeta
 		// (leaveInstance borra s.pos): al volver, alli
 		if( keepPlace(s) ) saveRecord(s);
-		// lo que cambia a menudo y aun no se habia escrito (lazyRecord: el mapa de estrellas) sale ya, con el commit de abajo
+		// lo que cambia a menudo y aun no se habia escrito (lazyRecord: el mapa de estrellas, la vida) sale ya, con el commit de abajo
 		var lazy = lazyRecords.get(s.uid);
 		if( lazy != null && lazy.s == s ) {
 			lazyRecords.remove(s.uid);
@@ -1653,6 +1657,8 @@ class ServerWorlds {
 			takeoff(s);
 		case CMap(m):
 			map.moved(s, m);
+		case CLife(v):
+			life.said(s, v);
 		case CStaffJoin(target):
 			if( s.record != null ) staffJoin(s, server.sessionById(target));
 		case CJoinByName(name):
