@@ -156,18 +156,18 @@ class NetTest {
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
-		// solo los regalos (ServerGifts: quien manda, que y a quien): hl port/out/net_test.hl --regalos
-		if( Sys.args().indexOf("--regalos") >= 0 ) {
-			giftsTest("port/out/net_test_cadeaux");
-			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
-			Sys.exit(fails == 0 ? 0 : 1);
-		}
 		// solo las cesiones de planetas (una al dia por jugador que la recibe): hl port/out/net_test.hl --cesiones
 		if( Sys.args().indexOf("--cesiones") >= 0 ) {
 			PortRules.apply();
 			ServerWorlds.fixedSeed = 4242;
 			transferTest("port/out/net_test_cesiones");
 			receivedAbandonTest("port/out/net_test_cesiones_abandono");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
+		// solo los regalos (ServerGifts: quien manda, que y a quien): hl port/out/net_test.hl --regalos
+		if( Sys.args().indexOf("--regalos") >= 0 ) {
+			giftsTest("port/out/net_test_cadeaux");
 			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
