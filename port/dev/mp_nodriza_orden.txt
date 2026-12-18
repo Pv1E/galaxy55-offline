@@ -1,0 +1,42 @@
+# multijugador, nave nodriza (sin NetGame): el orden del inventario que se cambia en la pantalla de inventario llega al servidor
+# (CInvLayout). Antes se quedaba en el juego: el siguiente inventario del servidor (aqui un regalo de prueba, mp give) y la vuelta
+# al planeta lo devolvian al orden de antes.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/mp_nodriza_orden.txt -Timeout 400
+setlang fr
+waitfor planet
+mp host 55292
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp mode 0
+mp give 1 BWood 10
+mp give 1 BGlass 5
+wait 30
+print inv
+mothership
+wait 300
+print inv
+# la madera (casilla 0) a la casilla 5
+invscreen open
+wait 5
+invscreen drag 0 5
+wait 5
+invscreen close
+wait 30
+print inv
+# otro inventario del servidor: el orden se queda
+mp give 1 BRock 1
+wait 30
+print inv
+# de vuelta en el planeta, tambien
+hangarexit
+waitfor planet
+wait 60
+print inv
+mp leave
+waitfor mpend 600
+quit
