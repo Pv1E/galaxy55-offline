@@ -2,6 +2,112 @@
 
 [Español: `CHANGELOG.md`](CHANGELOG.md) · [Français : `CHANGELOG.fr.md`](CHANGELOG.fr.md)
 
+## Unreleased
+- **In multiplayer the server keeps the game** (PRs 299, 350-354 and 356-358): where you are, your life, the ship and the
+  merchant robot on the star map, the tutorial step and the ESCorp database (with what the synthesizer made and its random
+  rolls) are kept by the server while you play. After a kick, a cut or closing the tab you come back where you were, with
+  everything up to date (before, to the last game the game had sent, up to 2 minutes old). The game no longer sends its save:
+  F5 still says it is saved and the 2-minute autosave no longer shows any notice (PR 255). On another player's planet your
+  place is kept and a reconnection takes you back there (before, the next load could get stuck).
+- **Kube gallery** (port addition, PRs 279, 281, 283, 294, 313 and 314): in the browser version, with your Eternaltwin
+  account, the kube editor's "Submit to gallery" button sends the kube to the site's gallery, with an optional description
+  (200 characters) and after accepting its rules; the first time, it gives tips for a good kube. The team reviews it before
+  it is published, seeing the kube from the front, from behind and from below, and its faces. Only original kubes are taken:
+  neither the copy of a game block nor the name of a block or of a server kube; 10 kubes sent a day at most. My kubes shows
+  the state of each one, and saving a kube already submitted reminds you to submit it again. The Kubes page (`/kubes`) shows
+  the accepted ones (latest, random, popular, search by name or author), each with its sheet, a turning 3D view, one like per
+  account, and whether it is Implemented, Planned or Not planned in the game.
+- **Touch controls** (port addition, PR 242): on a phone or a tablet the browser game shows its own controls: a stick on the
+  left, swipe to look, tap a slot of the bar to pick it, buttons for action, jump, drop, inventory, chat and pause, and one
+  to leave the ship while piloting. Menus take taps as clicks, with a Back button, and a text field opens the phone keyboard.
+  If the browser has no full screen (iPhone), the game takes the whole page; in portrait, a line asks to turn the device.
+- **Chat in space** (port addition, PR 257): T or Enter also open the multiplayer chat on the star map, inside a system and
+  in the sector (while piloting, Enter still leaves the ship; Enter also opens it on a planet). While typing, the map takes
+  no clicks. There the planet channel is called Space and reaches those who are in space.
+- **Anomalies** (port addition, PRs 241 and 249): in multiplayer, the first player to enter one of the six rarest anomalies
+  (Crashed capsule, Giant mushroom, Large crater, Strange pillars, Pyramid and Abandoned robot) is announced in gold in
+  everyone's chat, once per anomaly. New ESCorp upgrade, "Anomaly detector" (600 hexalite, switched off and on for free): the
+  first time you pass near an anomaly of a type already identified, a notice top right says "ESCorp · Anomaly nearby" with
+  its name.
+- **Eternaltwin bar** (port addition, PRs 285 and 288): on top of every page of the site, the Eternaltwin portal and its 13
+  other games on the left; on the right the languages and Log in, or your name, which opens your account (My account, Play,
+  Kubes, What's new with a badge until read, Moderation for the team, and Log out). A link to the site shared on Discord or a
+  social network shows a card with its picture.
+- On-board computer (port addition, PRs 233 and 262): Pilot the ship and Modify the ship are in the "Ship" submenu. During
+  the tutorial only the buttons it already allows are shown (they used to be greyed out): first Take off, Ship, Close and
+  Skip the tutorial; the ESCorp database and Contact ESCorp appear at their step, Storage and the licenses once it is over.
+  In the mothership, the parked ship's computer says "Take off" (before, "Back to your ship").
+- Life buoys cost 30 hexalite (50 before) and several can be bought at once, up to 20 (PR 237). "Equipment backup: main
+  planet" also protects the other players: whoever dies on that planet, or goes back with Shift+K, keeps their gear while the
+  owner has it on (PR 345).
+- Mining time no longer depends on the FPS (PR 264: it used to take 7 % longer at 60 FPS, 11 % at 144, 33 % at 24 and up to
+  1.5 times longer around 32), and some durations drop by 31 ms at most.
+- New planets (generator versions 4 and 5; planets already visited do not change): the Grove's Fertile Soil no longer stays
+  in the air where the holes or a crater emptied the ground (bug of the original), the straight rock needle about 100 blocks
+  high no longer appears (PR 266), and a crater that reaches the water of a lake no longer leaves a checkerboard of water and
+  soil at its edge nor a tree top floating (PR 275).
+- Multiplayer: a new player is welcomed in everyone's chat when they finish or skip the tutorial (PR 232); whoever does
+  nothing for 15 minutes (set in Multiplayer options, also to Never; the host is never disconnected) leaves the server, with
+  a warning one minute before and a Reconnect button (PR 269); a player only receives one handed-over planet a day (PR 295);
+  an open canteen goes to another player who asks for it if its holder walked away, left the planet or has not touched it for
+  2 minutes (PR 308); on a server hosted on a PC, only the owner changes the password, the name, the LAN visibility, the
+  death drop and the idle timeout, and moderators see them greyed out (PR 342). Pause > Main menu asks before disconnecting
+  you (the host is told the server stops for everyone, PR 235).
+- Chat (PR 239): readable over any background (a dark band behind each line, game lines in a lighter grey); you see your own
+  join line; names take their role colour also in join, leave and planet lines, which start with the [Planet] tag.
+- Moderators and administrators (PRs 258 and 268): "Join" (Players online) puts them on foot next to the player, facing them
+  (next to the beam of their ship if they are aboard or in the hangar). In the chat, an administrator types `/join nickname`
+  to go to a player and `/seed` to see the planet's seed, type, size, generator version and events, with the test game
+  options that generate it the same (copied to the clipboard).
+- Interface (PR 278): scroll bars on every list (drag them, a click in the gutter moves one page, the wheel moves one line),
+  also where they were missing: kube editor, chat history (Page Up), player list (Tab), administration statistics, ESCorp
+  upgrades, What's new and long confirmations. With a finger lists slide with inertia, and the wheel no longer changes the
+  bar slot behind an open panel.
+- Escape closes what is open without leaving full screen in the browser; with nothing open, Escape leaves it without opening
+  the pause. F11 (and Alt+Enter on PC) toggles full screen (PRs 273 and 277).
+- Text (PRs 230, 246 and 247): the French texts address the player as vous; the first screen shows in the player's language
+  (the page's in the browser, the system's on PC), not in Spanish; the browser takes accented letters from any language (dead
+  keys, paste), and letters the font lacks are drawn with their base letter instead of "?".
+- Picture: full-block faces show their texture like the original (they read backwards: the teleporter's EXIT, the ship
+  computer; the hangar floor arrows point to the ship's nose), without changing the kubes already made in the editor (PRs 250
+  and 253); snow is drawn in the 3D scene: it no longer shows through a trunk, leaves or a roof and keeps its pattern across
+  the planet edge (PRs 243 and 244); two touching leaf blocks no longer flicker (PR 267); the Citronox in hand is no longer
+  seen from inside (PR 245); editor cages no longer flicker against the blocks next to them (PR 259); the inventory bar is
+  over the helmet again and so are the menus, and the hit, death, bomb and teleport fades go under the helmet, as in the
+  original (PR 231); Moonlight Painting retouched and the Mystery Kube's question mark the right way round (PR 286); the
+  leaves of a thick forest cost less to draw (PR 276).
+- Fixes: sounds start in the frame that asks for them (one frame later before) and in the browser the first one is no longer
+  late (PR 234); a block mined with an empty slot selected is no longer placed back while the button is held (port change: in
+  the original it was placed back too, PR 240); the mouse wheel works with a Mac trackpad or a smooth wheel, and Shift +
+  wheel also changes the slot (PR 248); in the browser a middle click no longer swallows the next key, and in multiplayer the
+  hangar and the mothership keep your creative mode (middle click, palette; PR 251); the ship's canteens have one content,
+  the one on board: in the hangar they do not open and cannot be removed when full, and what the old hangar left without a
+  canteen comes back as an ESCorp gift (PR 252); when leaving the hangar online, a ship the server refuses no longer stays
+  built (PR 256); another player's laser no longer crosses the whole planet near its edge, and the debris of what they break
+  shows next to them (PR 260); what is sold in the mothership shop no longer comes back to the inventory in multiplayer (PR
+  263); online, canteens open as soon as the button is released (PR 270); picking up a pile of drops no longer kicks you for
+  "Too many messages" nor leaves crystals that cannot be picked up (PR 349); a game saved inside the ship comes back inside
+  even if the ship has moved (PR 310); a sea that drops no longer comes back one layer up when the planet is loaded again (PR
+  311); other players' systems keep their place on the map (PR 312); any handed-over planet can be abandoned (PR 319); the
+  host is no longer refused by their own server's password (PR 317) and hosting on a busy port says so instead of opening an
+  empty world (PR 300); the inventory order in the mothership no longer goes back (PR 321); what is left loose aboard
+  (synthesizer output, thrown items) goes to the inventory when leaving (PR 322); several quick moves in a canteen no longer
+  jump back (PR 323); `settings.json`, `multijoueur.json` and `.kube` files are no longer left empty if the game is cut while
+  writing them (PR 320); a broken save or `settings.json`, a LAN reply or a broken server no longer close or freeze the game
+  (PRs 332-337, 343, 344, 346 and 347).
+- Browser (PRs 236, 272, 297, 298 and 326-331): after piloting, the mouse comes back with a click, and Space or Enter leave
+  the ship; on wide screens the game takes the window width (984 px before); the game opens in one tab at a time per account
+  (another tab offers "Play here") and a forgotten tab no longer writes over a game saved elsewhere; the game is sent when
+  the tab closes; a world deleted elsewhere no longer comes back; if the account refuses a save or the server is not
+  answering, the game says so; a dead connection is noticed after 45 s; a huge kube no longer freezes the editor.
+- Server and security (PRs 289-293, 302-306, 315, 316, 318, 340 and 341): limits on connections, messages, web requests and
+  what is decompressed; stricter Eternaltwin login; the sessions of a banned or logged-out account close their game; a hosted
+  server's password is stored with PBKDF2 (older ones are converted at the next good login); on Windows the secure randomness
+  no longer depends on PowerShell; UPnP only talks to the LAN router and its port mapping lasts one hour and is renewed; the
+  host's logs no longer fill the disk; a jump of the system clock no longer disconnects everyone; an error no longer stops
+  the server or the other planets.
+- Test bench: frame times (`perf`), block families for hardness and charges (no duration changes, PR 265) and a script or a
+  network test for each fix (see `port/RESUMEN.md`).
 ## v1.1
 - **Galaxy55 in the browser, on the Eternaltwin multiplayer server** (port addition, PRs 177, 189-197, 199 and 201-203): play
   at https://galaxy55.eternaltwin.org with your Eternaltwin account, nothing to install. The menu opens the Eternaltwin world

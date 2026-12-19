@@ -13,6 +13,7 @@ servidor) y hasta 3 mundos en solitario guardados en la cuenta; el servidor y su
 [`eternaltwin/README.md`](eternaltwin/README.md). En un móvil o una tableta el juego muestra controles táctiles (palanca a la
 izquierda, deslizar para mirar, botones de acción, salto, inventario, chat y pausa; una casilla se elige tocándola en la barra);
 el botón Pantalla completa ocupa toda la pantalla, o toda la página si el navegador no tiene pantalla completa (iPhone).
+El editor de kubes del navegador propone tus kubes a la galería del sitio (`/kubes`), que muestra los que acepta el equipo.
 
 Compila (ver abajo) y haz doble clic en `jugar.bat`. Abre el menú de inicio: Continuar (la lista de partidas: jugar, modificar o borrar; cada una dice con qué versión del juego se creó y se guardó), Nueva partida, Multijugador (añadido del port, ver más abajo), Editor de kubes (añadido del port: dibujar bloques nuevos y guardarlos como `.kube` en la carpeta `kubes` de los datos), Opciones y Salir.
 En Nueva partida eliges nombre y modo: **Aventura** (como el original, con el inventario vacío) o **Creativo** (añadido nuestro, con bioma y tamaño).
@@ -45,6 +46,7 @@ Se pueden cambiar en Opciones > Controles > Personalizar teclas (añadido del po
 | Pausa | Esc |
 | Guardado rápido | F5 |
 | Captura de pantalla | F2: un PNG sin el casco ni el HUD, al tamaño de la ventana, en `%APPDATA%\Galaxy55\screenshots\` |
+| Pantalla completa | F11, o Alt+Intro en PC (añadido del port). En el navegador, Esc cierra primero lo que está abierto sin salir de ella |
 | Multijugador (añadido del port) | T o Intro abre el chat, en un planeta o en el espacio (pilotando, Intro deja la nave; Tab al escribir: mundo o planeta, en el espacio los que están en él; `/m pseudo texto`: privado, `/r texto`: responder, `/clear`: vaciar el chat, `/help`: comandos del chat; flecha arriba: lo ya mandado; rueda o RePág/AvPág: historial); Tab mantenido muestra los jugadores (pulsado, sigue siendo el excavador). Lo que dicen los que están cerca sale también en un bocadillo encima de su nombre. Opciones > Chat esconde las muertes, las conexiones y las llegadas al planeta. Al entrar vuelven los últimos mensajes del mundo y tus privados; al llegar a un planeta, los últimos de su chat |
 
 No hay botón de correr, como en el original. Mando: palanca izquierda mueve, derecha mira, A salta y jetpack, B camina despacio,
@@ -70,10 +72,12 @@ de Windows, Linux y macOS juegan juntos.
   `serveur/kubes` (en una partida hospedada, los del anfitrión).
 - Carpeta del servidor: `serveur.json` (opciones), `gestionnaires.txt` (propietario y gestores), `bannis.txt`, `droits.txt`
   (modo creativo y licencias sin límite de cada jugador), `monde.sqlite` (los mundos y las partidas de los jugadores),
-  `kubes.json`, `serveur.log` y `chat.log`. `gestionnaires.txt` y `droits.txt` se pueden editar a mano: se vuelven a leer solos.
+  `kubes.json`, `serveur.log` y `chat.log` (al llegar a 10 MB pasan a `.1` y `.2`). `gestionnaires.txt` y `droits.txt` se
+  pueden editar a mano: se vuelven a leer solos.
 - En la partida: chat y lista de jugadores (ver Controles) y Pausa > Opciones multijugador, donde los gestores nombran
-  gestores, expulsan, prohíben, dan derechos (solo los que tienen) y cambian el nombre, la contraseña, la red local y el
-  equipo al suelo (el anfitrión, también el puerto) y el tiempo de inactividad: un jugador que no hace nada durante ese tiempo
+  gestores, expulsan, prohíben y dan derechos (solo los que tienen); en un servidor de PC, el nombre, la contraseña, la red
+  local, el equipo al suelo (el anfitrión, también el puerto) y el tiempo de inactividad solo los cambia el propietario (los
+  moderadores los ven en gris): un jugador que no hace nada durante ese tiempo
   (15 min por defecto, `idleMinutes` en `serveur.json`, 0 = nunca) se desconecta, con un aviso un minuto antes; el anfitrión,
   nunca. En Derechos dan también a otro jugador las licencias extra que quieran,
   y se las pueden quitar (sin bajar de cero; conserva sus planetas). Los derechos y las licencias extra de un jugador solo
@@ -82,8 +86,9 @@ de Windows, Linux y macOS juegan juntos.
   propietario. Un invitado puede renunciar a un planeta desde su ventana en el mapa o desde el ordenador de a bordo. Los
   administradores pueden regalar bloques a un jugador (Administración > Gestión de derechos > Regalo): sale un aviso arriba a
   la derecha y el regalo se recoge en el Almacén del ordenador de a bordo. Los moderadores y administradores también pueden
-  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): su nave aterriza allí (un moderador sin acceso
-  solo mira, un administrador lo hace todo) y al despegar vuelve directamente a su sector. En el chat, un administrador
+  Ir al planeta de un jugador (Jugadores conectados o Gestión de derechos): llegan a pie a su lado, de cara a él (junto al
+  haz de su nave si está a bordo o en el hangar), y su nave aterriza allí (un moderador sin acceso solo mira, un
+  administrador lo hace todo) y al despegar vuelve directamente a su sector. En el chat, un administrador
   también puede escribir `/join pseudo` para ir junto a ese jugador (sin volver a cargar el planeta si ya está en él), y `/seed`
   para ver el seed, el tamaño y la versión del generador del planeta donde está, con las opciones de una partida de prueba que
   lo genera igual (copiadas al portapapeles). En creativo, un administrador
@@ -91,7 +96,11 @@ de Windows, Linux y macOS juegan juntos.
   la lista de jugadores lo pone en el espacio; él sigue viendo a todos, el chat del planeta y lo que construye. Al dejar el
   creativo vuelve a ser visible. En Administración > Chat, moderadores y administradores releen los mensajes públicos que
   guarda el servidor (los administradores también los privados) y los administradores ajustan el chat del servidor: avisos de
-  muerte y plazo entre dos, conexiones, llegadas a los planetas.
+  muerte y plazo entre dos, conexiones, llegadas a los planetas. Un jugador nuevo recibe la bienvenida en el chat al acabar o
+  saltar el tutorial, y el primero que entra en una de las seis anomalías más raras sale en dorado en el chat de todos. Un
+  jugador solo recibe un planeta cedido al día.
+- El servidor guarda la partida de cada jugador mientras juega: el sitio, la vida, la nave y el robot en el mapa, el paso del
+  tutorial y la Base de datos ESCorp. Tras una expulsión o un corte se vuelve donde se estaba; el juego ya no manda su partida.
 
 ## Compilar
 
@@ -150,31 +159,38 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   `CometGenerator`), licencias, mercado y contratos (`Licenses`, `Market`, `Contracts`), la Base de datos ESCorp (`Kubindex`,
   `KubData`), el almacén (`StorageData`), el equipo al morir (`DeathDrops`), las mejoras ESCorp (`EscorpUpgrades`), los cuadros
   (`Painting`), los eventos del calendario (`CalendarEvents`), la versión del juego (`GameVersion`) y las reglas del port
-  (`PortRules`).
+  (`PortRules`), los anuncios de anomalías raras (`RareFind`), las letras con acento (`Accents`) y la escritura de archivos
+  sin dejarlos a medias (`AtomicFile`).
 - `game/` el juego: menús (`GalaxyApp`, `Ui`), planeta, luz y mallado (`World`), cielo y niebla (`Sky`), nieve (`Snow`), jugador,
   excavar y colocar (`GameView`), barra, pantalla de inventario y paleta (`InvBar`, `InvScreen`, `Palette`), efectos y sueltos
   (`Fx`, `Drops`), la nave (`Ship`), la Base de datos ESCorp (`DatabasePanel` y las vistas `Kub*`), cantina y almacén (`Chest`,
   `ShipStorage`, `SlotGrid`), el editor de kubes (`KubeEditor`) y sus kubes en el mundo (`EditorKubes`), y el multijugador en el
-  juego (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`).
+  juego (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`), las barras de desplazamiento
+  (`ScrollBar`), la rueda (`WheelSteps`) y la galería de kubes del editor (`KubeGallery`).
 - `net/` red del multijugador: mensajes (`Msg`, `NetReader`, `NetWriter`), cifrado (`Nacl`, `Channel`, `Handshake`), identidad
-  (`Identity`) y cliente (`NetClient`).
+  (`Identity`), cliente (`NetClient`), reloj del servidor (`MonoClock`) y filtro de lo que manda el servidor (`NetSanitize`).
 - `server/` el servidor del multijugador (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
-  `ServerDb`, `Upnp`); `ServerMain` es el servidor dedicado.
+  `ServerDb`, `Upnp`), con la partida que lleva el servidor (`ServerMap`, `ServerLife`, `ServerKub`), la inactividad
+  (`ServerIdle`), el sitio de Ir junto a un jugador (`StaffSpot`) y la contraseña (`PasswordHash`); `ServerMain` es el
+  servidor dedicado.
 - `node/` el mismo servidor en Node.js para Eternaltwin (`NodeServer`): PostgreSQL en lugar de SQLite y de la carpeta del
   servidor (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP y WebSocket para el navegador (`NodeHttp`,
   `NodeWsListener`, `WebStore`) y `NodeCompat`, que da a JavaScript los enteros de HashLink (campos que empiezan en 0,
   `Math.ceil`/`floor`/`round` sin -0): los planetas salen iguales. Se despliega `build/` con el `package.json` de la raíz
-  (ver `eternaltwin/README.md`).
+  (ver `eternaltwin/README.md`). La galería de kubes (`KubeGalleryHttp`, `KubeGalleryStore`, `KubeOriginality`) y los límites
+  de las páginas web (`RateLimit`, `PgGate`) también están ahí.
 - `web/` la versión del navegador (`web.hxml`, `WebMain`, `WebPage`): archivos en memoria guardados en IndexedDB y en la
   cuenta de Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), el WebSocket al servidor (`WsTransport`), los controles táctiles (`TouchPad`) y el sitio
-  (`index.html`, `site/`).
+  (`index.html`, `site/`), con una sola pestaña por cuenta (`WebTabLock`), el envío al cerrar (`SaveWorker`) y la vista 3D
+  de la galería (`KubeView`).
 - `explore/` el mapa de estrellas (`Explorer`, con el robot comerciante y las flechas GPS).
 - `shim/` capa de compatibilidad `flash.*` para que los generadores originales compilen en HashLink.
 - `headless/` programas de verificación: el generador (hash Adler-32, agua y bloques), la nave, las partidas (`SaveTest`,
   `SaveTool`), la red del multijugador (`NetTest`), el cifrado (`CryptoTest`) y los nombres del mapa de estrellas
-  (`NameTest`). Con la versión 0 del generador los mundos eran
+  (`NameTest`), las ráfagas de WebSocket (`WsFloodTest`) y las familias de bloques (`MineFamiliesTool`). Con la versión 0
+  del generador los mundos eran
   idénticos a los de Flash; desde la versión 1 (v0.9), `gen_ref.txt` guarda los planetas de referencia de cada versión (hoy de
-  la 1 a la 3; cada planeta recuerda la versión con la que se visitó por primera vez).
+  la 1 a la 5; cada planeta recuerda la versión con la que se visitó por primera vez).
 
 ## Diferencias con el original
 
@@ -183,13 +199,16 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   paleta trae también los bloques sin precio que dan cargas (cristales de hexalita, plantas de citronox y de etherium...). En
   creativo, la tecla F dice también en qué anomalía estás.
 - El menú del ordenador de a bordo tiene un aspecto propio, como en la versión Flash (el original era una página web).
-  Comerciar, Contratos ESCorp y Mejoras ESCorp están en su submenú "Contactar con la ESCorp" (añadido del port).
+  Comerciar, Contratos ESCorp y Mejoras ESCorp están en su submenú "Contactar con la ESCorp", y Pilotar la nave y Modificar
+  la nave en su submenú "Nave" (añadidos del port). Durante el tutorial solo salen los botones que ya permite.
 - Las mejoras de la ESCorp son un añadido de este port, a cambio de hexalita: ampliación
   del almacén (+2 casillas de bloques por nivel, 200 x nivel, hasta 20 casillas en dos filas), depósitos del almacén (+24
   cargas de citronox, +12 de eterium y +2 rosas en el almacén por nivel, 300 cada uno, sin tope), licencia de exploración adicional
   (una más por nivel, 500 x nivel, hasta 10 además del planeta principal), salvaguarda del equipo en los cometas (250) y en el
-  planeta principal (500; ligada al principal de ahora, se pierde al cambiarlo), las dos se activan y desactivan gratis, y
-  salvavidas (50 cada uno: una muerte o un Mayús+K que dejaría el equipo gasta uno y lo conservas todo). Las salvaguardas y los
+  planeta principal (500; ligada al principal de ahora, se pierde al cambiarlo, y protege también a los demás jugadores que
+  mueren en él), detector de anomalías (600: avisa la primera vez que pasas cerca de una anomalía de un tipo ya
+  identificado), los tres se activan y desactivan gratis, y salvavidas (30 cada uno, se compran varios a la vez: una muerte o
+  un Mayús+K que dejaría el equipo gasta uno y lo conservas todo). Las salvaguardas y los
   salvavidas no salen si la partida (o el servidor multijugador) no deja el equipo en el suelo; la licencia, con licencias sin
   límite. En multijugador el servidor repite cada compra. Los cristales verdes no tenían nombre en el original: el de
   hexalita es del port.
@@ -277,8 +296,10 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   de hexalita tiene su propio azar y las estructuras se ponen por regiones en un orden fijo: los planetas ya no son idénticos a
   los de la versión Flash, y añadir una estructura solo cambia el planeta dentro de su caja. Las partidas guardan los bloques
   por su nombre, así que los bloques nuevos de otra versión no las rompen. En la versión 2 la lava y las cascadas generadas
-  rompen las hierbas y plantas que encuentran y en la 3 las cascadas corren desde su fuente; cada planeta conserva la versión
-  con la que se visitó por primera vez.
+  rompen las hierbas y plantas que encuentran, en la 3 las cascadas corren desde su fuente, en la 4 la Tierra fértil de la
+  Arboleda solo sustituye el suelo (en el original quedaba en el aire donde los agujeros lo habían vaciado) y ya no sale la
+  aguja de roca recta, y en la 5 un cráter que llega al agua de un lago la cierra con una pared de tierra, sin árboles
+  flotando; cada planeta conserva la versión con la que se visitó por primera vez.
 - El multijugador es un añadido de este port: partidas hospedadas desde el juego o en un servidor dedicado, una galaxia por
   jugador, planetas abiertos a invitados, chat, gestores y derechos, y un servidor que decide todo lo que crea o destruye
   objetos. Ver "Multijugador" más arriba. Los iconos de candado y de cámara del mapa son de Kube (Motion Twin, CC BY-NC-SA 4.0,
@@ -306,9 +327,14 @@ macOS (`port/tools/build-hlc-sources.sh`) se hacen en Linux.
   siguen volando hasta que se guardan otra vez en el hangar.
 - La versión del navegador y su servidor de Eternaltwin son un añadido de este port (el original se jugaba en Flash en
   galaxy55.com, con su servidor). En el mundo de Eternaltwin el servidor guarda la partida (la pausa no tiene Guardar), solo
-  hay bloques oficiales, el equipo cae siempre al suelo al morir y se comercia con el robot comerciante.
+  hay bloques oficiales, el equipo cae siempre al suelo al morir y se comercia con el robot comerciante. El sitio lleva la
+  barra de Eternaltwin y la galería de kubes (`/kubes`), donde el editor de kubes del navegador propone kubes originales que
+  el equipo revisa: añadidos de este port.
 - Cada muerte tiene su causa y su frase, el chat dice la hora, pone los nombres en color y burbujas encima de los jugadores
-  cercanos, y los jugadores de un planeta ven quién llega y quién se va: añadidos de este port.
+  cercanos, se abre también en el espacio, y los jugadores de un planeta ven quién llega y quién se va: añadidos de este
+  port. También lo son la bienvenida a los jugadores nuevos y el anuncio del primero que entra en una anomalía muy rara.
+- Un bloque excavado con una casilla vacía elegida no se vuelve a poner mientras se mantiene el botón (cambio de este port:
+  en el original volvía a ponerse delante del jugador en el fotograma siguiente).
 - Los kubes del editor pueden tener un nombre en cada idioma y una receta del sintetizador (página Bloque), y el editor tiene
   la forma Escalera: añadidos de este port.
 - La Ciudad muerta desaparece: nunca se terminó (probabilidad 0 en el original, solo salía en Nueva partida, en creativo).

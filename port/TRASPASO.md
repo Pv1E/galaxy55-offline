@@ -485,6 +485,48 @@ Falta: fotos para el README (escaleras, chat en el navegador), compilar el juego
 probarlos, la etiqueta `v1.1` y una sola release con el texto de `RELEASE.md`. La sección multijugador de
 LEEME/README/LISEZMOI se actualiza cuando el lote Eternaltwin esté en `main` (lo toca también el lote).
 
+## PR 228-358 de Cornor923 integrados (2026-12-13 a 2026-12-20)
+Cornor fusionó en GitHub el 228 y del 230 al 272 el 2026-12-13 (el 228 entró en la etiqueta `v1.1`), el 273 y el 274 el 14,
+del 275 al 277 el 15, del 278 al 286 el 16, del 287 al 303 el 17, del 304 al 357 el 18 y el 358 el 20; el 244 y el 297
+entraron con el 243 y el 298 (GitHub los da por fusionados) y el 229 y el 338 no se fusionaron. Casi todos en su orden; fuera
+de él: el 243 antes que el 242, el 241 después del 248, el 250 después del 252, el 256 después del 259, el 270 antes que el
+269, el 306 y el 315 después del 324, el 309 después del 325, del 331 al 326 hacia atrás, y al final 350, 351, 355, 356, 357,
+353, 352, 354 y 358. Trece `chore/eternaltwin-build-*` reconstruyen `build/` (238, 254, 271, 274, 280, 282, 284, 296, 301,
+324, 325, 348 y 355). Cada PR trae su guion en `port/dev/` o su modo de NetTest (ver su entrada en RESUMEN). Añadidos del
+port: 233 (submenú Nave), 241 y 249 (anomalías raras y detector de anomalías), 242 (controles táctiles), 257 (chat en el
+espacio), 279, 281, 283, 294, 313 y 314 (galería de kubes) y 288 (barra de Eternaltwin). Cambio del port: 240 (casilla
+vacía). Del 289 al 347, sobre todo los arreglos de la auditoría de seguridad y de errores del 2026-12-17; del 350 al 358, el
+servidor lleva la partida multijugador y el juego ya no la manda.
+A tener en cuenta:
+- Protocolo 24 -> 36: 25 con el 252 (`SPatch "chests"`, cantinas de la nodriza), 26 con el 258 (servidor 46 `SJoinSpot`), 27
+  con el 268 (cliente 46 `CJoinByName`, servidor 47 `SJoinGo`), 28 con el 269 (cliente 47 `CActive`), 29 con el 345
+  (`SSharedKeep`), 32 con el 356 (`CMap`), 33 con el 357 (`CLife`), 34 con el 352 (`CKub`), 35 con el 354 (`CTuto`) y 36 con
+  el 358, que quita `CSaveRecord` (cliente 13): los siguientes bajan uno (`CMap` 47, `CLife` 48, `CKub` 49, `CTuto` 50) y
+  `Msg.CLIENT_FRAME` pasa a 68 KiB.
+- En multijugador el juego ya no manda su partida (358): el servidor lleva el sitio (350), lo que antes tomaba de ella (351),
+  el mapa (356), la vida (357), la Base de datos ESCorp (352 y 353) y el paso del tutorial (354). El mapa y la vida se
+  escriben como mucho 30 s después, al salir y al parar el servidor (`ServerWorlds.lazyRecord`). F5 sigue avisando y el
+  autoguardado de 2 min no hace nada.
+- `build/` está en los PR 349 y 350 (355): falta reconstruirlo con los 351-358 (protocolo 36) para el servidor de
+  Eternaltwin.
+- Generador: versión 5 (4 con el 266, 5 con el 275); los planetas ya visitados conservan la suya y `gen_ref.txt` tiene las
+  líneas v4 y v5. El tiempo de excavación ya no depende de los FPS (264) y las familias de bloques (265) no cambian ninguna
+  duración (405 bloques iguales).
+- `.kube` formato 2 (253): uno de formato 1 se lee con sus caras laterales vueltas; los del repositorio ya están en 2.
+- Galería de kubes: tablas `kube_gallery`, `kube_gallery_likes`, `kube_gallery_sends` (sin uso desde el 283) y
+  `kube_gallery_backs`; el servidor de Eternaltwin necesita `--db-sync` (Katal: `katal:db:sync`) una vez. Moderación para
+  `GALAXY55_OPERATORS`; nada se borra solo (decisión del 2026-12-17: lo borra un moderador, 313).
+- `serveur.json`: `idleMinutes` (269); `passwordHash` pasa a `pbkdf2-sha256$20000$<hex>` en el siguiente inicio de sesión
+  bueno, y una versión anterior del juego ya no lo lee (316). Nuevo en `meta`: `welcome:<uid>` (232) y `transfer:<uid>`
+  (295), sin tablas nuevas en SQLite.
+- `/api/session` da también `portal` (`ETERNALTWIN_URL`, 288). Los administradores de Eternaltwin comprueban que
+  `GALAXY55_PORT` y `GALAXY55_REQUIRE_ETWIN=0` no están en el entorno (el registro dice `WARNING`); `GALAXY55_HTTP_HOST=::1`
+  cierra el puerto en el propio servidor cuando se confirme la dirección de nginx (306, `port/eternaltwin/README.md`).
+- Antitrampas: 261, 287, 307, 309 y 339 lo afinan o lo completan; desde el 358 ya no se mira el sitio de guardado
+  (`CheatChecks.SAVE` sigue en `CheatChecks.ALL` para las entradas viejas del registro). No se anuncia a los jugadores (ni
+  changelog ni README del juego).
+- El 228 está en la etiqueta `v1.1`, pero no en sus notas: arregla el build de la app de macOS.
+
 ## Lo siguiente (orden acordado en octubre; la lista al día es `PENDIENTES.md`)
 1. (HECHO: bahías del hangar y tienda en el centro, v0.8) **Pvie está construyendo en Minecraft el hangar y la zona de comercio dentro de la Hades:**
    - 3 bahías de al menos 19x19 y 18 de alto (caben las naves del hangar, como máximo 17x17x14), y puestos de comercio;

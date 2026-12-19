@@ -575,6 +575,244 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
     de flujo solo en las columnas con su bloque, separación de los árboles del bosque ácido y `removeBlobs` más cortos, con
     los mismos mundos (GENREF OK, sumas por paso iguales). Sin cambio de protocolo, de generador ni de partidas.
+- PR 228-349 de Cornor923 (2026-12-13 a 2026-12-18): casi todos en su orden (ver TRASPASO); los `chore/eternaltwin-build-*`
+  solo reconstruyen `build/`. Protocolo 24 -> 29 (25 con el 252, 26 con el 258, 27 con el 268, 28 con el 269 y 29 con el
+  345); generador 3 -> 5 (266 y 275).
+  - 228 `fix/mac-infinity-field` (dentro de la etiqueta `v1.1`): `LimitText.INFINITY` cambia de nombre (chocaba con la macro
+    de `math.h` y rompía el build HashLink/C de la app de macOS) y `mac-app.sh` lee la lista de recursos de
+    `port/tools/resources.ps1`, así la app vuelve a tener su `res/`.
+  - 230 `fix/vouvoiement`: la columna francesa de `Lang.hx`, `TutoText`, `KubText` y la cronología del sitio tratan de vous,
+    y `LISEZMOI.md` también; la pregunta del tutorial al entrar por primera vez en un servidor (`mp.tuto.warn`) dice que es
+    la primera vez y que es corto. Ninguna clave de `Lang` añadida, movida ni reordenada.
+  - 231 `fix/inventory-bar-over-helmet`: las capas 2D de `GalaxyApp` se crean en el orden del original (`Render.render` y la
+    `Interface` de Flash): velo del líquido, nieve, fundidos de teletransporte y de golpe, casco, brillo del jetpack, barra
+    de inventario, menús, barras de combustible, vida y oxígeno, cruz y textos. Guion `barra_casco`.
+  - 232 `feat/first-join-welcome`: `STalk` en el canal `CServer` (`Msg.TALK_WELCOME`) al acabar o saltar el tutorial, o en el
+    acto sin tutorial; estado en `meta` (`welcome:<uid>`: 1 = en el tutorial, 0 = hecho), nunca para el anfitrión, un
+    administrador oculto ni con `ChatRules.JOINS` apagado. Sin cambio de protocolo. NetTest `welcomeTest`.
+  - 233 `feat/computer-ship-menu` (añadido del port): submenú Nave (`computer.ship`, `GalaxyApp.buildShip`) con Pilotar y
+    Modificar la nave; en el tutorial los botones que no permite se ocultan y el menú se rehace cuando cambian sus botones.
+    Orden `shipmenu [botón]`; `licencias.txt` pulsaba Liberar en vez de Volver desde el PR 159: arreglado.
+  - 234 `fix/web-audio-latency`: `Snd.play` llama en el acto a `hxd.snd.Manager.update()` (unos 0,02 ms; antes el canal
+    empezaba en el bucle siguiente); en la web, `Snd.open` crea el `AudioContext` en el primer `pointerdown` o `keydown` y
+    una señal constante inaudible lo mantiene despierto. Del `Snd.play` a la salida: navegador 65,6 -> 47,4 ms, PC 70 -> 32,6
+    ms (ventana de prueba a 36 ms por fotograma).
+  - 235 `feat/online-main-menu-confirm`: Pausa > Menú principal pregunta en línea (`mainmenu.online.ask`, `warn` y `host`).
+    Guiones `mp_menu_principal_host/guest`.
+  - 236 `fix/web-pilot-mouse`: tras Esc al pilotar, el ratón de Heaps se queda en modo relativo (el clic siguiente vuelve a
+    capturarlo); Espacio e Intro dejan también la nave (`Keys`); se ignoran el primer movimiento tras la captura, sus
+    primeros 0,1 s y los saltos de 400 px o más. Guion `pilotar_casos`.
+  - 237 `feat/buoys-price-bulk`: `EscorpUpgrades` BUOY 50 -> 30; ventana con Cantidad (de 1 a lo que paga la hexalita, 20
+    como mucho); cada salvavidas sigue siendo una compra `CEcon EUpgrade`. Las descripciones dicen "vuelta de emergencia" en
+    vez de la tecla. Guion `ameliorations_escorp`.
+  - 239 `fix/chat-readability`: `ChatBox` con una franja oscura (alfa 0,7) detrás de cada línea con el chat cerrado, fondo
+    del historial 0,4 -> 0,7 y línea de entrada 0,55 -> 0,8, líneas del juego en 0xC3CDE6 y hora en 0xA3AFCB; tu propia
+    llegada una vez por conexión (primer `SPlayers`); colores de papel en llegadas, salidas y líneas de planeta, que empiezan
+    con la etiqueta [Planeta]. Guiones `mp_chat_lisible_host/guest`.
+  - 240 `fix/mine-empty-slot` (cambio del port): `GameView.handBlock` deja la mano vacía mientras sigue pulsado el botón que
+    empezó a excavar con esa casilla (el `Game.checkAction` del original volvía a poner el bloque); `Fx`, el modelo de la
+    mano y el nombre apuntado siguen la misma mano. Guiones `mine_casilla_vacia` y `mp_mine_casilla_vacia`.
+  - 241 `feat/rare-anomaly-announce` (añadido del port): `ServerStats.found` (rehecho al arrancar) y `GameServer.rareFind`,
+    un `STalk` `find:<anomalía>:<línea>` (`RareFind`, 4 líneas por anomalía y por idioma) para las seis anomalías más raras,
+    una vez por anomalía, nunca en creativo. NetTest `--anomalias`, guiones `mp_anomalia_rara_host/guest`.
+  - 242 `feat/web-mobile` (añadido del port): `port/web/TouchPad.hx` (palanca, mirar, barra, botones con acciones de `Keys`;
+    Esc, T, Intro y Retroceso como teclas), teclado del teléfono por un campo oculto, sin bloqueo del puntero con el dedo,
+    pantalla completa de reserva en toda la página y en horizontal, 1,5 píxeles por píxel CSS como mucho en los teléfonos.
+  - 243 `fix/snow-planet-wrap` (con el commit del 244, `fix/snow-through-leaves`): `Snow` dibuja cada copo como un cuadrado
+    de cara a la cámara en la escena 3D (pasada alfa, sin escribir profundidad, bajado por la curva de `Sky.FogShader`); la
+    rejilla mide el divisor del tamaño del planeta más cercano a 44 (`Snow.gridSize`: 42,67 en los planetas, 48 en un
+    cometa). Orden `snowtime S|off`; guiones `nieve_tapada`, `nieve_sapin` y `nieve_vuelta`.
+  - 245 `fix/citronox-hand-bottom`: `Hand` con prueba de profundidad y la profundidad apretada en 0..0,01 (`HandDepth`, como
+    el `depthScale` 0,01 del original). Guion `citronox_mano`.
+  - 246 `fix/first-message-lang`: `Settings.firstLang` (el idioma de la página en la web, el del sistema en PC, inglés si no
+    es ninguno de los tres; las pruebas lo ignoran salvo con `--syslang=xx`). Órdenes `boot print|shot`; guion
+    `arranque_idioma`.
+  - 247 `fix/accents`: `Accents` y `SafeText` (letras sin glifo dibujadas con su letra base, una letra y su acento separado
+    juntados) y `WebTextInput` (un textarea oculto: teclas muertas, IME, pegar). Guiones `mp_acentos_host/guest`.
+  - 248 `fix/mac-wheel`: `SDL_MOUSE_INTEGER_MODE=2` en `GalaxyApp.main` (SDL suma las fracciones de la rueda); en la web,
+    `WheelSteps` (un paso por evento de una rueda con muescas, uno cada 50 px en los gestos continuos; Mayús + rueda).
+    Órdenes `webwheel`, `print wheels` y `waitfor wheelsN`; pruebas `rueda_mac.txt` y `rueda_sdl.ps1`.
+  - 249 `feat/anomaly-detector` (añadido del port): mejora `ANOMALY_DETECTOR` (interruptor, 600); `Kubindex.approach`,
+    llamado por `GameView.updateAnomalies`, apunta cada anomalía en `KubInfo.near` (número del planeta en la galaxia +
+    semilla + índice) y da el aviso `kub.nearanomaly`; nada en creativo; botones de la pantalla de mejoras 42 -> 38 px.
+    `print kub` con `cerca=`; guion `detecteur_anomalies`.
+  - 250 y 253 `fix/hangar-arrow`: las caras de los bloques enteros muestran su baldosa como `Builder.addQuad` del original
+    (arriba y abajo traspuestas, los lados en espejo), también en `IconMesh`; la flecha del hangar ya no es un caso aparte.
+    `.kube` formato 2: uno de formato 1 se lee con sus caras laterales vueltas, en el juego y en el servidor (`KubeCore`);
+    los `.kube` del repositorio pasan a formato 2 sin cambiar. Guiones `caras_orientacion` y `hangar_flecha`.
+  - 251 `fix/hangar-middle-click`: `WebMain` anula la acción por defecto del botón central en el lienzo; en multijugador el
+    hangar y la nave nodriza toman el modo y el derecho del servidor (`SMode`, `GCreative`) y la paleta y el clic central
+    piden el bloque al servidor (`CCreative`). Órdenes `press mousemiddle`, `mp creative SLOT Bloque N` y `mp serverinv ID`;
+    guiones `hangar_clic_central`, `mp_hangar_creatif_host/guest` y `web_clic_central.js`.
+  - 252 `fix/ship-chests-one-content` (protocolo 25): `ShipChests` y `NetChest` (compartido con `NetGame`); el hangar no abre
+    las cantinas de la nave ni quita una llena (`hangar.chest_closed`, `chest_full` y `chest_synth`), `CWhere(WHangar)`
+    recibe `SPatch "chests"` y `ServerShip.saveShip` rechaza una nave que quita una cantina llena; lo que se quedó sin
+    cantina vuelve como regalos de la ESCorp (`ServerGifts`, uno por 4 casillas). NetTest `--cantinas`; guiones
+    `cantinas_nave` y `mp_cantinas_nave` (`cofre_nave_hangar.txt` quitado).
+  - 255 `fix/mp-autosave-silent`: sin aviso para el autoguardado de 2 min en multijugador. Orden `autosave`; guion
+    `guardado_auto_mp`.
+  - 256 `fix/hangar-ship-refused`: al salir del hangar en línea se espera el `SInventory` que repite el `seq` del `CSaveShip`
+    (con `SPatch "ship"` antes si el servidor la rechaza). Órdenes `print shipsig` y `mp servership`; guiones
+    `mp_hangar_refus_host/guest`.
+  - 257 `feat/chat-in-space` (añadido del port): `ChatBox` también en el `Explorer` (sistema y sector), canal Espacio, Intro
+    abre el chat y el botón táctil del chat sale en el mapa. Guiones `mp_chat_espace_host/guest`.
+  - 258 `feat/staff-join-to-player` (protocolo 26, servidor 46 `SJoinSpot`): `StaffSpot` elige una celda libre y segura a
+    1,5-5 bloques del jugador (misma cueva o sala, suelo firme, nada dañino, en seco y a la vista si se puede), junto al haz
+    de su nave si está a bordo o en el hangar, y otra vez al llegar si se ha movido; el antitrampas la espera. NetTest
+    `--rejoindre`, `print join`, guiones `mp_rejoindre_pres_host/guest` y `mp_rejoindre_web_cible`.
+  - 259 `fix/model-streaks`: la forma jaula (`MCrossBox`) queda 1/256 de bloque dentro de la celda. Guion `jaula_caras`.
+  - 260 `fix/remote-beam-wrap`: `RemotePlayers.update` toma el final del láser en la copia del planeta más cercana a quien
+    dispara; `Parts` guarda la columna de cada trozo (`RemotePlayers.breaker`). Órdenes `waitfor mplaser|partsN` y
+    `print parts`; guiones `mp_rayo_vuelta_host/guest` (láser de 126,7 a 4,5).
+  - 261 `fix/anticheat-jetpack-false-positives`: el tiempo en el aire es tiempo de juego contado desde los estados (0,1 s
+    como mucho cada uno), y una corrección o el sitio de Rejoindre aplicados tarde no son teletransporte. NetTest `--triche`
+    y `--rejoindre`; `mp_triche_guest` a 4 y a 1 fotogramas por segundo.
+  - 262 `fix/mother-computer-takeoff`: el ordenador de la nave aparcada en la nodriza dice `computer.takeoff`;
+    `computer.back` quitado. Guion `nodriza_ordenador`.
+  - 263 `fix/mothership-sell-dupe`: un `else` mal emparejado en `openShop` dejaba la tienda de la nodriza sin `onTrade`;
+    ahora manda `CEcon`. Orden `mp sync ID`; guion `mp_nodriza_venta`, NetTest `--eco`.
+  - 264 `fix/mining-fps-independent`: `GameView` suma `minePower × tmod` en cada imagen, sin la pausa de un tick, con una
+    tolerancia de 1e-9 (las duraciones siguen 1,25 × dureza segundos; algunas bajan un tick, 31 ms).
+  - 265 `feat/mining-families`: `DataGen.FAMILIES` (29 familias por material) da la dureza y la carga exigida;
+    `Block.initBlocks` resuelve `requiredPower`, `PRequireCharge` y `quickBreaks`; `HeroStats.mineSeconds`;
+    `port/mine_families.hxml` (`MineFamiliesTool`). 405 bloques idénticos antes y después.
+  - 266 `fix/gen-v4-grove-pillar` (generador 4): `DetailsGenerator.detForest` solo pone la Tierra fértil sobre suelo lleno
+    (`ground`; en el original la línea estaba fuera del `if`); el relieve `pilars` solo hasta la versión 4. GenMain
+    `--bosquet`, líneas v4 en `gen_ref.txt`.
+  - 267 `fix/leaves-zfight`: los cubos `BTTransp` (hojas, hierba de Kube, sintetizador) van a su propia malla (tipo 7) con
+    culling Back, como el original. Guiones `hojas_rincon` y `hojas_vistas`.
+  - 268 `feat/admin-chat-commands` (protocolo 27; cliente 46 `CJoinByName`, servidor 47 `SJoinGo`): `/join pseudo` y `/seed`
+    (clave del servidor, tipo, semilla, tamaño, versión del generador y eventos del planeta, con las opciones `--genversion=`
+    y `--events=` de las partidas de prueba). NetTest `--commandes`, orden `mp chat TEXTO`, guiones `mp_commandes_host/guest`
+    y `mp_commandes_web_cible`.
+  - 269 `feat/afk-kick` (protocolo 28; cliente 47 `CActive`, `RIdle`, `AIdle`): `ServerIdle`, `idleMinutes` en `serveur.json`
+    (15; 0 = nunca), aviso un minuto antes; cuentan moverse, mirar, las acciones y `CActive`, no los pings ni los estados
+    repetidos; el anfitrión nunca sale. NetTest `--inactividad`, `waitfor toasttext`, guiones `mp_inactif_*` con
+    `GALAXY55_IDLE_SECONDS`.
+  - 270 `fix/ship-chest-open-delay`: las cantinas en línea se piden al pulsar y se abren al soltar; una cantina de la nave se
+    abre en gris con el último contenido conocido hasta el `SChest`. Órdenes `print chest` y `mp lag MS`; guiones
+    `mp_cantina_planeta_host/guest`.
+  - 272 `fix/web-resolution`: por encima de 1040 px el marco del juego crece con la ventana (16:9 de la altura que queda), en
+    `site.css`.
+  - 273 `fix/fullscreen-keyboard-lock`: `navigator.keyboard.lock()` con la lista de teclas del juego, así Esc y F11 quedan
+    para el navegador.
+  - 275 `fix/crater-damier-eau` (generador 5): `dryCraterFloor` rellena de tierra el suelo cavado y solo sella el borde con
+    el lago; `dropFloatingTrees` quita los árboles cortados que ya no se apoyan en nada. Líneas v5 en `gen_ref.txt`, guion
+    `crater_agua`.
+  - 276 `perf/planete-terre-rouge`: `GameRenderer` ordena la pasada opaca (lo opaco antes que lo recortado, luego por
+    material y de cerca a lejos con `ChunkMesh.key`); `--nochunksort` y `chunksort` lo quitan. Órdenes `perf start|stop` y
+    `print meshstats|meshhide`; guion `perf_arboleda` (semilla 291856).
+  - 277 `fix/escape-fullscreen`: con un menú, una pantalla, un panel, el chat o el mapa abiertos, la página bloquea Esc
+    (Keyboard Lock) y lo devuelve 400 ms después de soltarlo; F11 en la web, F11 y Alt+Intro en PC.
+  - 278 `fix/scrollbars`: `ScrollBar` común (6 px, 10 al pasar el ratón, asa de 24 px como mínimo) en todas las listas;
+    arrastre táctil con inercia; en la web la rueda vuelve a la página si el menú no tiene lista. Guiones `barras_*`.
+  - 279, 281, 283, 294, 313 y 314 (añadido del port): galería de kubes. Tablas `kube_gallery`, `kube_gallery_likes`,
+    `kube_gallery_sends` (sin uso desde el 283) y `kube_gallery_backs` (281), `KubeGalleryHttp` y `KubeGalleryStore`,
+    `KubeGallery` en el editor web, página `/kubes` (`kubes.js`), moderación para `GALAXY55_OPERATORS` (`kubes-staff.js`,
+    servido solo a ellos) y una vista 3D aparte (`port/kubeview.hxml`, `kubeview.js`). 283: `KubeOriginality` rechaza las
+    caras de un bloque del juego y el nombre de un bloque o de un kube del servidor (`texture.png` entra en `server.js`,
+    `AtlasPatch` pasa a `port/core`). 294: 10 kubes enviados al día por jugador, en cualquier estado. 313: un moderador borra
+    para siempre un kube retirado o rechazado. 314: ruta `/api/kubes/staff/<id>/<cur|old>.model` con las caras del `.kube`, y
+    el `/model` público solo lleva las caras que dibuja su forma.
+  - 285 `feat/link-previews`: etiquetas Open Graph y Twitter Card en `index.html`, imagen `site/img/link_preview.jpg`
+    (1200x630).
+  - 286 `feat/moonlight-mystery-textures`: `texture.png` (Cuadro del claro de luna, 21 píxeles; Kube misterioso, baldosas
+    [63,41] y [62,41]).
+  - 287 `fix/anticheat-laser-false-positives`: `PlanetInstance` crea su `WorldProcess` después de aplicar los cambios
+    guardados, así `turboNear` ve los turbos mineros guardados.
+  - 288 `feat/eternaltwin-toolbar` (añadido del port): `bar.js`, iconos en `site/img/etwin`, `/api/session` con `portal`
+    (`ETERNALTWIN_URL`); créditos en `NOTICE`.
+  - 289 `fix/ws-8.23.3`: `ws` 8.23.3 (GHSA-w7p6-25gg-jppr y GHSA-rx28-c24h-x234).
+  - 290 `fix/node-error-handlers`: `uncaughtException` para el servidor como SIGTERM (código 1), `unhandledRejection` solo se
+    apunta y un error en un upgrade de WebSocket responde 500.
+  - 291 `fix/world-position-bounds`: `WorldData.wrapCoord`; sueltos y contenedores nacen dentro del planeta; un try/catch por
+    planeta en `ServerWorlds.tick`. NetTest `--posiciones` (también contra un servidor de Node local).
+  - 292 `fix/ws-empty-messages`: `NodeWsTransport` rechaza los mensajes vacíos y cierra una conexión con más de 4096 sin
+    leer. `port/headless/WsFloodTest.hx` (`ws_flood_test_node.hxml`).
+  - 293 `fix/kube-upload-bombs`: `KubeCore` lee los `.kube` con un inflado limitado (sin descriptores de datos, entradas y
+    tamaño acotados, IDAT según IHDR). NetTest `--kubes`.
+  - 295 `fix/planet-transfer-daily-limit`: `CTransfer` rechaza un segundo planeta al mismo jugador el mismo día del servidor
+    (`meta` `transfer:<uid>`). NetTest `--cesiones`.
+  - 298 `fix/web-save-refused-notice` (con el commit del 297, `fix/web-save-conflict`): tras un 412 la pestaña deja de mandar
+    el archivo cambiado en otro sitio y ofrece recargar (`#notice`); 409, 507 y 413 se dicen una vez por archivo.
+  - 299 `fix/foreign-planet-position`: `uni.visit` (gkey) y `foreignAt` en la partida, `enterVisit` al conectar y
+    `ForeignMap.mapIdOf`; `GameView` mete dentro del mundo un sitio cargado fuera de él. NetTest `--ajeno`.
+  - 300 `fix/host-save-port-taken`: `ServerFiles.hasPlayers` (`gestionnaires.txt`), `MultiSession.host` para un servidor que
+    no arranca, `mp.create.busy`. NetTest `--hospedar`.
+  - 302 `fix/real-ip-trust`: `X-Real-IP` solo desde esta máquina y si es una dirección de fuera; una IPv6 cuenta por su /64.
+    `WsFloodTest` y `WsBots`.
+  - 303 `fix/game-socket-limits`: `Channel` con un presupuesto de 64 KiB/s antes de descifrar; 16 MiB en espera como mucho
+    (antes 160 MiB); 2 conexiones sin sesión por cuenta de Eternaltwin. NetTest `--limites`.
+  - 304, 305 y 306 (apilados, fusionados en ese orden): `/oauth/login` guarda cada `state` (un solo uso, 10 min) y está
+    limitado por IP (`RateLimit`); `/api` y `/ws` limitados por IP y por cuenta (429), `PgGate` (2 de las 4 conexiones de
+    PostgreSQL para las páginas web); una cuenta vetada recibe 403 en `/api`, cerrar sesión cierra su partida, comprobación
+    cada 60 s, `Origin` obligatorio en PUT, POST y DELETE. `port/dev/web_seguridad.js` y `port/eternaltwin/README.md`.
+  - 307 `fix/hangar-where-check`: con `CWhere` en el hangar o la nodriza el servidor ignora los estados y rechaza las
+    acciones del planeta (salvo las cantinas de la nave aparcada). NetTest `--fuera`.
+  - 308 `fix/server-action-checks`: el agua que pone un jugador lleva el nivel del juego (`WorldProcess.PLACED`), solo se
+    rompe lo que alcanza el láser (`PCanPick`), una acción rechazada devuelve la celda y el inventario, un visitante no tira
+    nada, lo tirado a bordo se queda en la nave y una cantina abierta se suelta (lejos, fuera de la vista del planeta o 2 min
+    sin tocarla). NetTest `--acciones`.
+  - 309 `fix/client-record-limits`: en `CSaveRecord` (quitado en el PR 358), un `kub` de más de 256 KiB, una versión de más
+    de 32 caracteres o una posición de más de 3 números se ignoran, y los sitios del tutorial siempre vienen del servidor.
+    NetTest `--partida`.
+  - 310 `fix/save-in-moved-ship`: `WorldData.inShip`; un sitio guardado en la zona de la nave que ya no está dentro de ella
+    vuelve sobre el teletransportador. Orden `shipat`; guion `nave_movida`.
+  - 311 `fix/sea-drop-saved`: `seaEditCleared` marca el trozo para guardar; una celda de mar guardada por encima del nivel
+    carga como aire. NetTest `--mar`.
+  - 312 `fix/foreign-map-ids`: `ForeignMap.slotOf` (galaxia y sistema, desde BASE + 1000) y la lista ordenada por galaxia.
+    SaveTest "mapa de otros jugadores".
+  - 315 `fix/upnp-mapping`: `Upnp` solo acepta un `LOCATION` privado igual a la dirección que responde, respuestas de 64 KiB
+    y 10 s como mucho (`UpnpReply`), redirección de 3600 s renovada cada 20 min y nada abierto al parar.
+  - 316 `fix/host-password-kdf`: `PasswordHash` (PBKDF2-HMAC-SHA256, 20 000 iteraciones, `pbkdf2-sha256$20000$<hex>`); el
+    SHA-256 de antes se cambia en el siguiente inicio bueno; una comprobación por segundo. NetTest `--contrasena`.
+  - 317 `fix/host-own-password`: `GameServer.login` no pide la contraseña a la sesión local del anfitrión.
+  - 318 `fix/windows-random`: `SecureRandom.tlsEntropy` (el ClientHello de mbedtls por `127.0.0.1`, que sale de
+    `BCryptGenRandom`), PowerShell solo de reserva; `SecureRandom.osSource`. `CryptoTest`.
+  - 319 `fix/abandon-received-planet`: Abandonar un planeta cedido manda `CLeaveAccess(pub, pid)`; el código de abandono pasa
+    a `ServerWorlds.abandonPlanet`. NetTest `--cesiones`.
+  - 320 `fix/atomic-settings-kube-writes`: `AtomicFile` (`.tmp` y `.bak`, `found`, `restore`) para `settings.json`,
+    `multijoueur.json` y los `.kube`. NetTest `--archivos`.
+  - 321 `fix/mothership-inventory-layout`: la pantalla de inventario de la nodriza manda `CInvLayout(0, …)`. Guion
+    `mp_nodriza_orden`.
+  - 322 `fix/ship-synth-output-saved`: `ServerShip.keepLoot` en `onLeave` pasa lo suelto a bordo al inventario. NetTest
+    `--sintetizador`.
+  - 323 `fix/canteen-fast-moves`: `NetChest.moving`: cada movimiento va sobre la versión que tendrá la cantina y las
+    respuestas más viejas no se aplican (10 s como mucho). Guion `mp_cantina_rapida`.
+  - 326-331 (cliente web, ramas sin apilar, fusionadas del 331 al 326): `haxe.zip.Uncompress` de la web por trozos con
+    `Inflate` y `Unzlib` de fflate, y los `.kube` del editor con los límites de `KubeCore` (326); `NetClient` corta a los 45
+    s sin nada del servidor y `WsTransport` cierra con más de 2 × `PLANET_FRAME` o 262 144 mensajes en espera (327); al
+    cerrar la pestaña, la partida en línea sale en el acto y los guardados grandes por `save-worker.js` (`SaveWorker`) (328);
+    "El servidor no responde por ahora" con Reintentar (329); un mundo borrado en otro sitio borra también su `.bak` y su
+    `.tmp` (330); `WebTabLock` (un Web Lock por cuenta, "Jugar aquí") y `navigator.storage.persist()` en cuanto hay kubes del
+    editor (331).
+  - 332-337 (el cliente ante datos rotos u hostiles): respuestas de la red local acotadas (332), valores de `settings.json`
+    dentro de lo que permiten las Opciones (333), cambios guardados filtrados por `NetSanitize.netEdits` (334), tamaño de
+    planeta de 1 a 8 trozos (335), tamaños declarados por un `.g55` acotados (336) y sitios del tutorial del servidor
+    filtrados (`NetSanitize.tutoSpots`, 337). SaveTest.
+  - 339 `fix/fastmine-burst`: `MINE_BURST` 2,5 -> 4 s.
+  - 340 `fix/monotonic-server-clock`: `MonoClock` (`sys_timestamp_ms` de HashLink) para los tiempos del servidor y de UPnP.
+  - 341 `fix/host-log-limits`: `ServerFiles.logConnection` (20 líneas cada 10 s para las conexiones sin sesión, el resto
+    contado en una línea); `serveur.log` y `chat.log` pasan a `.1` y `.2` antes de los 10 MB. NetTest `--registros`.
+  - 342 `fix/host-owner-settings`: `APassword`, `AServerName`, `ALanVisible`, `ADeathDrop` y `AIdle` piden el papel `Owner`
+    en un servidor de PC (Eternaltwin sin cambios); `TextField` desactivado de verdad. NetTest `--opciones`, guiones
+    `mp_opciones_moderador_host/guest`.
+  - 343 `fix/hostile-patch-keys`: `NetSanitize` lee cada `SPatch` con los lectores de `SaveData` y `sanitizeRecord` acota el
+    `SRecord`; `Licenses.migrate` con un mapa. NetTest `--parches`.
+  - 344 `fix/star-names-exhausted`: `StarNames.starCode` vuelve a empezar después de 1976 nombres, con un mapa de los códigos
+    usados (70 veces más rápido al final). NameTest.
+  - 345 `feat/main-planet-keep-guests` (protocolo 29, `SSharedKeep`): `DeathDrops.fate` con `GearSpot.shared` ->
+    `GKeptShared`; `ServerWorlds.sharedKeep(row)` lee la partida del propietario. NetTest `--sauvegarde`, guiones
+    `mp_sauvegarde_partagee_host/guest`.
+  - 346 `fix/hostile-foreign-map`: `ForeignMap.inject` sin bucle infinito; `NetSanitize.foreign` (cada galaxia una vez, 40
+    planetas por galaxia como mucho).
+  - 347 `fix/hostile-contract-list`: `NetSanitize.contracts` deja como mucho `Contracts.config.count` contratos en curso.
+    Orden `mp fakecontracts ID N`, guion `mp_contratos_largos`.
+  - 349 `fix/pickup-flood`: `NetGame.canPick` con un `TokenBucket` de 30 por segundo; una recogida sin respuesta se pide otra
+    vez a los 5 s (`NET_ANSWER`). Orden `mp loose ID Bloque N`; guiones `mp_recogida_monton_host/guest`.
+  - `build/server.js` y `build/web` reconstruidos (`chore/eternaltwin-build-*`): 238 (230-237), 254 (239-253), 271 (255-270),
+    274 (273), 280 (278 y 279), 282 (281), 284 (283), 296 (285-288), 301 (289-300), 324 (302-323), 325 (306 y 315) y 348 (309
+    y 326-347).
 - PR 350-358 de Cornor923 (2026-12-18 a 2026-12-20): el servidor lleva la partida multijugador y el juego ya no la manda
   (protocolo 36). Orden de fusión: 350, 351, 355, 356, 357, 353, 352, 354, 358.
   - 350 `fix/leave-position`: `ServerWorlds.keepPlace` copia el último estado que ve el servidor (`s.pos`, ya mirado por el
@@ -719,6 +957,17 @@ PR 177-195 y lote Eternaltwin (2026-12): `kub desc Bloque idioma TEXTO` y `print
 `waitfor mpatX`, `print players`, `mp invite|servervisit|accessopen|jointuto|fakestats`, `waitfor mpadminrowsN`,
 `kubeinvite`, `print kubeshapes`, `toast TEXTO`, `print toast`, `uifit`, `buttonk`, `ask` y `giftnotice` (lote Eternaltwin);
 `port/headless/NameTest.hx`, `KubDescTool`, `WsBots` (`ws_bots_node.hxml`), `RemoteTest` y `port/dev/ui_fit.ps1`.
+PR 228-349 (2026-12-13/18): `shipmenu [botón]` (233), `snowtime S|off` (243), `boot print|shot` y `--syslang=xx` (246),
+`webwheel`, `print wheels`, `waitfor wheelsN` y `rueda_sdl.ps1` (248), `print kub` con `cerca=` (249), `press mousemiddle`,
+`mp creative SLOT Bloque N`, `mp serverinv ID` y `web_clic_central.js` (251), `autosave` (255), `print shipsig` y
+`mp servership` (256), `print join` (258), `waitfor mplaser|partsN` y `print parts` (260), `mp sync ID` (263),
+`port/mine_families.hxml` (265), GenMain `--bosquet` (266), `mp chat TEXTO`, `--genversion=` y `--events=` (268),
+`waitfor toasttext` y `GALAXY55_IDLE_SECONDS` (269), `print chest` y `mp lag MS` (270), `perf start|stop`,
+`print meshstats|meshhide`, `chunksort` y `--nochunksort` (276), `shipat` (310), `mp fakecontracts ID N` (347) y
+`mp loose ID Bloque N` (349); NetTest `--anomalias`, `--cantinas`, `--rejoindre`, `--eco`, `--commandes`, `--inactividad`,
+`--posiciones`, `--kubes`, `--cesiones`, `--ajeno`, `--hospedar`, `--limites`, `--fuera`, `--acciones`, `--partida`, `--mar`,
+`--contrasena`, `--archivos`, `--sintetizador`, `--registros`, `--opciones`, `--parches` y `--sauvegarde`; `WsFloodTest`
+(`ws_flood_test_node.hxml`).
 PR 350-358 (2026-12-18/20): `mp servermap|serverlife|servertuto|serverplace ID` (lo que tiene el servidor del anfitrión del
 jugador ID: mapa, vida, paso del tutorial, sitio y si falta escribirlo), NetTest `--sitio`, `--carte`, `--vie`, `--crafts`,
 `--base`, `--tuto` y `--sans-sauvegarde`, guiones `mp_carte_*`, `mp_vie_*`, `mp_tuto_paso_*` y `mp_sans_sauvegarde_*` (con

@@ -2,6 +2,125 @@
 
 [Español : `CHANGELOG.md`](CHANGELOG.md) · [English: `CHANGELOG.en.md`](CHANGELOG.en.md)
 
+## Non publié
+- **En multijoueur, le serveur tient la partie** (PR 299, 350-354 et 356-358) : l'endroit où vous êtes, la vie, le vaisseau
+  et le robot marchand sur la carte des étoiles, l'étape du tutoriel et la base de données ESCorp (avec ce que le
+  synthétiseur a fabriqué et ses tirages) sont gardés par le serveur pendant que vous jouez. Après une expulsion, une coupure
+  ou la fermeture de l'onglet, on revient là où on était, avec tout à jour (avant, à la dernière partie envoyée par le jeu,
+  vieille de 2 minutes au plus). Le jeu n'envoie plus sa partie : F5 dit toujours qu'elle est sauvegardée et la sauvegarde
+  automatique toutes les 2 minutes n'affiche plus aucun message (PR 255). Sur la planète d'un autre joueur, l'endroit est
+  gardé et une reconnexion vous y ramène (avant, le chargement suivant pouvait rester bloqué).
+- **Galerie des kubes** (ajout du port, PR 279, 281, 283, 294, 313 et 314) : dans la version navigateur, avec le compte
+  Eternaltwin, le bouton « Proposer à la galerie » de l'Éditeur de Kubes l'envoie à la galerie du site, avec une description
+  facultative (200 caractères) et après avoir accepté sa charte ; la première fois, il donne des conseils pour un bon kube.
+  L'équipe le regarde avant de le publier : le kube de face, de dos et de dessous, et ses faces. Seuls les kubes originaux
+  sont acceptés : ni la copie d'un bloc du jeu ni le nom d'un bloc ou d'un kube du serveur ; 10 kubes envoyés par jour au
+  plus. Mes kubes dit où en est chacun, et enregistrer un kube déjà proposé rappelle de le proposer à nouveau. La page Kubes
+  (`/kubes`) montre les kubes acceptés (derniers, au hasard, populaires, recherche par nom ou par auteur), chacun avec sa
+  fiche, une vue 3D qui tourne, un « j'aime » par compte et s'il est Implémenté, en Ajout prévu ou en Ajout non prévu dans le
+  jeu.
+- **Commandes tactiles** (ajout du port, PR 242) : sur un téléphone ou une tablette, le jeu du navigateur affiche ses propres
+  commandes : un stick à gauche, glisser pour regarder, toucher une case de la barre pour la choisir, des boutons d'action,
+  de saut, pour jeter, l'inventaire, le chat et la pause, et un pour quitter le vaisseau en le pilotant. Les menus prennent
+  les touchers comme des clics, avec un bouton Retour, et un champ de texte ouvre le clavier du téléphone. Si le navigateur
+  n'a pas de plein écran (iPhone), le jeu prend toute la page ; à la verticale, une ligne demande de tourner l'appareil.
+- **Chat dans l'espace** (ajout du port, PR 257) : T ou Entrée ouvrent aussi le chat multijoueur sur la carte des étoiles,
+  dans un système et dans le secteur (en pilotant, Entrée quitte toujours le vaisseau ; Entrée l'ouvre aussi sur une
+  planète). Pendant la saisie, la carte ne prend pas les clics. Là, le canal de la planète s'appelle Espace et parle à ceux
+  qui sont dans l'espace.
+- **Anomalies** (ajout du port, PR 241 et 249) : en multijoueur, le premier joueur qui entre dans l'une des six anomalies les
+  plus rares (Capsule écrasée, Champignon géant, Grand cratère, Piliers étranges, Pyramide et Robot abandonné) est annoncé en
+  doré dans le chat de tous, une seule fois par anomalie. Nouvelle amélioration de l'ESCorp, « Détecteur d'anomalies » (600
+  hexalite, s'éteint et se rallume gratuitement) : la première fois que vous passez près d'une anomalie d'un type déjà
+  identifié, un message en haut à droite dit « ESCorp · Anomalie à proximité » avec son nom.
+- **Barre Eternaltwin** (ajout du port, PR 285 et 288) : en haut de chaque page du site, le portail Eternaltwin et ses 13
+  autres jeux à gauche ; à droite les langues et Connexion, ou votre nom, qui ouvre votre compte (Mon compte, Jouer, Kubes,
+  Nouveautés avec une pastille tant qu'elles ne sont pas lues, Modération pour l'équipe et Déconnexion). Un lien vers le site
+  partagé sur Discord ou un réseau social affiche une carte avec son image.
+- Ordinateur de bord (ajout du port, PR 233 et 262) : Piloter le vaisseau et Modifier le vaisseau sont dans le sous-menu
+  « Vaisseau ». Pendant le tutoriel, seuls les boutons qu'il permet déjà sont affichés (avant, ils étaient grisés) : d'abord
+  Décoller, Vaisseau, Fermer et Passer le tutoriel ; la base de données ESCorp et Contacter l'ESCorp arrivent à leur étape,
+  le Stockage et les licences à la fin. Dans le vaisseau-mère, l'ordinateur du vaisseau garé dit « Décoller » (avant,
+  « Retourner au vaisseau »).
+- Les bouées de sauvetage coûtent 30 hexalite (avant 50) et s'achètent par plusieurs, jusqu'à 20 (PR 237). La « Sauvegarde
+  d'équipement : planète principale » protège aussi les autres joueurs : celui qui meurt sur cette planète, ou rentre avec
+  Maj+K, garde son équipement tant que le propriétaire l'a allumée (PR 345).
+- Le temps de minage ne dépend plus des FPS (PR 264 : avant, il fallait 7 % de plus à 60 FPS, 11 % à 144, 33 % à 24 et
+  jusqu'à 1,5 fois plus autour de 32), et certaines durées baissent de 31 ms au plus.
+- Nouvelles planètes (générateur version 4 et 5 ; les planètes déjà visitées ne changent pas) : la Terre fertile du Bosquet
+  ne reste plus en l'air là où les trous ou un cratère ont vidé le sol (bug de l'original), l'aiguille de roche droite
+  d'environ 100 blocs de haut n'apparaît plus (PR 266), et un cratère qui atteint l'eau d'un lac ne laisse plus un damier
+  d'eau et de terre sur son bord ni la cime d'un arbre en l'air (PR 275).
+- Multijoueur : un nouveau joueur est accueilli dans le chat de tous quand il finit ou passe le tutoriel (PR 232) ; celui qui
+  ne fait rien pendant 15 minutes (réglable dans Options multijoueur, aussi sur Jamais ; l'hôte n'est jamais déconnecté)
+  quitte le serveur, avec un avertissement une minute avant et un bouton Se reconnecter (PR 269) ; un joueur ne reçoit qu'une
+  planète cédée par jour (PR 295) ; un conteneur ouvert passe à un autre joueur qui le demande si celui qui l'a s'est
+  éloigné, a quitté la planète ou n'y a pas touché depuis 2 minutes (PR 308) ; sur un serveur hébergé sur un PC, seul le
+  propriétaire change le mot de passe, le nom, la visibilité sur le réseau local, l'équipement au sol et le délai
+  d'inactivité, et les modérateurs les voient grisés (PR 342). Pause > Menu principal demande avant de vous déconnecter
+  (l'hôte apprend que le serveur s'arrête pour tous, PR 235).
+- Chat (PR 239) : lisible sur n'importe quel fond (une bande sombre derrière chaque ligne, messages du jeu dans un gris plus
+  clair) ; vous voyez votre propre arrivée ; les noms prennent la couleur de leur rôle aussi dans les arrivées, les départs
+  et les lignes de planète, qui commencent par l'étiquette [Planète].
+- Modérateurs et administrateurs (PR 258 et 268) : « Rejoindre » (Joueurs connectés) les pose à pied à côté du joueur, face à
+  lui (à côté du faisceau de son vaisseau s'il est à bord ou dans le hangar). Dans le chat, un administrateur tape
+  `/join pseudo` pour rejoindre un joueur et `/seed` pour voir la graine, le type, la taille, la version du générateur et les
+  événements de la planète, avec les options d'une partie de test qui la génère à l'identique (copiées dans le
+  presse-papiers).
+- Interface (PR 278) : barres de défilement sur toutes les listes (elles se glissent, un clic dans la gouttière saute d'une
+  page, la molette avance d'une ligne), aussi là où il en manquait : Éditeur de Kubes, historique du chat (Page préc.), liste
+  des joueurs (Tab), statistiques de l'administration, améliorations ESCorp, Nouveautés et longues confirmations. Au doigt,
+  les listes glissent avec de l'inertie, et la molette ne change plus la case de la barre derrière un panneau ouvert.
+- Échap ferme ce qui est ouvert sans quitter le plein écran dans le navigateur ; quand rien n'est ouvert, Échap en sort sans
+  ouvrir la pause. F11 (et Alt+Entrée sur PC) met ou enlève le plein écran (PR 273 et 277).
+- Texte (PR 230, 246 et 247) : les textes français vouvoient le joueur ; le premier écran s'affiche dans la langue du joueur
+  (celle de la page dans le navigateur, celle du système sur PC), pas en espagnol ; le navigateur accepte les lettres
+  accentuées de toutes les langues (touches mortes, coller), et celles que la police n'a pas sont dessinées avec leur lettre
+  de base au lieu de « ? ».
+- Image : les faces des blocs pleins montrent leur texture comme l'original (elles se lisaient à l'envers : le EXIT du
+  téléporteur, l'ordinateur du vaisseau ; les flèches du sol du hangar montrent le nez du vaisseau), sans changer les kubes
+  déjà faits dans l'éditeur (PR 250 et 253) ; la neige est dessinée dans la scène 3D : elle ne se voit plus à travers un
+  tronc, des feuilles ou un toit et garde son motif en passant le bord de la planète (PR 243 et 244) ; deux blocs de feuilles
+  collés ne scintillent plus (PR 267) ; le Citronox en main ne se voit plus de l'intérieur (PR 245) ; les cages de l'éditeur
+  ne scintillent plus contre les blocs voisins (PR 259) ; la barre d'inventaire repasse au-dessus du casque, les menus aussi,
+  et les fondus de coup, de mort, de bombe et de téléportation passent sous le casque, comme dans l'original (PR 231) ;
+  Tableau du clair de lune retouché et point d'interrogation du Kube mystère à l'endroit (PR 286) ; les feuilles d'une forêt
+  dense coûtent moins à dessiner (PR 276).
+- Corrections : les sons partent dans l'image qui les demande (avant, une image plus tard) et, dans le navigateur, le premier
+  n'arrive plus en retard (PR 234) ; un bloc miné avec une case vide choisie n'est plus reposé tant que le bouton reste
+  appuyé (changement du port : dans l'original, il était reposé aussi, PR 240) ; la molette marche avec un trackpad de Mac ou
+  une molette fluide, et Maj + molette change aussi de case (PR 248) ; dans le navigateur, un clic milieu n'avale plus la
+  touche suivante, et en multijoueur le hangar et le vaisseau-mère gardent votre mode créatif (clic milieu, palette ; PR
+  251) ; les conteneurs du vaisseau n'ont qu'un contenu, celui de bord : dans le hangar ils ne s'ouvrent pas et ne se
+  retirent pas pleins, et ce que l'ancien hangar avait laissé sans conteneur revient en cadeau de l'ESCorp (PR 252) ; en
+  sortant du hangar en ligne, un vaisseau refusé par le serveur ne reste plus construit (PR 256) ; le laser d'un autre joueur
+  ne traverse plus toute la planète près du bord, et les débris de ce qu'il casse apparaissent à côté de lui (PR 260) ; ce
+  qui est vendu à la boutique du vaisseau-mère ne revient plus dans l'inventaire en multijoueur (PR 263) ; en ligne, les
+  conteneurs s'ouvrent dès qu'on relâche le bouton (PR 270) ; ramasser un tas d'objets au sol n'expulse plus pour « Trop de
+  messages » et ne laisse plus de cristaux impossibles à ramasser (PR 349) ; une partie sauvegardée dans le vaisseau y
+  revient même si le vaisseau a bougé (PR 310) ; la mer qui baisse ne remonte plus d'une couche au rechargement de la planète
+  (PR 311) ; les systèmes des autres joueurs gardent leur place sur la carte (PR 312) ; toute planète cédée peut être
+  abandonnée (PR 319) ; l'hôte n'est plus refusé par le mot de passe de son propre serveur (PR 317) et héberger sur un port
+  occupé le dit au lieu d'ouvrir un monde vide (PR 300) ; l'ordre de l'inventaire dans le vaisseau-mère ne revient plus en
+  arrière (PR 321) ; ce qui reste au sol à bord (sortie du synthétiseur, objets jetés) va dans l'inventaire en partant (PR
+  322) ; plusieurs déplacements rapides dans un conteneur ne reviennent plus en arrière (PR 323) ; `settings.json`,
+  `multijoueur.json` et les `.kube` ne restent plus vides si le jeu est coupé pendant qu'il les écrit (PR 320) ; une partie
+  ou un `settings.json` abîmés, une réponse du réseau local ou un serveur cassé ne ferment ni ne figent plus le jeu (PR
+  332-337, 343, 344, 346 et 347).
+- Navigateur (PR 236, 272, 297, 298 et 326-331) : après le pilotage, la souris revient d'un clic, et Espace ou Entrée
+  quittent le vaisseau ; sur les écrans larges, le jeu prend la largeur de la fenêtre (avant 984 px) ; le jeu s'ouvre dans un
+  seul onglet à la fois par compte (un autre onglet propose « Jouer ici ») et un onglet oublié n'écrase plus une partie
+  sauvegardée ailleurs ; la partie est envoyée à la fermeture de l'onglet ; un monde supprimé ailleurs ne revient plus ; si
+  le compte refuse une sauvegarde ou si le serveur ne répond pas, le jeu le dit ; une connexion morte est remarquée au bout
+  de 45 s ; un kube énorme ne fige plus l'éditeur.
+- Serveur et sécurité (PR 289-293, 302-306, 315, 316, 318, 340 et 341) : limites sur les connexions, les messages, les
+  requêtes web et ce qui est décompressé ; connexion Eternaltwin plus stricte ; les sessions d'un compte banni ou déconnecté
+  ferment leur partie ; le mot de passe d'un serveur hébergé est gardé avec PBKDF2 (les anciens sont convertis à la prochaine
+  connexion réussie) ; sous Windows, le hasard sûr ne dépend plus de PowerShell ; UPnP ne parle qu'au routeur du réseau local
+  et sa redirection dure une heure et se renouvelle ; les journaux de l'hôte ne remplissent plus le disque ; un saut de
+  l'heure du système ne déconnecte plus tout le monde ; une erreur n'arrête plus le serveur ni les autres planètes.
+- Banc d'essai : temps par image (`perf`), familles de blocs pour la dureté et les charges (sans changement de durée, PR 265)
+  et un script ou un test réseau par correctif (voir `port/RESUMEN.md`).
 ## v1.1
 - **Galaxy55 dans le navigateur, sur le serveur multijoueur d'Eternaltwin** (ajout du port, PR 177, 189-197, 199 et
   201-203) : on joue sur https://galaxy55.eternaltwin.org avec son compte Eternaltwin, sans rien installer. Le menu ouvre
