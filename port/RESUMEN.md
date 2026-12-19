@@ -440,8 +440,8 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     - Menú principal, Salir y cerrar la ventana cierran la sesión después de guardar (`CBye`); `NetSanitize` valida lo que
       llega del servidor; borrar una partida borra su `.serveur`.
     - Servidor: ninguna excepción lo para (sesión cerrada, transacción deshecha, guardados reintentados), `SRecord` sin el
-      terreno (va en `SPlanetData`, que puede pasar de 4 MiB), `CSaveRecord` limitado, conexiones pendientes acotadas, archivos
-      y `kubes.json` escritos de forma atómica.
+      terreno (va en `SPlanetData`, que puede pasar de 4 MiB), `CSaveRecord` limitado (quitado en el PR 358), conexiones
+      pendientes acotadas, archivos y `kubes.json` escritos de forma atómica.
     - Rendimiento: un solo búfer GPU para las partículas, texturas del láser y del aterrizaje compartidas, `WorldProcess.heated`
       por cubos de 8x8 columnas.
     - Workflow de macOS: en las etiquetas `v*` o a mano (versión de la etiqueta, de la entrada o de `GameVersion.VERSION`);
@@ -559,8 +559,9 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
   - `feat/anticheat` (lote C, sobre la pila; protocolo 23: `SCorrect` 44, `SAdminCheats` 45, `QCheats` 4): `ServerAnticheat`
     en el servidor (teletransporte, velocidad, vuelo, atravesar bloques andando o cayendo, sin daño de caída, sin aire, más
     daño que la vida (lava, ácido, caídas, bombas), cadencia del láser, turbo minero lejos de un turbo, bloque que el láser
-    no alcanza, lugar de guardado inventado) con los límites de `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida,
-    oxígeno, láser, pilotaje; `GameView` y `Ship` los usan, misma física; el teclado y el mando juntos ya no se suman).
+    no alcanza, lugar de guardado inventado, quitado con `CSaveRecord` en el PR 358) con los límites de
+    `port/core/HeroStats.hx` (velocidad, salto, jetpack, vida, oxígeno, láser, pilotaje; `GameView` y `Ship` los usan, misma
+    física; el teclado y el mando juntos ya no se suman).
     Corrige en vez de bloquear o expulsar (`ac.denied`, "Acción prohibida"): vuelta al último sitio bueno, bloque sin romper
     o muerte; si el juego no aplica una muerte, el servidor la aplica 5 s después (`ServerItems.forceDeath`, `SCorrect`
     `KHurt`) y no deja tocar nada hasta la vuelta a la nave. Ante la duda no cuenta nada: el tiempo bajo el agua y en la lava
@@ -574,6 +575,55 @@ etiqueta `flash-version` y la rama `flash`, con sus SWF y archivos de compilaci�
     mallas), 144 fps como máximo mientras otro hilo genera; generador: agujeros 3D columna a columna, pasadas de cobertura y
     de flujo solo en las columnas con su bloque, separación de los árboles del bosque ácido y `removeBlobs` más cortos, con
     los mismos mundos (GENREF OK, sumas por paso iguales). Sin cambio de protocolo, de generador ni de partidas.
+- PR 350-358 de Cornor923 (2026-12-18 a 2026-12-20): el servidor lleva la partida multijugador y el juego ya no la manda
+  (protocolo 36). Orden de fusión: 350, 351, 355, 356, 357, 353, 352, 354, 358.
+  - 350 `fix/leave-position`: `ServerWorlds.keepPlace` copia el último estado que ve el servidor (`s.pos`, ya mirado por el
+    antitrampas) en la partida cada vez que la escribe (`commit`), con `CWhere` (hangar, nodriza) y en `onLeave`, antes de que
+    `leaveInstance` lo borre. Echado (Trop de messages), cortado o con la pestaña cerrada, se vuelve donde se estaba, no al
+    sitio de la última partida del juego (hasta 2 min antes). NetTest `--sitio` (`placeTest`).
+  - 351 `fix/server-owned-record` (sin cambio de protocolo): la partida del juego (`clientRecord`) ya no da el tutorial, la
+    fecha y versión de guardado (las pone `persist`), `hangar`/`mothership` (`s.clientPlace`), `uni.space`, `uni.planets`
+    (como `landOnPlanet`, con la versión del generador, los eventos y el sitio de la nave de su fila: los planetas visitados
+    conservan sus eventos), `uni.pos`/`uni.ship` al aterrizar en su galaxia ni `inMother` (`CWhere(WMother)` desde el mapa:
+    `{-1, -1, -1}`, el teletransportador de su nave; cortado en la nodriza, se vuelve dentro).
+  - 356 `feat/server-map`: `CMap(NetMap)` (`uni.pos`, la nave, el robot comerciante y `traveled`). `GalaxyApp.mpMap` lo manda
+    cuando algo cambia: al entrar en un sistema o en el sector, al pararse la nave, antes de acoplarse, de `CLand` y de
+    Rejoindre, y cada 5 s como mucho en vuelo. `ServerMap.moved` lo toma solo en el espacio o en la nodriza llegando del mapa,
+    mirado (su galaxia, el sector, un sistema que existe, `traveled` que solo sube y como mucho lo que la nave puede recorrer:
+    `Hangar.mapSpeed`), 4 por segundo como mucho. Escritura diferida (`ServerWorlds.lazyRecord`, compartida con la vida): va a
+    la partida sin marcarla y sale con su siguiente escritura, como mucho 30 s después, al salir y al parar el servidor. Dev
+    `mp servermap ID`, NetTest `--carte` (`mapTest`), guiones `mp_carte_host/guest`.
+  - 357 `feat/server-life`: `CLife(v)`, la vida que queda entera hacia arriba, cuando cambia, dos por segundo como mucho y
+    solo en un planeta (`GalaxyApp.mpLife`). `ServerLife` la toma en un planeta (no en el espacio, el hangar ni la nodriza, ni
+    muerto por el antitrampas), entre 0 y el `lifeMax` de su cuerpo (`HeroStats`); vida llena con `CDeath`, `CDied`,
+    `forceDeath` y al pasar a supervivencia, y el daño de las bombas (`SHit`) lo resta el servidor. No usa la cota del
+    antitrampas (`CheatTrack.hurt`), que no baja con lo que cura la nave. Dev `mp serverlife ID`, NetTest `--vie`
+    (`lifeTest`), guiones `mp_vie_host/guest`.
+  - 353 `fix/kub-crafts-kept`: lo fabricado en el sintetizador se queda en la Base de datos ESCorp: la partida del juego ya no
+    borra `crafts` ni las tiradas `r` de `stats`, que solo cuenta el servidor (desde el 352 lleva toda la base). NetTest
+    `--crafts` (`craftsKeptTest`).
+  - 352 `feat/server-kub`: `ServerKub` lleva la Base de datos ESCorp en la partida: lo recogido (`got`, con cada cambio de
+    inventario), lo puesto y roto (`CBreak`, `CPlace`, `CShipSet`), planetas y cometas, anomalías y `near`
+    (`ServerStats.inside`, cada 0,5 s) y lo fabricado. `CKub(op, key, n)` para lo que solo ve el juego: el primer láser en un
+    kube (`seen`), una entrada mirada (`viewed`) y lo puesto y roto en el hangar (sumado, cada 10 s y antes de salir); mirado
+    (operación, clave de `KubData`, `n`, lo del hangar solo con `clientPlace == WHangar`, 5 por segundo, ráfaga 64). Gancho
+    `Kubindex.onOp`. NetTest `--base` (`kubBaseTest`).
+  - 354 `feat/server-tuto-step`: `CTuto(step)` en `0..TutoSetup.STEP_MAX`. `GalaxyApp.mpTuto` lo manda cuando cambia el paso
+    (en el planeta, en la copia del hangar y en la partida a la que se vuelve de él), 0,3 s entre dos como mucho;
+    `ServerWorlds.tutoStep` lo toma con tutorial, 4 por segundo como mucho, sin acabarlo (sigue `CEcon`) ni mover sus `spots`.
+    Dev `mp servertuto ID`, NetTest `--tuto` (`tutoStepTest`), guiones `mp_tuto_paso_host/guest`.
+  - 358 `feat/drop-save-record` (protocolo 36): el juego ya no manda su partida (`CSaveRecord`, el mensaje de cliente 13; los
+    siguientes bajan uno: `CMap` 47, `CLife` 48, `CKub` 49, `CTuto` 50). Lo que aún se tomaba de ella lo sabe el servidor: al
+    morir (`CDeath`, `CDied`, `forceDeath`) la partida pasa ya a su nave (`ServerWorlds.backAboard`, `placeAboard`) y los
+    estados del fundido no cuentan hasta el primero desde la nave (`Session.toShip`); el sitio exacto dentro de la nodriza
+    llega con `CMap` (`NetMap.mother`, `GalaxyApp.mpMother`, mirado con `ServerWorlds.motherSpot`). En multijugador
+    `writeSave` no manda nada (F5 sigue avisando; el autoguardado de 2 min no hace nada) y `GalaxyApp.mpSendLast` manda lo
+    último antes de `CBye` y al ocultar la página web. Quitados `clientRecord`, `recordRate`, `pendingRecord`, `applyRecord`,
+    `ServerAnticheat.recordPlace`, `RECORD_MAX`, `RECORD_ZIP_MAX`, `SaveData.forServer` y `serverEncode`; `CheatChecks.SAVE`
+    ya no se detecta, pero sigue en `CheatChecks.ALL` para las entradas viejas del registro. `Msg.CLIENT_FRAME` pasa de 1 MiB
+    + 64 KiB a 68 KiB (`SHIP_ZIP_MAX` + 4 KiB: el mayor mensaje de cliente es ahora `CSaveShip`, 67148 bytes). Dev
+    `mp serverplace ID`, NetTest `--sans-sauvegarde` (`noSaveTest`), guiones `mp_sans_sauvegarde_host/guest`.
+  - 355: `build/server.js` y `build/web` reconstruidos con los PR 349 y 350.
 
 ## Qué falló y cómo se resolvió
 | Problema | Causa | Solución |
@@ -669,6 +719,10 @@ PR 177-195 y lote Eternaltwin (2026-12): `kub desc Bloque idioma TEXTO` y `print
 `waitfor mpatX`, `print players`, `mp invite|servervisit|accessopen|jointuto|fakestats`, `waitfor mpadminrowsN`,
 `kubeinvite`, `print kubeshapes`, `toast TEXTO`, `print toast`, `uifit`, `buttonk`, `ask` y `giftnotice` (lote Eternaltwin);
 `port/headless/NameTest.hx`, `KubDescTool`, `WsBots` (`ws_bots_node.hxml`), `RemoteTest` y `port/dev/ui_fit.ps1`.
+PR 350-358 (2026-12-18/20): `mp servermap|serverlife|servertuto|serverplace ID` (lo que tiene el servidor del anfitrión del
+jugador ID: mapa, vida, paso del tutorial, sitio y si falta escribirlo), NetTest `--sitio`, `--carte`, `--vie`, `--crafts`,
+`--base`, `--tuto` y `--sans-sauvegarde`, guiones `mp_carte_*`, `mp_vie_*`, `mp_tuto_paso_*` y `mp_sans_sauvegarde_*` (con
+`multirun.ps1`).
 Los ganchos antiguos `--screen=... --craft --at=...` siguen funcionando, pero para pruebas nuevas se usa Dev.
 
 ## Paquete de prueba (HECHO: zips con `package.ps1` y pre-releases en GitHub desde la v0.4; plan original de octubre de 2026)
