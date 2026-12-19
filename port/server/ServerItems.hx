@@ -431,8 +431,9 @@ class ServerItems {
 	public function forceDeath( s : Session, cause : DeathCause ) {
 		death(s, false);
 		died(s, cause);
-		// vuelve a su nave con la vida llena (GameView.returnToShip)
+		// vuelve a su nave con la vida llena (GameView.returnToShip), y su partida ya le tiene alli
 		worlds.life.full(s);
+		worlds.backAboard(s);
 	}
 
 	function death( s : Session, manual : Bool ) {
@@ -747,10 +748,13 @@ class ServerItems {
 			worlds.life.full(s);
 			// false: ya le ha matado el servidor (anti-triche), no otra vez
 			if( worlds.server.cheat.onDeath(s) ) death(s, manual);
+			// su partida, ya en su nave (despues de death, que deja el equipo donde estaba)
+			worlds.backAboard(s);
 			sendInv(s);
 		case CDied(cause):
 			worlds.life.full(s);
 			if( worlds.server.cheat.onDeath(s) ) died(s, cause);
+			worlds.backAboard(s);
 		case CCreative(seq, slot, gi, n):
 			s.ack = seq;
 			creativeSet(s, slot, gi, n);

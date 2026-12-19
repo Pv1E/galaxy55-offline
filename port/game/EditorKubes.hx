@@ -379,8 +379,8 @@ class EditorKubes {
 	}
 
 	/**
-	 * Multijugador (anadido del port): la partida tal como va al servidor (la que el anfitrion lleva a su servidor, GalaxyApp.hostSave,
-	 * y la que el juego le manda, CSaveRecord). Alli los bloques de los kubes del editor de esta sesion no significan nada: sin
+	 * Multijugador (anadido del port): la partida tal como va al servidor (la que el anfitrion lleva a su servidor la primera vez,
+	 * GalaxyApp.hostSave). Alli los bloques de los kubes del editor de esta sesion no significan nada: sin
 	 * ninguno, la misma partida; si no, una copia con aire y casillas vacias en su sitio y los kubes por su archivo en editorKubes
 	 * (KubeSaveData; el servidor los pasa a los suyos, ServerWorlds.importHost). La partida en juego no cambia.
 	 */

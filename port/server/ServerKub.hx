@@ -6,8 +6,8 @@ import Kubindex.KubOp;
 
 /**
  * La Base de datos ESCorp de cada jugador en el servidor (SaveInfo.kub, anadido del port para el multijugador). El juego lleva su
- * copia para los avisos al momento; la que vale es esta, la que recibe al entrar (SRecord). Ya no se toma de la partida que manda
- * el juego (ServerWorlds.clientRecord). Las mismas reglas que en el juego (Kubindex), con lo que ve el servidor:
+ * copia para los avisos al momento; la que vale es esta, la que recibe al entrar (SRecord). Antes se tomaba de la partida que
+ * mandaba el juego, que ya no existe. Las mismas reglas que en el juego (Kubindex), con lo que ve el servidor:
  * - recuperado (got): lo que pasa por el inventario (ServerItems.sendInv, por donde pasa cada cambio, y lo suelto a bordo que
  *   entra al desconectarse) y lo roto que no suelta nunca nada;
  * - puestos y rotos (stats p, b): lo que el servidor acepta en el planeta (CBreak, CPlace) y en las zonas del sintetizador

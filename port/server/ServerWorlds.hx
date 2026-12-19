@@ -295,7 +295,7 @@ class ServerWorlds {
 
 	/**
 	 * Los planetas visitados de su galaxia (uni.planets) con lo de su fila, que hace fe: la version del generador, los eventos del
-	 * calendario y el sitio de la nave. Antes se tomaban de la partida del juego, que no manda los eventos (SaveData.forServer): cada
+	 * calendario y el sitio de la nave. Antes se tomaban de la partida que mandaba el juego, sin los eventos: cada
 	 * partida guardada los borraba, y tras volver a entrar sus kubes de evento ya no salian en la Base de datos ESCorp. Los que aun no
 	 * tienen fila (de una partida solo, sin pisar desde entonces) se quedan como estan. true si ha cambiado algo
 	 */
@@ -402,11 +402,14 @@ class ServerWorlds {
 	 * (commit), al irse al hangar o a la nodriza (CWhere) y al salir (onLeave). Antes solo valia el de la partida que manda el
 	 * juego (cada 2 minutos, F5, al despegar): echado, con la conexion cortada o la pestana cerrada, volvia a ese sitio viejo.
 	 * false si no lo sabe: en el espacio, en el hangar o la nodriza, en un planeta de otra galaxia (Rejoindre), muerto por el
-	 * anti-triche o recien llegado sin estado aun (leaveInstance lo borra); entonces vale el de la partida (clientRecord)
+	 * anti-triche o recien llegado sin estado aun (leaveInstance lo borra), y despues de morir hasta su primer estado en su nave
+	 * (backAboard). Entonces se queda el de la partida, que el servidor ya ha puesto: el del planeta al irse al hangar o la nodriza, en
+	 * su nave al aterrizar y al morir (placeAboard); en el espacio y en otra galaxia no cuenta. Antes valia ahi el de la partida que
+	 * mandaba el juego
 	 */
 	public function keepPlace( s : Session ) : Bool {
 		var r = s.record, p = s.pos;
-		if( r == null || p == null || s.instance == null || away(s) || elsewhere(s) || server.cheat.dead(s) ) return false;
+		if( r == null || p == null || s.instance == null || away(s) || elsewhere(s) || server.cheat.dead(s) || s.toShip ) return false;
 		r.px = p.x;
 		r.py = p.y;
 		r.pz = p.z;
@@ -424,67 +427,29 @@ class ServerWorlds {
 		r.fly = false;
 	}
 
+	/**
+	 * ha muerto o vuelve a su nave con Mayus+K (CDeath, CDied, o muerto por el anti-triche: ServerItems.forceDeath): su juego le pone en
+	 * su nave al acabar el fundido (GameView.returnToShip). Su partida, ya (placeAboard): echado o cortado antes de llegar, vuelve a su
+	 * nave y no a donde murio. Los estados de alli (el fundido) no cuentan para su sitio hasta el primero desde su nave (Session.toShip,
+	 * keepPlace). Antes lo decia la partida que mandaba el juego, cada 2 minutos. En el hangar o la nodriza no se muere en el planeta
+	 * (al volver sigue donde estaba), y en un planeta de otra galaxia (Rejoindre) su partida sigue con el sitio de la suya
+	 */
+	public function backAboard( s : Session ) {
+		var r = s.record;
+		if( r == null || s.instance == null || away(s) || elsewhere(s) ) return;
+		placeAboard(r);
+		s.toShip = true;
+		saveRecord(s);
+	}
+
 	/** la partida de s cambiada desde GameServer (licencias de mas de un gestor): se guarda como las demas */
 	public function recordChanged( s : Session ) saveRecord(s);
 
 	/**
-	 * La partida que manda el cliente (al guardar, al despegar): solo se toma lo que no da nada, donde esta y lo que ha visto.
-	 * Lo demas es del servidor, que lo cambia con sus reglas: inventario y contenedores (ServerItems), creditos, mercado,
-	 * contratos y planeta principal (ServerEcon), licencias (land, CAbandon), terreno (planet_edits), modo y tiempo de juego.
-	 * La nave (plano del hangar, cambios, cantinas, stockage y sueltos) es de ServerShip; las cometas, de cometLand. Tambien lo
-	 * lleva el servidor, ya no se toma: en el espacio o en un planeta (uni.space: takeoff, land), los planetas visitados
-	 * (uni.planets: planetLeft), el sitio en el mapa al aterrizar (land), el hangar y la nodriza (CWhere: s.clientPlace, keepMother),
-	 * el tutorial (TutoSetup.newGame), cuando se guardo (persist), el mapa de estrellas (CMap: ServerMap) y la vida (CLife:
-	 * ServerLife), la Base de datos ESCorp (ServerKub; lo que solo ve el juego, CKub) y el paso del tutorial (CTuto: tutoStep).
-	 */
-	function clientRecord( s : Session, data : haxe.io.Bytes ) {
-		var o : Dynamic;
-		// sin los cambios de los planetas (SaveData.forServer) es pequena: inflar mas era un regalo para quien quisiera parar el
-		// servidor (16 MiB de ceros por mensaje). Una que pase no se toma, y se dice en el registro
-		try o = haxe.Json.parse(NetZip.unpackString(data, Msg.RECORD_MAX)) catch( e : Dynamic ) {
-			server.files.log("game sent by " + s.display + " not taken (" + e + ")");
-			return;
-		}
-		var info = SaveData.parse(o, s.uid);
-		var r = s.record;
-		if( info == null || r == null ) return;
-		// en el planeta de otro jugador al que ha ido (land: uni.visit) el sitio se guarda como en los suyos, y al volver entra en
-		// el. En uno de otra galaxia que no es ese (Rejoindre de los moderadores) su partida sigue en su galaxia (al volver, en el
-		// espacio): el sitio de alli no es el de su partida y se queda el de antes (antes se tomaba, y al volver el juego cargaba el
-		// planeta de la partida con ese sitio, que podia caer fuera de el)
-		var foreign = elsewhere(s);
-		// el sitio: el que ve el servidor (keepPlace), no el de la partida. Solo si no lo sabe, el de la partida, con el anti-triche
-		// (recordPlace: en el hangar o la nodriza, el de antes)
-		if( !foreign && !keepPlace(s) ) {
-			server.cheat.recordPlace(s, info, r);
-			r.px = info.px;
-			r.py = info.py;
-			r.pz = info.pz;
-			r.yaw = info.yaw;
-			r.pitch = info.pitch;
-			r.fly = info.fly;
-		}
-		// la vida ya no: la dice el juego con CLife (ServerLife), y la pone el servidor al morir. Antes se tomaba de aqui (cada 2 minutos):
-		// con la conexion cortada se volvia con la vida de entonces
-		// la Base de datos ESCorp no: la lleva el servidor (ServerKub). Antes se tomaba la del juego, que no ve lo fabricado ni lo de
-		// los planetas que no ha cargado; la que estaba en la partida sigue alli
-		// el tutorial: su paso llega con CTuto (tutoStep), se acaba o se pasa solo con CEcon (el envio lo da el servidor) y donde estan
-		// sus bloques (spots) los pone el servidor (seedTutorial): de esta partida no se toma nada de r.tuto
-		var ru = r.uni;
-		// dentro de la nodriza llegando del mapa (keepMother): el sitio exacto que guarda el juego, si puede ser de su mundo; si no, el
-		// que ya tenia (al entrar, el teletransportador de su nave)
-		if( s.clientPlace == WMother && ru != null && ru.space == true && motherSpot(info.inMother) )
-			r.inMother = { x : info.inMother.x, y : info.inMother.y, z : info.inMother.z, yaw : info.inMother.yaw, pitch : info.inMother.pitch };
-		// el mapa (pos, ship, robot, traveled) ya no: lo dice el juego con CMap (ServerMap) y lo pone el servidor al aterrizar y con
-		// Rejoindre. Antes se tomaba de aqui (cada 2 minutos): con la conexion cortada en el mapa se volvia a un sitio viejo
-		saveRecord(s);
-	}
-
-	/**
 	 * un sitio dentro de la nodriza que puede ser de su mundo: numeros finitos, x e y hasta MOTHER_MAX, z hasta la altura de un
-	 * mundo. Que caiga dentro de la de su juego lo vuelve a mirar el juego (GameView)
+	 * mundo. Que caiga dentro de la de su juego lo vuelve a mirar el juego (GameView). La que dice su juego con CMap (ServerMap.moved)
 	 */
-	static function motherSpot( p : SaveData.MotherPos ) : Bool {
+	public static function motherSpot( p : SaveData.MotherPos ) : Bool {
 		if( p == null ) return false;
 		for( v in [p.x, p.y, p.z, p.yaw, p.pitch] ) if( !Math.isFinite(v) ) return false;
 		return p.x >= 0 && p.x < MOTHER_MAX && p.y >= 0 && p.y < MOTHER_MAX && p.z >= 0 && p.z < WorldData.HEIGHT;
@@ -493,7 +458,7 @@ class ServerWorlds {
 	/**
 	 * Dentro de la nave nodriza (SaveInfo.inMother), segun lo que dice el cliente (CWhere: s.clientPlace): llegando del mapa
 	 * (uni.space), al volver a entrar se aparece en ella, en el teletransportador de su nave (-1: fuera de su mundo, GameView), o donde
-	 * estaba si su juego ya lo ha guardado (clientRecord); en cualquier otro sitio, no. Se quita tambien al aterrizar y al despegar.
+	 * estaba si su juego ya lo ha dicho (CMap: ServerMap.moved); en cualquier otro sitio, no. Se quita tambien al aterrizar y al despegar.
 	 * Antes se tomaba de la partida del juego (cada 2 minutos, F5): echado o con la conexion cortada al poco de acoplarse, volvia al
 	 * mapa. Solo se guarda si cambia
 	 */
@@ -667,6 +632,7 @@ class ServerWorlds {
 		s.instance = null;
 		s.where = "";
 		s.pos = null;
+		s.toShip = false;
 		server.cheat.onPlanet(s);
 		s.rights = 0;
 		s.staffJoin = null;
@@ -727,7 +693,7 @@ class ServerWorlds {
 			saveRecord(s);
 			s.send(SPatch("licenses", haxe.Json.stringify({ licenses : uni.licenses, main : uni.main })));
 		} else if( s.record.uni != null ) {
-			// el de otro jugador: como uno suyo, se apunta en su partida (con su sitio, clientRecord) y al volver entra en el
+			// el de otro jugador: como uno suyo, se apunta en su partida (con su sitio, keepPlace) y al volver entra en el
 			s.record.uni.visit = row.gkey;
 			s.record.uni.space = null;
 			saveRecord(s);
@@ -1692,6 +1658,8 @@ class ServerWorlds {
 			if( q != null ) {
 				var old = s.pos;
 				s.pos = q;
+				// ya en su nave despues de morir (backAboard): su sitio vuelve a ser el que ve el servidor
+				if( s.toShip && q.z >= WorldData.SHIP_Z - 1 ) s.toShip = false;
 				moved(s, old, q);
 			}
 			// Rejoindre: ya juega en el planeta; el jugador puede haberse ido mientras cargaba
@@ -1700,8 +1668,6 @@ class ServerWorlds {
 			if( away(s) ) refuseAway(s, m) else blockChange(s, m);
 		case CAccess(_, _), CInvite(_, _), CRemoveGuest(_, _), CTransfer(_, _), CAbandon(_), CGetAccess(_), CLeaveAccess(_, _):
 			if( s.record != null ) accessMessage(s, m);
-		case CSaveRecord(data):
-			if( s.record != null ) clientRecord(s, data);
 		case CKub(op, key, n):
 			kub.message(s, op, key, n);
 		case CEcon(seq, op, a, n):

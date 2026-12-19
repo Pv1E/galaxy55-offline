@@ -996,32 +996,6 @@ class ServerAnticheat {
 		return false;
 	}
 
-	/**
-	 * la partida que manda (CSaveRecord), antes de tomar su sitio: en el planeta, el que ha visto el servidor (no uno inventado
-	 * para aparecer alli al volver; lo de un momento antes se deja, la partida sale con unas decimas de retraso); en el espacio o
-	 * en el hangar, el de antes. Empezar en su nave (-1) o estar en ella vale siempre (se aparece dentro)
-	 */
-	public function recordPlace( s : Session, info : SaveData.SaveInfo, old : SaveData.SaveInfo ) {
-		info.fly = false;
-		if( !watched(s) || info.px < 0 || info.pz >= WorldData.SHIP_Z - 1 ) return;
-		var tr = s.cheat;
-		if( s.instance == null || s.clientPlace != WNone ) {
-			info.px = old.px;
-			info.py = old.py;
-			info.pz = old.pz;
-			return;
-		}
-		var p = s.pos;
-		if( tr == null || !tr.has || tr.ship || p == null ) return;
-		var off = dist(info.px, info.py, p.x, p.y, s.instance.world.size);
-		if( off <= 4 && Math.abs(info.pz - p.z) <= 4 ) return;
-		// lejos de verdad (no unas decimas de retraso deprisa): inventado
-		if( off > TELEPORT * 2 ) flag(s, CheatChecks.SAVE, 1, off, 0);
-		info.px = p.x;
-		info.py = p.y;
-		info.pz = p.z;
-	}
-
 	// ---------------------------------------------------------------- cada tick
 
 	public function tick() {
@@ -1145,7 +1119,6 @@ class ServerAnticheat {
 		if( check == CheatChecks.SIGHT ) return "a hidden block " + na + " blocks away";
 		if( check == CheatChecks.FASTMINE ) return "a block in " + na + " ms (at least " + nb + ")";
 		if( check == CheatChecks.SHIP ) return "the ship jumps " + na + " blocks";
-		if( check == CheatChecks.SAVE ) return "saved place " + na + " blocks away";
 		return na + " " + nb;
 	}
 

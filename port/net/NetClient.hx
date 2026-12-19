@@ -269,8 +269,9 @@ class NetClient {
 		events.push(EClosed(why));
 	}
 
-	/** salir (avisa al servidor). Por TCP se espera un poco (como mucho CLOSE_WAIT) a que salga lo que quedaba por mandar: el
-	    ultimo CSaveRecord de la partida no cabe siempre en el bufer del socket, y al cerrarlo se perdia el resto */
+	/** salir (avisa al servidor). Por TCP se espera un poco (como mucho CLOSE_WAIT) a que salga lo que quedaba por mandar: lo
+	    ultimo que dice el juego (GalaxyApp.mpSendLast) y la despedida no siempre caben en el bufer del socket con lo de antes (la nave
+	    del hangar, CSaveShip, unos 67 KB), y al cerrarlo se perdia el resto */
 	public function close() {
 		if( state == CPlaying ) {
 			channel.send(Msg.encodeClient(CBye));

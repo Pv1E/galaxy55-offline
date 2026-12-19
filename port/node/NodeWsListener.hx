@@ -16,7 +16,7 @@ class NodeWsListener {
 	var noRealIpLogged = false;
 	/** sin recoger como mucho: las de mas se cierran enseguida (un aluvion de conexiones) */
 	static inline var WAITING_MAX = 256;
-	/** mensaje mas grande que se acepta de un navegador (sus tramas son de Msg.CLIENT_FRAME como mucho, ~1 MiB) */
+	/** mensaje mas grande que se acepta de un navegador (sus tramas son de Msg.CLIENT_FRAME como mucho, ~68 KiB, y el canal las corta) */
 	static inline var MAX_PAYLOAD = 4 << 20;
 
 	function new() {}

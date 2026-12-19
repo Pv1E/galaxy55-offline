@@ -2167,7 +2167,8 @@ class Dev {
 	 * regalo, abierta con rowact N gift y llenada con slots drag 1:I 0:J; luego button 0), mp creative CASILLA Bloque N (CCreative
 	 * a mano, como un cliente trucado), mp serverinv ID (anfitrion: inventario y modo del jugador ID en su servidor), mp
 	 * servermap ID, serverlife ID y servertuto ID (anfitrion: el mapa de estrellas, la vida y el paso del tutorial del jugador ID en
-	 * su servidor), mp servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este
+	 * su servidor), mp serverplace ID (anfitrion: el sitio del jugador ID en su partida del servidor, dentro de la nodriza tambien,
+	 * y si esta escrito en su base), mp servership ID (anfitrion: celdas del plano de la nave del jugador ID en su servidor; print shipsig, lo de este
 	 * juego), mp lag MS (anfitrion: cada mensaje con su servidor tarda MS en cada sentido, como un servidor de verdad)
 	 */
 	function mpCommand( a : Array<String>, app : GalaxyApp ) {
@@ -2295,6 +2296,23 @@ class Dev {
 			if( s == null || s.record == null ) Sys.println("mp serverlife: no hospeda o no hay jugador " + a[2]);
 			else Sys.println("servidor, vida del jugador " + a[2] + ": " + s.record.life
 				+ (@:privateAccess app.mp.server.worlds.lazyRecords.exists(s.uid) ? " (sin escribir)" : ""));
+		case "serverplace":
+			// mp serverplace ID: solo el anfitrion, el sitio del jugador ID en su partida como la tiene su servidor (ServerWorlds.keepPlace,
+			// backAboard; en su nave: -1), donde esta (espacio, planeta, hangar o nodriza: CWhere), el sitio dentro de la nodriza (inMother,
+			// CMap) y si falta escribirlo en su base (lazyRecord, o la partida marcada). Con "estado", su ultimo estado (CState): el sitio
+			// que keepPlace pone en su partida cada vez que la escribe, al ir al hangar o a la nodriza y al salir
+			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));
+			if( s == null || s.record == null ) Sys.println("mp serverplace: no hospeda o no hay jugador " + a[2]);
+			else {
+				var r = s.record, m = r.inMother, q = s.pos;
+				var where = s.clientPlace == WHangar ? "hangar" : s.clientPlace == WMother ? "nodriza" : r.uni != null && r.uni.space == true ? "espacio" : "planeta";
+				var unsaved = @:privateAccess (app.mp.server.worlds.lazyRecords.exists(s.uid) || app.mp.server.worlds.dirtyRecords.exists(s.uid));
+				Sys.println("servidor, sitio del jugador " + a[2] + ": " + where + " " + Math.round(r.px * 10) / 10 + "," + Math.round(r.py * 10) / 10 + ","
+					+ Math.round(r.pz * 10) / 10 + (s.toShip ? " (volviendo a su nave)" : "")
+					+ (q == null ? "" : " estado " + Math.round(q.x * 10) / 10 + "," + Math.round(q.y * 10) / 10 + "," + Math.round(q.z * 10) / 10)
+					+ (m == null ? "" : " nodriza " + Math.round(m.x * 10) / 10 + "," + Math.round(m.y * 10) / 10 + "," + Math.round(m.z * 10) / 10)
+					+ (unsaved ? " (sin escribir)" : ""));
+			}
 		case "servertuto":
 			// mp servertuto ID: solo el anfitrion, el paso del tutorial del jugador ID como lo tiene su servidor (CTuto)
 			var s = app.mp.server == null ? null : app.mp.server.sessionById(Std.parseInt(a[2]));

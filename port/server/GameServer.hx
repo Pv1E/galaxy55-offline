@@ -39,8 +39,6 @@ class Session {
 	public var floodAt = 0.;
 	/** lo que cuesta al servidor (aterrizar, despegar, cambiar los accesos): si va mas deprisa, espera su turno (held) */
 	public var heavyRate = new TokenBucket(2, 8);
-	/** CSaveRecord: una cada 2 s como mucho; la que llega antes espera en pendingRecord y la siguiente la sustituye */
-	public var recordRate = new TokenBucket(0.5, 4);
 	/**
 	 * CKub (Base de datos ESCorp, ServerKub): el juego manda como mucho MultiSession.KUB_RATE por segundo, y al salir del hangar lo
 	 * puesto y roto alli de una vez (una por ficha). Los de mas se ignoran. Lejos de msgRate
@@ -48,7 +46,6 @@ class Session {
 	public var kubRate = new TokenBucket(5, 64);
 	/** la ultima vez que se miraron las anomalias cerca de el para su Base de datos (ServerKub.near, MonoClock) */
 	public var kubNearAt = -1e9;
-	public var pendingRecord : Bytes;
 	/** CTuto: unos pocos por segundo como mucho; los de mas se ignoran (ServerWorlds.tutoStep), no esperan */
 	public var tutoRate = new TokenBucket(4, 8);
 	/** mensaje ya leido que espera su turno (GameServer.admit): lo que llega detras espera con el, en orden */
@@ -74,6 +71,11 @@ class Session {
 	public var instance : PlanetInstance;
 	/** su ultima posicion (CState) */
 	public var pos : NetState;
+	/**
+	 * ha muerto o vuelve a su nave (ServerWorlds.backAboard) y aun no ha llegado a ella: su partida le tiene a bordo y sus estados de
+	 * donde estaba (el fundido de la muerte) no cuentan para su sitio (ServerWorlds.keepPlace) hasta el primero desde su nave
+	 */
+	public var toShip = false;
 	/** derechos en el planeta donde esta (Rights) */
 	public var rights = 0;
 	/** el planeta (clave) al que ha ido con Rejoindre (CStaffJoin), mientras sigue en el: alli tiene los derechos del equipo
@@ -258,11 +260,10 @@ class GameServer {
 	public var stallTime = 15.;
 	static inline var OUT_MAX = 16 << 20;
 	/**
-	 * lo que se descifra de un jugador por segundo (Channel.inRate), con una rafaga de la trama mas grande (CSaveRecord,
-	 * Msg.CLIENT_FRAME): lo demas espera sin descifrar. Medido (anadido del port): un jugador en un planeta manda 400 bytes por
-	 * segundo de media y 1 KB en el peor segundo (CState hasta 20 veces por segundo), y su partida comprimida (CSaveRecord) pesa
-	 * 2 KB como mucho en las partidas guardadas. Antes, sus tramas de 1 MiB se descifraban todas (200 por vuelta) antes de que
-	 * msgRate tirara las de mas
+	 * lo que se descifra de un jugador por segundo (Channel.inRate), con una rafaga de la trama mas grande (la nave del hangar,
+	 * CSaveShip: Msg.CLIENT_FRAME): lo demas espera sin descifrar. Medido (anadido del port): un jugador en un planeta manda 400
+	 * bytes por segundo de media y 1 KB en el peor segundo (CState hasta 20 veces por segundo). Antes, sus tramas de 1 MiB (la
+	 * partida que mandaba el juego) se descifraban todas (200 por vuelta) antes de que msgRate tirara las de mas
 	 */
 	static inline var IN_RATE = 64 << 10;
 	static inline var IN_BURST = Msg.CLIENT_FRAME + Nacl.TAG;
@@ -690,7 +691,6 @@ class GameServer {
 			dispatch(s, m);
 			if( s.failed != null && s.state != SClosed ) sendFailed(s);
 		}
-		if( s.state == SPlay && s.pendingRecord != null && s.recordRate.take() ) applyRecord(s);
 		// sin noticias: 30 s jugando, loginTimeout desde que se conecto si aun no ha entrado. El jugador del anfitrion nunca: va en
 		// el mismo hilo, y una parada de su juego (equipo en suspension) para tambien el servidor. Un navegador con la pestana
 		// oculta no manda nada (el juego esta parado), pero su WebSocket contesta a los ping (heardAt): sigue dentro
@@ -753,29 +753,7 @@ class GameServer {
 	}
 
 	function dispatch( s : Session, m : ClientMsg ) {
-		switch( m ) {
-		case CSaveRecord(d) if( !s.local && s.state == SPlay ):
-			// una cada 2 s como mucho (inflarla y leerla cuesta): la que llega antes espera, y la siguiente la sustituye
-			if( !s.recordRate.take() ) {
-				s.pendingRecord = d;
-				return;
-			}
-			s.pendingRecord = null;
-		case CLand(_, _), CTakeoff, CNewGame(_), CStaffJoin(_):
-			// lo mandado antes va antes: la partida que esperaba (si no, la vieja pisaria donde esta ahora)
-			applyRecord(s);
-			if( s.state == SClosed ) return;
-		default:
-		}
 		try handle(s, m) catch( e : Dynamic ) fault(s, m, e);
-	}
-
-	/** la partida que mando s y esperaba su turno (CSaveRecord), ya */
-	function applyRecord( s : Session ) {
-		var d = s.pendingRecord;
-		if( d == null || s.state != SPlay ) return;
-		s.pendingRecord = null;
-		try handle(s, CSaveRecord(d)) catch( e : Dynamic ) fault(s, CSaveRecord(d), e);
 	}
 
 	/** mensajes de mas: se tiran, y solo si siguen llegando de mas un buen rato se le echa (antes, 50 en toda la sesion) */
@@ -1026,7 +1004,7 @@ class GameServer {
 		}
 		s.creative = loadMode(s, owner);
 		s.state = SPlay;
-		// ya dentro: sus mensajes pueden ser mayores (CSaveRecord) y se lee como siempre
+		// ya dentro: sus mensajes pueden ser mayores (la nave del hangar, CSaveShip) y se lee como siempre
 		s.channel.maxIn = Msg.CLIENT_FRAME;
 		s.channel.transport.setReadMax(1 << 22);
 		// "primera vez" = sin partida en este servidor: el cliente pregunta lo del tutorial y manda CNewGame
@@ -1590,13 +1568,6 @@ class GameServer {
 	function leave( s : Session, why : String ) {
 		if( s.state == SClosed ) return;
 		var wasPlaying = s.state == SPlay;
-		// la ultima partida que mando y esperaba su turno (al salir guarda y se despide enseguida): no se pierde
-		var d = s.pendingRecord;
-		s.pendingRecord = null;
-		if( wasPlaying && d != null ) try worlds.handle(s, CSaveRecord(d)) catch( e : Dynamic ) {
-			db.rollback();
-			error(who(s) + " (last CSaveRecord)", e);
-		}
 		if( wasPlaying ) worlds.onLeave(s);
 		close(s);
 		if( wasPlaying ) {

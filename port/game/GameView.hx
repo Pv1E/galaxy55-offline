@@ -256,9 +256,10 @@ class GameView {
 			// planeta que ahora se genera distinto), el jugador sube a la superficie
 			var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
 			var stuck = world.solid(ix, iy, iz) || world.solid(ix, iy, iz + 1);
-			// anadido del port: guardada dentro de la nave (como lo deja el anti-triche, ServerAnticheat.recordPlace), que ya no esta
-			// alli: el propietario del planeta la ha movido pilotando, o se piloto sin guardar despues. Se vuelve a ella, encima del
-			// teletransportador, en su planeta o en el de otro; antes aparecia en el aire de su sitio viejo y caia al suelo
+			// anadido del port: guardada dentro de la nave (en multijugador el servidor guarda el ultimo estado, tambien a bordo:
+			// ServerWorlds.keepPlace), que ya no esta alli: el propietario del planeta la ha movido pilotando, o se piloto sin guardar
+			// despues. Se vuelve a ella, encima del teletransportador, en su planeta o en el de otro; antes aparecia en el aire de su
+			// sitio viejo y caia al suelo
 			if( pz >= World.SHIP_Z - 1 && (stuck || !world.inShip(px, py, pz)) ) gotoShip(true);
 			else if( stuck ) pz = world.topCollide(ix, iy) + 0.01;
 		}

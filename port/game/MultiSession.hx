@@ -64,6 +64,9 @@ class MultiSession {
 	public var mapAt = -1e9;
 	public var mapMoving = false;
 	public static inline var MAP_EVERY = 5.;
+	/** el sitio dentro de la nave nodriza llegando del mapa dicho con CMap (GalaxyApp.mpMother): el ultimo mandado y cuando, como mapSent */
+	public var motherSent = "";
+	public var motherAt = -1e9;
 	/**
 	 * la vida dicha al servidor con CLife (GalaxyApp.mpLife): la ultima mandada (-1 en una conexion nueva: la dice una vez en el planeta) y
 	 * cuando. Una cada LIFE_EVERY s como mucho; la que cuenta es la ultima, que se dice al cabo de ese tiempo
@@ -380,8 +383,8 @@ class MultiSession {
 		client.send(CTalk(chan, to, text));
 	}
 
-	/** salir: el cliente se despide (CBye, con lo que quedaba por mandar: el ultimo CSaveRecord) y, si hospedaba, el servidor lo
-	    lee todo, avisa a todos (RServerStop) y se para guardando el mundo (GameServer.stop: worlds.close) */
+	/** salir: el cliente se despide (CBye, con lo que quedaba por mandar: lo ultimo que dice el juego, GalaxyApp.mpSendLast) y, si
+	    hospedaba, el servidor lo lee todo, avisa a todos (RServerStop) y se para guardando el mundo (GameServer.stop: worlds.close) */
 	public function close() {
 		Clock.offset = 0;
 		if( client != null ) client.close();

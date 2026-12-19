@@ -430,7 +430,6 @@ class GalaxyApp extends hxd.App {
 		Settings.keysLoad = function( o ) Keys.load(o);
 		Settings.keysSave = function() return Keys.save();
 		Settings.firstLang = firstLang;
-		SaveData.serverEncode = EditorKubes.encodeForServer;
 		Settings.load();
 		// tarjeta grafica y driver (anadido del port), para los reportes de fallos de dibujo: gpu.txt junto a las partidas
 		try sys.io.File.saveContent(Settings.dir() + "/gpu.txt", engine.driver.getDriverName(true) + "\n") catch( e : Dynamic ) {}
@@ -442,7 +441,8 @@ class GalaxyApp extends hxd.App {
 		applyVsync();
 		win.onClose = function() {
 			saveOnExit();
-			// multijugador: la partida guardada (CSaveRecord) llega al servidor, que si es el del anfitrion se para guardandolo todo
+			// multijugador: lo ultimo que dice el juego y la despedida (CBye) llegan al servidor, que si es el del anfitrion se para
+			// guardandolo todo
 			closeMulti();
 			return true;
 		};
@@ -450,7 +450,9 @@ class GalaxyApp extends hxd.App {
 		// navegador: onClose no llega nunca. Se guarda al ocultar la pagina (otra pestana, cierre), antes de que WebMain escriba
 		WebMain.onHide = function() {
 			saveOnExit();
-			// multijugador: la partida (CSaveRecord) sale ya; si la pagina se cierra, no hay vuelta siguiente (pump) que la mande
+			// multijugador: lo ultimo que dice el juego (el mapa, la vida...: mpSendLast) sale ya; si la pagina se cierra, no hay vuelta
+			// siguiente (pump) que lo mande. La partida la guarda el servidor
+			mpSendLast();
 			if( mp != null ) mp.client.flush();
 		};
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
@@ -1108,8 +1110,9 @@ class GalaxyApp extends hxd.App {
 					mp.noteInput();
 					break;
 				}
-		// donde esta en el mapa de estrellas, si ha cambiado (CMap)
+		// donde esta en el mapa de estrellas, si ha cambiado (CMap); en la nodriza llegando de el, donde esta dentro
 		mpMap();
+		mpMother();
 		// la vida que le queda, si ha cambiado (CLife)
 		mpLife();
 		// avisos del servidor (invitaciones, cesiones...) y las entradas y salidas de los demas: arriba, como los demas avisos
@@ -2457,12 +2460,14 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * Este juego deja la partida multijugador (Menu principal, Salir, cerrar la ventana; despues de saveGame, que manda la partida):
+	 * Este juego deja la partida multijugador (Menu principal, Salir, cerrar la ventana): lo ultimo que dice (mpSendLast) y
 	 * MultiSession.close (CBye; si hospeda, su servidor lee lo ultimo, avisa a los demas con RServerStop y se para guardandolo todo)
 	 * y lo de la sesion que queda en el juego. Cambio del port: antes solo endMulti la cerraba, y tras Menu principal seguia viva
 	 */
 	function closeMulti() {
 		if( mp == null ) return;
+		// lo ultimo que dice el juego, antes de la despedida (el servidor guarda la partida el mismo)
+		mpSendLast();
 		var m = mp;
 		mp = null;
 		m.close();
@@ -3851,7 +3856,8 @@ class GalaxyApp extends hxd.App {
 	 * Multijugador: donde esta en el mapa de estrellas (CMap): uni.pos, la nave, el robot comerciante y lo recorrido, que solo ve este
 	 * juego (Explorer). Con el mapa abierto y listo, si algo ha cambiado desde lo ultimo dicho: cada MultiSession.MAP_EVERY s como mucho
 	 * (mirado en cada imagen), y ya al pararse la nave y con force (al entrar en un sistema o salir al sector, antes de acoplarse al
-	 * robot, de aterrizar, de Rejoindre y de mandar la partida). Un numero que no es finito (un fallo) no se manda: el servidor cortaria
+	 * robot, de aterrizar, de Rejoindre y de despedirse: mpSendLast). Un numero que no es finito (un fallo) no se manda: el servidor
+	 * cortaria
 	 */
 	function mpMap( force = false ) {
 		if( mp == null || !mp.isPlaying() || explorer == null || !explorer.ready || spaceInfo == null || state != Exploring ) return;
@@ -3864,7 +3870,7 @@ class GalaxyApp extends hxd.App {
 		var u = universe();
 		var m : Msg.NetMap = { pos : u.pos == null || u.pos.length > 3 ? [] : u.pos.copy(), traveled : u.traveled == null ? 0. : u.traveled,
 			ship : u.ship == null ? null : { x : u.ship.x, y : u.ship.y, sys : u.ship.sys == null ? -1 : u.ship.sys },
-			robot : u.robot == null ? null : { x : u.robot.x, y : u.robot.y } };
+			robot : u.robot == null ? null : { x : u.robot.x, y : u.robot.y }, mother : null };
 		var key = m.pos.join(",") + "|" + (m.ship == null ? "" : m.ship.x + "," + m.ship.y + "," + m.ship.sys) + "|"
 			+ (m.robot == null ? "" : m.robot.x + "," + m.robot.y) + "|" + m.traveled;
 		if( key == mp.mapSent ) return;
@@ -3876,10 +3882,51 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
+	 * Multijugador: donde esta dentro de la nave nodriza llegando del mapa (CMap con mother; el servidor lo guarda en SaveInfo.inMother,
+	 * ServerMap.moved): solo lo ve este juego, y al volver se aparece alli (GameView). Si ha cambiado desde lo ultimo dicho, cada
+	 * MultiSession.MAP_EVERY s como mucho (mirado en cada imagen, despues de mpWhere: el servidor ya sabe que esta dentro), y con force
+	 * sin esperar (antes de despedirse: mpSendLast). Desde un planeta (ordenador de a bordo) no: al volver esta en el planeta. Ni en el
+	 * editor de la nodriza. Antes iba solo en la partida que mandaba el juego (cada 2 minutos, F5, al salir)
+	 */
+	function mpMother( force = false ) {
+		var g = game;
+		if( mp == null || !mp.isPlaying() || g == null || g.info.mothership != true || GameView.editMother || mp.whereSent != WMother ) return;
+		var now = haxe.Timer.stamp();
+		if( !force && now - mp.motherAt < MultiSession.MAP_EVERY ) return;
+		// la partida a la que se vuelve (returnInfo): llegando del mapa, en el espacio
+		var back = hangarReturn;
+		if( back == null || back.uni == null || back.uni.space != true ) return;
+		var at = { x : g.px, y : g.py, z : g.pz, yaw : g.yaw, pitch : g.pitch };
+		for( v in [at.x, at.y, at.z, at.yaw, at.pitch] ) if( !Math.isFinite(v) ) return;
+		var key = at.x + "," + at.y + "," + at.z + "," + at.yaw + "," + at.pitch;
+		if( key == mp.motherSent ) return;
+		// solo el sitio dentro: lo demas sin decir (el mapa se queda como estaba), y lo recorrido el mismo
+		var m : Msg.NetMap = { pos : [], ship : null, robot : null, traveled : back.uni.traveled == null ? 0. : back.uni.traveled, mother : at };
+		if( !mp.client.send(CMap(m)) ) return;
+		mp.motherSent = key;
+		mp.motherAt = now;
+	}
+
+	/**
+	 * Multijugador: lo que el juego dice de vez en cuando (donde esta, el mapa, el sitio en la nodriza, la vida, el paso del tutorial, lo
+	 * puesto y roto en el hangar), ya: antes de despedirse (closeMulti: CBye) y al ocultar la pagina en el navegador (puede cerrarse sin
+	 * vuelta siguiente). Antes iba antes de la partida que mandaba el juego; ahora el servidor la guarda el mismo
+	 */
+	function mpSendLast() {
+		if( mp == null || !mp.isPlaying() ) return;
+		mpWhere();
+		mpMap(true);
+		mpMother(true);
+		mpLife(true);
+		mpTuto(true);
+		if( mp.whereSent == WHangar ) mp.kubFlush();
+	}
+
+	/**
 	 * Multijugador: la vida que le queda (CLife), entera hacia arriba (con 0,3 sigue vivo), si ha cambiado desde la ultima dicha, en un
 	 * planeta: ni en el hangar (no se recibe dano) ni en la nave nodriza, ni mientras vuelve a su nave (al morir esta a 0 y el servidor
 	 * ya la pone llena con CDeath). Una cada MultiSession.LIFE_EVERY s como mucho (mirado en cada imagen: la nave cura 1,6 por
-	 * segundo); force: sin esperar (antes de mandar la partida)
+	 * segundo); force: sin esperar (antes de despedirse: mpSendLast)
 	 */
 	function mpLife( force = false ) {
 		var g = game;
@@ -3898,7 +3945,7 @@ class GalaxyApp extends hxd.App {
 	 * Multijugador: el paso del tutorial de la partida que se juega (CTuto) cuando cambia. Lo cambian Tutorial.update y sus ayudas
 	 * (databaseOpened, contractsOpened, repaired, leftHangar), en el planeta, en la copia del hangar y en la partida a la que se vuelve
 	 * de el: mirado en cada imagen, como mpWhere, vale para todos. Sin tutorial, o sin partida, nada. force: sin esperar los
-	 * MultiSession.TUTO_EVERY s de entre dos (al guardar la partida: el ultimo paso llega con ella)
+	 * MultiSession.TUTO_EVERY s de entre dos (antes de despedirse: mpSendLast)
 	 */
 	function mpTuto( force = false ) {
 		if( game == null ) return;
@@ -5666,8 +5713,8 @@ class GalaxyApp extends hxd.App {
 
 	function toMainMenu() {
 		saveGame(false, true);
-		// multijugador: la sesion se acaba aqui, despues de mandar la partida (antes seguia viva: una partida en solo continuada
-		// despues se jugaba con el servidor, que recibia su CSaveRecord, y no se guardaba en su archivo)
+		// multijugador: la sesion se acaba aqui (antes seguia viva: una partida en solo continuada despues se jugaba con el servidor, que
+		// la tomaba por la suya, y no se guardaba en su archivo)
 		closeMulti();
 		if( explorer != null ) {
 			explorer.dispose();
@@ -6546,21 +6593,14 @@ class GalaxyApp extends hxd.App {
 	}
 
 	/**
-	 * guarda la partida: en solo, su archivo (thumb: con miniatura nueva); en multijugador la manda al servidor (provisional: el
-	 * servidor aun no lleva inventario ni economia)
+	 * guarda la partida: en solo, su archivo (thumb: con miniatura nueva). En multijugador no manda nada: el servidor lleva la partida
+	 * y la guarda el mismo (inventario, terreno y economia con cada accion; el sitio con sus estados, CState; el mapa, el sitio en la
+	 * nodriza, la vida, el paso del tutorial y lo visto, que solo ve este juego, en cuanto cambian: CMap, CLife, CTuto, CKub). Antes se
+	 * la mandaba (cada 2 minutos, F5, al despegar, al salir), y con la conexion cortada se perdia lo de despues. true si sigue
+	 * conectado: el aviso de F5 no cambia
 	 */
 	function writeSave( info : SaveInfo, thumb : Bool ) : Bool {
-		if( mp != null ) {
-			if( !mp.isPlaying() ) return false;
-			// el mapa de estrellas y la vida ya no van en la partida (CMap, CLife): lo ultimo, antes de ella (al salir, con F5)
-			mpMap(true);
-			mpLife(true);
-			// el paso del tutorial ya no va en la partida (el servidor lo lleva con CTuto): el ultimo, antes de ella
-			mpTuto(true);
-			// solo lo que el servidor toma (SaveData.forServer: sin el terreno, que es suyo); lo que pasara de su limite no se manda
-			var z = NetZip.packString(haxe.Json.stringify(SaveData.serverEncode(SaveData.forServer(info))));
-			return z.length <= Msg.RECORD_ZIP_MAX && mp.client.send(CSaveRecord(z));
-		}
+		if( mp != null ) return mp.isPlaying();
 		return SaveData.write(info, thumb ? captureThumb() : null);
 	}
 
@@ -7352,9 +7392,8 @@ class GalaxyApp extends hxd.App {
 				autosaveTimer += dt;
 				if( autosaveTimer > 120 ) {
 					autosaveTimer = 0;
-					// en multijugador, sin aviso: el servidor guarda el inventario, los creditos y los bloques en cada accion, y de
-					// esta partida solo toma el sitio, la vida y lo visto (ServerWorlds.clientRecord). F5 sigue avisando
-					saveGame(mp == null);
+					// en multijugador nada: el servidor lleva la partida y la guarda el mismo (writeSave). F5 sigue avisando
+					if( mp == null ) saveGame(true);
 				}
 				var p = game;
 				// temblor del HUD (Interface.updateShake): sube o baja al azar hasta 10 px de la ventana * shake;
@@ -8018,7 +8057,7 @@ class GalaxyApp extends hxd.App {
 		}
 		if( dev != null && shotStage == 2 && ((game != null && (state == Playing || state == Loading || (state == Paused && dev.inPause))) || (state == Exploring && explorer != null) || (state == Menu && dev.inMenu)) ) {
 			if( dev.tick(this, game) ) {
-				// fin del guion (quit o la ultima orden): la partida multijugador se cierra como al salir (quit), sin guardar
+				// fin del guion (quit o la ultima orden): la partida multijugador se cierra como al salir (quit)
 				closeMulti();
 				Sys.exit(0);
 			}

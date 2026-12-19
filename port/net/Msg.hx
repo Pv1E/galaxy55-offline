@@ -226,7 +226,11 @@ class CheatChecks {
 	public static inline var SIGHT = "sight";
 	/** su nave salta. a: bloques */
 	public static inline var SHIP = "ship";
-	/** la partida guarda un sitio inventado. a: bloques hasta el que ha visto el servidor */
+	/**
+	 * la partida guardaba un sitio inventado. a: bloques hasta el que ha visto el servidor. Ya no se detecta (el juego ya no manda su
+	 * partida, el sitio es el que ve el servidor: ServerWorlds.keepPlace); sigue en ALL para las detecciones de antes del registro
+	 * (ServerCheatLog, Administracion > Antitrampas)
+	 */
 	public static inline var SAVE = "save";
 	public static var ALL = [TELEPORT, ARRIVE, SPEED, FLY, HOVER, NOCLIP, NOFALL, NOAIR, NOHURT, FASTMINE, SIGHT, SHIP, SAVE];
 }
@@ -353,9 +357,11 @@ typedef NetGift = { id : Int, from : String, t : Float, items : Array<Null<{ k :
 /**
  * donde esta en el mapa de estrellas (CMap), como en su partida (SaveData.UniInfo): pos ([0, x, y] en el sector, [1, sistema],
  * [2, planeta]; vacia, sin decir), la nave (px del sector, o del sistema sys; sys -1 en el sector; null, sin decir), el robot
- * comerciante (px del sector; null, sin robot) y lo recorrido (Space.travel)
+ * comerciante (px del sector; null, sin robot) y lo recorrido (Space.travel). Dentro de la nave nodriza llegando del mapa, tambien
+ * donde esta en ella (mother, como SaveInfo.inMother; null, sin decir): solo lo sabe su juego
  */
-typedef NetMap = { pos : Array<Int>, ship : Null<{ x : Float, y : Float, sys : Int }>, robot : Null<{ x : Float, y : Float }>, traveled : Float };
+typedef NetMap = { pos : Array<Int>, ship : Null<{ x : Float, y : Float, sys : Int }>, robot : Null<{ x : Float, y : Float }>, traveled : Float,
+	mother : Null<{ x : Float, y : Float, z : Float, yaw : Float, pitch : Float }> };
 
 enum ClientMsg {
 	/** primer mensaje, sin cifrar: protocolo, version del juego, huella del contenido y clave X25519 efimera */
@@ -379,8 +385,6 @@ enum ClientMsg {
 	CBreak( seq : Int, x : Int, y : Int, z : Int, gi : Int );
 	/** poner el bloque gi (nivel de agua level) en (x, y, z) desde la casilla slot del inventario */
 	CPlace( seq : Int, x : Int, y : Int, z : Int, gi : Int, level : Int, slot : Int );
-	/** partida del jugador (JSON comprimido): provisional, hasta que el servidor lleve el inventario y la economia */
-	CSaveRecord( data : Bytes );
 	/** propietario gestionnaire: su planeta pid visitable (solo mirar) por todo el servidor, o ya no */
 	CAccess( pid : Int, serverVisit : Bool );
 	/** propietario: dar acceso a su planeta pid a un jugador conectado (id de sesion): construye, rompe y fabrica, como el */
@@ -469,7 +473,8 @@ enum ClientMsg {
 	/**
 	 * donde esta en el mapa de estrellas (Explorer), que solo ve su juego: al entrar en un sistema y al salir al sector, al pararse la
 	 * nave, antes de acoplarse al robot, de aterrizar y de Rejoindre, y cada MultiSession.MAP_EVERY s como mucho mientras cambia
-	 * (GalaxyApp.mpMap). El servidor lo guarda en su partida si esta en el espacio, mirado (ServerMap.moved)
+	 * (GalaxyApp.mpMap). En la nave nodriza llegando del mapa, donde esta en ella (mother: GalaxyApp.mpMother), cada MAP_EVERY s como mucho
+	 * mientras cambia y antes de salir. El servidor lo guarda en su partida si esta en el espacio, mirado (ServerMap.moved)
 	 */
 	CMap( m : NetMap );
 	/**
@@ -602,7 +607,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 35;
+	public static inline var PROTOCOL = 36;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -611,14 +616,14 @@ class Msg {
 	 * (GameServer.Session.send, NetClient), los demas mensajes el de siempre
 	 */
 	public static inline var PLANET_FRAME = EDITS_MAX + (4 << 10);
+	/** CSaveShip: la nave del hangar comprimida (Hangar.serverCheck la infla y la mira) */
+	public static inline var SHIP_ZIP_MAX = 1 << 16;
 	/**
-	 * CSaveRecord: la partida comprimida y en JSON (sin los cambios de los planetas ni lo que el servidor no mira,
-	 * SaveData.forServer); el servidor no descomprime mas (cada una le cuesta inflarla y leerla)
+	 * trama mas grande que el servidor acepta de un jugador ya dentro. Su mensaje mayor es CSaveShip: la nave (SHIP_ZIP_MAX y su
+	 * longitud) y el inventario (256 casillas y 16 cargas, 1,6 KB como mucho), unos 67 KB; el resto es margen. Antes era la partida
+	 * que mandaba el juego (CSaveRecord, 1 MiB), que ya no existe: un cliente hostil ya no hace guardar ni descifrar tramas de 1 MiB
 	 */
-	public static inline var RECORD_ZIP_MAX = 1 << 20;
-	public static inline var RECORD_MAX = 2 << 20;
-	/** trama mas grande que el servidor acepta de un jugador ya dentro (su mensaje mayor es CSaveRecord) */
-	public static inline var CLIENT_FRAME = RECORD_ZIP_MAX + (64 << 10);
+	public static inline var CLIENT_FRAME = SHIP_ZIP_MAX + (4 << 10);
 	public static inline var NAME_MAX = 24;
 	/** SPatch: un campo de la partida en JSON */
 	public static inline var PATCH_MAX = 1 << 20;
@@ -816,8 +821,6 @@ class Msg {
 			w.uint(seq); w.uint(x); w.uint(y); w.uint(z); w.uint(gi);
 		case CPlace(seq, x, y, z, gi, level, slot):
 			w.uint(seq); w.uint(x); w.uint(y); w.uint(z); w.uint(gi); w.uint(level); w.uint(slot);
-		case CSaveRecord(data):
-			w.bytes(data);
 		case CAccess(pid, serverVisit):
 			w.uint(pid); w.bool(serverVisit);
 		case CInvite(pid, target):
@@ -896,6 +899,10 @@ class Msg {
 				w.float(m.robot.x); w.float(m.robot.y);
 			}
 			w.double(m.traveled);
+			w.bool(m.mother != null);
+			if( m.mother != null ) {
+				w.float(m.mother.x); w.float(m.mother.y); w.float(m.mother.z); w.float(m.mother.yaw); w.float(m.mother.pitch);
+			}
 		case CLife(v):
 			w.uint(v);
 		case CKub(op, key, n):
@@ -939,91 +946,90 @@ class Msg {
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX); var gi = r.uintIn(1, 0xFFFF);
 			var level = r.uintIn(0, 15); var slot = r.uintIn(0, 255);
 			CPlace(seq, x, y, z, gi, level, slot);
-		case 13: CSaveRecord(r.bytes(RECORD_ZIP_MAX));
-		case 14:
+		case 13:
 			var pid = r.uintIn(0, 1 << 20); var sv = r.bool();
 			CAccess(pid, sv);
-		case 15:
+		case 14:
 			var pid = r.uintIn(0, 1 << 20); var t = r.uint();
 			CInvite(pid, t);
-		case 16:
+		case 15:
 			var pid = r.uintIn(0, 1 << 20); var pub = r.string(16);
 			CRemoveGuest(pid, pub);
-		case 17:
+		case 16:
 			var pid = r.uintIn(0, 1 << 20); var t = r.uint();
 			CTransfer(pid, t);
-		case 18: CAbandon(r.uintIn(0, 1 << 20));
-		case 19: CGetAccess(r.uintIn(0, 1 << 20));
-		case 20: CCharge(r.uintIn(0, 15));
-		case 21:
+		case 17: CAbandon(r.uintIn(0, 1 << 20));
+		case 18: CGetAccess(r.uintIn(0, 1 << 20));
+		case 19: CCharge(r.uintIn(0, 15));
+		case 20:
 			var seq = r.uint(); var id = r.uint();
 			CPick(seq, id);
-		case 22:
+		case 21:
 			var seq = r.uint(); var slot = r.uintIn(0, 255); var n = r.uintIn(1, 1 << 20);
 			CThrow(seq, slot, n);
-		case 23:
+		case 22:
 			var seq = r.uint(); var inv = readInv(r);
 			CInvLayout(seq, inv);
-		case 24: CDeath(r.bool());
-		case 25:
+		case 23: CDeath(r.bool());
+		case 24:
 			var seq = r.uint(); var slot = r.uintIn(0, 255); var gi = r.uintIn(0, 0xFFFF); var n = r.uintIn(0, 1 << 20);
 			CCreative(seq, slot, gi, n);
-		case 26:
+		case 25:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
 			CChestOpen(x, y, z);
-		case 27:
+		case 26:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX); var ver = r.uint();
 			var chest = readSlots(r); var inv = readInv(r);
 			CChestMove(x, y, z, ver, chest, inv);
-		case 28: CChestClose;
-		case 29:
+		case 27: CChestClose;
+		case 28:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
 			CActivate(x, y, z);
-		case 30:
+		case 29:
 			var seq = r.uint(); var op = r.uintIn(0, EconOp.MAX); var a = r.string(64); var n = r.uintIn(0, 1 << 20);
 			CEcon(seq, op, a, n);
-		case 31:
+		case 30:
 			// cualquier entero: pilotando, la nave no lleva la cuenta en 0..size y unos minutos de vuelo pasaban de COORD_MAX (el
 			// servidor lo lleva al tamano del planeta, ServerItems)
 			var dx = r.int(); var dy = r.int();
 			CShipOffset(dx, dy);
-		case 32:
+		case 31:
 			var seq = r.uint(); var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
 			var expect = r.uintIn(0, 0xFFFF); var gi = r.uintIn(0, 0xFFFF); var slot = r.uintIn(0, 255);
 			CShipSet(seq, x, y, z, expect, gi, slot);
-		case 33:
+		case 32:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
 			CShipCraft(x, y, z);
-		case 34:
+		case 33:
 			var seq = r.uint(); var store = readInv(r); var inv = readInv(r);
 			CStorage(seq, store, inv);
-		case 35:
-			var seq = r.uint(); var ship = r.bytes(1 << 16); var inv = readInv(r);
+		case 34:
+			var seq = r.uint(); var ship = r.bytes(SHIP_ZIP_MAX); var inv = readInv(r);
 			CSaveShip(seq, ship, inv);
-		case 36:
+		case 35:
 			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX);
 			CShipMove(x, y);
-		case 37:
+		case 36:
 			var op = r.uintIn(0, AdminOp.MAX); var uid = r.string(16); var arg = r.string(64);
 			CAdminUid(op, uid, arg);
-		case 38:
+		case 37:
 			var q = r.uintIn(0, AdminQuery.MAX); var arg = r.string(ADMIN_ARG_MAX);
 			CAdminQuery(q, arg);
-		case 39: CDied(r.uintIn(0, DeathCause.MAX));
-		case 40:
+		case 38: CDied(r.uintIn(0, DeathCause.MAX));
+		case 39:
 			var g = r.string(16); var pid = r.uintIn(0, 1 << 20);
 			CLeaveAccess(g, pid);
-		case 41: CWhere(r.uintIn(0, ClientPlace.MAX));
-		case 42: CStaffJoin(r.uint());
-		case 43: CHide(r.bool());
-		case 44:
+		case 40: CWhere(r.uintIn(0, ClientPlace.MAX));
+		case 41: CStaffJoin(r.uint());
+		case 42: CHide(r.bool());
+		case 43:
 			var uid = r.string(16); var gift = readSlots(r); var inv = readSlots(r);
 			if( gift.length != GIFT_SLOTS ) throw new NetReader.NetError("gift slots " + gift.length);
 			CGiftSend(uid, gift, inv);
-		case 45: CGiftClaim(r.uint());
-		case 46: CJoinByName(r.string(NAME_MAX + 8));
-		case 47: CActive;
-		case 48:
+		case 44: CGiftClaim(r.uint());
+		case 45: CJoinByName(r.string(NAME_MAX + 8));
+		case 46: CActive;
+		case 47:
 			// numeros finitos (float, double); que sean de su mapa lo mira el servidor (ServerMap)
 			var n = r.uintIn(0, 3);
 			var pos = [for( _ in 0...n ) r.int()];
@@ -1038,13 +1044,18 @@ class Msg {
 				robot = { x : x, y : y };
 			}
 			var traveled = r.double();
-			CMap({ pos : pos, ship : ship, robot : robot, traveled : traveled });
+			var mother : { x : Float, y : Float, z : Float, yaw : Float, pitch : Float } = null;
+			if( r.bool() ) {
+				var x = r.float(); var y = r.float(); var z = r.float(); var yaw = r.float(); var pitch = r.float();
+				mother = { x : x, y : y, z : z, yaw : yaw, pitch : pitch };
+			}
+			CMap({ pos : pos, ship : ship, robot : robot, traveled : traveled, mother : mother });
 		// la que cabe en el cuerpo del jugador la mira el servidor (ServerLife)
-		case 49: CLife(r.uintIn(0, LIFE_MAX));
-		case 50:
+		case 48: CLife(r.uintIn(0, LIFE_MAX));
+		case 49:
 			var op = r.uintIn(0, Kubindex.KubOp.MAX); var key = r.string(KUB_KEY_MAX); var n = r.uintIn(1, KUB_COUNT_MAX);
 			CKub(op, key, n);
-		case 51: CTuto(r.uintIn(0, TutoSetup.STEP_MAX));
+		case 50: CTuto(r.uintIn(0, TutoSetup.STEP_MAX));
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
