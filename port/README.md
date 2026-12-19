@@ -13,6 +13,7 @@ to 3 solo worlds kept in the account; the server and its deployment are describe
 [`eternaltwin/README.md`](eternaltwin/README.md). On a phone or a tablet the game shows touch controls (stick on the left,
 swipe to look, buttons for action, jump, inventory, chat and pause; a slot is picked by tapping it in the bar); the Full screen
 button fills the screen, or the whole page when the browser has no full screen (iPhone).
+The browser's kube editor submits your kubes to the site's gallery (`/kubes`), which shows the ones the team accepts.
 
 Build it (see below) and double-click `jugar.bat`, or download the portable zip from the
 [release](../../../releases/tag/v1.1) and run `Galaxy55.exe`. The start menu offers Continue (the list of saved games: play, edit or delete; each one says which game version created it and last saved it), New game, Multiplayer (port addition, see below), Kube editor (port addition: draw new blocks and save them as `.kube` files in the `kubes` folder of the game data), Options and Quit.
@@ -46,6 +47,7 @@ They can be changed in Options > Controls > Customize keys (port addition). By d
 | Pause | Esc |
 | Quick save | F5 |
 | Screenshot | F2: a PNG without the helmet or the HUD, at the window size, in `%APPDATA%\Galaxy55\screenshots\` |
+| Full screen | F11, or Alt+Enter on PC (port addition). In the browser, Escape first closes what is open without leaving it |
 | Multiplayer (port addition) | T or Enter opens the chat, on a planet or in space (while piloting, Enter leaves the ship; Tab while typing: world or planet, in space the players who are in space; `/m nickname text`: private, `/r text`: reply, `/clear`: clear the chat, `/help`: chat commands; Up arrow: messages already sent; mouse wheel or Page Up/Down: history); hold Tab for the player list (a tap still selects the digger). What nearby players say also shows in a bubble above their name. Options > Chat hides deaths, players joining and arrivals on the planet. Logging in brings back the last world messages and your private ones; landing on a planet, the last ones of its chat |
 
 There is no run button, as in the original. Gamepad: left stick moves, right stick looks, A jumps and jetpack, B walks slowly,
@@ -70,17 +72,20 @@ and macOS play together.
   `serveur/kubes` (in a hosted game, the host's).
 - Server folder: `serveur.json` (options), `gestionnaires.txt` (owner and managers), `bannis.txt`, `droits.txt` (each player's
   creative mode and unlimited licenses), `monde.sqlite` (the worlds and the players' games), `kubes.json`, `serveur.log` and
-  `chat.log`. `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read again by themselves.
-- In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban,
-  give rights (only those they hold) and change the name, the password, the local network, the death drop (the host, the
-  port too) and the idle timeout: a player who does nothing for that long (15 min by default, `idleMinutes` in `serveur.json`,
+  `chat.log` (moved to `.1` and `.2` at 10 MB). `gestionnaires.txt` and `droits.txt` can be edited by hand: they are read
+  again by themselves.
+- In the game: chat and player list (see Controls) and Pause > Multiplayer options, where managers name managers, kick, ban
+  and give rights (only those they hold); on a PC server, only the owner changes the name, the password, the local network,
+  the death drop (the host, the port too) and the idle timeout (moderators see them greyed out): a player who does nothing
+  for that long (15 min by default, `idleMinutes` in `serveur.json`,
   0 = never) is disconnected, with a warning one minute before; never the host. In Rights they also give another player as many bonus licenses as they like, and can take them back (never below
   zero; the player keeps their planets). A player's rights and bonus licenses are seen only by that player and the managers.
   On-board computer > Planet access lists your guests and the connected players: one click gives or takes back access to your
   planet, and handing it over is on the row; guests build, break and craft like the owner. A guest can give up a planet from
   its window on the map or from the on-board computer. Administrators can send a player blocks as a gift (Administration >
   Rights > Gift): a notice shows at the top right and the gift is collected in on-board computer > Storage. Moderators and
-  administrators can also Join a player who is on a planet (Players online or Rights): their ship lands there (a moderator
+  administrators can also Join a player who is on a planet (Players online or Rights): they arrive on foot next to the player,
+  facing them (next to the beam of their ship if they are aboard or in the hangar), and their ship lands there (a moderator
   without access only looks, an administrator can do everything) and taking off goes straight back to their own sector. In
   the chat, an administrator can also type `/join nickname` to go to that player (without reloading the planet if they are
   already on it), and `/seed` for the seed, size and generator version of the planet they are on, with the options of a test
@@ -89,7 +94,11 @@ and macOS play together.
   laser or jetpack) and the player list shows them in space; they still see everyone, the planet chat and what they build.
   Leaving creative makes them visible again. In Administration > Chat, moderators and administrators read back the public
   messages the server keeps (administrators the private ones too), and administrators set the server's chat rules: death
-  notices and the delay between two, players joining, planet arrivals.
+  notices and the delay between two, players joining, planet arrivals. A new player is welcomed in the chat when they finish
+  or skip the tutorial, and the first one to enter one of the six rarest anomalies is announced in gold in everyone's chat. A
+  player only receives one handed-over planet a day.
+- The server keeps each player's game while they play: their place, life, the ship and the robot on the map, the tutorial
+  step and the ESCorp database. After a kick or a cut you come back where you were; the game no longer sends its save.
 
 ## Build
 
@@ -147,30 +156,36 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   (`Models`), inventory (`Inv`), ship data (`ShipData`), comets (`Comets`, `CometGenerator`), licenses, market and contracts
   (`Licenses`, `Market`, `Contracts`), the ESCorp database (`Kubindex`, `KubData`), the storage (`StorageData`), the equipment
   left on death (`DeathDrops`), ESCorp upgrades (`EscorpUpgrades`), paintings (`Painting`), calendar events (`CalendarEvents`),
-  the game version (`GameVersion`) and the port's rules (`PortRules`).
+  the game version (`GameVersion`), the port's rules (`PortRules`), the rare anomaly announcements (`RareFind`), accented
+  letters (`Accents`) and writing files without leaving them half done (`AtomicFile`).
 - `game/` the game: menus (`GalaxyApp`, `Ui`), planet, light and meshing (`World`), sky and fog (`Sky`), snow (`Snow`), player,
   digging and placing (`GameView`), item bar, inventory screen and palette (`InvBar`, `InvScreen`, `Palette`), effects and drops
   (`Fx`, `Drops`), the ship (`Ship`), the ESCorp database (`DatabasePanel` and the `Kub*` views), canteen and storage (`Chest`,
   `ShipStorage`, `SlotGrid`), the kube editor (`KubeEditor`) and its kubes in the world (`EditorKubes`), and multiplayer in the
-  game (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`).
+  game (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`), scroll bars (`ScrollBar`), the
+  wheel (`WheelSteps`) and the editor's kube gallery (`KubeGallery`).
 - `net/` multiplayer networking: messages (`Msg`, `NetReader`, `NetWriter`), encryption (`Nacl`, `Channel`, `Handshake`),
-  identity (`Identity`) and client (`NetClient`).
+  identity (`Identity`), client (`NetClient`), server clock (`MonoClock`) and filter of what the server sends (`NetSanitize`).
 - `server/` the multiplayer server (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
-  `ServerDb`, `Upnp`); `ServerMain` is the dedicated server.
+  `ServerDb`, `Upnp`), with the game the server keeps (`ServerMap`, `ServerLife`, `ServerKub`), idle players (`ServerIdle`),
+  the spot of Join (`StaffSpot`) and the password (`PasswordHash`); `ServerMain` is the dedicated server.
 - `node/` the same server in Node.js for Eternaltwin (`NodeServer`): PostgreSQL instead of SQLite and of the server folder
   (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP and WebSocket for the browser (`NodeHttp`,
   `NodeWsListener`, `WebStore`) and `NodeCompat`, which gives JavaScript the integers of HashLink (fields
   that start at 0, `Math.ceil`/`floor`/`round` without -0): the planets come out the same. What gets deployed is `build/` with the root `package.json`
-  (see `eternaltwin/README.md`).
+  (see `eternaltwin/README.md`). The kube gallery (`KubeGalleryHttp`, `KubeGalleryStore`, `KubeOriginality`) and the web
+  page limits (`RateLimit`, `PgGate`) are there too.
 - `web/` the browser build (`web.hxml`, `WebMain`, `WebPage`): files in memory saved to IndexedDB and to the Eternaltwin
   account (`WebFs`, `WebIdbStore`, `WebAccountStore`), the WebSocket to the server (`WsTransport`), the touch controls (`TouchPad`) and the site
-  (`index.html`, `site/`).
+  (`index.html`, `site/`), with one tab per account (`WebTabLock`), sending on close (`SaveWorker`) and the gallery's 3D view
+  (`KubeView`).
 - `explore/` the star map (`Explorer`, with the merchant robot and the GPS arrows).
 - `shim/` `flash.*` compatibility layer so the original generators compile in HashLink.
 - `headless/` verification programs: the generator (Adler-32 hash, water and blocks), the ship, the saves (`SaveTest`,
-  `SaveTool`), multiplayer networking (`NetTest`), encryption (`CryptoTest`) and the star map names (`NameTest`). With
+  `SaveTool`), multiplayer networking (`NetTest`), encryption (`CryptoTest`), the star map names (`NameTest`), WebSocket
+  floods (`WsFloodTest`) and block families (`MineFamiliesTool`). With
   version 0 of the generator, worlds were
-  identical to the Flash ones; since version 1 (v0.9), `gen_ref.txt` holds the reference planets of each version (today 1 to 3;
+  identical to the Flash ones; since version 1 (v0.9), `gen_ref.txt` holds the reference planets of each version (today 1 to 5;
   each planet remembers the version it was first visited with).
 
 ## Differences from the original
@@ -180,13 +195,16 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   also has the blocks without a price that give charges (hexalite crystals, citronox and etherium plants...). In creative, the
   F key also says which anomaly you are in.
 - The on-board computer menu has its own look, as in the Flash version (the original was a web page).
-  Trade, ESCorp contracts and ESCorp upgrades are in its "Contact ESCorp" sub-menu (port addition).
+  Trade, ESCorp contracts and ESCorp upgrades are in its "Contact ESCorp" sub-menu, and Pilot the ship and Modify the ship in
+  its "Ship" sub-menu (port additions). During the tutorial only the buttons it already allows are shown.
 - The ESCorp upgrades are an addition of this port, paid with hexalite: storage
   expansion (+2 block slots per level, 200 x level, up to 20 slots in two rows), storage tanks (+24 Citronox, +12 Etherium and +2 pink
   charges in the storage per level, 300 each, no cap), extra exploration license (one more per level, 500 x level, up to 10
-  besides the main planet), equipment backup for comets (250) and for the main planet (500; tied to the current main planet and
-  lost when it changes), both switchable for free, and life buoys (50 each: a death or Shift+K that would leave the equipment
-  uses one and you keep everything). The backups and buoys are hidden when the game (or the multiplayer server) does not drop
+  besides the main planet), equipment backup for comets (250) and for the main planet (500; tied to the current main planet,
+  lost when it changes, and it also protects the other players who die there), anomaly detector (600: tells you the first
+  time you pass near an anomaly of a type already identified), all three switchable for free, and life buoys (30 each,
+  several can be bought at once: a death or Shift+K that would leave the equipment uses one and you keep everything). The
+  backups and buoys are hidden when the game (or the multiplayer server) does not drop
   the equipment; the license upgrade, when licenses are unlimited. In multiplayer the server replays every purchase. The green
   crystals had no name in the original: hexalite is the port's.
 - The ESCorp canteen window also shows your inventory, works with drag and drop like the inventory screen (I in adventure,
@@ -272,8 +290,11 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
 - The planet generator (version 1, a change of this port) follows the original's steps, but each step, structure and hexalite
   crystal has its own randomness and structures are placed by region in a fixed order: planets are no longer identical to the
   Flash version's, and adding a structure only changes the planet inside its box. Saves store blocks by name, so new blocks from
-  another version don't break them. In version 2 generated lava and cascades break the herbs and plants they meet, and in
-  version 3 cascades run from their source; each planet keeps the version it was first visited with.
+  another version don't break them. In version 2 generated lava and cascades break the herbs and plants they meet, in
+  version 3 cascades run from their source, in version 4 the Grove's Fertile Soil only replaces the ground (in the original it
+  stayed in the air where the holes had emptied it) and the straight rock needle is gone, and in version 5 a crater that
+  reaches the water of a lake closes it with a wall of soil, without floating trees; each planet keeps the version it was
+  first visited with.
 - Multiplayer is an addition of this port: games hosted from the game or on a dedicated server, one galaxy per player, planets
   open to guests, chat, managers and rights, and a server that decides everything that creates or destroys items. See
   "Multiplayer" above. The padlock and camera icons of the map are Kube's (Motion Twin, CC BY-NC-SA 4.0, in `NOTICE`).
@@ -299,9 +320,14 @@ from `port/tools/package.ps1`; the Linux HashLink (`port/tools/build-hl-linux.sh
   hangar save.
 - The browser version and its Eternaltwin server are an addition of this port (the original was played in Flash on
   galaxy55.com, with its own server). In the Eternaltwin world the server keeps the game (no Save in the pause), only
-  official blocks exist, the equipment always drops on death and trading is done with the merchant robot.
+  official blocks exist, the equipment always drops on death and trading is done with the merchant robot. The site has the
+  Eternaltwin bar and the kube gallery (`/kubes`), where the browser's kube editor submits original kubes that the team
+  reviews: additions of this port.
 - Each death has a cause and its own line, the chat shows the time, coloured names and bubbles above nearby players, and the
-  players of a planet see who arrives and leaves: additions of this port.
+  chat also opens in space, and the players of a planet see who arrives and leaves: additions of this port. So are the
+  welcome of new players and the announcement of the first one to enter a very rare anomaly.
+- A block mined with an empty slot selected is not placed back while the button is held (port change: in the original it was
+  placed back in front of the player on the next frame).
 - Kube editor kubes can have a name in each language and a synthesizer recipe (Block page), and the editor has the stairs
   shape: additions of this port.
 - The Dead city is removed: it was never finished (probability 0 in the original, only reachable from New game in creative).

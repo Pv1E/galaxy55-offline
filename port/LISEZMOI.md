@@ -13,7 +13,8 @@ jusqu'à 3 mondes en solo gardés dans le compte ; le serveur et son déploiemen
 [`eternaltwin/README.md`](eternaltwin/README.md). Sur un téléphone ou une tablette, le jeu affiche des commandes tactiles
 (manette à gauche, glisser pour regarder, boutons pour l'action, le saut, l'inventaire, le chat et la pause ; une case se choisit
 en la touchant dans la barre) ; le bouton Plein écran occupe tout l'écran, ou toute la page si le navigateur n'a pas de plein
-écran (iPhone).
+écran (iPhone). L'Éditeur de Kubes du navigateur propose vos kubes à la galerie du site (`/kubes`), qui montre ceux que
+l'équipe accepte.
 
 Compilez-le (voir plus bas) et double-cliquez sur `jugar.bat`, ou téléchargez le zip portable depuis la
 [release](../../../releases/tag/v1.1) et lancez `Galaxy55.exe`. Le menu de démarrage propose Continuer (la liste des parties : jouer, modifier ou supprimer ; chacune indique avec quelle version du jeu elle a été créée et enregistrée), Nouvelle partie, Multijoueur (ajout du portage, voir plus bas), Éditeur de Kubes (ajout du portage : dessiner de nouveaux blocs et les enregistrer en `.kube` dans le dossier `kubes` des données), Options et Quitter.
@@ -47,6 +48,7 @@ Elles se changent dans Options > Contrôles > Personnaliser les touches (ajout d
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Capture d'écran | F2 : un PNG sans le casque ni le HUD, à la taille de la fenêtre, dans `%APPDATA%\Galaxy55\screenshots\` |
+| Plein écran | F11, ou Alt+Entrée sur PC (ajout du portage). Dans le navigateur, Échap ferme d'abord ce qui est ouvert sans en sortir |
 | Multijoueur (ajout du portage) | T ou Entrée ouvre le chat, sur une planète ou dans l'espace (en pilotant, Entrée quitte le vaisseau ; Tab en écrivant : monde ou planète, dans l'espace les joueurs qui y sont ; `/m pseudo texte` : privé, `/r texte` : répondre, `/clear` : vider le chat, `/help` : commandes du chat ; flèche haut : messages déjà envoyés ; molette ou Page préc./suiv. : historique) ; Tab maintenu affiche les joueurs (un appui court choisit toujours le laser de minage). Ce que disent les joueurs proches s'affiche aussi dans une bulle au-dessus de leur nom. Options > Chat de discussion masque les morts, les connexions et les arrivées sur la planète. En se connectant, on retrouve les derniers messages du monde et ses messages privés ; en arrivant sur une planète, les derniers de son chat |
 
 Il n'y a pas de touche pour courir, comme dans l'original. Manette : stick gauche pour se déplacer, stick droit pour regarder,
@@ -73,10 +75,12 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   de `serveur/kubes` (dans une partie hébergée, ceux de l'hôte).
 - Dossier du serveur : `serveur.json` (options), `gestionnaires.txt` (propriétaire et gestionnaires), `bannis.txt`, `droits.txt`
   (mode créatif et licences illimitées de chaque joueur), `monde.sqlite` (les mondes et les parties des joueurs), `kubes.json`,
-  `serveur.log` et `chat.log`. `gestionnaires.txt` et `droits.txt` se modifient à la main : ils sont relus tout seuls.
+  `serveur.log` et `chat.log` (passés en `.1` et `.2` à 10 Mo). `gestionnaires.txt` et `droits.txt` se modifient à la main :
+  ils sont relus tout seuls.
 - En jeu : chat et liste des joueurs (voir Commandes) et Pause > Options multijoueur, où les gestionnaires nomment des
-  gestionnaires, expulsent, bannissent, donnent des droits (seulement ceux qu'ils ont) et changent le nom, le mot de passe,
-  le réseau local, le dépôt de l'équipement (l'hôte, aussi le port) et le délai d'inactivité : un joueur qui ne fait rien
+  gestionnaires, expulsent, bannissent et donnent des droits (seulement ceux qu'ils ont) ; sur un serveur de PC, seul le
+  propriétaire change le nom, le mot de passe, le réseau local, le dépôt de l'équipement (l'hôte, aussi le port) et le délai
+  d'inactivité (les modérateurs les voient grisés) : un joueur qui ne fait rien
   pendant ce temps (15 min par défaut, `idleMinutes` dans `serveur.json`, 0 = jamais) est déconnecté, avec un avertissement
   une minute avant ; l'hôte, jamais. Dans Droits, ils donnent aussi à un autre joueur le
   nombre de licences bonus qu'ils veulent, et peuvent les lui retirer (sans descendre sous zéro ; il garde ses planètes). Les
@@ -86,7 +90,8 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   depuis sa fenêtre sur la carte ou depuis l'ordinateur de bord. Les administrateurs peuvent offrir des blocs à un joueur
   (Administration > Gestion des droits > Cadeau) : un avis s'affiche en haut à droite et le cadeau se récupère dans le
   Stockage de l'ordinateur de bord. Les modérateurs et administrateurs peuvent aussi Rejoindre un joueur sur sa planète
-  (Joueurs connectés ou Gestion des droits) : leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un
+  (Joueurs connectés ou Gestion des droits) : ils arrivent à pied à côté de lui, face à lui (à côté du faisceau de son
+  vaisseau s'il est à bord ou dans le hangar), et leur vaisseau s'y pose (un modérateur sans accès ne fait que regarder, un
   administrateur peut tout faire) et au décollage il repart directement dans son secteur. Dans le chat, un administrateur
   peut aussi taper `/join pseudo` pour rejoindre ce joueur (sans recharger la planète s'il y est déjà), et `/seed` pour avoir
   la seed, la taille et la version du générateur de la planète où il est, avec les options d'une partie de test qui la recrée
@@ -95,7 +100,12 @@ avoir la même version du jeu ; les joueurs Windows, Linux et macOS jouent ensem
   la liste des joueurs le met dans l'espace ; lui voit toujours tout le monde, le chat de planète et ce qu'il construit.
   Quitter le créatif le rend de nouveau visible. Dans Administration > Chat, modérateurs et administrateurs relisent les
   messages publics gardés par le serveur (les administrateurs aussi les privés) et les administrateurs règlent le chat du
-  serveur : avis de mort et délai entre deux, connexions, arrivées sur les planètes.
+  serveur : avis de mort et délai entre deux, connexions, arrivées sur les planètes. Un nouveau joueur est accueilli dans le
+  chat quand il finit ou passe le tutoriel, et le premier qui entre dans l'une des six anomalies les plus rares est annoncé en
+  doré dans le chat de tous. Un joueur ne reçoit qu'une planète cédée par jour.
+- Le serveur garde la partie de chaque joueur pendant qu'il joue : l'endroit, la vie, le vaisseau et le robot sur la carte,
+  l'étape du tutoriel et la base de données ESCorp. Après une expulsion ou une coupure, on revient là où on était ; le jeu
+  n'envoie plus sa partie.
 
 ## Compiler
 
@@ -155,31 +165,38 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   `CometGenerator`), licences, marché et contrats (`Licenses`, `Market`, `Contracts`), la base de données ESCorp (`Kubindex`,
   `KubData`), le stockage (`StorageData`), l'équipement laissé à la mort (`DeathDrops`), les améliorations ESCorp
   (`EscorpUpgrades`), les tableaux (`Painting`), les évènements du calendrier (`CalendarEvents`), la version du jeu
-  (`GameVersion`) et les règles du portage (`PortRules`).
+  (`GameVersion`), les règles du portage (`PortRules`), les annonces d'anomalies rares (`RareFind`), les lettres accentuées
+  (`Accents`) et l'écriture des fichiers sans les laisser à moitié (`AtomicFile`).
 - `game/` le jeu : menus (`GalaxyApp`, `Ui`), planète, lumière et maillage (`World`), ciel et brouillard (`Sky`), neige (`Snow`),
   joueur, creuser et poser (`GameView`), barre, écran d'inventaire et palette (`InvBar`, `InvScreen`, `Palette`), effets et objets
   tombés (`Fx`, `Drops`), le vaisseau (`Ship`), la base de données ESCorp (`DatabasePanel` et les vues `Kub*`), conteneur et
   stockage (`Chest`, `ShipStorage`, `SlotGrid`), l'éditeur de Kubes (`KubeEditor`) et ses kubes dans le monde (`EditorKubes`), et
-  le multijoueur côté jeu (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`).
+  le multijoueur côté jeu (`MultiServers`, `MultiSession`, `NetGame`, `RemotePlayers`, `ChatBox`, `ForeignMap`), les barres de
+  défilement (`ScrollBar`), la molette (`WheelSteps`) et la galerie des kubes de l'éditeur (`KubeGallery`).
 - `net/` réseau du multijoueur : messages (`Msg`, `NetReader`, `NetWriter`), chiffrement (`Nacl`, `Channel`, `Handshake`),
-  identité (`Identity`) et client (`NetClient`).
+  identité (`Identity`), client (`NetClient`), horloge du serveur (`MonoClock`) et filtre de ce qu'envoie le serveur
+  (`NetSanitize`).
 - `server/` le serveur multijoueur (`GameServer`, `ServerWorlds`, `ServerItems`, `ServerEcon`, `ServerShip`, `ServerKubes`,
-  `ServerDb`, `Upnp`) ; `ServerMain` est le serveur dédié.
+  `ServerDb`, `Upnp`), avec la partie que tient le serveur (`ServerMap`, `ServerLife`, `ServerKub`), l'inactivité
+  (`ServerIdle`), l'endroit de Rejoindre (`StaffSpot`) et le mot de passe (`PasswordHash`) ; `ServerMain` est le serveur dédié.
 - `node/` le même serveur en Node.js pour Eternaltwin (`NodeServer`) : PostgreSQL au lieu de SQLite et du dossier du serveur
   (`PgStore`), TCP (`NodeTransport`, `NodeListener`), HTTP et WebSocket pour le navigateur (`NodeHttp`, `NodeWsListener`,
   `WebStore`) et `NodeCompat`, qui donne à JavaScript les entiers de HashLink (champs qui commencent à 0,
   `Math.ceil`/`floor`/`round` sans -0) : les planètes sortent identiques. On déploie `build/` avec le `package.json` de la
-  racine (voir `eternaltwin/README.md`).
+  racine (voir `eternaltwin/README.md`). La galerie des kubes (`KubeGalleryHttp`, `KubeGalleryStore`, `KubeOriginality`) et
+  les limites des pages web (`RateLimit`, `PgGate`) y sont aussi.
 - `web/` la version navigateur (`web.hxml`, `WebMain`, `WebPage`) : fichiers en mémoire enregistrés dans IndexedDB et dans le
   compte Eternaltwin (`WebFs`, `WebIdbStore`, `WebAccountStore`), le WebSocket vers le serveur (`WsTransport`), les commandes tactiles (`TouchPad`) et le site
-  (`index.html`, `site/`).
+  (`index.html`, `site/`), avec un seul onglet par compte (`WebTabLock`), l'envoi à la fermeture (`SaveWorker`) et la vue 3D
+  de la galerie (`KubeView`).
 - `explore/` la carte stellaire (`Explorer`, avec le robot marchand et les flèches GPS).
 - `shim/` couche de compatibilité `flash.*` pour que les générateurs d'origine compilent en HashLink.
 - `headless/` programmes de vérification : le générateur (empreinte Adler-32, eau et blocs), le vaisseau, les sauvegardes
   (`SaveTest`, `SaveTool`), le réseau du multijoueur (`NetTest`), le chiffrement (`CryptoTest`) et les noms de la carte
-  stellaire (`NameTest`). Avec la version 0 du
+  stellaire (`NameTest`), les rafales WebSocket (`WsFloodTest`) et les familles de blocs (`MineFamiliesTool`). Avec la
+  version 0 du
   générateur, les mondes étaient identiques à ceux de Flash ; depuis la version 1 (v0.9), `gen_ref.txt` garde les planètes de
-  référence de chaque version (aujourd'hui de la 1 à la 3 ; chaque planète retient la version de sa première visite).
+  référence de chaque version (aujourd'hui de la 1 à la 5 ; chaque planète retient la version de sa première visite).
 
 ## Différences avec l'original
 
@@ -188,14 +205,18 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   aussi les blocs sans prix qui donnent des charges (cristaux d'hexalite, plantes de citronox et d'etherium...). En créatif, la
   touche F dit aussi dans quelle anomalie vous êtes.
 - Le menu de l'ordinateur de bord a son propre style, comme dans la version Flash (l'original était une page web).
-  Commercer, Contrats ESCorp et Améliorations ESCorp sont dans son sous-menu « Contacter l'ESCorp » (ajout du port).
+  Commercer, Contrats ESCorp et Améliorations ESCorp sont dans son sous-menu « Contacter l'ESCorp », et Piloter le vaisseau
+  et Modifier le vaisseau dans son sous-menu « Vaisseau » (ajouts du port). Pendant le tutoriel, seuls les boutons qu'il
+  permet déjà sont affichés.
 - Les améliorations ESCorp sont un ajout du port, payées en hexalite :
   agrandissement du stockage (+2 cases de blocs par niveau, 200 x niveau, jusqu'à 20 cases sur deux lignes), réservoirs du
   stockage (+24 charges de Citronox, +12 d'etherium et +2 roses dans le stockage par niveau, 300 chacun, sans plafond), licence
   d'exploration supplémentaire (une de plus par niveau, 500 x niveau, jusqu'à 10 en plus de la planète principale), sauvegarde
-  d'équipement sur les comètes (250) et sur la planète principale (500 ; liée à la principale actuelle, perdue si elle change),
-  activables et désactivables gratuitement, et bouées de sauvetage (50 l'unité : une mort ou un Maj+K qui laisserait
-  l'équipement en consomme une et vous gardez tout). Les sauvegardes et les bouées n'apparaissent pas si la partie (ou le serveur
+  d'équipement sur les comètes (250) et sur la planète principale (500 ; liée à la principale actuelle, perdue si elle change,
+  elle protège aussi les autres joueurs qui y meurent), détecteur d'anomalies (600 : prévient la première fois que vous
+  passez près d'une anomalie d'un type déjà identifié), tous trois activables et désactivables gratuitement, et bouées de
+  sauvetage (30 l'unité, plusieurs à la fois : une mort ou un Maj+K qui laisserait l'équipement en consomme une et vous
+  gardez tout). Les sauvegardes et les bouées n'apparaissent pas si la partie (ou le serveur
   multijoueur) ne laisse pas l'équipement au sol ; la licence, avec des licences illimitées. En multijoueur, le serveur rejoue
   chaque achat. Les cristaux verts n'avaient pas de nom dans l'original : celui d'hexalite est du portage.
 - La fenêtre du conteneur ESCorp montre aussi votre inventaire, se manie par glisser-déposer comme l'écran d'inventaire (I en
@@ -292,8 +313,10 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   cristal d'hexalite a son propre hasard et les structures sont placées par régions dans un ordre fixe : les planètes ne sont
   plus identiques à celles de la version Flash, et ajouter une structure ne change la planète que dans sa boîte. Les parties
   gardent les blocs par leur nom, donc les nouveaux blocs d'une autre version ne les cassent pas. Dans la version 2, la lave et
-  les cascades générées cassent les herbes et les plantes qu'elles rencontrent, et dans la 3 les cascades coulent depuis leur
-  source ; chaque planète garde la version de sa première visite.
+  les cascades générées cassent les herbes et les plantes qu'elles rencontrent, dans la 3 les cascades coulent depuis leur
+  source, dans la 4 la Terre fertile du Bosquet ne remplace que le sol (dans l'original, elle restait en l'air là où les trous
+  l'avaient vidé) et l'aiguille de roche droite disparaît, et dans la 5 un cratère qui atteint l'eau d'un lac la ferme par une
+  paroi de terre, sans arbre en l'air ; chaque planète garde la version de sa première visite.
 - Le multijoueur est un ajout du portage : parties hébergées depuis le jeu ou sur un serveur dédié, une galaxie par joueur,
   planètes ouvertes à des invités, chat, gestionnaires et droits, et un serveur qui décide de tout ce qui crée ou détruit des
   objets. Voir « Multijoueur » plus haut. Les icônes de cadenas et d'appareil photo de la carte sont de Kube (Motion Twin,
@@ -322,9 +345,14 @@ code C de macOS (`port/tools/build-hlc-sources.sh`) se font sous Linux.
   sauvegardés avant volent comme avant jusqu'à leur prochaine sauvegarde au hangar.
 - La version navigateur et son serveur Eternaltwin sont un ajout de ce portage (l'original se jouait en Flash sur
   galaxy55.com, avec son serveur). Dans le monde Eternaltwin, le serveur garde la partie (la pause n'a pas Sauvegarder), il
-  n'y a que les blocs officiels, l'équipement tombe toujours au sol à la mort et on commerce avec le robot marchand.
+  n'y a que les blocs officiels, l'équipement tombe toujours au sol à la mort et on commerce avec le robot marchand. Le site a
+  la barre Eternaltwin et la galerie des kubes (`/kubes`), où l'Éditeur de Kubes du navigateur propose des kubes originaux que
+  l'équipe regarde : ajouts de ce portage.
 - Chaque mort a sa cause et sa phrase, le chat affiche l'heure, les noms en couleur et des bulles au-dessus des joueurs
-  proches, et les joueurs d'une planète voient qui arrive et qui part : ajouts de ce portage.
+  proches, il s'ouvre aussi dans l'espace, et les joueurs d'une planète voient qui arrive et qui part : ajouts de ce portage.
+  Comme l'accueil des nouveaux joueurs et l'annonce du premier qui entre dans une anomalie très rare.
+- Un bloc miné avec une case vide choisie n'est pas reposé tant que le bouton reste appuyé (changement de ce portage : dans
+  l'original, il était reposé devant le joueur à l'image suivante).
 - Les kubes de l'éditeur peuvent avoir un nom dans chaque langue et une recette du synthétiseur (page Bloc), et l'éditeur a
   la forme Escalier : ajouts de ce portage.
 - La Cité morte disparaît : elle n'a jamais été finie (probabilité 0 dans l'original, accessible seulement depuis Nouvelle
