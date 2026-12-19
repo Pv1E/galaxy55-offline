@@ -22,7 +22,8 @@ typedef IdleTrack = {
  * - cualquier accion (romper, poner, activar, abrir una cantina, el chat, la tienda, la nave, los menus que van al servidor...);
  * - CActive: su juego dice que ha tocado el teclado, el raton o la pantalla, tambien en lo que el servidor no ve (el hangar, el
  *   mapa, el inventario).
- * No cuentan el ping, la partida que el juego manda solo (CSaveRecord), recoger lo que tiene al lado (CPick, automatico) ni morir.
+ * No cuentan el ping, lo que el juego dice solo (el mapa, la vida, el paso del tutorial, la Base de datos: CMap, CLife, CTuto, CKub),
+ * recoger lo que tiene al lado (CPick, automatico) ni morir.
  * Una pestana del navegador escondida o parada no manda nada: inactivo. El jugador del anfitrion nunca sale (pararia su servidor).
  */
 class ServerIdle {

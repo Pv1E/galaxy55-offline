@@ -204,37 +204,6 @@ class SaveData {
 
 	public static inline var VERSION = 1;
 
-	/**
-	 * Multijugador (anadido del port): la partida que el juego manda a su servidor (CSaveRecord). El juego pone
-	 * EditorKubes.encodeForServer (los kubes del editor van aparte, por su archivo); sin el juego (pruebas de red), la misma
-	 */
-	public static var serverEncode : SaveInfo -> SaveInfo = function( i ) return i;
-
-	/**
-	 * Multijugador (anadido del port): lo que la partida manda a su servidor (CSaveRecord), sin lo que el servidor no toma
-	 * (ServerWorlds.clientRecord: el terreno es suyo, como el inventario, los contenedores, la nave y la economia). Con los cambios
-	 * de los planetas, un planeta muy cambiado pasaba del limite de un mensaje y el guardado fallaba, o el servidor la tiraba sin
-	 * decir nada (y con ella la posicion y el tutorial). Una copia: la partida en juego no cambia
-	 */
-	public static function forServer( info : SaveInfo ) : SaveInfo {
-		var out : SaveInfo = Reflect.copy(info);
-		out.edits = [];
-		out.shipEdits = [];
-		out.chests = null;
-		out.deathDrops = null;
-		out.inv = null;
-		out.storage = null;
-		out.shipData = null;
-		out.market = null;
-		out.contracts = null;
-		out.editorKubes = null;
-		if( info.uni != null ) {
-			out.uni = Reflect.copy(info.uni);
-			out.uni.planets = [for( p in info.uni.planets ) { id : p.id, edits : [], shipAt : p.shipAt, genVersion : p.genVersion }];
-		}
-		return out;
-	}
-
 	/** por que fallo la ultima escritura (write, edit), para el aviso */
 	public static var lastError(default, null) : String;
 

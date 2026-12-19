@@ -1,0 +1,71 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_sans_sauvegarde_host.txt. Echado cuatro veces sin despedirse, vuelve
+# cada vez donde lo dejo el servidor (mp serverplace / servermap del anfitrion justo antes de echarle): en el suelo de su planeta, en
+# su nave despues de morir, en el mapa donde volaba y dentro de la nodriza en el mismo sitio (lo dice su juego cada
+# MultiSession.MAP_EVERY s como mucho mientras cambia: CMap)
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55335
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+tp 40 40 top 1.25 -0.12
+wait 60
+print pos
+mp say suelo
+waitfor mpend 9000
+wait 120
+mp join 55335
+waitfor planet 9000
+print pos
+mp say vuelta1
+waitfor mpsaidlu1 40000
+die lava
+wait 200
+print pos
+mp say muerto
+waitfor mpend 9000
+wait 120
+mp join 55335
+waitfor planet 9000
+print pos
+mp say vuelta2
+waitfor mpsaidlu2 40000
+explore
+waitfor mapready 9000
+wait 60
+expgo 100 100
+wait 200
+print pos
+mp say envol
+waitfor mpend 9000
+wait 120
+mp join 55335
+waitfor mapready 9000
+print pos
+mp say vuelta3
+waitfor mpsaidlu3 40000
+expdock
+waitfor mother 9000
+wait 180
+walk -1 0.5
+wait 60
+walk 0 0
+wait 400
+print pos
+mp say nodriza
+waitfor mpend 9000
+wait 120
+mp join 55335
+waitfor mother 9000
+wait 30
+print pos
+mp say vuelta4
+waitfor mpsaidlu4 40000
+mp say fin
+waitfor mpend 9000

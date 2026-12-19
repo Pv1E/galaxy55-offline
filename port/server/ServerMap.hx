@@ -24,7 +24,8 @@ class MapTrack {
  * al azar de un sistema a otro), que lo dice con CMap; antes iba en la partida que manda el juego (cada 2 minutos, F5, al despegar) y
  * con la conexion cortada en el mapa se volvia a un sitio viejo. El servidor pone lo demas: al aterrizar (ServerWorlds.land,
  * cometLand), al despegar de una cometa (Comets.leave) y con Rejoindre (ExpOffline.joinSector). Solo en el espacio, y mirado: su
- * galaxia, el sector y lo que la nave puede recorrer. Cambia a menudo: va a la partida sin marcarla cada vez (ServerWorlds.lazyRecord)
+ * galaxia, el sector y lo que la nave puede recorrer. Tambien donde esta dentro de la nave nodriza llegando del mapa (SaveInfo.inMother),
+ * que antes iba solo en la partida que mandaba el juego. Cambia a menudo: va a la partida sin marcarla cada vez (ServerWorlds.lazyRecord)
  */
 class ServerMap {
 
@@ -58,7 +59,8 @@ class ServerMap {
 	 * keepMother), nunca en el hangar. Un mensaje con algo que no es de su mapa (un sistema o un planeta que no existe, fuera del sector
 	 * o del sistema) se ignora entero; lo recorrido solo suma (traveled del juego que baja: nada) y como mucho lo que su nave puede
 	 * recorrer desde la ultima vez (travel). De mas de unos pocos por segundo, los demas se ignoran. Lo que no dice (pos vacia, sin nave,
-	 * sin robot) se queda como estaba
+	 * sin robot, sin sitio en la nodriza) se queda como estaba. El sitio en la nodriza (mother) solo dentro de ella y si puede ser de su
+	 * mundo (ServerWorlds.motherSpot): al volver se aparece alli (GameView), y si no, en el teletransportador (keepMother)
 	 */
 	public function moved( s : Session, m : NetMap ) {
 		var r = s.record;
@@ -68,7 +70,15 @@ class ServerMap {
 		var d = worlds.galaxyMap(s);
 		if( d == null || !validPos(s, d, m.pos) || (m.ship != null && !validShip(s, d, m.ship)) || (m.robot != null && !inSector(s, d, m.robot.x, m.robot.y)) )
 			return;
+		if( m.mother != null && (s.clientPlace != WMother || !ServerWorlds.motherSpot(m.mother)) ) return;
 		var changed = false;
+		if( m.mother != null ) {
+			var at = r.inMother, p = m.mother;
+			if( at == null || at.x != p.x || at.y != p.y || at.z != p.z || at.yaw != p.yaw || at.pitch != p.pitch ) {
+				r.inMother = { x : p.x, y : p.y, z : p.z, yaw : p.yaw, pitch : p.pitch };
+				changed = true;
+			}
+		}
 		if( m.pos.length > 0 && (u.pos == null || u.pos.join(",") != m.pos.join(",")) ) {
 			u.pos = m.pos.copy();
 			changed = true;

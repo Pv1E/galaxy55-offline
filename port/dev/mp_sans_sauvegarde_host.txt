@@ -1,0 +1,62 @@
+# multijugador (anadido del port), con port/dev/mp_sans_sauvegarde_guest.txt: el juego ya no manda su partida (CSaveRecord); el
+# servidor del anfitrion la lleva el mismo. Echa al invitado (como una conexion cortada: su juego no manda nada mas) en el suelo de un
+# planeta, en su nave despues de morir, en pleno vuelo por el mapa y dentro de la nave nodriza llegando del mapa; mp serverplace y mp
+# servermap dicen lo que tiene el servidor antes de echarle y al volver (el invitado lo compara con print pos)
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_sans_sauvegarde_host.txt,port/dev/mp_sans_sauvegarde_guest.txt" -Timeout 900
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55335
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+waitfor mpplayers2 30000
+# 1) en el suelo de su planeta
+waitfor mpsaidsuelo 60000
+wait 60
+mp serverplace 2
+mp admin 2 2
+wait 30
+mp serverplace 2
+waitfor mpsaidvuelta1 60000
+wait 10
+mp serverplace 3
+mp say lu1
+# 2) muerto: en su nave
+waitfor mpsaidmuerto 40000
+wait 30
+mp serverplace 3
+mp admin 2 3
+wait 30
+waitfor mpsaidvuelta2 60000
+wait 10
+mp serverplace 4
+mp say lu2
+# 3) en pleno vuelo por el mapa
+waitfor mpsaidenvol 60000
+wait 20
+mp servermap 4
+mp admin 2 4
+wait 30
+waitfor mpsaidvuelta3 60000
+wait 10
+mp servermap 5
+mp say lu3
+# 4) dentro de la nodriza llegando del mapa
+waitfor mpsaidnodriza 60000
+wait 10
+mp serverplace 5
+mp admin 2 5
+wait 30
+mp serverplace 5
+waitfor mpsaidvuelta4 60000
+wait 10
+mp serverplace 6
+mp say lu4
+waitfor mpsaidfin 40000
+wait 10
+mp leave
