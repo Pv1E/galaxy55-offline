@@ -38,7 +38,6 @@ class KubeBlockPage extends h2d.Object {
 	var status : h2d.Text;
 	/** capa elegida: la que toma el ingrediente del proximo clic en la lista (-1 = ninguna: el clic anade una) */
 	public var selected(default, null) = -1;
-	var focused = 0;
 	var files = new Map<String, KubeFile>();
 
 	public function new( parent : h2d.Object, ed : KubeEditor, atlas : h3d.mat.Texture ) {
@@ -65,8 +64,7 @@ class KubeBlockPage extends h2d.Object {
 			t.y = y + 1;
 			t.inputWidth = Std.int((W - 140) / 1.6);
 			Theme.joinMarks(t);
-			t.onFocus = function(_) focused++;
-			t.onFocusLost = function(_) focused--;
+			KubeEditor.keepEsc(t);
 			t.onChange = function() {
 				var v = SafeText.cut(t.text, KubeData.NAME_MAX);
 				if( v != t.text ) t.text = v;
@@ -118,8 +116,15 @@ class KubeBlockPage extends h2d.Object {
 		return ed.kube.recipe;
 	}
 
-	/** se escribe en un nombre (el editor no toma las teclas de sus herramientas) */
-	public function typing() return focused > 0;
+	/**
+	 * se escribe en un nombre (el editor no toma las teclas de sus herramientas). Cambio del port: el campo con el foco, no un
+	 * contador: h2d.TextInput llama a onFocus dos veces por clic y a onFocusLost una, y tras un clic el editor creia que se seguia
+	 * escribiendo (sin herramientas, Ctrl+S ni Esc hasta volver a abrirlo)
+	 */
+	public function typing() {
+		for( t in inputs ) if( t != null && t.hasFocus() ) return true;
+		return false;
+	}
 
 	public function blurInputs() for( t in inputs ) t.blur();
 
