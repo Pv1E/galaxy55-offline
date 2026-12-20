@@ -477,6 +477,14 @@ class KubeEditor extends Screen {
 		if( blockPage != null ) blockPage.blurInputs();
 	}
 
+	/**
+	 * cambio del port: Esc en un campo de texto del editor (nombre, nombres por idioma) solo deja el campo. h2d.TextInput soltaba
+	 * el foco al recibir la tecla y update, que ya no veia a nadie escribiendo, cerraba el editor con la misma pulsacion
+	 */
+	public static function keepEsc( t : h2d.TextInput ) {
+		t.onKeyDown = function(e : hxd.Event) if( e.keyCode == hxd.Key.ESCAPE ) e.cancel = true;
+	}
+
 	/** se escribe en un campo de texto: las teclas no van a las herramientas */
 	function isTyping() return typing || (blockPage != null && blockPage.typing());
 
@@ -637,6 +645,7 @@ class KubeEditor extends Screen {
 		nameInput.y = 70;
 		nameInput.inputWidth = Std.int((RW - 100) / 1.6);
 		Theme.joinMarks(nameInput);
+		keepEsc(nameInput);
 		nameInput.onFocus = function(_) typing = true;
 		nameInput.onFocusLost = function(_) typing = false;
 		nameInput.onChange = function() {

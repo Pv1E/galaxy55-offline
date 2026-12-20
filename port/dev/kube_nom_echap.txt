@@ -1,0 +1,56 @@
+# Editor de kubes: Esc en un campo de texto (nombre del kube en Modelo, nombres por idioma en Bloque) solo deja el campo, el
+# editor sigue abierto; un segundo Esc, ya fuera del campo, lo cierra como antes. Antes el primer Esc cerraba el editor, y tras
+# un clic en un nombre de Bloque las teclas del editor (herramientas, Ctrl+S, Esc) ya no hacian nada.
+# print kube: el nombre y la herramienta (E, la goma, solo cambia si ya no se escribe). Capturas port/out/kubeesc_*.png
+wait 3
+setlang fr
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 30
+kube view
+# 1. pagina Modelo: clic en el nombre, escribir y Esc
+mouse 1000 80 click
+wait 2
+type Abc
+wait 2
+tap esc
+wait 3
+print kube
+shot kubeesc_modele
+# ya no se escribe: E pasa a la goma (herramienta 1) y B vuelve al lapiz
+tap e
+wait 2
+print kube
+tap b
+wait 2
+# 2. pagina Bloque: clic en el primer nombre por idioma, escribir y Esc
+kube page 1
+wait 3
+mouse 500 107 click
+wait 2
+type Nom
+wait 2
+tap esc
+wait 3
+print kube
+shot kubeesc_bloc
+# de vuelta en Modelo, las teclas de las herramientas siguen (antes el contador de foco de Bloque se quedaba en 1 tras un clic:
+# h2d.TextInput llama a onFocus dos veces y a onFocusLost una, y el editor creia que se seguia escribiendo)
+kube page 0
+wait 2
+tap e
+wait 2
+print kube
+tap b
+wait 2
+kube page 1
+wait 2
+# 3. un segundo Esc, fuera del campo: el editor se cierra como antes
+tap esc
+wait 3
+print kube
+quit
