@@ -1,0 +1,79 @@
+# Editor de kubes: el codigo del color (#RRGGBB bajo la muestra) se escribe o se pega. El primer clic elige todo el codigo, un
+# codigo completo se aplica al momento, Intro lo deja y lo pone en mayusculas, Esc vuelve al color de antes, un codigo invalido
+# avisa y no cambia nada; la opacidad se queda (opaco si estaba a 0) y las teclas de las herramientas no cuentan mientras se
+# escribe. print kube: "color AARRGGBB codigo '...'" (+ "escribiendo" con el foco). Capturas port/out/kubehex_*.png
+wait 3
+setlang fr
+menu
+waitfor menu
+tap down
+tap down
+tap down
+tap enter
+wait 30
+kube view
+# al abrir: el gris del editor
+print kube
+shot kubehex_inicio
+# 1. clic en el codigo (elige todo) y escribir otro: se aplica al momento, sin Intro
+mouse 470 640 click
+wait 2
+type #ff8800
+wait 2
+print kube
+# las teclas de las herramientas no cuentan (E = goma)
+tap e
+wait 2
+print kube
+shot kubehex_escribiendo
+tap enter
+wait 2
+print kube
+shot kubehex_valide
+# 2. pegado con espacios y 0x (lo que llega es el mismo texto que con Ctrl+V)
+mouse 470 640 click
+wait 2
+type  0x3366cc
+tap enter
+wait 2
+print kube
+# 3. Esc: otro codigo se ve y Esc vuelve al de antes
+mouse 470 640 click
+wait 2
+type 123456
+wait 2
+print kube
+tap esc
+wait 2
+print kube
+# 4. corto #RGB, aplicado al dejarlo
+mouse 470 640 click
+wait 2
+type #0f0
+tap enter
+wait 2
+print kube
+# 5. invalido: aviso, el color no cambia (antes, el codigo elegido entero con el cursor detras: el "#" sigue a la vista)
+mouse 470 640 click
+wait 2
+shot kubehex_selection
+type zz12
+tap enter
+wait 2
+print kube
+shot kubehex_invalide
+# 6. la opacidad se queda: barra Opacite a la mitad y un codigo
+mouse 656 655 click
+wait 2
+mouse 470 640 click
+wait 2
+type #aa00ff
+tap enter
+wait 2
+print kube
+# 7. se pinta con el color escrito: pixel 0,0 de la cara
+kube face side
+mouse 447 111 click
+wait 2
+kube px 0 0 1
+quit

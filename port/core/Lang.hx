@@ -1135,6 +1135,7 @@ class Lang {
 		"kube.color.v" => ["Brillo", "Bright.", "Lumin."],
 		"kube.color.a" => ["Opacidad", "Opacity", "Opacité"],
 		"kube.color.kube" => ["Colores del kube", "Kube colours", "Couleurs du kube"],
+		"kube.color.bad" => ["Código de color no válido (#RRGGBB)", "Invalid colour code (#RRGGBB)", "Code couleur invalide (#RRGGBB)"],
 		"kube.preview.open" => ["Puerta abierta", "Door open", "Porte ouverte"],
 		"kube.preview.spin" => ["Girar solo", "Auto-rotate", "Rotation auto"],
 		"kube.preview.tile" => ["Mosaico", "Tiling", "Mosaïque"],
