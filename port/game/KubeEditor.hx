@@ -277,7 +277,12 @@ class KubeEditor extends Screen {
 
 	// color
 	var swatch : h2d.Graphics;
-	var hexText : h2d.Text;
+	var hexInput : h2d.TextInput;
+	/** se escribe en el codigo de color; el color de antes (Esc lo devuelve) y el primer clic, que lo elige todo */
+	var hexTyping = false;
+	var hexBefore = 0;
+	var hexHsv : Array<Float>;
+	var hexFresh = false;
 	var opacityText : h2d.Text;
 	var bars = new Array<h2d.Graphics>();
 	var kubeColors : h2d.Object;
@@ -474,11 +479,12 @@ class KubeEditor extends Screen {
 	/** quita el foco de los campos de texto (nombre principal y los de cada idioma) */
 	function blurAll() {
 		if( typing ) nameInput.blur();
+		if( hexTyping ) hexInput.blur();
 		if( blockPage != null ) blockPage.blurInputs();
 	}
 
 	/** se escribe en un campo de texto: las teclas no van a las herramientas */
-	function isTyping() return typing || (blockPage != null && blockPage.typing());
+	function isTyping() return typing || hexTyping || (blockPage != null && blockPage.typing());
 
 	/** un cambio que se puede perder (KubeBlockPage) */
 	public function markChanged() changed();
@@ -597,7 +603,7 @@ class KubeEditor extends Screen {
 		var y0 = 574;
 		swatch = new h2d.Graphics(modelRoot);
 		swatch.setPosition(CX, y0);
-		hexText = Theme.text(modelRoot, "", 1.2, Theme.DIM, CX, y0 + 58);
+		buildHexInput(CX, y0 + 58);
 		var labels = ["kube.color.h", "kube.color.s", "kube.color.v", "kube.color.a"];
 		for( i in 0...4 ) {
 			Theme.text(modelRoot, Lang.t(labels[i]), 1.2, Theme.DIM, CX + 64, y0 + i * 24 + 2);
@@ -625,6 +631,52 @@ class KubeEditor extends Screen {
 		Theme.text(modelRoot, Lang.t("kube.color.kube"), 1.2, Theme.DIM, CX, 680);
 		kubeColors = new h2d.Object(modelRoot);
 		kubeColors.setPosition(CX + 128, 676);
+	}
+
+	/**
+	 * cambio del port: el codigo del color se escribe o se pega (#RRGGBB, RRGGBB, 0xRRGGBB o #RGB). Un codigo completo se ve al
+	 * momento; Intro o un clic fuera lo dejan, Esc vuelve al color de antes. Antes solo se leia
+	 */
+	function buildHexInput( x : Float, y : Float ) {
+		hexInput = new h2d.TextInput(Theme.font, modelRoot);
+		hexInput.setScale(1.2);
+		hexInput.textColor = Theme.CYAN;
+		hexInput.backgroundColor = 0x33000000;
+		hexInput.setPosition(x, y);
+		// el codigo mas ancho y el cursor detras: si no cabe justo, el campo se desplaza y el "#" ya no se ve
+		var digit = 0.;
+		for( c in "0123456789ABCDEF".split("") ) digit = Math.max(digit, hexInput.calcTextWidth(c));
+		hexInput.inputWidth = Math.ceil(hexInput.calcTextWidth("#") + 6 * digit + 3);
+		hexInput.onFocus = function(_) {
+			hexTyping = true;
+			hexFresh = true;
+			hexBefore = color;
+			hexHsv = [hue, sat, val, opacity];
+		};
+		// el primer clic elige todo el codigo: lo que se escribe o se pega lo reemplaza
+		hexInput.onClick = function(_) {
+			if( hexFresh && hexInput.selectionRange == null && hexInput.text != "" ) {
+				hexInput.selectionRange = { start : 0, length : hexInput.text.length };
+				hexInput.cursorIndex = hexInput.text.length;
+			}
+			hexFresh = false;
+		};
+		// Esc no lo suelta el campo (h2d.TextInput perderia el foco y el editor se cerraria con la misma tecla): update lo anula
+		hexInput.onKeyDown = function(e : hxd.Event) if( e.keyCode == hxd.Key.ESCAPE ) e.cancel = true;
+		hexInput.onChange = function() {
+			if( hexInput.text.length > 16 ) hexInput.text = hexInput.text.substr(0, 16);
+			var c = parseHex(hexInput.text);
+			if( c >= 0 ) setRgb(c);
+		};
+		hexInput.onFocusLost = function(_) {
+			hexTyping = false;
+			var c = parseHex(hexInput.text);
+			if( c >= 0 ) setRgb(c);
+			else if( StringTools.trim(hexInput.text) != "" ) message(Lang.t("kube.color.bad"), true);
+			// un codigo pegado mas largo dejaba el campo desplazado
+			@:privateAccess hexInput.scrollX = 0;
+			drawColor();
+		};
 	}
 
 	function buildSide() {
@@ -1752,6 +1804,35 @@ class KubeEditor extends Screen {
 		drawColor();
 	}
 
+	/** #RRGGBB, RRGGBB, 0xRRGGBB o #RGB (con espacios alrededor) en 0xRRGGBB; -1 si no es un color */
+	static function parseHex( s : String ) : Int {
+		s = StringTools.trim(s);
+		if( StringTools.startsWith(s, "#") ) s = s.substr(1);
+		else if( StringTools.startsWith(s.toLowerCase(), "0x") ) s = s.substr(2);
+		if( s.length == 3 ) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+		if( s.length != 6 ) return -1;
+		for( i in 0...6 ) if( "0123456789abcdefABCDEF".indexOf(s.charAt(i)) < 0 ) return -1;
+		return Std.parseInt("0x" + s);
+	}
+
+	/** el color de un codigo escrito, con la opacidad de ahora (opaco si estaba a 0: pintaria vacio) */
+	function setRgb( rgb : Int ) {
+		var a = color >>> 24;
+		var c = ((a == 0 ? 0xFF : a) << 24) | rgb;
+		if( c != color ) pickColor(c);
+	}
+
+	/** Esc en el codigo de color: el color que habia al entrar */
+	function cancelHex() {
+		hue = hexHsv[0];
+		sat = hexHsv[1];
+		val = hexHsv[2];
+		opacity = hexHsv[3];
+		color = hexBefore;
+		hexInput.text = "";
+		blurAll();
+	}
+
 	function setBar( i : Int, v : Float ) {
 		v = Math.max(0, Math.min(1, v));
 		switch( i ) {
@@ -1772,7 +1853,8 @@ class KubeEditor extends Screen {
 		Theme.rect(swatch, 26, 26, 26, 26, 0x363D4B);
 		Theme.rect(swatch, 0, 0, 52, 52, color & 0xFFFFFF, opacity);
 		Theme.rect(swatch, 0, 52, 52, 1, 0xFFFFFF, 0.2);
-		hexText.text = "#" + StringTools.hex(color & 0xFFFFFF, 6);
+		// lo que se esta escribiendo no se toca
+		if( !hexTyping ) hexInput.text = "#" + StringTools.hex(color & 0xFFFFFF, 6);
 		opacityText.text = Math.round(opacity * 100) + "%";
 		var vals = [hue, sat, val, opacity];
 		for( i in 0...4 ) {
@@ -2213,7 +2295,9 @@ class KubeEditor extends Screen {
 			}
 			// Esc quita primero la linea, el bloque flotante o la seleccion
 			if( K.isPressed(K.ESCAPE) || (pad != null && pad.isPressed(pad.config.B)) ) if( !escape() ) close();
-		} else if( K.isPressed(K.ESCAPE) || K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER) )
+		} else if( hexTyping && K.isPressed(K.ESCAPE) )
+			cancelHex();
+		else if( K.isPressed(K.ESCAPE) || K.isPressed(K.ENTER) || K.isPressed(K.NUMPAD_ENTER) )
 			blurAll();
 
 		updateList(dt);
@@ -2251,6 +2335,7 @@ class KubeEditor extends Screen {
 			+ " foco " + [lookAt.x, lookAt.y, lookAt.z].map(v -> Math.round(v * 100) / 100).join(",") + " caras vista " + previewFaces()
 			+ " herramienta " + tool + " seleccion " + (sel == null ? "-" : sel.toString()) + " flotante " + (floating == null ? "-" : floating.toString() + (floatSnap ? " levantado" : " pegado"))
 			+ " portapapeles " + (clip == null ? "-" : clip.toString()) + " linea " + (lineTo == null ? "-" : lineFrom.join(",") + "->" + lineTo.join(","))
+			+ " color " + StringTools.hex(color, 8) + " codigo '" + hexInput.text + "'" + (hexTyping ? " escribiendo" : "")
 			+ " pagina " + (page == MODEL ? "modelo" : "bloque") + " | " + blockPage.devInfo();
 	}
 
