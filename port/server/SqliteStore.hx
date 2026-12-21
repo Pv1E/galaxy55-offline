@@ -26,6 +26,7 @@ class SqliteStore implements ServerStore {
 		addPlanetEvents();
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_edits (gkey TEXT, chunk INTEGER, data BLOB, PRIMARY KEY(gkey, chunk))");
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_chests (gkey TEXT, ckey TEXT, data TEXT, PRIMARY KEY(gkey, ckey))");
+		cnx.request("CREATE TABLE IF NOT EXISTS planet_signs (gkey TEXT, skey TEXT, data TEXT, PRIMARY KEY(gkey, skey))");
 		cnx.request("CREATE TABLE IF NOT EXISTS planet_loot (gkey TEXT, id INTEGER, data TEXT, PRIMARY KEY(gkey, id))");
 	}
 
@@ -146,6 +147,7 @@ class SqliteStore implements ServerStore {
 		cnx.request("DELETE FROM planets WHERE gkey = " + q(gkey));
 		cnx.request("DELETE FROM planet_edits WHERE gkey = " + q(gkey));
 		cnx.request("DELETE FROM planet_chests WHERE gkey = " + q(gkey));
+		cnx.request("DELETE FROM planet_signs WHERE gkey = " + q(gkey));
 		cnx.request("DELETE FROM planet_loot WHERE gkey = " + q(gkey));
 	}
 
@@ -192,6 +194,17 @@ class SqliteStore implements ServerStore {
 
 	public function chestPlanets() : Array<String> {
 		return [for( o in cnx.request("SELECT DISTINCT gkey FROM planet_chests") ) Std.string(o.gkey)];
+	}
+
+	public function loadSigns( gkey : String ) : Map<String, String> {
+		var out = new Map<String, String>();
+		for( o in cnx.request("SELECT skey, data FROM planet_signs WHERE gkey = " + q(gkey)) ) out.set(Std.string(o.skey), Std.string(o.data));
+		return out;
+	}
+
+	public function saveSign( gkey : String, skey : String, data : Null<String> ) {
+		if( data == null ) cnx.request("DELETE FROM planet_signs WHERE gkey = " + q(gkey) + " AND skey = " + q(skey));
+		else cnx.request("INSERT OR REPLACE INTO planet_signs VALUES (" + q(gkey) + ", " + q(skey) + ", " + q(data) + ")");
 	}
 
 	public function loadLoot( gkey : String ) : Map<Int, String> {

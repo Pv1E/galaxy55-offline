@@ -48,6 +48,8 @@ class Session {
 	public var kubNearAt = -1e9;
 	/** CTuto: unos pocos por segundo como mucho; los de mas se ignoran (ServerWorlds.tutoStep), no esperan */
 	public var tutoRate = new TokenBucket(4, 8);
+	/** CSignSet (ServerSigns): un texto de panneau cada 2 s, 4 seguidos como mucho; el chat (chatRate) no lo cubre */
+	public var signRate = new TokenBucket(0.5, 4);
 	/** mensaje ya leido que espera su turno (GameServer.admit): lo que llega detras espera con el, en orden */
 	public var held : ClientMsg;
 	/** un mensaje que no se ha podido mandar (mas grande que su limite): GameServer corta la conexion */

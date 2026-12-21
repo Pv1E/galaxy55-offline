@@ -232,6 +232,9 @@ class NetGame {
 
 	public function sentActivate( x : Int, y : Int, z : Int ) mp.client.send(CActivate(x, y, z));
 
+	/** el texto del panneau en bois recien puesto (GameView.setSignText): el servidor lo acepta una vez y lo manda a todos (SSigns) */
+	public function sentSign( x : Int, y : Int, z : Int, l : Array<String> ) mp.client.send(CSignSet(x, y, z, l[0], l[1], l[2]));
+
 	/** progresion (tienda, contratos, planeta principal): ya hecha en la partida; el servidor la repite (ServerEcon) */
 	public function sentEcon( op : EconOp, a : String, n : Int ) mp.client.send(CEcon(++seq, op, a, n));
 
@@ -317,6 +320,10 @@ class NetGame {
 			g.netCorrect(kind, x, y, z);
 		case SBomb(x, y, z):
 			g.netBomb(x, y, z);
+		case SSigns(list):
+			// textos de panneaux (ServerSigns), limpios otra vez por si el servidor es de otro; fuera del planeta, nada
+			var size = g.world.size;
+			for( n in list ) if( n.x < size && n.y < size && n.z < WorldData.SHIP_Z ) g.signs.set(n.x, n.y, n.z, Sign.clean(n.l));
 		default:
 		}
 	}

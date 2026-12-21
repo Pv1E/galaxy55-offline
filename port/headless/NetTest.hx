@@ -296,6 +296,13 @@ class NetTest {
 			Sys.exit(fails == 0 ? 0 : 1);
 		}
 		// solo los textos y su seguridad, para probar deprisa: hl port/out/net_test.hl --textos
+		// --panneaux: solo los panneaux en bois (ServerSigns)
+		if( Sys.args().indexOf("--panneaux") >= 0 ) {
+			ServerWorlds.fixedSeed = 4242;
+			signTest("port/out/net_test_panneaux");
+			Sys.println(fails == 0 ? "FIN OK" : "FALLOS: " + fails);
+			Sys.exit(fails == 0 ? 0 : 1);
+		}
 		if( Sys.args().indexOf("--textos") >= 0 ) {
 			textTest("port/out/net_test_textes");
 			accentsTest("port/out/net_test_acentos");
@@ -311,6 +318,7 @@ class NetTest {
 		ServerWorlds.fixedSeed = 4242;
 		world(Sys.args().length > 0 ? Sys.args()[0] + "_monde" : "port/out/net_test_monde");
 		itemsTest(Sys.args().length > 0 ? Sys.args()[0] + "_objets" : "port/out/net_test_objets");
+		signTest(Sys.args().length > 0 ? Sys.args()[0] + "_panneaux" : "port/out/net_test_panneaux");
 		actionsTest(Sys.args().length > 0 ? Sys.args()[0] + "_acciones" : "port/out/net_test_acciones");
 		econTest(Sys.args().length > 0 ? Sys.args()[0] + "_eco" : "port/out/net_test_eco");
 		anticheatTest(Sys.args().length > 0 ? Sys.args()[0] + "_triche" : "port/out/net_test_triche");
@@ -1257,6 +1265,162 @@ class NetTest {
 		var q2 = add(new TestClient("Quim", secret(21)));
 		q2.tcp(55097);
 		check("objetos: tras volver a arrancar, el inventario sigue", until(() -> lastInv(q2) != null) && count(lastInv(q2), rock.index) == keep);
+		server.stop();
+		clients = [];
+	}
+
+	/**
+	 * Panneaux en bois (ServerSigns): el texto lo manda una sola vez quien lo acaba de poner; el servidor lo limpia (3 lineas de 15
+	 * como mucho), lo guarda (planet_signs), lo apunta en el registro del chat y lo manda a los del planeta y a los que llegan despues
+	 * (SSigns); romperlo lo borra. El segundo texto, el de otro, una linea larga, sin derecho de construir, con el planeta lleno o
+	 * demasiado deprisa: nada. Con la cometa acabada: cometTest.
+	 */
+	static function signTest( dir : String ) {
+		deleteDir(dir);
+		sys.FileSystem.createDirectory(dir);
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55210);
+		clients = [];
+		var p = add(new TestClient("Pia", secret(90)));
+		p.tcp(55210);
+		until(() -> p.welcome != null);
+		p.client.send(CSetMode(false));
+		p.client.send(CNewGame(false));
+		until(() -> p.has(m -> m.match(SRecord(_))) && lastInv(p) != null);
+		var pid = TutoSetup.PLANET;
+		p.client.send(CLand("", pid));
+		until(() -> p.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
+		var inst : PlanetInstance = null;
+		until(() -> { for( i in @:privateAccess server.worlds.instances ) inst = i; inst != null && inst.ready(); }, 30);
+		var w = inst.world, sp = dryPoint(w);
+		function stand( c : TestClient ) {
+			c.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
+		}
+		stand(p);
+		function invite( name : String, n : Int ) : TestClient {
+			var c = add(new TestClient(name, secret(n)));
+			c.tcp(55210);
+			until(() -> c.welcome != null);
+			c.client.send(CNewGame(false));
+			until(() -> c.has(m -> m.match(SRecord(_))));
+			p.client.send(CInvite(pid, c.id));
+			until(() -> c.has(m -> m.match(SForeign(_))) && c.notice("mp.invited"));
+			c.client.send(CLand(server.db.pubOf(@:privateAccess server.sessionById(p.id).uid), pid));
+			until(() -> c.has(m -> m.match(SPlanetData(_, _, _, _, _, _, _, _, _, _))));
+			stand(c);
+			return c;
+		}
+		var q = invite("Quim", 91);
+		var sign = Block.get(BWoodSign), post = Block.get(BWoodSignPost);
+		var ps = @:privateAccess server.sessionById(p.id), qs = @:privateAccess server.sessionById(q.id);
+		for( s in [ps, qs] ) {
+			s.record.inv.t[0] = { k : sign.index, n : 20 };
+			server.worlds.items.sendInv(s);
+		}
+		until(() -> count(lastInv(p), sign.index) == 20 && count(lastInv(q), sign.index) == 20);
+		until(() -> false, 0.2);
+		// las celdas, en fila junto al punto de aparicion (dentro del alcance), cada una sobre el suelo
+		var bx = Std.int(sp.x), by = Std.int(sp.y), seq = 100;
+		function cell( i : Int ) {
+			var x = (bx + 2 + (i % 5)) % w.size, y = (by + 1 + Std.int(i / 5)) % w.size;
+			return { x : x, y : y, z : w.topCollide(x, y) };
+		}
+		// panneau sobre un poste (gi: el del inventario es el de la pared, el servidor acepta sus variantes: Block.getMain)
+		function place( c : TestClient, at : { x : Int, y : Int, z : Int } ) : Bool {
+			var n = ++seq;
+			c.client.send(CPlace(n, at.x, at.y, at.z, post.index, 0, 1));
+			return until(() -> result(c, n) != null) && result(c, n) == true;
+		}
+		function write( c : TestClient, at : { x : Int, y : Int, z : Int }, l : Array<String> ) {
+			c.client.send(CSignSet(at.x, at.y, at.z, l[0], l[1], l[2]));
+			until(() -> false, 0.2);
+		}
+		function text( at : { x : Int, y : Int, z : Int } ) : String {
+			var l = server.worlds.signs.textAt(inst, at.x, at.y, at.z);
+			return l == null ? null : l.join("|");
+		}
+		// lo ultimo que le ha llegado a c de cada celda (SSigns)
+		function seen( c : TestClient ) : Map<String, String> {
+			var r = new Map<String, String>();
+			for( m in c.msgs ) switch( m ) {
+				case SSigns(l): for( n in l ) r.set(n.x + "," + n.y + "," + n.z, n.l.join("|"));
+				default:
+			}
+			return r;
+		}
+		inline function k( at : { x : Int, y : Int, z : Int } ) return at.x + "," + at.y + "," + at.z;
+		var a = cell(0);
+		check("panneaux: se pone (variante del poste desde el del inventario)", place(p, a) && Sign.isSign(w.block(a.x, a.y, a.z)));
+		write(p, a, ["Bienvenue", "  chez\tPia\u0007 ", "Été"]);
+		var want = [for( l in ["Bienvenue", "  chez\tPia\u0007 ", "Été"] ) SafeText.clean(l, Msg.SIGN_LINE_READ)].join("|");
+		check("panneaux: el texto, limpio, en el servidor", text(a) == want && want.indexOf("\t") < 0 && want.indexOf("\u0007") < 0, text(a));
+		check("panneaux: le llega a los del planeta", until(() -> seen(q).get(k(a)) == want && seen(p).get(k(a)) == want), seen(q).get(k(a)));
+		var log = try sys.io.File.getContent(server.files.dir + "/chat.log") catch( e : Dynamic ) "";
+		check("panneaux: en el registro del chat (quien, donde, que)", log.indexOf("[sign " + inst.key + " " + k(a) + "] Pia") >= 0 && log.indexOf("Bienvenue") >= 0);
+		write(p, a, ["Autre", "", ""]);
+		check("panneaux: un segundo texto: no", text(a) == want);
+		write(q, a, ["Quim", "", ""]);
+		check("panneaux: el de otro: no", text(a) == want && seen(p).get(k(a)) == want);
+		var b = cell(1);
+		place(q, b);
+		write(q, b, ["1234567890123456", "", ""]);
+		check("panneaux: una linea de 16 caracteres: no", text(b) == null);
+		write(q, b, ["Court", "", ""]);
+		check("panneaux: y ya no se escribe (una sola vez)", text(b) == null);
+		var c = cell(2);
+		place(q, c);
+		var rights = qs.rights;
+		qs.rights &= ~(RBuild : Int);
+		write(q, c, ["Sans droit", "", ""]);
+		qs.rights = rights;
+		check("panneaux: sin derecho de construir: no", text(c) == null);
+		// lleno: PER_PLANET con texto (falsos, en celdas sin panneau: no se mandan)
+		var fake = [for( i in 0...ServerSigns.PER_PLANET - 1 ) "1," + i + ",1"];
+		for( f in fake ) inst.items.signs.set(f, ["x", "", ""]);
+		var d = cell(3);
+		place(p, d);
+		write(p, d, ["Plein", "", ""]);
+		check("panneaux: con el planeta lleno: no, y se avisa", text(d) == null && until(() -> p.notice("mp.sign.full")));
+		for( f in fake ) inst.items.signs.remove(f);
+		// deprisa: el ritmo (Session.signRate) para alguno
+		var fast = 0;
+		for( i in 4...10 ) {
+			var e = cell(i);
+			if( !place(p, e) ) continue;
+			p.client.send(CSignSet(e.x, e.y, e.z, "Vite " + i, "", ""));
+			if( text(e) == null ) until(() -> text(e) != null, 0.05);
+			if( text(e) != null ) fast++;
+		}
+		check("panneaux: demasiado deprisa: se para y se avisa", until(() -> p.notice("mp.sign.slow")) && fast < 6, "" + fast);
+		var r = invite("Rita", 92);
+		until(() -> seen(r).get(k(a)) == want);
+		var got = seen(r);
+		check("panneaux: al llegar, los que hay (solo los escritos)", got.get(k(a)) == want && !got.exists(k(b)) && !got.exists(k(c)) && !got.exists(k(d))
+			&& Lambda.count(got) == 1 + fast, [for( key => v in got ) key + "=" + v].join(" "));
+		// tras volver a arrancar, siguen (planet_signs)
+		server.worlds.commit();
+		server.stop();
+		clients = [];
+		server = new GameServer(dir);
+		server.genBudgetMs = 50;
+		server.listen("127.0.0.1", 55210);
+		p = add(new TestClient("Pia", secret(90)));
+		p.tcp(55210);
+		until(() -> p.welcome != null && p.has(m -> m.match(SRecord(_))));
+		p.client.send(CLand("", pid));
+		check("panneaux: tras volver a arrancar, siguen", until(() -> seen(p).get(k(a)) == want, 30));
+		inst = null;
+		until(() -> { for( i in @:privateAccess server.worlds.instances ) inst = i; inst != null && inst.ready(); }, 30);
+		w = inst.world;
+		stand(p);
+		until(() -> false, 0.2);
+		var blk = w.block(a.x, a.y, a.z);
+		p.client.send(CBreak(++seq, a.x, a.y, a.z, blk.index));
+		check("panneaux: romperlo borra el texto", until(() -> result(p, seq) != null) && result(p, seq) == true && text(a) == null);
+		var s2 = invite("Sam", 93);
+		until(() -> false, 0.3);
+		check("panneaux: roto, ya no se manda al llegar", !seen(s2).exists(k(a)));
 		server.stop();
 		clients = [];
 	}
@@ -3838,10 +4002,21 @@ class NetTest {
 		until(() -> !hs.creative);
 		h.client.send(CState({ id : 0, x : sp.x, y : sp.y, z : sp.z, yaw : 0., pitch : 0., flags : 0, charge : -1, hx : 0., hy : 0., hz : 0. }));
 		until(() -> false, 0.2);
+		// un panneau puesto con tiempo (ServerSigns): acabado el tiempo, su texto ya no vale
+		var sg = Block.get(BWoodSign), sgx = (bx + 2) % w.size, sgz = w.topCollide((bx + 2) % w.size, by);
+		hs.record.inv.t[0] = { k : sg.index, n : 1 };
+		server.worlds.items.sendInv(hs);
+		until(() -> count(lastInv(h), sg.index) == 1);
+		h.client.send(CPlace(30, sgx, by, sgz, Block.get(BWoodSignPost).index, 0, 1));
+		var signPlaced = until(() -> result(h, 30) != null) && result(h, 30) == true;
 		hs.record.comet.left = 0;
 		var bz2 = w.topCollide(bx + 1, by) - 1;
 		h.client.send(CBreak(2, bx + 1, by, bz2, w.block(bx + 1, by, bz2).index));
 		check("cometa: acabado el tiempo no se rompe nada", until(() -> h.has(m -> m.match(SSetResult(2, false, _)))));
+		h.client.send(CSignSet(sgx, by, sgz, "Trop tard", "", ""));
+		until(() -> false, 0.2);
+		check("cometa: acabado el tiempo, el panneau puesto antes se queda sin texto", signPlaced
+			&& server.worlds.signs.textAt(inst, sgx, by, sgz) == null, "puesto " + signPlaced);
 		var key = inst.key;
 		h.client.send(CTakeoff);
 		check("cometa: al despegar se borra y queda visitada", until(() -> hs.instance == null && !@:privateAccess server.worlds.instances.exists(key))
@@ -10214,7 +10389,7 @@ class NetTest {
 			CBreak(1, 2, 3, 4, 5), CPlace(2, 3, 4, 5, 6, 0, 1),
 			CAccess(3, true), CInvite(3, 2), CRemoveGuest(3, "ab12cd34"), CTransfer(3, 2), CAbandon(3), CGetAccess(3),
 			CCharge(1), CPick(4, 9), CThrow(5, 2, 3), CInvLayout(6, { t : [null, { k : 5, n : 2 }], charges : [{ c : 1, n : 3 }] }), CDeath(true),
-			CCreative(7, 1, 5, 9), CChestOpen(1, 2, 3), CChestMove(1, 2, 3, 4, [{ k : 5, n : 1 }, null], { t : [null], charges : [] }), CChestClose,
+			CCreative(7, 1, 5, 9), CChestOpen(1, 2, 3), CChestMove(1, 2, 3, 4, [{ k : 5, n : 1 }, null], { t : [null], charges : [] }), CChestClose, CSignSet(1, 2, 3, "Été", "", "a|b"),
 			CActivate(4, 5, 6), CEcon(9, EBuy, "b12", 3), CShipOffset(-37, 34), CShipSet(3, 4, 5, 6, 7, 8, 2), CShipCraft(1, 2, 3),
 			CStorage(4, { t : [null, { k : 3, n : 2 }], charges : [{ c : 1, n : 4 }] }, { t : [{ k : 5, n : 1 }], charges : [] }),
 			CSaveShip(2, haxe.io.Bytes.ofString("nave"), { t : [null], charges : [] }), CShipMove(56, 78),
@@ -10249,7 +10424,8 @@ class NetTest {
 			SChatReplay([{ t : 1765400002.5, chan : 0, name : "Eve", role : 0, place : "", to : "", toRole : 0, msg : "ñ" }]),
 			SGifts([{ id : 3, from : "Ada", t : 1765400000.5, items : [null, { k : 5, n : 2 }, null, { k : 9, n : 64 }] }]),
 			SCorrect(0, 12.5, 300.25, 57.5), SCorrect(3, 2, 0, 0), SAdminCheats(4, [{ t : 1765400000.5, check : "teleport", name : "Bob", a : 100, b : 49, place : "BIMars" },
-				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25), SJoinGo(9), SSharedKeep(true)];
+				{ t : 1765400001.5, check : "noair", name : "Ana", a : 70, b : 0, place : "" }]), SJoinSpot(12.5, 300.5, 57.25, -1.25), SJoinGo(9), SSharedKeep(true),
+			SSigns([{ x : 1, y : 2, z : 3, l : ["Été", "", "a|b"] }, { x : 511, y : 0, z : 57, l : ["", "ñ", ""] }])];
 		var names = [for( c in cs ) Type.enumConstructor(c)];
 		for( n in Type.getEnumConstructs(ClientMsg) ) check("muestra de " + n, names.indexOf(n) >= 0);
 		names = [for( s in ss ) Type.enumConstructor(s)];

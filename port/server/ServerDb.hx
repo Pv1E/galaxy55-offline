@@ -180,6 +180,12 @@ class ServerDb {
 	/** guarda una cantina (data null = ya no existe) */
 	public function saveChest( gkey : String, ckey : String, data : Null<String> ) store.saveChest(gkey, ckey, data);
 
+	/** panneaux en bois con texto de un planeta (ServerSigns): clave "x,y,z" -> sus lineas en JSON */
+	public function loadSigns( gkey : String ) : Map<String, String> return store.loadSigns(gkey);
+
+	/** guarda el texto de un panneau (data null = ya no existe) */
+	public function saveSign( gkey : String, skey : String, data : Null<String> ) store.saveSign(gkey, skey, data);
+
 	/** contenedores del equipo dejado al morir en un planeta (DeathDrops.DeathDropInfo en JSON) */
 	public function loadLoot( gkey : String ) : Map<Int, String> return store.loadLoot(gkey);
 

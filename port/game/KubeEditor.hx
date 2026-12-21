@@ -390,7 +390,7 @@ class KubeEditor extends Screen {
 		if( b.index == 0 || b.type == BTInvisible || b.type == BTWater || b.propagate != null || b.k == BKubeEditor ) return false;
 		if( b.flip != null && b.flip.index < b.index ) return false;
 		if( b.toggle != null && b.toggle.index < b.index ) return false;
-		if( b.wall > 0 || b.stair > 0 ) return false;
+		if( b.wall > 0 || b.stair > 0 || b.sign > 0 ) return false;
 		// ni las plantas en caja de hierro o en cubo de cristal (BFInBox, como las agrupa Palette): de modelo no sirven, la planta
 		// de dentro no pasa al kube y solo queda la caja
 		if( b.k == BAcidHerbBox || b.inBox != null ) return false;

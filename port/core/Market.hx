@@ -81,6 +81,8 @@ class Market {
 		set(6, "BRockStairs BWinterStairs BAcidStairs BMarsStairs");
 		set(12, "BHardRockStairs");
 		set(150, "BShipHullStairs");
+		// el panneau en bois: 2 bois (6) dan uno, a no mas de lo que cuestan
+		set(10, "BWoodSign");
 		set(22, "BIronLight");
 		set(25, "BStainEmpty BStainPurple BStainRed BStainWhite BStainOrange BStainGreen BWoodScrew");
 		set(50, "BIron BAluminium BIronFence BJumper BCascadeSource BFreezer BHeater");
@@ -145,6 +147,8 @@ class Market {
 		"BRockWallSquare", "BHardRockWallSquare", "BAcidWallSquare", "BWinterWallSquare",
 		// escaleras: como los muros, se fabrican con su material
 		"BWoodStairs", "BRockStairs", "BHardRockStairs", "BShipHullStairs", "BWinterStairs", "BAcidStairs", "BMarsStairs",
+		// el panneau en bois: se fabrica con 2 bois
+		"BWoodSign",
 		// nave y aparatos
 		"BShipPlate", "BShipWire", "BShipTubes", "BShipGlass2", "BShipGlassBlack", "BShipLight", "BShipHull", "BShipGlass", "BShipDoor",
 		// las vitres de gema: la gema sale del Cofre de Kube, que el robot no vende

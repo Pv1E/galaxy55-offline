@@ -140,6 +140,11 @@ class Lang {
 		"hangar.no_liquid" => ["Los líquidos no están permitidos a bordo de la nave.", "Liquids are not allowed on board the ship.", "Les liquides ne sont pas autorisés à bord du vaisseau."],
 		"place.heat_water" => ["El calor de la Brasa solidificada no deja entrar el agua aquí.", "The Solid Ember's heat keeps water out of here.", "La chaleur de la Braise solidifiée empêche l'eau d'entrer ici."],
 		"hangar.no_bomb" => ["La bomba exótica no está permitida a bordo de la nave.", "The Ancient Bomb is not allowed on board the ship.", "La bombe antique n'est pas autorisée à bord du vaisseau."],
+		"hangar.no_sign" => ["Los letreros se ponen en los planetas, no a bordo.", "Signs go on planets, not on board.", "Les panneaux se posent sur les planètes, pas à bord."],
+		// panneau en bois (Sign, SignEdit): se escribe una vez, al ponerlo
+		"sign.hint" => ["Escribe tu mensaje. Ya no podrás cambiarlo.", "Write your message. It can't be changed afterwards.", "Écrivez votre message. Il ne pourra plus être modifié."],
+		"sign.ok" => ["Aceptar", "Done", "Valider"],
+		"sign.keys" => ["Intro: aceptar   Esc: dejarlo en blanco", "Enter: done   Esc: leave it blank", "Entrée : valider   Échap : laisser vide"],
 		"hangar.no_editor_kube" => ["Los kubes del editor de kubes no se ponen en la nave.", "Kube editor kubes can't be placed on the ship.", "Les kubes de l'Éditeur de Kubes ne se posent pas dans le vaisseau."],
 		// cantinas de la nave en el hangar (ShipChests): su contenido es el de a bordo, alli no se abren ni se quitan llenas
 		"hangar.chest_closed" => ["Esta cantina se abre a bordo.", "This canteen opens on board.", "Ce conteneur s'ouvre à bord."],
@@ -746,6 +751,8 @@ class Lang {
 		"ac.d.ship" => ["la nave salta %a% bloques", "the ship jumps %a% blocks", "le vaisseau saute de %a% blocs"],
 		"ac.d.save" => ["sitio a %a% bloques del real", "place %a% blocks from the real one", "position à %a% blocs de la vraie"],
 		"mp.chat.slow" => ["Envías demasiados mensajes seguidos.", "You are sending too many messages too fast.", "Vous envoyez trop de messages rapidement."],
+		"mp.sign.slow" => ["Escribes letreros demasiado deprisa: este se queda en blanco.", "You are writing signs too fast: this one stays blank.", "Vous écrivez des panneaux trop vite : celui-ci reste vide."],
+		"mp.sign.full" => ["Este planeta ya tiene %n% letreros escritos: este se queda en blanco.", "This planet already has %n% written signs: this one stays blank.", "Cette planète a déjà %n% panneaux écrits : celui-ci reste vide."],
 		"mp.chat.nobody" => ["Nadie con ese pseudo conectado.", "Nobody with that nickname is online.", "Personne avec ce pseudo n'est connecté."],
 		"mp.admin.denied" => ["Solo los moderadores pueden hacerlo.", "Only moderators can do that.", "Seuls les modérateurs peuvent le faire."],
 		"mp.admin.owner" => ["Un administrador no se puede tocar.", "An administrator cannot be changed.", "Un administrateur ne peut pas être modifié."],

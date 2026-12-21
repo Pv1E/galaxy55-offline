@@ -1,0 +1,202 @@
+# Panneau en bois (anadido del port, BFSign): al ponerlo se abre una ventana de 3 lineas (15 caracteres); el texto queda fijo.
+# En la pared (4 giros, como los cuadros) y en el suelo, sobre un poste, mirando al jugador (4 giros). Esc lo deja en blanco;
+# Entree valida; T y las teclas de andar escriben, no abren el chat ni mueven al jugador. Guardar y recargar conserva los textos;
+# romperlo suelta el panneau y borra su texto.
+# Uso: powershell -File port/dev/devrun.ps1 -Script port/dev/panneau_bois.txt -Timeout 600 -Extra "--lang=fr"
+# Capturas port/out/panneau_*.png
+wait 3
+planet
+wait 30
+creative
+filla 44 44 90 92 57 90 none
+filla 44 44 90 92 56 56 BRock
+wait 10
+filla 60 60 60 60 57 60 BRock
+slot 1
+hand BWoodSign
+# 1) en la pared, cara -x: acentos, oe, linea demasiado larga (18 -> 15)
+tp 56.5 60.5 57.01 0 0
+waitfor ground
+lookat 59.95 60.5 57.5
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 59 60 57
+print signs
+type Bienvenue
+tap down
+type Été œuvre àÿ !
+tap down
+type 123456789012345678
+wait 5
+print signs
+shot panneau_fenetre
+tap enter
+wait 10
+print signs
+# 2) cara +x: T (chat) y W (andar) mientras se escribe: ni chat ni movimiento
+tp 64.5 60.5 57.01 3.14 0
+waitfor ground
+lookat 60.05 60.5 57.5
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 61 60 57
+print pos
+tap t
+type Tchat
+press w
+wait 30
+release w
+print pos
+print signs
+tap enter
+wait 10
+print signs
+# 3) cara +y: Esc lo deja en blanco y no abre el menu de pausa
+tp 60.5 64.5 57.01 -1.57 0
+waitfor ground
+lookat 60.5 60.05 57.5
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 60 61 57
+type Rien
+tap esc
+wait 10
+print signs
+print menu
+# 4) cara -y
+tp 60.5 56.5 57.01 1.57 0
+waitfor ground
+lookat 60.5 59.95 57.5
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 60 59 57
+type Face sud
+tap enter
+wait 10
+# 5) en el suelo, sobre un poste, de cara al jugador desde 4 lados
+tp 66.5 60.5 57.01 0 0
+waitfor ground
+lookat 70.5 60.5 56.98
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 70 60 57
+type Poste A
+tap enter
+wait 10
+tp 79.5 60.5 57.01 3.14 0
+waitfor ground
+lookat 76.5 60.5 56.98
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 76 60 57
+type Poste B
+tap enter
+wait 10
+tp 70.5 62.5 57.01 1.57 0
+waitfor ground
+lookat 70.5 66.5 56.98
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 70 66 57
+type Poste C
+tap enter
+wait 10
+tp 76.5 69.5 57.01 -1.57 0
+waitfor ground
+lookat 76.5 66.5 56.98
+wait 5
+key place
+wait 3
+unkey
+wait 10
+print block 76 66 57
+type Poste D
+tap enter
+wait 10
+print signs
+# 6) texto fijo: apuntar al panneau y "poner" no reabre nada (ni pone otro delante: no tiene iman)
+tp 56.5 60.5 57.01 0 0
+waitfor ground
+lookat 59.5 60.5 57.5
+wait 5
+print select
+key place
+wait 10
+unkey
+wait 5
+print signs
+print block 58 60 57
+# capturas: pared y postes
+tp 55.5 62.5 58.2 0 0
+lookat 59.8 60.5 57.6
+wait 20
+shot panneau_pared
+tp 62.5 60.5 58.2 0 0
+lookat 64.5 60.5 57.6
+wait 5
+tp 60.5 59 58.3 0 0
+lookat 61.2 60.5 57.6
+wait 20
+shot panneau_pared2
+tp 73 56.5 58.3 0 0
+lookat 73 63 57.4
+wait 20
+shot panneau_postes
+# de frente (donde estaba quien lo puso) y por detras (sin texto)
+tp 67.5 60.5 58.2 0 0
+lookat 70.5 60.5 57.6
+wait 20
+shot panneau_poste_a
+tp 76.5 68.5 58.2 0 0
+lookat 76.5 66.5 57.6
+wait 20
+shot panneau_poste_d
+tp 73.5 60.5 58.2 0 0
+lookat 70.5 60.5 57.6
+wait 20
+shot panneau_poste_dos
+# 7) guardar y recargar: los textos siguen
+savegame
+wait 10
+reload
+wait 60
+print signs
+tp 55.5 62.5 58.2 0 0
+lookat 59.8 60.5 57.6
+wait 20
+shot panneau_recarga
+# 8) romperlo: suelta el panneau y borra su texto
+tp 56.5 60.5 57.01 0 0
+waitfor ground
+lookat 59.5 60.5 57.5
+wait 5
+key dig
+wait 120
+unkey
+wait 10
+print block 59 60 57
+print drops
+print signs
+wait 10
+quit

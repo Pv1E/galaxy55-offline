@@ -96,7 +96,7 @@ class ServerIdle {
 			CGetAccess(_), CThrow(_, _, _), CInvLayout(_, _), CCreative(_, _, _, _), CChestOpen(_, _, _), CChestMove(_, _, _, _, _, _),
 			CChestClose, CActivate(_, _, _), CEcon(_, _, _, _), CShipSet(_, _, _, _, _, _, _), CShipCraft(_, _, _), CStorage(_, _, _),
 			CSaveShip(_, _, _), CShipMove(_, _), CLeaveAccess(_, _), CWhere(_), CStaffJoin(_), CHide(_), CGiftSend(_, _, _), CGiftClaim(_),
-			CJoinByName(_):
+			CJoinByName(_), CSignSet(_, _, _, _, _, _):
 			true;
 		// Mayus+K (morir a mano) si; morir de algo, no
 		case CDeath(manual): manual;

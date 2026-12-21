@@ -101,6 +101,8 @@ class BlockNames {
 		"BWoodStairs" => "Wooden Stairs", "BRockStairs" => "Rock Stairs", "BHardRockStairs" => "HardRoq Stairs",
 		"BShipHullStairs" => "Armoured Stairs", "BWinterStairs" => "Frost Stairs", "BAcidStairs" => "Soft Rock Stairs",
 		"BMarsStairs" => "Brick Stairs",
+		// panneau en bois (anadido del port, Sign)
+		"BWoodSign" => "Wooden Sign",
 		// tableaux de CroqueMotel (anadidos del port)
 		"BKubePaintingYellowFlowers" => "Yellow Flowers Painting", "BKubePaintingSculpture" => "Sculpture Painting",
 		"BKubePaintingBush" => "Bush Painting", "BKubePaintingPottedPlant" => "Potted Plant Painting",
@@ -168,6 +170,8 @@ class BlockNames {
 		"BWoodStairs" => "Escalera de madera", "BRockStairs" => "Escalera de piedra", "BHardRockStairs" => "Escalera de volcanita",
 		"BShipHullStairs" => "Escalera blindada", "BWinterStairs" => "Escalera de escarcha", "BAcidStairs" => "Escalera de roca ácida",
 		"BMarsStairs" => "Escalera de ladrillos",
+		// panneau en bois (anadido del port, Sign)
+		"BWoodSign" => "Letrero de madera",
 		// tableaux de CroqueMotel (anadidos del port)
 		"BKubePaintingYellowFlowers" => "Cuadro de las flores amarillas",
 		"BKubePaintingSculpture" => "Cuadro de la escultura", "BKubePaintingBush" => "Cuadro del arbusto",

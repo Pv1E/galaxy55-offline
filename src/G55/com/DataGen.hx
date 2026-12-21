@@ -406,7 +406,15 @@ class DataGen {
 		{ id : BMarsStairs, type : BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFStair(0)], matter : BRock, name : "Escalier en briquettes", basePrice : 100, family : FRockCutBiome },
 		{ id : BMarsStairsTurn1, type : BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFStair(1)], matter : BRock, name : "-", basePrice : null },
 		{ id : BMarsStairsTurn2, type : BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFStair(2)], matter : BRock, name : "-", basePrice : null },
-		{ id : BMarsStairsTurn3, type : BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFStair(3)], matter : BRock, name : "-", basePrice : null }
+		{ id : BMarsStairsTurn3, type : BTReduced, texture : [29,3], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFStair(3)], matter : BRock, name : "-", basePrice : null },
+		{ id : BWoodSign, type : BTModel, texture : [1,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFOnWall(0),BFSize(0.03125,0.9375,0.25,0.96875,1.0,0.75),BFMagnet(None),BFSign(0)], matter : BWoodPlank, name : "Panneau en bois", basePrice : 100, family : FWoodwork },
+		{ id : BWoodSignTurn1, type : BTModel, texture : [1,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFOnWall(1),BFSize(0.0,0.03125,0.25,0.0625,0.96875,0.75),BFMagnet(None),BFSign(1)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignTurn2, type : BTModel, texture : [1,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFOnWall(2),BFSize(0.03125,0.0,0.25,0.96875,0.0625,0.75),BFMagnet(None),BFSign(2)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignTurn3, type : BTModel, texture : [1,45], texUp : [], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFOnWall(3),BFSize(0.9375,0.03125,0.25,1.0,0.96875,0.75),BFMagnet(None),BFSign(3)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignPost, type : BTModel, texture : [1,45], texUp : [34,1], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFSize(0.03125,0.4375,0.0,0.96875,0.5625,0.9375),BFMagnet(None),BFAnchor(Down),BFSign(4)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignPostTurn1, type : BTModel, texture : [1,45], texUp : [34,1], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFSize(0.4375,0.03125,0.0,0.5625,0.96875,0.9375),BFMagnet(None),BFAnchor(Down),BFSign(5)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignPostTurn2, type : BTModel, texture : [1,45], texUp : [34,1], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFSize(0.03125,0.4375,0.0,0.96875,0.5625,0.9375),BFMagnet(None),BFAnchor(Down),BFSign(6)], matter : BWoodPlank, name : "-", basePrice : null },
+		{ id : BWoodSignPostTurn3, type : BTModel, texture : [1,45], texUp : [34,1], texDown : [], shadeX : null, shadeY : null, shadeUp : null, shadeDown : null, power : null, weight : null, flags : [BFSize(0.4375,0.03125,0.0,0.5625,0.96875,0.9375),BFMagnet(None),BFAnchor(Down),BFSign(7)], matter : BWoodPlank, name : "-", basePrice : null }
 	];
 
 	public static var BIOMES : Array<BiomeData> = [
@@ -574,6 +582,7 @@ class DataGen {
 		{ id : 82, schema : [CSSingle(BIron),CSSingle(BAcidHerb1)], out : BAcidHerbBox, count : null },
 		{ id : 90, schema : [CSBase(BLavaRock,2),CSBase(BLavaRock,2)], out : BHeater, count : 2 },
 		{ id : 91, schema : [CSSingle(BIron),CSSingle(BLava)], out : BHeater, count : 2 },
+		{ id : 93, schema : [CSLine(BWood,2)], out : BWoodSign, count : null },
 		{ id : 100, schema : [CSSingle(BGlass),CSSingle(BHighHerb1)], out : BGlassBoxHighHerb1, count : null },
 		{ id : 101, schema : [CSSingle(BGlass),CSSingle(BHighHerb3)], out : BGlassBoxHighHerb3, count : null },
 		{ id : 102, schema : [CSSingle(BGlass),CSSingle(BHighHerb5)], out : BGlassBoxHighHerb5, count : null },

@@ -49,6 +49,11 @@ interface ServerStore {
 	function saveChest( gkey : String, ckey : String, data : Null<String> ) : Void;
 	function chestPlanets() : Array<String>;
 
+	/** panneaux en bois con texto de un planeta (ServerSigns): clave "x,y,z" -> sus lineas en JSON */
+	function loadSigns( gkey : String ) : Map<String, String>;
+	/** data null: se borra */
+	function saveSign( gkey : String, skey : String, data : Null<String> ) : Void;
+
 	function loadLoot( gkey : String ) : Map<Int, String>;
 	function saveLoot( gkey : String, id : Int, data : Null<String> ) : Void;
 	function lootPlanets() : Array<String>;

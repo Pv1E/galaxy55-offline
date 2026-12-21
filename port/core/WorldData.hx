@@ -381,8 +381,9 @@ class WorldData {
 		if( b.stair >= 0 ) return Stair.inside(b.stair, x - ix, y - iy, z - iz);
 		if( b.size == null ) return true;
 		var fz = z - iz;
-		// cambio del port: un tableau (BFOnWall) solo choca con su placa; los demas bloques parciales, con todo el ancho de la celda
-		if( b.wall >= 0 ) {
+		// cambio del port: un tableau (BFOnWall) solo choca con su placa, y un panneau (BFSign) con su tabla (y su pie); los demas
+		// bloques parciales, con todo el ancho de la celda
+		if( b.wall >= 0 || b.sign >= 0 ) {
 			var fx = x - ix, fy = y - iy;
 			if( fx < b.size.x1 || fx >= b.size.x2 || fy < b.size.y1 || fy >= b.size.y2 ) return false;
 		}
