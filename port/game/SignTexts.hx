@@ -29,7 +29,8 @@ private class SignTexture {
 /**
  * El texto de los panneaux en bois (anadido del port, Sign): pintado en la cara de delante de la tabla, en perspectiva, como un
  * dibujo del mundo (no un texto que mira a la camara). Ligero:
- * - cada texto distinto se pinta una sola vez en una textura (h2d.Object.drawTo) que comparten los panneaux con el mismo texto;
+ * - cada texto distinto se pinta una sola vez en una textura (h2d.Object.drawTo) que comparten los panneaux con el mismo texto,
+ *   con letras mas grandes si caben (paint) y mipmaps: de lejos se ve borroso, no a trozos;
  * - cada panneau con texto a menos de VIEW bloques de la camara es un cuadrado con esa textura pegado a su cara (Sign.textQuad),
  *   con la curvatura y la niebla del terreno (Sky.FogShader) y la luz de su celda; mas lejos no hay malla;
  * - la textura perdida con el contexto (navegador) se vuelve a pintar (lost, isDisposed).
@@ -39,14 +40,17 @@ class SignTexts {
 
 	/** bloques: mas lejos el texto no se lee y no se dibuja */
 	public static inline var VIEW = 20.;
-	/** textura de un texto: la cara entera de la tabla (30 x 16 pixeles de la casilla, 4 por pixel) */
-	static inline var TW = 128;
-	static inline var TH = 64;
-	/** dentro del marco de la tabla (un pixel de la casilla, 4 de la textura) */
-	static inline var INNER_W = 116;
+	/** textura de un texto: la cara entera de la tabla (30 x 16 pixeles de la casilla, 8 por pixel) */
+	static inline var TW = 256;
+	static inline var TH = 128;
+	/** dentro del marco de la tabla (un pixel de la casilla) */
+	static inline var INNER_W = 232;
+	static inline var INNER_H = 116;
+	/** alto de una linea de la fuente, sin escala */
 	static inline var LINE_H = 16;
-	static inline var TOP = 6;
-	static inline var INK = 0x241608;
+	/** escalas de la fuente en la textura, de la mayor a la normal (2: 15 caracteres y 3 lineas): enteras, pixeles iguales */
+	static var SCALES = [4, 3, 2];
+	static inline var INK = 0x1C1006;
 
 	var world : World;
 	var root : h3d.scene.Object;
@@ -155,8 +159,8 @@ class SignTexts {
 		mat.mainPass.enableLights = false;
 		mat.mainPass.culling = None;
 		mat.mainPass.addShader(world.sky.fog);
-		mat.textureShader.killAlpha = true;
-		mat.textureShader.killAlphaThreshold = 0.5;
+		// mezclado (no killAlpha): con los mipmaps los trazos de lejos son semitransparentes y no deben desaparecer
+		mat.blendMode = Alpha;
 		e.mat = mat;
 		e.mesh = new h3d.scene.Mesh(prim, mat, root);
 		e.block = b;
@@ -182,8 +186,9 @@ class SignTexts {
 		if( t == null ) {
 			t = new SignTexture();
 			t.lines = e.lines;
-			t.tex = new h3d.mat.Texture(TW, TH, [Target]);
+			t.tex = new h3d.mat.Texture(TW, TH, [Target, MipMapped]);
 			t.tex.filter = Nearest;
+			t.tex.mipMap = Linear;
 			t.tex.wrap = Clamp;
 			// perdida con el contexto: transparente hasta que update la vuelve a pintar (no se pinta en medio de una imagen)
 			t.tex.realloc = function() {
@@ -198,31 +203,67 @@ class SignTexts {
 		return t;
 	}
 
-	/** las tres lineas centradas, en tinta oscura sobre fondo transparente; una linea mas ancha que la tabla se estrecha */
+	/**
+	 * las lineas centradas, en tinta oscura sobre fondo transparente, del tamano mas grande que quepa en la tabla (SCALES: un texto
+	 * corto, en letras grandes); con la escala normal, una linea mas ancha que la tabla se estrecha. Las lineas vacias de arriba y de
+	 * abajo no cuentan (una sola linea en el medio, centrada); las del medio dejan su hueco
+	 */
 	function paint( t : SignTexture ) {
 		t.lost = false;
+		var first = -1, last = -1;
+		for( i in 0...t.lines.length )
+			if( t.lines[i] != "" ) {
+				if( first < 0 ) first = i;
+				last = i;
+			}
 		var o = new h2d.Object();
-		for( i in 0...t.lines.length ) {
-			if( t.lines[i] == "" ) continue;
-			var txt = new h2d.Text(Theme.font, o);
-			txt.text = Theme.shown(t.lines[i]);
-			txt.textColor = INK;
-			var w = txt.textWidth;
-			var s = w > INNER_W ? INNER_W / w : 1.;
-			txt.scaleX = s;
-			txt.x = Math.round((TW - w * s) * 0.5);
-			txt.y = TOP + i * LINE_H;
+		if( first >= 0 ) {
+			var texts = [];
+			var widest = 0.;
+			for( i in first...last + 1 ) {
+				var txt = new h2d.Text(Theme.font, o);
+				txt.text = Theme.shown(t.lines[i]);
+				txt.textColor = INK;
+				texts.push(txt);
+				widest = Math.max(widest, txt.textWidth);
+			}
+			var span = last - first + 1, scale = SCALES[SCALES.length - 1];
+			for( s in SCALES )
+				if( widest * s <= INNER_W && span * LINE_H * s <= INNER_H ) {
+					scale = s;
+					break;
+				}
+			var top = Math.round((TH - span * LINE_H * scale) * 0.5);
+			for( i in 0...texts.length ) {
+				var txt = texts[i], w = txt.textWidth * scale;
+				txt.setScale(scale);
+				if( w > INNER_W ) {
+					txt.scaleX = scale * INNER_W / w;
+					w = INNER_W;
+				}
+				txt.x = Math.round((TW - w) * 0.5);
+				txt.y = top + i * LINE_H * scale;
+				// trazo mas grueso (medio pixel de la fuente a la derecha): se lee mejor de lejos
+				var bold = new h2d.Text(Theme.font, o);
+				bold.text = txt.text;
+				bold.textColor = INK;
+				bold.scaleX = txt.scaleX;
+				bold.scaleY = txt.scaleY;
+				bold.x = txt.x + Math.max(1, Math.round(scale * 0.5));
+				bold.y = txt.y;
+			}
 		}
 		t.tex.clear(0, 0);
 		o.drawTo(t.tex);
+		h3d.Engine.getCurrent().driver.generateMipMaps(t.tex);
 	}
 
-	/** pruebas (print signs) */
 	/** pruebas (signlost): como al perder el contexto del navegador, cada textura se vacia y update la repinta */
 	public function devLose() {
 		for( t in textures ) if( t.tex.realloc != null ) t.tex.realloc();
 	}
 
+	/** pruebas (print signs) */
 	public function devInfo() : String {
 		var shown = 0, tex = 0;
 		for( e in signs ) if( e.mesh != null ) shown++;
