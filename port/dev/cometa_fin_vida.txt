@@ -1,0 +1,140 @@
+# Fin del tiempo en la cometa (GameView.returnToShip con heal = false): vuelve a la nave con la vida que tenia (la nave la cura
+# despues, 1.6/s) y el oxigeno lleno. Sin cambios: la muerte (vida y oxigeno llenos, el equipo se queda donde cae) y Mayus+K
+# (vida y oxigeno llenos). Aventura sin tutorial, semilla 4242, cometa del sistema 0.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/cometa_fin_vida.txt -Timeout 600 -Data C:\Temp\g55cometavida
+wait 3
+tuto notuto 4242
+waitfor map
+waitfor system
+comet force 0
+wait 60
+expplanet 9
+waitfor window
+wait 10
+expbutton
+waitfor planet 6000
+wait 30
+# 1) se acaba el tiempo con poca vida y poco oxigeno: la misma vida (la nave la cura despues) y el oxigeno lleno
+planet
+wait 30
+give BRock 20
+print inv
+life 7.3 40
+vitals
+comet time 1
+until fade 0.97
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+print inv
+# 2) vida 0,3 al acabarse el tiempo: no pasa a 0 ni se cura de golpe
+wait 100
+comet time 1
+planet
+life 0.3 5
+vitals
+until fade 0.97
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+# 3) con la vida ya llena: llena
+wait 100
+comet time 1
+planet
+life 100 20
+until fade 0.97
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+# 4) morir en la cometa: vida y oxigeno llenos, el equipo donde cae (print inv: vacio)
+wait 100
+comet time 400
+planet
+wait 30
+life 30 10
+print inv
+die lava
+until fade 0.97
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+print inv
+# 5) Mayus+K: vida y oxigeno llenos
+wait 100
+planet
+wait 30
+give BRock 20
+life 30 10
+press shift k
+release shift k
+vitals
+until fade 0.97
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+vitals
+wait 1
+print inv

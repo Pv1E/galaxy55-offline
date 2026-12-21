@@ -794,8 +794,9 @@ class GameView {
 	    nave con la vida y el oxigeno llenos; los ojos bajan 0.8 al morir y suben 0.5 con Mayus+K. Sustituye a un fundido de
 	    golpe o de curacion. Como en el juego en linea (CReturnShip), el equipo se queda en el sitio (DeathDrops), salvo que una
 	    mejora de la ESCorp lo guarde (DeathDrops.fate: sauvegarde d'equipement, bouee); lose = false para la vuelta de emergencia
-	    de la cometa */
-	public function returnToShip( manual : Bool, lose = true ) {
+	    de la cometa. heal = false: llega con la vida que tenia (la nave la cura despues) y solo el oxigeno lleno: el fin del tiempo
+	    en la cometa, que no es una muerte ni un viaje que cure */
+	public function returnToShip( manual : Bool, lose = true, heal = true ) {
 		if( fadeFX != null && fadeFX.lock ) return; // hero.lock: ya se esta volviendo
 		var fate = lose ? DeathDrops.decide(info, inv.inv, DeathDropsPlay.spot(this)) : GNothing;
 		var left = null;
@@ -808,7 +809,8 @@ class GameView {
 		if( left != null ) onEquipmentLeft();
 		else if( fate == GKeptComet || fate == GKeptMain || fate == GKeptShared || fate == GKeptBuoy ) onEquipmentKept(fate);
 		fadeFX = { t : 0., col : manual ? 0xFFFFFF : 0xFF0000, speed : 2., alpha : null, lock : true, dz : manual ? -0.5 : 0.8, done : function() {
-			life = hero.lifeMax;
+			// sin soin: la vida de ahora (siempre mas de 0: con 0 se vuelve a cargar llena, como al iniciar), nunca redondeada
+			life = heal || life <= 0 ? hero.lifeMax : Math.min(life, hero.lifeMax);
 			oxygen = hero.oxygenMax;
 			gravity = 0;
 			gotoShip(true);
@@ -906,7 +908,8 @@ class GameView {
 			cometBeamWait = COMET_OVER_TOAST;
 			onCometOver();
 		}
-		if( pz < World.SHIP_Z ) returnToShip(true, false);
+		// el tiempo se ha acabado: sin perder el equipo ni curarse (no es una muerte), solo el oxigeno lleno al llegar a bordo
+		if( pz < World.SHIP_Z ) returnToShip(true, false, false);
 	}
 
 	/** Hero.heal */

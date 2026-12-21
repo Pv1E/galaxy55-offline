@@ -1,0 +1,41 @@
+# multijugador (anadido del port), con port/dev/mp_cometa_fin_guest.txt: el tiempo de la cometa del invitado se acaba con poca vida
+# (GameView.returnToShip, heal = false). mp serverlife da la vida que el servidor del anfitrion tiene del invitado (CLife): tras el
+# golpe, 37; al llegar a bordo la que lleva (unos 40 con la cura de la nave, no 100); echado (como una conexion cortada) y de vuelta
+# (jugador 3), la misma. Mayus+K en un planeta (CDeath) la llena. Con la compilacion con trazas "SERVER CDeath" y "SERVER CDied"
+# (ServerItems) se ve que el fin de la cometa no manda ninguna
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_cometa_fin_host.txt,port/dev/mp_cometa_fin_guest.txt" -Timeout 600
+setlang fr
+waitfor planet
+pseudo Alba
+comet force 0
+mp host 55334
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+waitfor mpplayers2 30000
+# el invitado, herido en su cometa
+waitfor mpsaidherido 90000
+wait 60
+mp serverlife 2
+mp say ver1
+# se le acaba el tiempo: a bordo con la vida que tenia
+waitfor mpsaidfin1 60000
+wait 20
+mp serverlife 2
+# echado, y vuelve con la misma
+mp admin 2 2
+waitfor mpsaidvuelta 90000
+wait 10
+mp serverlife 3
+# Mayus+K en un planeta: llena
+waitfor mpsaidfin2 90000
+wait 30
+mp serverlife 3
+mp say ver2
+waitfor mpsaidfin 40000
+wait 10
+mp leave
