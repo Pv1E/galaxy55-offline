@@ -1,0 +1,56 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_cometa_fin_host.txt. Aterriza en la cometa del sistema 0, baja al
+# suelo, recibe un golpe (hurt 63) y se le acaba el tiempo (comet time 1): vuelve a la nave con la vida que tenia y el oxigeno lleno.
+# El anfitrion le echa y vuelve a entrar: tiene la que tenia el servidor. Despues, herido en su planeta, Mayus+K: llena
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55334
+waitfor mapready 9000
+waitfor system 9000
+comet force 0
+wait 60
+expplanet 9
+waitfor window
+expbutton
+waitfor planet 9000
+wait 60
+planet
+wait 60
+hurt 63
+wait 90
+vitals
+mp say herido
+waitfor mpsaidver1 40000
+wait 10
+comet time 1
+until fade 0.97
+wait 3
+vitals
+mp say fin1
+waitfor mpend 9000
+wait 120
+mp join 55334
+waitfor mapready 9000
+waitfor system 9000
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 9000
+vitals
+mp say vuelta
+wait 60
+tp 40 40 top 0 -0.12
+wait 60
+hurt 37
+wait 90
+vitals
+press shift k
+release shift k
+until fade 0.97
+wait 3
+vitals
+mp say fin2
+waitfor mpsaidver2 40000
+mp say fin
+waitfor mpend 9000
