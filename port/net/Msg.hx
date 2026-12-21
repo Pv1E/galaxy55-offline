@@ -360,6 +360,9 @@ typedef NetGift = { id : Int, from : String, t : Float, items : Array<Null<{ k :
  * comerciante (px del sector; null, sin robot) y lo recorrido (Space.travel). Dentro de la nave nodriza llegando del mapa, tambien
  * donde esta en ella (mother, como SaveInfo.inMother; null, sin decir): solo lo sabe su juego
  */
+/** un panneau en bois con texto (Sign, ServerSigns): su celda en el planeta y sus Sign.LINES lineas */
+typedef NetSign = { x : Int, y : Int, z : Int, l : Array<String> };
+
 typedef NetMap = { pos : Array<Int>, ship : Null<{ x : Float, y : Float, sys : Int }>, robot : Null<{ x : Float, y : Float }>, traveled : Float,
 	mother : Null<{ x : Float, y : Float, z : Float, yaw : Float, pitch : Float }> };
 
@@ -494,6 +497,11 @@ enum ClientMsg {
 	 * guarda en su partida (ServerWorlds.tutoStep) si aun hay tutorial; acabarlo o pasarlo sigue siendo de CEcon
 	 */
 	CTuto( step : Int );
+	/**
+	 * protocolo 37: el texto del panneau en bois que acaba de poner en (x, y, z), al cerrar su ventana; vacio, se queda sin texto
+	 * (Esc). El servidor lo acepta una sola vez, del que lo puso (ServerSigns), y lo manda limpio a todos los del planeta (SSigns)
+	 */
+	CSignSet( x : Int, y : Int, z : Int, l1 : String, l2 : String, l3 : String );
 }
 
 enum ServerMsg {
@@ -598,6 +606,11 @@ enum ServerMsg {
 	 * (ServerWorlds.sharedKeep). Llega detras de SPlanetData si es asi, que la quita, y al cambiarla el propietario
 	 */
 	SSharedKeep( on : Bool );
+	/**
+	 * protocolo 37: panneaux en bois con texto del planeta (ServerSigns). Todos, justo despues de SPlanetData; uno, al escribirlo
+	 * quien lo puso. Un panneau roto se va con su bloque (SChanges): el cliente olvida el texto de una celda sin panneau (SignTexts)
+	 */
+	SSigns( list : Array<NetSign> );
 }
 
 /**
@@ -607,7 +620,7 @@ enum ServerMsg {
  */
 class Msg {
 
-	public static inline var PROTOCOL = 36;
+	public static inline var PROTOCOL = 37;
 	/** cambios de celdas en un mensaje, y bytes de un terreno descomprimido */
 	public static inline var CHANGES_MAX = 1 << 16;
 	public static inline var EDITS_MAX = 64 << 20;
@@ -686,6 +699,13 @@ class Msg {
 
 	/** CKub: clave de una ficha (un kube del editor: "editor:" + KubeCore.ID_MAX + variante) y veces juntas como mucho */
 	public static inline var KUB_KEY_MAX = 64;
+	/**
+	 * CSignSet: caracteres de una linea que se leen. Mas que Sign.LINE_MAX: una linea mas larga no corta la conexion, la rechaza
+	 * ServerSigns (el juego nunca la manda)
+	 */
+	public static inline var SIGN_LINE_READ = 64;
+	/** SSigns: panneaux de un mensaje como mucho (ServerSigns.PER_PLANET con margen) */
+	public static inline var SIGNS_MAX = 1024;
 	public static inline var KUB_COUNT_MAX = 4096;
 
 	/** casillas de un regalo (CGiftSend) y regalos que pueden esperar a un jugador (ServerGifts) */
@@ -909,6 +929,8 @@ class Msg {
 			w.uint(op); text(w, key, KUB_KEY_MAX); w.uint(n);
 		case CTuto(step):
 			w.uint(step);
+		case CSignSet(x, y, z, l1, l2, l3):
+			w.uint(x); w.uint(y); w.uint(z); text(w, l1, SIGN_LINE_READ); text(w, l2, SIGN_LINE_READ); text(w, l3, SIGN_LINE_READ);
 		}
 		return w.getBytes();
 	}
@@ -1056,6 +1078,10 @@ class Msg {
 			var op = r.uintIn(0, Kubindex.KubOp.MAX); var key = r.string(KUB_KEY_MAX); var n = r.uintIn(1, KUB_COUNT_MAX);
 			CKub(op, key, n);
 		case 50: CTuto(r.uintIn(0, TutoSetup.STEP_MAX));
+		case 51:
+			var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
+			var l1 = r.string(SIGN_LINE_READ); var l2 = r.string(SIGN_LINE_READ); var l3 = r.string(SIGN_LINE_READ);
+			CSignSet(x, y, z, l1, l2, l3);
 		case k: throw new NetReader.NetError("unknown client message " + k);
 		}
 		r.done();
@@ -1217,6 +1243,14 @@ class Msg {
 			w.uint(target);
 		case SSharedKeep(on):
 			w.bool(on);
+		case SSigns(list):
+			var n = list.length < SIGNS_MAX ? list.length : SIGNS_MAX;
+			w.uint(n);
+			for( i in 0...n ) {
+				var g = list[i];
+				w.uint(g.x); w.uint(g.y); w.uint(g.z);
+				for( k in 0...Sign.LINES ) text(w, k < g.l.length ? g.l[k] : "", Sign.LINE_MAX);
+			}
 		}
 		return w.getBytes();
 	}
@@ -1394,6 +1428,13 @@ class Msg {
 			SJoinSpot(x, y, z, yaw);
 		case 47: SJoinGo(r.uint());
 		case 48: SSharedKeep(r.bool());
+		case 49:
+			var n = r.count(SIGNS_MAX, 3 + Sign.LINES);
+			SSigns([for( _ in 0...n ) {
+				var x = r.uintIn(0, COORD_MAX); var y = r.uintIn(0, COORD_MAX); var z = r.uintIn(0, Z_MAX);
+				var l = [for( _ in 0...Sign.LINES ) r.string(Sign.LINE_MAX)];
+				{ x : x, y : y, z : z, l : l };
+			}]);
 		case k: throw new NetReader.NetError("unknown server message " + k);
 		}
 		r.done();

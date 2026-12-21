@@ -445,6 +445,16 @@ enum BlockKind {
 	BMarsStairsTurn1;
 	BMarsStairsTurn2;
 	BMarsStairsTurn3;
+	// anadidos del port: el panneau en bois (BFSign, Sign), 8 bloques seguidos: 4 colgados de una pared (como los tableaux) y 4
+	// sobre un pie, cada uno girado un cuarto de vuelta. El inventario solo lleva el primero; los demas salen al ponerlo
+	BWoodSign;
+	BWoodSignTurn1;
+	BWoodSignTurn2;
+	BWoodSignTurn3;
+	BWoodSignPost;
+	BWoodSignPostTurn1;
+	BWoodSignPostTurn2;
+	BWoodSignPostTurn3;
 }
 
 enum BlockModel {
@@ -531,6 +541,9 @@ enum BlockFlag {
 	// anadido del port: escalera (Stair). Son 4 bloques seguidos; turn = cuartos de vuelta desde el primero, que tiene la parte alta
 	// (el respaldo) en +y y el escalon en -y (0: respaldo en +y, 1: en -x, 2: en -y, 3: en +x, como BFOnWall)
 	BFStair( turn : Int );
+	// anadido del port: panneau en bois (Sign). Son 8 bloques seguidos; turn = 0..3 colgado de una pared (lleva tambien BFOnWall(turn))
+	// y 4..7 sobre un pie, con la tabla de cara al lado contrario de WALL_DX/WALL_DY[turn - 4] (su espalda ahi, como la pared)
+	BFSign( turn : Int );
 }
 
 typedef BlockData = {

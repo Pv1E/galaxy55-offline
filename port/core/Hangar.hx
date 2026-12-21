@@ -58,6 +58,8 @@ class Hangar {
 	public static function forbidden( b : Block ) : String {
 		if( b.hasProp(PLiquid) || b.hasProp(PLava) || b.propagate != null ) return "no_liquid";
 		if( b.k == BArtiBomb ) return "no_bomb";
+		// el panneau en bois: su texto es del planeta (SaveInfo.signs, ServerSigns), no viaja con la nave
+		if( b.sign >= 0 ) return "no_sign";
 		// EditorKubes.isEditor (aqui sin el juego: el servidor tambien lo mira)
 		if( b.k == BKubeEditor ) return "no_editor_kube";
 		return null;

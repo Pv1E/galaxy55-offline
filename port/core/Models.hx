@@ -22,9 +22,11 @@ class Models {
 	static inline var STRIDE = 6;
 	static var cache = new Map<Int, ModelData>();
 
-	/** la malla de un bloque dibujado como modelo: la de su BFModel (MCross si no tiene), o la de su placa si es un tableau */
+	/** la malla de un bloque dibujado como modelo: la de su BFModel (MCross si no tiene), la de su placa si es un tableau (o un
+	    panneau colgado) o la del panneau de pie (Sign) */
 	public static function of( b : Block ) : ModelData {
 		if( b.wall >= 0 && b.size != null ) return Painting.model(b);
+		if( b.sign >= 4 ) return Sign.model(b);
 		return get(b.model != null ? b.model : MCross);
 	}
 

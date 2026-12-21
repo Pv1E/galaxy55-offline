@@ -1244,7 +1244,7 @@ class GalaxyApp extends hxd.App {
 			chatBox.open();
 			captureMouse(false);
 		}
-		if( chatWasTyping && !chatBox.typing && state == Playing && game != null && !paletteOpen && chest == null ) captureMouse(true);
+		if( chatWasTyping && !chatBox.typing && state == Playing && game != null && !paletteOpen && chest == null && signEdit == null ) captureMouse(true);
 		chatWasTyping = chatBox.typing;
 		// Tab mantenido (un toque sigue siendo el excavador): la lista de jugadores
 		tabHeld = !chatBox.typing && !menu && hxd.Key.isDown(hxd.Key.TAB) ? tabHeld + dt : 0;
@@ -1262,7 +1262,8 @@ class GalaxyApp extends hxd.App {
 	 * mapa de estrellas), sin su pausa ni una pantalla o una ventana encima (robot comerciante, renunciar a un planeta...)
 	 */
 	function chatCanOpen() : Bool {
-		if( state == Playing ) return game != null && !paletteOpen && chest == null && (modal == null || modal.parent == null);
+		if( state == Playing ) return game != null && !paletteOpen && chest == null && signEdit == null && signClosedFrame != hxd.Timer.frameCount
+			&& (modal == null || modal.parent == null);
 		return state == Exploring && explorer != null && !explorer.paused && !menuOpen();
 	}
 
@@ -1283,14 +1284,14 @@ class GalaxyApp extends hxd.App {
 	function escapeOwned() : Bool {
 		if( state == Boot || state == Loading ) return false;
 		if( chatBox != null && chatKeys() ) return true;
-		if( (modal != null && modal.parent != null) || paletteOpen || state == Paused || chest != null ) return true;
+		if( (modal != null && modal.parent != null) || paletteOpen || state == Paused || chest != null || signEdit != null ) return true;
 		if( current != null && current.visible && current.parent != null && currentName != "main" ) return true;
 		if( state == Playing ) return game != null && game.piloting;
 		return state == Exploring && explorer != null && (explorer.paused || explorer.hasWindow());
 	}
 
 	function menuOpen() : Bool {
-		return state == Paused || paletteOpen || (current != null && current.visible && current.parent != null) || (modal != null && modal.parent != null);
+		return state == Paused || paletteOpen || signEdit != null || (current != null && current.visible && current.parent != null) || (modal != null && modal.parent != null);
 	}
 
 	/** Opciones multijugador: los minutos sin hacer nada antes de salir del servidor que se pueden elegir (0: nunca; ServerIdle) */
@@ -4534,6 +4535,7 @@ class GalaxyApp extends hxd.App {
 		closeContracts();
 		closeDatabase();
 		closeChest();
+		closeSign(null);
 		motherChests = null;
 		// una nave del hangar sin respuesta (la partida se ha cerrado antes): no se espera mas
 		hangarSave = null;
@@ -5628,6 +5630,7 @@ class GalaxyApp extends hxd.App {
 			showToast(toastFrame == hxd.Timer.frameCount && toast.visible ? line + "\n" + toast.text : line, 6);
 		};
 		game.onChest = openChest;
+		game.onSign = openSign;
 		game.onChestBreak = function(t) if( chest != null && chest.box == t ) closeChest();
 		if( game.info.mothership == true ) game.onHangarExit = backFromMothership;
 		if( game.hangar != null ) {
@@ -5983,6 +5986,56 @@ class GalaxyApp extends hxd.App {
 			return;
 		}
 		chest.setWaiting();
+	}
+
+	/** la ventana del panneau en bois recien puesto (SignEdit): se escribe su texto, una vez */
+	public var signEdit : SignEdit;
+	/** fotograma en el que se cerro: su Intro no abre el chat */
+	var signClosedFrame = -1;
+
+	/**
+	 * se acaba de poner un panneau en bois en (x, y, z) (GameView.onSign): su ventana. Como un panel: el juego sigue sin controles
+	 * (ni andar, ni pausa con Esc, ni chat con T o Intro) y el raton es de la ventana. Con otra ventana abierta se queda sin texto
+	 */
+	function openSign( x : Int, y : Int, z : Int ) {
+		if( game == null ) return;
+		if( signEdit != null || chest != null || shop != null || paletteOpen || (modal != null && modal.parent != null) ) {
+			game.setSignText(x, y, z, []);
+			return;
+		}
+		if( chatBox != null && chatBox.typing ) chatBox.close();
+		signEdit = new SignEdit(s2d, x, y, z);
+		captureMouse(false);
+		hud.visible = false;
+	}
+
+	/** se cierra la ventana del panneau: con lo escrito (vacio: Esc), o sin nada (null: el panneau ya no esta, se sale del juego) */
+	function closeSign( lines : Null<Array<String>> ) {
+		if( signEdit == null ) return;
+		var e = signEdit;
+		signEdit = null;
+		e.close();
+		signClosedFrame = hxd.Timer.frameCount;
+		if( game == null ) return;
+		if( lines != null ) game.setSignText(e.cx, e.cy, e.cz, lines);
+		hud.visible = true;
+		if( state == Playing ) {
+			captureMouse(true);
+			game.releaseAction();
+		}
+	}
+
+	/** cada imagen con la ventana del panneau: se cierra con lo escrito, o sin nada si el panneau ya no esta o el jugador se ha ido */
+	function updateSign( pad : hxd.Pad ) {
+		var e = signEdit;
+		var w = game.world;
+		var dx = game.wrapDist(e.cx + 0.5 - game.px), dy = game.wrapDist(e.cy + 0.5 - game.py), dz = e.cz + 0.5 - game.pz;
+		if( !Sign.isSign(w.block(e.cx, e.cy, e.cz)) || dx * dx + dy * dy + dz * dz > 12 * 12 ) {
+			closeSign(game.net != null ? [] : null);
+			return;
+		}
+		var lines = e.update(pad);
+		if( lines != null ) closeSign(lines);
 	}
 
 	function closeChest() {
@@ -6502,7 +6555,7 @@ class GalaxyApp extends hxd.App {
 		return switch( m ) {
 		// no las posiciones de los demas ni las explosiones: viejas no sirven (en el hangar se seguirian juntando)
 		case SChanges(_), SSetResult(_, _, _), SReduceWater, SAddLoot(_), SDeleteLoot(_), SLootCount(_, _), SLootRest(_, _, _, _),
-			SChest(_, _, _, _, _, _), SShipCells(_): true;
+			SChest(_, _, _, _, _, _), SShipCells(_), SSigns(_): true;
 		default: false;
 		}
 	}
@@ -7337,6 +7390,13 @@ class GalaxyApp extends hxd.App {
 				game.update(dt, false, pad);
 				if( game == null || state != Playing ) return;
 				game.updateCamera();
+			} else if( signEdit != null ) {
+				// la ventana del panneau en bois: el juego sigue sin controles; Esc e Intro son suyos (ni pausa ni chat)
+				game.stopSounds();
+				game.update(dt, false, pad);
+				if( game == null || state != Playing ) return;
+				if( signEdit != null ) updateSign(pad);
+				game.updateCamera();
 			} else if( paletteOpen ) {
 				game.stopSounds();
 				if( shop != null ) {
@@ -7470,7 +7530,7 @@ class GalaxyApp extends hxd.App {
 		}
 		if( invBar != null ) invBar.visible = state == Playing || state == Paused;
 		cross.visible = state == Playing && game != null && game.laserActive;
-		dot.visible = state == Playing && game != null && !game.piloting && !paletteOpen && (chest == null || chestDrag) && !cross.visible;
+		dot.visible = state == Playing && game != null && !game.piloting && !paletteOpen && signEdit == null && (chest == null || chestDrag) && !cross.visible;
 		var fade = (state == Playing || state == Paused) && game != null ? Math.min(0.999, game.enteringShip) : 0.;
 		fadeRect.visible = fade > 0;
 		fadeRect.alpha = fade;
@@ -8119,7 +8179,7 @@ class GalaxyApp extends hxd.App {
 	    el casco y el HUD se ocultan un momento) y mira si queda magenta en algun punto de los cuatro bordes de la ventana. Se
 	    usa un color y no el alfa porque el mapa de estrellas suma sus capas (blend Add): su alfa es 1 aunque deje ver el fondo. */
 	public function devCover( ?name : String ) : String {
-		var top : h2d.Object = shop != null ? shop : contracts != null ? contracts : database != null ? database : invScreen != null ? invScreen : storage != null ? storage : chest != null ? chest : palette != null ? palette : explorer != null ? explorer : current != null ? ui : null;
+		var top : h2d.Object = shop != null ? shop : contracts != null ? contracts : database != null ? database : invScreen != null ? invScreen : storage != null ? storage : chest != null ? chest : signEdit != null ? signEdit : palette != null ? palette : explorer != null ? explorer : current != null ? ui : null;
 		if( top == null ) return "nada abierto";
 		IconMesh.Icons.flush();
 		var hidden = [];

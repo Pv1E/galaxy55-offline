@@ -62,6 +62,11 @@ class Block {
 	 * respaldo (la parte alta) esta en WALL_DX/WALL_DY[stair] desde el centro de su celda; el escalon, en el lado contrario
 	 */
 	public var stair : Int;
+	/**
+	 * Anadido del port: panneau en bois (BFSign, Sign): su puesto entre sus 8 bloques seguidos (-1: no lo es). 0..3 colgado de una
+	 * pared (con wall = el mismo giro), 4..7 sobre un pie con la espalda en WALL_DX/WALL_DY[sign - 4]. El primero es el del inventario
+	 */
+	public var sign : Int;
 
 	/**
 	 * dureza resuelta (la de DataGen.FAMILIES o el power propio del bloque, Block.resolveMining): un bloque se rompe en
@@ -110,6 +115,7 @@ class Block {
 		magnets = 7;
 		wall = -1;
 		stair = -1;
+		sign = -1;
 		family = FStandard;
 		familyFrom = FFDefault;
 		drop = this;
@@ -173,6 +179,7 @@ class Block {
 		if( b == null ) return index == 0;
 		if( wall >= 0 && b.wall >= 0 && b.index - b.wall == index - wall ) return true;
 		if( stair >= 0 && b.stair >= 0 && b.index - b.stair == index - stair ) return true;
+		if( sign >= 0 && b.sign >= 0 && b.index - b.sign == index - sign ) return true;
 		return b == this || covered == b || uncover == b || flip == b || toggle == b;
 	}
 
@@ -190,11 +197,18 @@ class Block {
 		return all[index - stair + (turn & 3)];
 	}
 
+	/** panneau (BFSign): el de sus 8 bloques sobre un pie con la espalda en el giro turn (0..3); null si no es un panneau */
+	public function signPost( turn : Int ) : Block {
+		if( sign < 0 ) return null;
+		return all[index - sign + 4 + (turn & 3)];
+	}
+
 	public function toString() {
 		return index + "#" + Std.string(k);
 	}
 
 	public function getMain() {
+		if( sign > 0 ) return all[index - sign].getMain();
 		if( wall > 0 ) return all[index - wall].getMain();
 		if( stair > 0 ) return all[index - stair].getMain();
 		if( uncover != null ) return uncover.getMain();
@@ -205,6 +219,7 @@ class Block {
 
 	public function getDrop() {
 		if( !hasProp(PCanPick) ) return null;
+		if( sign > 0 ) return all[index - sign].getDrop();
 		if( wall > 0 ) return all[index - wall].getDrop();
 		if( stair > 0 ) return all[index - stair].getDrop();
 		if( uncover != null ) return uncover.getDrop();
@@ -370,6 +385,8 @@ class Block {
 					b.wall = t;
 				case BFStair(t):
 					b.stair = t;
+				case BFSign(t):
+					b.sign = t;
 				case BFAlpha(_), BFColor(_), BFDamage(_), BFSlippy, BFHeal(_), BFJump(_), BFNoOptimize, BFScroll(_):
 					// nothing
 				}

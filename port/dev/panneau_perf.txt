@@ -1,0 +1,50 @@
+# Coste de los panneaux en bois (SignTexts): 100 en el campo de vision, sin texto y con un texto distinto cada uno (100 texturas),
+# media, mediana, p95 y maximo por imagen; dos vueltas (el PC mete ruido). Al final, la perdida de las texturas (signlost): se
+# repintan todas.
+#   powershell -File port/dev/devrun.ps1 -Script port/dev/panneau_perf.txt -Timeout 300 -Extra "--novsync --lang=fr"
+wait 3
+planet
+wait 30
+creative
+filla 40 40 90 92 57 90 none
+filla 40 40 90 92 56 56 BRock
+wait 10
+tp 64.5 52.5 57.01 1.57 -0.25
+waitfor ground
+lookat 64.5 64.5 57.3
+wait 60
+perf start
+wait 300
+perf stop vacio
+filla 60 60 69 69 57 57 BWoodSignPost
+wait 60
+perf start
+wait 300
+perf stop 100_sin_texto
+signall 30 Panneau %i%|deuxieme ligne|troisieme ligne
+wait 60
+print signs
+perf start
+wait 300
+perf stop 100_con_texto
+print gpu
+shot panneau_perf
+filla 60 60 69 69 57 57 none
+wait 60
+perf start
+wait 300
+perf stop vacio
+filla 60 60 69 69 57 57 BWoodSignPost
+wait 60
+perf start
+wait 300
+perf stop 100_sin_texto
+signall 30 Panneau %i%|deuxieme ligne|troisieme ligne
+wait 60
+perf start
+wait 300
+perf stop 100_con_texto
+signlost
+wait 5
+print signs
+quit

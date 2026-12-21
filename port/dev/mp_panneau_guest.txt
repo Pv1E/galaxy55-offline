@@ -1,0 +1,23 @@
+# multijugador (anadido del port): el invitado de port/dev/mp_panneau_host.txt. Al aterrizar ve el panneau escrito antes de llegar;
+# luego el que escribe el anfitrion con el alli
+setlang fr
+waitfor planet
+pseudo Brune
+wait 300
+mp join 55341
+waitfor map 9000
+waitfor mpforeign 9000
+wait 60
+mp landforeign
+waitfor planet 9000
+wait 60
+print signs
+mp say la
+waitfor mpsaidecrit 60000
+wait 30
+print signs
+tp 37.5 42 top 0 -0.15
+wait 60
+shot mp_panneau_invite
+mp say vu
+waitfor mpend 9000

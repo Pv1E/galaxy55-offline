@@ -1223,6 +1223,25 @@ class Dev {
 					if( n > 0 ) cs.push({ c : ck, n : n });
 					g.inv.display();
 				case "hand": g.setSlot(bk(a[1])); // hand Bloque: lo pone en la casilla elegida, como la paleta creativa
+				case "signtext":
+					// signtext X Y Z linea1|linea2|linea3: el texto del panneau de esa celda, como al cerrar su ventana (GameView.setSignText)
+					var rest = unescape(l.split(" ").slice(4).join(" "));
+					g.setSignText(Std.parseInt(a[1]), Std.parseInt(a[2]), Std.parseInt(a[3]), rest.split("|"));
+				case "signall":
+					// signall R linea1|linea2|linea3: ese texto en todos los panneaux a menos de R bloques del jugador (pruebas de rendimiento:
+					// %i% es el numero de cada uno, para que no compartan textura)
+					var r = Std.parseInt(a[1]), rest = unescape(l.split(" ").slice(2).join(" ")), n = 0;
+					var cx = Std.int(g.px), cy = Std.int(g.py), cz = Std.int(g.pz);
+					for( dx in -r...r + 1 ) for( dy in -r...r + 1 ) for( dz in -r...r + 1 ) {
+						var x = cx + dx, y = cy + dy, z = cz + dz;
+						if( z < 1 || z >= World.SHIP_Z ) continue;
+						if( !Sign.isSign(w.block(x, y, z)) ) continue;
+						g.setSignText(x, y, z, rest.split("%i%").join("" + (++n)).split("|"));
+					}
+					Sys.println("signall: " + n + " panneaux");
+				case "signlost":
+					// signlost: las texturas de los panneaux, perdidas como con el contexto del navegador (se repintan: print signs)
+					g.signs.devLose();
 				case "find":
 					if( !findPlace(w, g, a) ) findBlock(w, g, a[1], a.length > 2 ? Std.parseInt(a[2]) : 64);
 				case "bench":
@@ -2943,6 +2962,11 @@ class Dev {
 			var wait = link == null ? "" : "  espera: servidor " + (link.serverMs < 0 ? "-" : Std.int(link.serverMs) + " ms") + ", al soltar " + (link.showMs < 0 ? "-" : Std.int(link.showMs) + " ms");
 			Sys.println("cantina: " + (c == null ? "cerrada" : "abierta [" + items(c.box) + "]" + (c.waiting ? " (en espera)" : "")) + "  guardadas: " + (g.info.chests == null ? "" : [for( e in g.info.chests ) e.key + " [" + items(e.t) + "]"].join(", ")) + wait);
 		case "deathdrops": Sys.println("dejado: " + DeathDropsPlay.devInfo(g));
+		case "signs":
+			// panneaux en bois: los textos del mundo (SignTexts), los de la partida (solo) y la ventana
+			var e = app.signEdit;
+			Sys.println("panneaux: " + g.signs.devInfo() + "  ventana: " + (e == null ? "cerrada" : e.devInfo()) + "  guardados: "
+				+ (g.info.signs == null ? "" : [for( s in g.info.signs ) s.key + " [" + s.l.join("|") + "]"].join(", ")));
 		case "shake":
 			// temblor, subida de la camara y del HUD (en pixeles de la ventana) de este fotograma, y segundos de juego
 			inline function r( v : Float ) return Math.round(v * 1000) / 1000;

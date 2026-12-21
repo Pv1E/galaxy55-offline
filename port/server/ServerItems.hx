@@ -36,6 +36,10 @@ class PlanetItems {
 	public var dirtyChests = new Map<String, Bool>();
 	public var dirtyLoot = new Map<Int, Bool>();
 	public var bombs = new Array<{ x : Int, y : Int, z : Int }>();
+	/** panneaux en bois (ServerSigns): "x,y,z" -> sus lineas, los cambiados por guardar y los recien puestos que esperan su texto (de quien) */
+	public var signs = new Map<String, Array<String>>();
+	public var dirtySigns = new Map<String, Bool>();
+	public var signWait = new Map<String, Session>();
 	public var nextId = 1;
 	public function new() {}
 }
@@ -267,6 +271,7 @@ class ServerItems {
 	/** lo que suelta un bloque roto (Game.blockBreak), y lo que tenia si era una cantina */
 	public function onBreak( inst : PlanetInstance, x : Int, y : Int, z : Int, b : Block, creative : Bool ) {
 		if( b.hasProp(PContainer) ) spillChest(inst, x, y, z);
+		if( b.sign >= 0 ) worlds.signs.removed(inst, x, y, z);
 		var get = b.getDrop();
 		if( get == null || creative ) return;
 		var chance = b.getMain().getDropChance();
@@ -689,6 +694,7 @@ class ServerItems {
 					var req = old.requiredPower != null ? old.requiredPower : old.matter.requiredPower;
 					if( req != null && req < 0 ) continue;
 					if( old.hasProp(PContainer) ) spillChest(inst, bx, by, bz);
+					if( old.sign >= 0 ) worlds.signs.removed(inst, bx, by, bz);
 					w.setBlock(bx, by, bz, null);
 					inst.process.onSet(bx, by, bz, old, null);
 					if( old.k == BArtiBomb && (dx != 0 || dy != 0 || dz != 0) ) inst.items.bombs.push({ x : bx, y : by, z : bz });

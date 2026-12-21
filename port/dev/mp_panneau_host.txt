@@ -1,0 +1,50 @@
+# multijugador (anadido del port), con port/dev/mp_panneau_guest.txt: panneaux en bois. El anfitrion escribe uno antes de que
+# llegue el invitado (le llega al aterrizar: SSigns tras SPlanetData) y otro con el invitado ya alli (le llega al escribirse). Su
+# propio texto lo ve cuando el servidor lo acepta (el eco de SSigns).
+# port/dev/multirun.ps1 -ScriptList "port/dev/mp_panneau_host.txt,port/dev/mp_panneau_guest.txt" -Timeout 900
+setlang fr
+waitfor planet
+pseudo Alba
+mp host 55341
+waitfor map 6000
+waitfor system
+expplanet 0
+waitfor window
+expbutton
+waitfor planet 6000
+wait 30
+mp access 0 1
+slot 1
+hand BWoodSign
+tp 40.5 40.5 top 0 -0.9
+waitfor ground
+wait 30
+print select
+key place
+wait 3
+unkey
+wait 20
+type Avant Brune
+tap enter
+wait 30
+print signs
+waitfor mpplayers2 30000
+wait 60
+mp invite 0 2 0
+waitfor mpsaidla 60000
+tp 40.5 43.5 top 0 -0.9
+waitfor ground
+wait 30
+key place
+wait 3
+unkey
+wait 20
+type Pour Brune
+tap down
+type Été œuvre
+tap enter
+wait 30
+print signs
+mp say ecrit
+waitfor mpsaidvu 60000
+wait 30

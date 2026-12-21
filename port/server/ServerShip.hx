@@ -83,7 +83,8 @@ class ServerShip {
 				ok = true;
 			} else if( gi > 0 && cur == null ) {
 				var b = Block.all[gi];
-				if( b.type != BTWater && worlds.items.consumeForPlace(s, slot, gi) ) {
+				// ni agua ni panneau en bois (su texto es del planeta: Hangar.forbidden, GameView.place)
+				if( b.type != BTWater && b.sign < 0 && worlds.items.consumeForPlace(s, slot, gi) ) {
 					world.setBlock(x, y, z, b);
 					c.engine.add(b, x - c.x, y - c.y, z - c.z);
 					worlds.kub.placed(s, b);

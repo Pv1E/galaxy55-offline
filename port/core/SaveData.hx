@@ -160,6 +160,11 @@ typedef SaveInfo = {
 	@:optional var inMother : MotherPos;
 	/** contenido de las cantinas (cofres): clave "s:x,y,z" en la nave o "p<planeta>:x,y,z" en un planeta */
 	@:optional var chests : Array<{ key : String, t : Protocol.BlockInventory }>;
+	/**
+	 * texto de los panneaux en bois (Sign, anadido del port), en solo: clave "p<planeta>:x,y,z" como la de una cantina y sus
+	 * Sign.LINES lineas. En multijugador los lleva el servidor (ServerSigns)
+	 */
+	@:optional var signs : Array<{ key : String, l : Array<String> }>;
 	/** equipo dejado al morir o con Mayus+K (DeathDrops, anadido del port): un Conteneur ESCorp pequeno en el sitio, sin caducar */
 	@:optional var deathDrops : Array<DeathDrops.DeathDropInfo>;
 	/** opcion de la partida (Nueva partida > Personalizar, Continuar > Modificar): false = morir y Mayus+K no dejan el equipo en
@@ -418,6 +423,17 @@ class SaveData {
 		return [for( c in arr(o) ) { key : Std.string(c.key), t : readSlots(c.t) }];
 	}
 
+	/** los panneaux guardados, con sus lineas limpias (Sign.clean); uno sin texto no se guarda */
+	static function readSigns( o : Dynamic ) : Array<{ key : String, l : Array<String> }> {
+		if( o == null ) return null;
+		var out = [];
+		for( e in arr(o) ) {
+			var l = Sign.clean(e.l == null ? [] : strs(e.l));
+			if( e.key != null && !Sign.isBlank(l) ) out.push({ key : Std.string(e.key), l : l });
+		}
+		return out;
+	}
+
 	static function readComet( o : Dynamic ) : CometInfo {
 		if( o == null ) return null;
 		return { sys : int(o.sys), slot : int(o.slot), left : o.left != null ? num(o.left) : 0 };
@@ -509,6 +525,7 @@ class SaveData {
 			contracts : field("contracts", function() return readContracts(o.contracts)),
 			special : field("special", function() return readSpecial(o.special)),
 			chests : field("chests", function() return readChests(o.chests)),
+			signs : field("signs", function() return readSigns(o.signs)),
 			shipData : o.shipData != null ? Std.string(o.shipData) : null,
 			upgrades : field("upgrades", function() return strs(o.upgrades)),
 			upgradeLevels : field("upgradeLevels", function() return readLevels(o.upgradeLevels)),

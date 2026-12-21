@@ -32,6 +32,8 @@ class ServerWorlds {
 	public var life(default, null) : ServerLife;
 	/** la Base de datos ESCorp de cada uno (SaveInfo.kub) */
 	public var kub(default, null) : ServerKub;
+	/** los panneaux en bois con texto de los planetas (planet_signs) */
+	public var signs(default, null) : ServerSigns;
 	/** pruebas (port/headless/NetTest.hx): semilla de todas las partidas nuevas, para tener siempre el mismo terreno */
 	public static var fixedSeed : Null<Int> = null;
 	var tickAcc = 0.;
@@ -63,6 +65,7 @@ class ServerWorlds {
 		map = new ServerMap(this);
 		life = new ServerLife(this);
 		kub = new ServerKub(this);
+		signs = new ServerSigns(this, server, db);
 	}
 
 	// ---------------------------------------------------------------- partidas de los jugadores
@@ -204,6 +207,7 @@ class ServerWorlds {
 		if( inst != null ) {
 			s.send(planetData(s, inst));
 			sendSharedKeep(s, inst);
+			signs.sendAll(s, inst);
 		}
 	}
 
@@ -567,6 +571,7 @@ class ServerWorlds {
 		var created : PlanetInstance = null;
 		inst = created = new PlanetInstance(row, db.loadEdits(gkey), function( x, y, z, b ) items.onBreak(created, x, y, z, b, false), function( x, y, z, b ) items.lavaBomb(created, x, y, z));
 		items.load(inst);
+		signs.load(inst);
 		instances.set(gkey, inst);
 		server.files.log("planet " + gkey + " loaded (" + row.biome + ", " + row.size + ")");
 		return inst;
@@ -701,6 +706,7 @@ class ServerWorlds {
 		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, row.events != null ? row.events : "", row.shipAt,
 			NetZip.packInts(currentEdits(inst)), server.db.displayOf(row.owner), s.rights));
 		sendSharedKeep(s, inst);
+		signs.sendAll(s, inst);
 		seedTutorial(inst);
 	}
 
@@ -772,6 +778,7 @@ class ServerWorlds {
 		s.joinWatch = { target : t.id, x : a == null ? -1. : a.x, y : a == null ? -1. : a.y, sent : spot != null };
 		s.send(planetData(s, inst));
 		sendSharedKeep(s, inst);
+		signs.sendAll(s, inst);
 		server.files.log(s.display + " joins " + t.display + " on " + row.gkey + (s.rights & RVisitor != 0 ? " (look only)" : "")
 			+ (spot != null ? " near them" : ""));
 	}
@@ -946,6 +953,7 @@ class ServerWorlds {
 		saveRecord(s);
 		server.files.log(s.display + " lands on comet " + row.gkey + " (" + p.biome + ")");
 		s.send(SPlanetData(inst.key, row.seed, row.biome, row.size, row.gen, "", "", NetZip.packInts(currentEdits(inst)), server.db.displayOf(s.uid), s.rights));
+		signs.sendAll(s, inst);
 	}
 
 	/** se va de su cometa (despega o se desconecta): ya no vuelve (Comets.leave) y la cometa se borra con sus cambios. true si lo estaba */
@@ -1522,7 +1530,7 @@ class ServerWorlds {
 		}
 	}
 
-	function near( s : Session, inst : PlanetInstance, x : Int, y : Int, z : Int ) : Bool {
+	public function near( s : Session, inst : PlanetInstance, x : Int, y : Int, z : Int ) : Bool {
 		var p = s.pos;
 		// muerto por el anti-triche y aun no en su nave: no toca nada
 		if( p == null || server.cheat.dead(s) ) return false;
@@ -1616,6 +1624,8 @@ class ServerWorlds {
 			if( !s.creative ) items.sendInv(s);
 			server.stats.add("place", 1);
 			kub.placed(s, b);
+			// panneau en bois: la celda espera su texto, de s (CSignSet)
+			if( b.sign >= 0 ) signs.placed(s, inst, x, y, z);
 		default:
 		}
 	}
@@ -1674,6 +1684,8 @@ class ServerWorlds {
 			if( s.record != null ) econ.handle(s, seq, op, a, n);
 		case CTuto(step):
 			tutoStep(s, step);
+		case CSignSet(x, y, z, l1, l2, l3):
+			if( s.record != null ) signs.message(s, x, y, z, [l1, l2, l3]);
 		case CShipMove(x, y):
 			// el punto de aterrizaje del planeta lo mueve solo su propietario (pilotando); los demas llevan alli su nave
 			var inst = s.instance;
@@ -1853,6 +1865,7 @@ class ServerWorlds {
 		if( !inst.ready() ) return;
 		for( c => pairs in inst.world.takeDirty() ) db.saveEditChunk(inst.key, c, pairs);
 		items.save(inst);
+		signs.save(inst);
 	}
 
 	/** todo lo cambiado, en una transaccion */
@@ -1877,7 +1890,8 @@ class ServerWorlds {
 	 */
 	function persist( insts : Array<PlanetInstance>, records : Map<String, Session> ) : Bool {
 		var marks = [for( inst in insts ) if( inst.ready() ) { inst : inst, chunks : [for( c in inst.world.dirty.keys() ) c],
-			chests : [for( k in inst.items.dirtyChests.keys() ) k], loot : [for( k in inst.items.dirtyLoot.keys() ) k] }];
+			chests : [for( k in inst.items.dirtyChests.keys() ) k], loot : [for( k in inst.items.dirtyLoot.keys() ) k],
+			signs : [for( k in inst.items.dirtySigns.keys() ) k] }];
 		try {
 			db.begin();
 			for( inst in insts ) saveInstance(inst);
@@ -1896,6 +1910,7 @@ class ServerWorlds {
 				for( c in m.chunks ) m.inst.world.dirty.set(c, true);
 				for( k in m.chests ) m.inst.items.dirtyChests.set(k, true);
 				for( k in m.loot ) m.inst.items.dirtyLoot.set(k, true);
+				for( k in m.signs ) m.inst.items.dirtySigns.set(k, true);
 			}
 			if( !persistFailing ) server.files.log("cannot save the world (" + e + "): retrying every second");
 			persistFailing = true;

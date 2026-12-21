@@ -168,6 +168,9 @@ class GameView {
 		inv.onContent = function() Kubindex.scan(info, inv.inv);
 		Kubindex.scan(info, inv.inv);
 		drops = new Drops(world, atlas);
+		signs = new SignTexts(world);
+		signs.onStale = forgetSign;
+		loadSigns();
 		process = new WorldProcess(world, (x, y, z, b) -> breakBlock(x, y, z, b, true));
 		process.lavaBombFn = lavaBomb;
 		fx = new Fx(world, atlas);
@@ -652,6 +655,7 @@ class GameView {
 		parts.dispose();
 		hand.dispose();
 		drops.dispose();
+		signs.dispose();
 	}
 
 	/** solo para pruebas automaticas: mantiene el jetpack pulsado */
@@ -2231,6 +2235,8 @@ class GameView {
 		if( heatRefused(x, y, z, put) ) return false;
 		var tmp : Block;
 		if( put.wall >= 0 ) return (tmp = world.block(s.x, s.y, s.z)) != null && tmp.hasMagnet(LeftRight);
+		// un panneau de pie (Sign), sobre el bloque de debajo
+		if( put.sign >= 4 ) return (tmp = world.block(x, y, z - 1)) != null && tmp.hasMagnet(Up);
 		if( hand.canPut(Up) && (tmp = world.block(x, y, z + 1)) != null && tmp.hasMagnet(Down) ) return true;
 		if( hand.canPut(Down) && (tmp = world.block(x, y, z - 1)) != null && tmp.hasMagnet(Up) ) return true;
 		if( hand.canPut(LeftRight) ) {
@@ -2254,6 +2260,14 @@ class GameView {
 	 * apuntado de lado (como un tableau) y, apuntando a un suelo, a un techo o en diagonal, del lado al que mira el jugador.
 	 */
 	public function placedBlock( s : Select, hand : Block ) : Block {
+		if( hand.sign >= 0 ) {
+			// panneau en bois (Sign): apuntando al lado de un bloque, colgado de el como un tableau; apuntando a un suelo, de pie y de
+			// cara al jugador (la espalda hacia donde mira, como el respaldo de una escalera). Ni en un techo ni en diagonal
+			var dx = Std.int(wrapDist(s.x - s.tx)), dy = Std.int(wrapDist(s.y - s.ty));
+			if( s.z == s.tz ) return hand.onWall(dx, dy);
+			if( s.tz == s.z + 1 && dx == 0 && dy == 0 ) return hand.signPost(Stair.turnFromYaw(yaw));
+			return null;
+		}
 		if( hand.stair >= 0 ) {
 			var dx = Std.int(wrapDist(s.x - s.tx)), dy = Std.int(wrapDist(s.y - s.ty));
 			var t = s.z == s.tz ? Stair.turnFor(dx, dy) : -1;
@@ -2274,6 +2288,8 @@ class GameView {
 		if( why == null && hangar == null && s.tz >= World.SHIP_Z && ship.inCraft(s.tx, s.ty, s.tz) ) why = Tutorial.synthRule(info, hand);
 		// el agua (y la fuente de cascada) no se pone en la esfera de una braise solidificada: se queda en la mano
 		if( why == null && heatRefused(s.tx, s.ty, s.tz, hand) ) why = Lang.t("place.heat_water");
+		// el panneau en bois solo en un planeta: su texto no viaja con la nave (en el hangar lo dice Hangar.forbidden)
+		if( why == null && hand.sign >= 0 && (s.tz >= World.SHIP_Z || info.mothership == true) ) why = Lang.t("hangar.no_sign");
 		if( why != null ) {
 			if( !placedHold ) {
 				hangarRefused = why;
@@ -2316,6 +2332,8 @@ class GameView {
 		}
 		Kubindex.placed(info, put);
 		select = null;
+		// panneau en bois: la ventana para escribir su texto (GalaxyApp), una sola vez
+		if( put.sign >= 0 && !inShip && hangar == null && onSign != null ) onSign(wrapI(x), wrapI(y), z);
 	}
 
 	/** Game.blockBreak: suelta lo que corresponda (con su probabilidad) y quita el bloque. */
@@ -2427,6 +2445,66 @@ class GameView {
 	public var onChest : Protocol.BlockInventory -> Void;
 	public var onChestBreak : Protocol.BlockInventory -> Void;
 
+	// ---------------------------------------------------------------- panneaux en bois (Sign)
+
+	/** el texto de los panneaux del mundo (SignTexts): en solo, los de SaveInfo.signs; en multijugador, los del servidor (NetGame) */
+	public var signs(default, null) : SignTexts;
+	/** se acaba de poner un panneau en (x, y, z): la ventana para escribir su texto (GalaxyApp.openSign) */
+	public var onSign : Int -> Int -> Int -> Void;
+
+	/** clave de un panneau en SaveInfo.signs: planeta y celda, como la de una cantina (chestKey) */
+	function signKey( x : Int, y : Int, z : Int ) : String {
+		return "p" + (info.uni != null ? info.uni.planetId : 0) + ":" + Sign.cellKey(wrapI(x), wrapI(y), z);
+	}
+
+	/** solo: los panneaux con texto de este planeta (los de la partida); ni en el hangar ni en la nave nodriza */
+	function loadSigns() {
+		if( info.signs == null || hangar != null || info.mothership == true || info.hangar == true ) return;
+		var prefix = "p" + (info.uni != null ? info.uni.planetId : 0) + ":";
+		for( e in info.signs ) {
+			if( !StringTools.startsWith(e.key, prefix) ) continue;
+			var c = e.key.substr(prefix.length).split(",");
+			var x = Std.parseInt(c[0]), y = Std.parseInt(c[1]), z = Std.parseInt(c[2]);
+			if( c.length != 3 || x == null || y == null || z == null || x < 0 || y < 0 || x >= world.size || y >= world.size || z < 0 || z >= World.SHIP_Z ) continue;
+			signs.set(x, y, z, e.l);
+		}
+	}
+
+	/** el panneau de (x, y, z) ya no esta (roto, explotado): su texto se va con el; en solo, tambien de la partida */
+	function forgetSign( x : Int, y : Int, z : Int ) {
+		signs.remove(x, y, z);
+		if( net != null || info.signs == null ) return;
+		var k = signKey(x, y, z);
+		for( e in info.signs ) if( e.key == k ) {
+			info.signs.remove(e);
+			break;
+		}
+	}
+
+	/**
+	 * el texto del panneau recien puesto en (x, y, z), al cerrar su ventana (vacio: Esc). En multijugador lo guarda el servidor, que
+	 * lo manda a todos, tambien a este juego (ServerSigns: una sola vez, del que lo puso; si lo rechaza, no se ve), y se le manda
+	 * tambien vacio (ya no espera texto). En solo, a la partida si sigue alli
+	 */
+	public function setSignText( x : Int, y : Int, z : Int, lines : Array<String> ) {
+		lines = Sign.clean(lines);
+		x = wrapI(x);
+		y = wrapI(y);
+		if( net != null ) {
+			net.sentSign(x, y, z, lines);
+			return;
+		}
+		if( !Sign.isSign(world.block(x, y, z)) || Sign.isBlank(lines) ) return;
+		if( info.signs == null ) info.signs = [];
+		var k = signKey(x, y, z);
+		for( e in info.signs ) if( e.key == k ) {
+			info.signs.remove(e);
+			break;
+		}
+		info.signs.push({ key : k, l : lines });
+		signs.set(x, y, z, lines);
+	}
+
 	/** zona de sintetizador de la nave o hangar: alli se excava x4 y sin cargas (mine) y lo que se rompe se recupera siempre */
 	function inCraftZone( x : Int, y : Int, z : Int ) : Bool {
 		return hangar != null || (z >= World.SHIP_Z && ship.inCraft(x, y, z));
@@ -2435,6 +2513,7 @@ class GameView {
 	public function breakBlock( x : Int, y : Int, z : Int, b : Block, isProcess = false ) {
 		shake += 0.05 * Math.random(); // temblor (Game.blockBreak)
 		if( b.hasProp(PContainer) && net == null ) breakChest(x, y, z);
+		if( b.sign >= 0 ) forgetSign(wrapI(x), wrapI(y), z);
 		var get = b.getDrop();
 		// multijugador: lo que se suelta lo crea el servidor (en el planeta, ServerItems; en la nave, ServerShip)
 		if( get != null && !creative && net == null ) {
@@ -2605,6 +2684,7 @@ class GameView {
 		world.updateWrap(px, py);
 		// la mano va pegada a la camara de este fotograma (antes usaba la del anterior y temblaba al andar)
 		hand.update(handBlock(), c, bobX, bobY);
+		signs.update(c.pos.x, c.pos.y, c.pos.z);
 	}
 
 	/** camara de pilotar (anadido del port): fuera de la nave, detras y arriba, mirando a su centro; el raton la gira.
@@ -2626,5 +2706,6 @@ class GameView {
 		for( r in robots ) r.update(1 / 60, px, py, pz);
 		world.updateWrap(px, py);
 		hand.update(null, c, 0, 0);
+		signs.update(c.pos.x, c.pos.y, c.pos.z);
 	}
 }

@@ -131,7 +131,7 @@ Commands: `node build/server.js --db-sync` (create the missing tables and exit),
 
 ## Database
 
-Tables: `players`, `identities`, `planets`, `planet_edits`, `planet_chests`, `planet_loot`, `meta`, `server_files` and `kubes`
+Tables: `players`, `identities`, `planets`, `planet_edits`, `planet_chests`, `planet_loot`, `planet_signs`, `meta`, `server_files` and `kubes`
 (not read: official blocks only); for the accounts, `web_sessions` (Eternaltwin sessions: the SHA-256 of the cookie, never the
 cookie itself; 30 days) and `web_files` (lonely worlds, settings and identity of each account, with the previous version of each
 file; 2 MiB per file, 50 MiB and three worlds per account). These two are not read into memory: each HTTP request queries them.
