@@ -4464,10 +4464,18 @@ class GalaxyApp extends hxd.App {
 			box.done();
 			modalScroll = box;
 		}
-		var no = new Button(m, noLabel != null ? noLabel : Lang.t("no"), 210, 52);
-		var yes = new Button(m, yesLabel != null ? yesLabel : Lang.t("yes"), 210, 52);
-		m.add(no, 410, y0 + h - 80);
-		m.add(yes, 650, y0 + h - 80);
+		// 210 de ancho, o lo que pida su texto (Se reconnecter se salia del boton); los dos juntos, centrados donde estaban
+		var noText = noLabel != null ? noLabel : Lang.t("no"), yesText = yesLabel != null ? yesLabel : Lang.t("yes");
+		inline function buttonW( s : String ) {
+			var l = Theme.text(null, s, 2.2, Theme.TEXT);
+			return Std.int(Math.max(210, Math.ceil(l.textWidth * l.scaleX) + 44));
+		}
+		var noW = buttonW(noText), yesW = buttonW(yesText);
+		var bx = Std.int(635 - (noW + 30 + yesW) * 0.5);
+		var no = new Button(m, noText, noW, 52);
+		var yes = new Button(m, yesText, yesW, 52);
+		m.add(no, bx, y0 + h - 80);
+		m.add(yes, bx + noW + 30, y0 + h - 80);
 		m.setFocus(0);
 		var close = function() {
 			m.remove();
