@@ -119,6 +119,8 @@ import EscorpUpgrades;
  *   buoys N                 deja N bouees de sauvetage (upgrade buoy N); print buoys: las de la partida y las de la barra
  *   savegame                guardar la partida (como F5, sin aviso)
  *   autosave                la guardada automatica de cada 2 minutos, en la vuelta siguiente (print toast: su aviso)
+ *   ctxlost                 solo en el navegador: pierde de verdad el contexto WebGL (extension WEBGL_lose_context, loseContext) y
+ *                           lo devuelve 2 s despues (restoreContext): la pagina guarda la partida y ensena su aviso de recargar
  *   genversion N            el planeta actual pasa a ser de la version N del generador (SaveInfo.genVersion; se nota al volver a
  *                           el); print gen: la del mundo cargado, la actual, la de la partida y las de los planetas visitados,
  *                           los eventos del calendario de hoy, del mundo cargado y de la partida (CalendarEvents) y la zona en la
@@ -1992,6 +1994,21 @@ class Dev {
 					}
 				case "savegame": @:privateAccess app.saveGame(false); // guardar la partida como F5 (sin aviso)
 				case "autosave": @:privateAccess app.autosaveTimer = 120; // la guardada automatica, ya
+				case "ctxlost":
+					#if web
+					// el camino de verdad: el navegador quita el contexto (webglcontextlost, que WebMain trata) y lo devuelve a los 2 s
+					// (webglcontextrestored): la pagina no se recarga sola ni vuelve a dibujar
+					var gl : Dynamic = @:privateAccess (cast app.engine.driver : h3d.impl.GlDriver).gl;
+					var lose : Dynamic = gl.getExtension("WEBGL_lose_context");
+					if( lose == null ) Sys.println("ctxlost: este navegador no tiene WEBGL_lose_context");
+					else {
+						lose.loseContext();
+						haxe.Timer.delay(function() lose.restoreContext(), 2000);
+						Sys.println("ctxlost: contexto WebGL perdido (vuelve a los 2 s)");
+					}
+					#else
+					Sys.println("ctxlost: solo existe en la version web");
+					#end
 				case "genversion": app.curInfo().genVersion = Std.parseInt(a[1]);
 				case "events": app.curInfo().events = a[1] == null || a[1] == "off" ? null : a[1].split(",");
 				case "shipat":

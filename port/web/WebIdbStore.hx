@@ -109,7 +109,7 @@ class WebIdbStore {
 		}
 	}
 
-	/** escribe ya lo pendiente (una transaccion); se resuelve cuando esta escrita (o ha fallado: queda pendiente) */
+	/** escribe ya lo pendiente (una transaccion); se resuelve cuando esta escrita (true) o ha fallado (false: queda pendiente) */
 	public function flush() : js.lib.Promise<Dynamic> {
 		if( timer != null ) {
 			timer.stop();
@@ -128,7 +128,7 @@ class WebIdbStore {
 			for( p in paths ) pending.set(p, true);
 			js.Browser.console.error("IndexedDB: " + Std.string(e));
 			if( timer == null && !stopped ) timer = haxe.Timer.delay(flush, 2000);
-			done(null);
+			done(false);
 		}
 		pending = new Map();
 		busy = true;
@@ -138,7 +138,7 @@ class WebIdbStore {
 		}
 		tx.oncomplete = function( _ ) {
 			busy = false;
-			done(null);
+			done(true);
 		};
 		tx.onerror = function( _ ) fail(tx.error);
 		tx.onabort = function( _ ) fail(tx.error != null ? tx.error : "transaction aborted");
