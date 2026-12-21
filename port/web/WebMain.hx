@@ -25,12 +25,14 @@ class WebMain {
 	static var hiddenSaved = false;
 	/** el idioma de la pagina (site.js): el del juego la primera vez */
 	public static var lang(default, null) : Null<String>;
-	/** al ocultar la pagina, antes de escribir lo pendiente: GalaxyApp guarda la partida */
-	public static var onHide : Void -> Void;
+	/** al ocultar la pagina, antes de escribir lo pendiente: GalaxyApp guarda la partida; true si hay una partida en solo y ya esta escrita */
+	public static var onHide : Void -> Bool;
 
 	static var site : Dynamic;
 	/** sin sesion (o sin servidor): el marco del juego ensena la conexion (o el aviso) y ya no el avance de la carga */
 	static var loginShown = false;
+	/** el contexto WebGL se ha perdido (webglcontextlost, puede llegar varias veces): el juego ya no dibuja y solo queda recargar */
+	static var contextLostSeen = false;
 
 	static function main() {
 		site = js.Lib.global.G55;
@@ -83,6 +85,9 @@ class WebMain {
 			// a desplazar la pagina solo (desplazamiento automatico) y la tecla siguiente solo lo para: el juego no la veia
 			var canvas : js.html.CanvasElement = @:privateAccess hxd.Window.getInstance().canvas;
 			canvas.addEventListener("mousedown", function( e : js.html.MouseEvent ) if( e.button == 1 ) e.preventDefault());
+			// la tarjeta grafica se reinicia o falta memoria de video: el navegador quita el contexto WebGL y Heaps no lo trata (sin
+			// imagen para siempre, hasta recargar)
+			canvas.addEventListener("webglcontextlost", contextLost);
 			// pruebas en localhost: galaxy55Frames(n) hace n vueltas del juego ya (una pagina oculta casi no recibe imagenes)
 			if( localhost() ) js.Lib.global.galaxy55Frames = function( n : Int ) {
 				var f = hxd.System.getCurrentLoop();
@@ -121,6 +126,40 @@ class WebMain {
 		var wdx : Null<Float> = legacy.wheelDeltaX, wdy : Null<Float> = legacy.wheelDeltaY;
 		var steps = WheelSteps.browser.step(e.deltaX, e.deltaY, e.shiftKey, mode, wdx == null ? 0 : wdx, wdy == null ? 0 : wdy, e.timeStamp);
 		WheelSteps.dispatch(steps, win.mouseX, win.mouseY);
+	}
+
+	/**
+	 * webglcontextlost: el navegador ha quitado el contexto WebGL. Heaps no lo trata (GlDriver no escucha el evento, Engine.begin
+	 * devuelve false y no se dibuja mas) y recrear texturas, mallas y programas no se hace: la pagina ensena un aviso con un boton
+	 * que la recarga, y nunca la recarga sola, tampoco si el contexto vuelve (webglcontextrestored: lo que Heaps tenia en la
+	 * tarjeta ya no existe). Antes se guarda la partida, por el mismo camino que al cerrar la pagina (hidden)
+	 */
+	static function contextLost( e : js.html.Event ) {
+		// sin preventDefault el navegador no devolveria nunca el contexto
+		e.preventDefault();
+		// el evento puede llegar varias veces: una sola guardada y un solo aviso
+		if( contextLostSeen ) return;
+		contextLostSeen = true;
+		// la pagina ya se habia ocultado y guardado? Esta guardada es la de ahora
+		hiddenSaved = false;
+		var saved = hidden(false);
+		// sin imagen el juego seguiria jugandose a ciegas (una vida que se pierde, la guardada de cada 2 minutos que pisaria la de
+		// ahora): se para, y los sonidos con el (el jetpack, el laser)
+		hxd.System.setLoop(null);
+		hxd.snd.Manager.get().stopAll();
+		notice = "contextlost";
+		showNotice("play.contextlost", "play.reload", reload);
+		// "guardada" solo si la copia del navegador ya la tiene escrita (en multijugador la lleva el servidor: no hay nada que decir)
+		if( saved && store != null ) store.flush().then(function( ok : Dynamic ) {
+			if( ok != false && notice == "contextlost" ) showText("play.contextlost.saved");
+			return null;
+		});
+	}
+
+	/** recarga la pagina, sin el aviso del navegador al salir de una partida (index.html): lo de aqui ya esta guardado */
+	static function reload() {
+		if( site != null ) site.leaving = true;
+		js.Browser.location.reload();
 	}
 
 	/** un texto de la pagina en su idioma (site.js); la clave si no hay site.js */
@@ -182,10 +221,7 @@ class WebMain {
 	static function showUnreachable() {
 		status("");
 		loginShown = true;
-		showNotice("play.unreachable", "play.retry", function() {
-			if( site != null ) site.leaving = true;
-			js.Browser.location.reload();
-		});
+		showNotice("play.unreachable", "play.retry", reload);
 	}
 
 	/**
@@ -197,14 +233,10 @@ class WebMain {
 		// si llegan las dos, la partida antes que los ajustes
 		if( settings && notice == "conflict" ) return;
 		notice = "conflict";
-		showNotice(settings ? "play.conflict.settings" : "play.conflict", "play.reload", function() {
-			// sin el aviso del navegador al salir de una partida (index.html): lo de aqui ya no se iba a guardar
-			if( site != null ) site.leaving = true;
-			js.Browser.location.reload();
-		});
+		showNotice(settings ? "play.conflict.settings" : "play.conflict", "play.reload", reload);
 	}
 
-	/** el aviso del marco del juego que se ensena: "conflict" (solo se sale recargando), "refused" o null */
+	/** el aviso del marco del juego que se ensena: "conflict" o "contextlost" (solo se sale recargando), "refused" o null */
 	static var notice : Null<String>;
 	/** envios rechazados ya avisados en esta pagina (codigo y archivo): no se repiten en cada guardada */
 	static var refusedSeen = new Map<String, Bool>();
@@ -215,7 +247,7 @@ class WebMain {
 	 */
 	static function refused( rel : String, status : Int ) {
 		var key = status + " " + rel;
-		if( notice == "conflict" || refusedSeen.exists(key) ) return;
+		if( notice == "conflict" || notice == "contextlost" || refusedSeen.exists(key) ) return;
 		refusedSeen.set(key, true);
 		notice = "refused";
 		showNotice("play.refused." + status, "play.continue", function() {
@@ -258,12 +290,27 @@ class WebMain {
 		var box = d.getElementById("notice");
 		if( box == null ) return;
 		setKey("notice-title", title);
+		// la linea de debajo es de cada aviso: la de otro no se queda
+		var text = d.getElementById("notice-text");
+		if( text != null ) {
+			text.removeAttribute("data-t");
+			text.textContent = "";
+			text.style.display = "none";
+		}
 		setKey("notice-button", button);
 		box.style.display = "block";
 		if( d.pointerLockElement != null ) d.exitPointerLock();
 		var b = d.getElementById("notice-button");
 		b.onclick = action;
 		b.focus();
+	}
+
+	/** una linea mas bajo el titulo del aviso que se ensena (#notice-text) */
+	static function showText( key : String ) {
+		var el = js.Browser.document.getElementById("notice-text");
+		if( el == null ) return;
+		setKey("notice-text", key);
+		el.style.display = "block";
 	}
 
 	static function loadResources() : Promise<Dynamic> {
@@ -278,14 +325,22 @@ class WebMain {
 		});
 	}
 
-	/** la pagina se oculta; closing: se cierra (pagehide), despues ya no se ejecuta nada (WebAccountStore.sendOnClose) */
-	static function hidden( closing : Bool ) {
+	/**
+	 * la pagina se oculta; closing: se cierra (pagehide), despues ya no se ejecuta nada (WebAccountStore.sendOnClose). true si
+	 * la partida en solo se ha guardado ahora
+	 */
+	static function hidden( closing : Bool ) : Bool {
+		var saved = false;
 		if( onHide != null && !hiddenSaved ) {
 			hiddenSaved = true;
-			try onHide() catch( e : Dynamic ) js.Browser.console.error(e);
+			try saved = onHide() catch( e : Dynamic ) {
+				js.Browser.console.error(e);
+				false;
+			}
 		}
 		if( store != null ) store.flush();
 		if( account != null ) account.flush(true, closing);
+		return saved;
 	}
 
 	/** Deconnexion (site.js): la partida se guarda y lo pendiente sube a la cuenta antes de cerrar la sesion */

@@ -449,11 +449,12 @@ class GalaxyApp extends hxd.App {
 		#if web
 		// navegador: onClose no llega nunca. Se guarda al ocultar la pagina (otra pestana, cierre), antes de que WebMain escriba
 		WebMain.onHide = function() {
-			saveOnExit();
+			var saved = saveOnExit();
 			// multijugador: lo ultimo que dice el juego (el mapa, la vida...: mpSendLast) sale ya; si la pagina se cierra, no hay vuelta
 			// siguiente (pump) que lo mande. La partida la guarda el servidor
 			mpSendLast();
 			if( mp != null ) mp.client.flush();
+			return saved;
 		};
 		js.Lib.global.galaxy55Playing = function() return state == Playing || state == Paused || state == Exploring;
 		// Echap suelta el raton en el navegador (el juego no recibe la tecla): pausa, como Echap en el PC
@@ -5682,9 +5683,12 @@ class GalaxyApp extends hxd.App {
 	var pausedThisFrame = false;
 
 	/** al cerrar (o al ocultar la pagina en el navegador): en el mapa se guarda la partida en el espacio; durante el despegue el
-	    planeta aun esta cargado, y mientras se prepara el mapa la partida ya esta en el espacio. Con miniatura */
-	function saveOnExit() {
-		if( state == Playing || state == Paused || state == Exploring || (state == Loading && (pendingExplorer > 0 || explorer != null)) ) saveGame(false, true);
+	    planeta aun esta cargado, y mientras se prepara el mapa la partida ya esta en el espacio. Con miniatura, salvo sin imagen
+	    (contexto WebGL perdido: saldria negra y pisaria la buena). true si una partida en solo ha quedado escrita */
+	function saveOnExit() : Bool {
+		if( state == Playing || state == Paused || state == Exploring || (state == Loading && (pendingExplorer > 0 || explorer != null)) )
+			return saveGame(false, !engine.driver.isDisposed()) && mp == null;
+		return false;
 	}
 
 	function pause() {
@@ -6676,16 +6680,17 @@ class GalaxyApp extends hxd.App {
 
 	/**
 	 * Guarda la partida. thumb: con miniatura nueva (al guardar a mano, al salir o al volver al menu; las automaticas dejan la que
-	 * habia). Si no se puede escribir se avisa siempre, con el motivo (SaveData.lastError)
+	 * habia). Si no se puede escribir se avisa siempre, con el motivo (SaveData.lastError). true si ha quedado escrita (en
+	 * multijugador: si sigue conectado)
 	 */
-	function saveGame( notify : Bool, thumb = false ) {
+	function saveGame( notify : Bool, thumb = false ) : Bool {
 		if( game == null ) {
 			// en el espacio: la partida con la nave y el robot donde estan en el mapa
-			if( spaceInfo == null || explorer == null ) return;
+			if( spaceInfo == null || explorer == null ) return false;
 			storeMapPos();
 			var ok = writeSave(spaceInfo, thumb);
 			savedToast(notify, ok);
-			return;
+			return ok;
 		}
 		// en el hangar se guarda la partida tal como estaba al entrar (con el tiempo jugado); en la nodriza, con lo comprado y vendido
 		if( game.info.mothership == true && !GameView.editMother ) syncMothership();
@@ -6699,6 +6704,7 @@ class GalaxyApp extends hxd.App {
 		if( GameView.editMother && game.info.mothership == true )
 			ok = (try Mothership.save(game.world) catch( e : Dynamic ) false) && ok;
 		savedToast(notify, ok);
+		return ok;
 	}
 
 	/** Captura de pantalla (F2): Interface.takeScreen y Render.takeScreenShot del original. Solo la escena, al tamano de la ventana:

@@ -203,6 +203,7 @@ html { scroll-padding-top: 33px; }
 .gameFrame #login .bigButton.gold, .gameFrame #notice .bigButton.gold { display: inline-block; width: auto; padding: 8px 26px; }
 /* el aviso del juego (WebMain.showNotice): encima de todo el marco, mandos tactiles incluidos */
 .gameFrame #notice { z-index: 3; }
+.gameFrame #notice p { display: none; margin: -6px 0 18px; font: 300 20px var(--cond); color: var(--cream); }
 .gameFrame #login p { color: var(--cream); margin: 14px 0 0; }
 .gameFrame #login-message { color: #ff9a70; }
 /* plein ecran sin la API del navegador (iPhone) o si la niega: el marco ocupa toda la ventana (galaxy55Fullscreen, index.html) */
